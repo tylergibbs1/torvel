@@ -1,0 +1,295 @@
+import type {
+  Block,
+  BlockKind,
+  Connection,
+  Footprint,
+  ModelDocument,
+  ObjectId,
+  PortId,
+  XY,
+} from "../data/types.ts";
+import { BLOCK_LABEL, objectId } from "../data/types.ts";
+
+/** Pure edits on the model document. Each returns a new document (or the same one if nothing changed). */
+
+const ID_PREFIX: Record<BlockKind, string> = {
+  source: "src",
+  sink: "sink",
+  queue: "queue",
+  delay: "delay",
+  processor: "proc",
+  resourcePool: "pool",
+  router: "route",
+  batch: "batch",
+  split: "split",
+  transportLink: "move",
+  storage: "store",
+};
+
+const FOOTPRINT: Record<BlockKind, { w: number; d: number }> = {
+  source: { w: 3, d: 3 },
+  sink: { w: 2.5, d: 3 },
+  queue: { w: 3, d: 2.4 },
+  delay: { w: 3, d: 2 },
+  processor: { w: 4, d: 3 },
+  resourcePool: { w: 4, d: 2 },
+  router: { w: 1.6, d: 1.6 },
+  batch: { w: 2.5, d: 2.5 },
+  split: { w: 2.5, d: 2.5 },
+  transportLink: { w: 4, d: 1 },
+  storage: { w: 6, d: 2 },
+};
+
+export function slug(s: string): string {
+  return (
+    s
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_|_$/g, "") || "object"
+  );
+}
+
+export function uniqueId(doc: ModelDocument, kind: BlockKind, name: string): ObjectId {
+  const base = `${ID_PREFIX[kind]}_${slug(name)}`;
+  if (!doc.blocks[base]) return objectId(base);
+  for (let i = 2; ; i++) {
+    const candidate = `${base}_${i}`;
+    if (!doc.blocks[candidate]) return objectId(candidate);
+  }
+}
+
+export function uniqueName(doc: ModelDocument, base: string): string {
+  const names = new Set(Object.values(doc.blocks).map((b) => b.name));
+  if (!names.has(base)) return base;
+  for (let i = 2; ; i++) if (!names.has(`${base} ${i}`)) return `${base} ${i}`;
+}
+
+export function defaultBlock(kind: BlockKind, id: ObjectId, name: string): Block {
+  const base = { id, name, assumptions: {} };
+  switch (kind) {
+    case "source":
+      return {
+        ...base,
+        kind,
+        arrivals: { mode: "interarrival", time: { kind: "exponential", mean: 60, unit: "s" } },
+        limit: { kind: "unbounded" },
+      };
+    case "sink":
+      return { ...base, kind };
+    case "queue":
+      return { ...base, kind, capacity: { kind: "finite", value: 10 }, discipline: "fifo" };
+    case "delay":
+      return {
+        ...base,
+        kind,
+        duration: { kind: "constant", value: 30, unit: "s" },
+        capacity: { kind: "unbounded" },
+      };
+    case "processor":
+      return {
+        ...base,
+        kind,
+        duration: { kind: "triangular", min: 20, mode: 30, max: 45, unit: "s" },
+        servers: 1,
+        queueCapacity: { kind: "finite", value: 0 },
+        resources: [],
+        downtime: null,
+      };
+    case "resourcePool":
+      return { ...base, kind, capacity: 1 };
+    case "router":
+      return { ...base, kind, probabilityTrue: 0.5 };
+    case "batch":
+      return { ...base, kind, size: 4 };
+    case "split":
+      return { ...base, kind, copies: 2 };
+    case "transportLink":
+      return { ...base, kind, speed: 1, capacity: { kind: "unbounded" } };
+    case "storage":
+      return { ...base, kind, capacity: { kind: "finite", value: 24 } };
+  }
+}
+
+export function addBlock(
+  doc: ModelDocument,
+  kind: BlockKind,
+  at: XY,
+): { doc: ModelDocument; id: ObjectId } {
+  const name = uniqueName(doc, BLOCK_LABEL[kind]);
+  const id = uniqueId(doc, kind, name);
+  const fp = FOOTPRINT[kind];
+  // New equipment lands in free floor space below the existing line.
+  const ys = Object.values(doc.layout.footprints).map((f) => f.y + f.d / 2);
+  const floorY = Math.min(
+    doc.layout.depth - fp.d,
+    (ys.length ? Math.max(...ys) : 0) + 2 + fp.d / 2,
+  );
+  const floorX = Math.max(fp.w / 2, Math.min(doc.layout.width - fp.w / 2, at.x / 32));
+  const footprint: Footprint = {
+    x: round1(floorX),
+    y: round1(floorY),
+    w: fp.w,
+    d: fp.d,
+    rotation: 0,
+  };
+  return {
+    id,
+    doc: {
+      ...doc,
+      blocks: { ...doc.blocks, [id]: defaultBlock(kind, id, name) },
+      order: [...doc.order, id],
+      diagram: { ...doc.diagram, [id]: snap(at) },
+      layout: { ...doc.layout, footprints: { ...doc.layout.footprints, [id]: footprint } },
+    },
+  };
+}
+
+export function deleteObjects(doc: ModelDocument, ids: readonly string[]): ModelDocument {
+  const gone = new Set(ids);
+  const hit = ids.some((id) => doc.blocks[id]) || doc.connections.some((c) => gone.has(c.id));
+  if (!hit) return doc;
+  const keep = <T>(rec: Readonly<Record<string, T>>) =>
+    Object.fromEntries(Object.entries(rec).filter(([k]) => !gone.has(k)));
+  return {
+    ...doc,
+    blocks: keep(doc.blocks),
+    order: doc.order.filter((id) => !gone.has(id)),
+    connections: doc.connections.filter(
+      (c) => !gone.has(c.id) && !gone.has(c.from) && !gone.has(c.to),
+    ),
+    diagram: keep(doc.diagram),
+    layout: {
+      ...doc.layout,
+      footprints: keep(doc.layout.footprints),
+      paths: doc.layout.paths.filter((p) => !gone.has(p.from) && !gone.has(p.to)),
+    },
+  };
+}
+
+/** Copies blocks (and connections between them) with fresh ids. Returns the new ids. */
+export function duplicateObjects(
+  doc: ModelDocument,
+  ids: readonly string[],
+): { doc: ModelDocument; ids: ObjectId[] } {
+  let next = doc;
+  const map = new Map<string, ObjectId>();
+  for (const id of ids) {
+    const block = doc.blocks[id];
+    if (!block) continue;
+    const name = uniqueName(next, block.name);
+    const newId = uniqueId(next, block.kind, name);
+    map.set(id, newId);
+    const pos = doc.diagram[id] ?? { x: 0, y: 0 };
+    const fp = doc.layout.footprints[id];
+    next = {
+      ...next,
+      blocks: { ...next.blocks, [newId]: { ...block, id: newId, name } },
+      order: [...next.order, newId],
+      diagram: { ...next.diagram, [newId]: { x: pos.x + 32, y: pos.y + 64 } },
+      layout: fp
+        ? {
+            ...next.layout,
+            footprints: {
+              ...next.layout.footprints,
+              [newId]: {
+                ...fp,
+                x: fp.x + 1,
+                y: Math.min(next.layout.depth - fp.d / 2, fp.y + fp.d + 1),
+              },
+            },
+          }
+        : next.layout,
+    };
+  }
+  const copied: Connection[] = doc.connections
+    .filter((c) => map.has(c.from) && map.has(c.to))
+    .map((c) => {
+      const { path: _path, ...rest } = c;
+      return {
+        ...rest,
+        id: `${c.id}_copy_${map.get(c.from)}`,
+        from: map.get(c.from) as ObjectId,
+        to: map.get(c.to) as ObjectId,
+      };
+    });
+  return {
+    doc: { ...next, connections: [...next.connections, ...copied] },
+    ids: [...map.values()],
+  };
+}
+
+export function renameBlock(doc: ModelDocument, id: string, name: string): ModelDocument {
+  const block = doc.blocks[id];
+  const trimmed = name.trim();
+  if (!block || trimmed === "" || trimmed === block.name) return doc;
+  return { ...doc, blocks: { ...doc.blocks, [id]: { ...block, name: trimmed } } };
+}
+
+export function updateBlock<K extends Block["kind"]>(
+  doc: ModelDocument,
+  id: string,
+  kind: K,
+  update: (block: Extract<Block, { kind: K }>) => Extract<Block, { kind: K }>,
+): ModelDocument {
+  const block = doc.blocks[id];
+  if (!block || block.kind !== kind) return doc;
+  const next = update(block as Extract<Block, { kind: K }>);
+  return next === block ? doc : { ...doc, blocks: { ...doc.blocks, [id]: next } };
+}
+
+export type ConnectRejection =
+  | { reason: "notBlocks" }
+  | { reason: "self" }
+  | { reason: "noOutput"; name: string }
+  | { reason: "noInput"; name: string };
+export type ConnectResult =
+  | { ok: true; doc: ModelDocument; id: string }
+  | ({ ok: false } & ConnectRejection);
+
+export function connect(
+  doc: ModelDocument,
+  from: string,
+  fromPort: PortId,
+  to: string,
+): ConnectResult {
+  const a = doc.blocks[from];
+  const b = doc.blocks[to];
+  if (!a || !b) return { ok: false, reason: "notBlocks" };
+  if (from === to) return { ok: false, reason: "self" };
+  if (a.kind === "sink" || a.kind === "resourcePool")
+    return { ok: false, reason: "noOutput", name: a.name };
+  if (b.kind === "source" || b.kind === "resourcePool")
+    return { ok: false, reason: "noInput", name: b.name };
+  const id = `c_${from}_${fromPort}_${to}`;
+  // One connection per output port: the new one replaces the old.
+  const connections = doc.connections.filter((c) => !(c.from === from && c.fromPort === fromPort));
+  return {
+    ok: true,
+    id,
+    doc: { ...doc, connections: [...connections, { id, from: a.id, fromPort, to: b.id }] },
+  };
+}
+
+export function moveDiagram(
+  doc: ModelDocument,
+  positions: Readonly<Record<string, XY>>,
+): ModelDocument {
+  const entries = Object.entries(positions).filter(([id]) => doc.diagram[id]);
+  if (entries.length === 0) return doc;
+  return { ...doc, diagram: { ...doc.diagram, ...Object.fromEntries(entries) } };
+}
+
+export function moveFootprint(doc: ModelDocument, id: string, at: XY): ModelDocument {
+  const fp = doc.layout.footprints[id];
+  if (!fp) return doc;
+  const x = round1(Math.max(fp.w / 2, Math.min(doc.layout.width - fp.w / 2, at.x)));
+  const y = round1(Math.max(fp.d / 2, Math.min(doc.layout.depth - fp.d / 2, at.y)));
+  if (x === fp.x && y === fp.y) return doc;
+  return {
+    ...doc,
+    layout: { ...doc.layout, footprints: { ...doc.layout.footprints, [id]: { ...fp, x, y } } },
+  };
+}
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+const snap = (p: XY): XY => ({ x: Math.round(p.x / 16) * 16, y: Math.round(p.y / 16) * 16 });

@@ -1,0 +1,218 @@
+/*
+ * Unbuilt design tokens and Tailwind v4 theme mapping (docs/DESIGN.md).
+ * Consumers: `@import "tailwindcss"; @import "@unbuilt/ui/styles.css";`
+ * and add `@source` for this package's src so its class names are generated.
+ */
+
+@import "tw-animate-css";
+@import "./tokens.css";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant data-horizontal (&[data-orientation="horizontal"]);
+@custom-variant data-vertical (&[data-orientation="vertical"]);
+
+/* shadcn/ui semantic variables, defined from Unbuilt tokens (tokens.ts → tokens.css). */
+[data-theme] {
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card: var(--surface-1);
+  --card-foreground: var(--text);
+  --popover: var(--surface-2);
+  --popover-foreground: var(--text);
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-fg);
+  --secondary: var(--surface-3);
+  --secondary-foreground: var(--text);
+  --muted: var(--surface-2);
+  --muted-foreground: var(--text-muted);
+  /* shadcn's "accent" is the hover surface. The orange is `brand`; as text it is `brand-text`. */
+  --accent: var(--active);
+  --accent-foreground: var(--text);
+  --destructive: var(--danger);
+  --border: var(--line);
+  --input: var(--line-control);
+  --ring: var(--brand);
+  --radius: 0.5rem;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--text);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-faint: var(--text-faint);
+  --color-brand: var(--brand);
+  --color-brand-fg: var(--brand-fg);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-text: var(--brand-text);
+  --color-run: var(--run);
+  --color-run-hover: var(--run-hover);
+  --color-run-fg: var(--run-fg);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-line-control: var(--line-control);
+  --color-scrim: var(--scrim);
+  --color-hover: var(--hover);
+  --color-active: var(--active);
+  --color-busy: var(--state-busy);
+  --color-idle: var(--state-idle);
+  --color-blocked: var(--state-blocked);
+  --color-starved: var(--state-starved);
+  --color-down: var(--state-down);
+  --color-setup: var(--state-setup);
+  --color-off-shift: var(--state-off-shift);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
+  --color-series-4: var(--series-4);
+
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", monospace;
+
+  /* The type scale (--text-11 … --text-56) is generated into tokens.css from tokens.ts. */
+
+  --radius-meter: 2px;
+  --radius-chip: 4px;
+  --radius-control: 6px;
+  --radius-panel: 8px;
+
+  --shadow-float: var(--shadow-float-value);
+
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  /* shadcn components assume every border defaults to the theme line colour, not currentColor. */
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 20px;
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    overflow: hidden;
+  }
+
+  ::selection {
+    background: var(--brand-soft);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 1px;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+
+  /* biome-ignore-start lint/complexity/noImportantStyles: reduced motion must beat every component's own animation */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+  /* biome-ignore-end lint/complexity/noImportantStyles: reduced motion must beat every component's own animation */
+}
+
+@utility tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum", "cv11", "ss01";
+}
+
+@utility hairline-b {
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+@utility hairline-t {
+  box-shadow: inset 0 1px 0 var(--line);
+}
+
+/* Hairline edges as utilities so app code never needs arbitrary shadow values. */
+@utility edge {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+@utility edge-strong {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+@utility edge-out {
+  box-shadow: 0 0 0 1px var(--line);
+}
+@utility edge-out-strong {
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+@utility edge-r {
+  box-shadow: inset -1px 0 0 var(--line);
+}
+@utility hatch {
+  background-image: repeating-linear-gradient(135deg, transparent 0 6px, var(--line) 6px 7px);
+}
+@utility edge-down {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--state-down) 55%, transparent);
+}
+@utility edge-brand {
+  box-shadow:
+    inset 0 0 0 1px var(--brand),
+    0 0 0 3px var(--brand-soft);
+}

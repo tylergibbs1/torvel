@@ -1,0 +1,33 @@
+{
+  "$comment": "Components added with `pnpm dlx shadcn add <name>` (style base-nova). The check script treats src/components/<name>.tsx as shadcn only if it is listed here; add the name when you add a component with the CLI.",
+  "style": "base-nova",
+  "components": [
+    "alert",
+    "badge",
+    "button",
+    "card",
+    "collapsible",
+    "command",
+    "context-menu",
+    "dialog",
+    "dropdown-menu",
+    "input",
+    "input-group",
+    "kbd",
+    "label",
+    "popover",
+    "resizable",
+    "scroll-area",
+    "select",
+    "separator",
+    "slider",
+    "sonner",
+    "switch",
+    "table",
+    "tabs",
+    "textarea",
+    "toggle",
+    "toggle-group",
+    "tooltip"
+  ]
+}

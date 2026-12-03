@@ -1,0 +1,224 @@
+import {
+  Connection,
+  ModelObject,
+  OBJECT_KINDS,
+  Placement,
+  resolveObjectKind,
+  UnbuiltError,
+  ValidationIssue,
+} from "@unbuilt/contracts";
+import { z } from "zod";
+import { defineCommand, defineEdit, needsProject } from "../command.ts";
+import { diffProjects, SemanticDiff } from "../diff.ts";
+import { applyEdits, EditOps } from "../ops.ts";
+import { currentFiles, kindLabel, ValidationSummary, validationSummary } from "./shared.ts";
+
+const KindFilter = z
+  .string()
+  .transform((s, ctx) => {
+    const kind = resolveObjectKind(s);
+    if (kind === null) {
+      ctx.addIssue({
+        code: "custom",
+        message: `Unknown object kind "${s}". Kinds: ${OBJECT_KINDS.join(", ")} (AnyLogic names like Service, SelectOutput, MoveTo also work).`,
+      });
+      return z.NEVER;
+    }
+    return kind;
+  })
+  .describe("Object kind or alias (e.g. processor, Service, queue, SelectOutput).");
+
+export const modelInspect = defineCommand({
+  name: "model.inspect",
+  title: "Inspect model",
+  use: "Use first to see the model's objects, connections and current revision before reading details or editing.",
+  description:
+    'Overview of the open model: every object (id, kind, AnyLogic-style label, name), connections, entity types, scenarios, validation counts and the current revision. Start here before editing. Filter by kind with an alias such as "Service".',
+  scope: "read",
+  ui: { label: "Inspect Model", icon: "list-tree" },
+  enabled: needsProject,
+  input: { kind: KindFilter.optional() },
+  output: z
+    .object({
+      revision: z.number().int(),
+      name: z.string(),
+      counts: z.record(z.string(), z.number().int()),
+      objects: z.array(
+        z
+          .object({ id: z.string(), kind: z.string(), label: z.string(), name: z.string() })
+          .strict(),
+      ),
+      connections: z.array(Connection),
+      entityTypes: z.array(z.string()),
+      scenarios: z.array(
+        z.object({ id: z.string(), name: z.string(), patches: z.number().int() }).strict(),
+      ),
+      validation: z.object({ ok: z.boolean(), errors: z.number(), warnings: z.number() }).strict(),
+    })
+    .strict(),
+  examples: [
+    { title: "Whole model", input: {} },
+    { title: "Only stations (AnyLogic Service)", input: { kind: "Service" } },
+  ],
+  handler: (input, { session }) => {
+    const files = currentFiles(session);
+    const { model, scenarios, name } = files.project;
+    const counts: Record<string, number> = {};
+    for (const o of model.objects) counts[o.kind] = (counts[o.kind] ?? 0) + 1;
+    const v = validationSummary(files);
+    return {
+      revision: session.revision,
+      name,
+      counts,
+      objects: model.objects
+        .filter((o) => input.kind === undefined || o.kind === input.kind)
+        .map((o) => ({ id: o.id, kind: o.kind, label: kindLabel(o.kind), name: o.name })),
+      connections: model.connections,
+      entityTypes: model.entityTypes.map((t) => t.id),
+      scenarios: scenarios.map((s) => ({ id: s.id, name: s.name, patches: s.patches.length })),
+      validation: { ok: v.ok, errors: v.errors, warnings: v.warnings },
+    };
+  },
+});
+
+export const modelGetObject = defineCommand({
+  name: "model.get_object",
+  title: "Get object",
+  use: "Use to read one object's full parameters before changing it with model.apply.",
+  description:
+    "Full definition of one object (all parameters with units), its floor placement, incoming/outgoing connections and the validation issues that mention it.",
+  scope: "read",
+  ui: { label: "Get Object", icon: "box" },
+  enabled: needsProject,
+  input: { id: z.string().min(1) },
+  output: z
+    .object({
+      revision: z.number().int(),
+      label: z.string(),
+      object: ModelObject,
+      placement: Placement.nullable(),
+      incoming: z.array(Connection),
+      outgoing: z.array(Connection),
+      issues: z.array(ValidationIssue),
+    })
+    .strict(),
+  examples: [{ title: "Read a station", input: { id: "proc_cutting" } }],
+  handler: (input, { session }) => {
+    const files = currentFiles(session);
+    const object = files.project.model.objects.find((o) => o.id === input.id);
+    if (!object) {
+      throw new UnbuiltError(
+        "not_found",
+        `No object "${input.id}". model.inspect lists object ids.`,
+      );
+    }
+    const conns = files.project.model.connections;
+    return {
+      revision: session.revision,
+      label: kindLabel(object.kind),
+      object,
+      placement: files.layout.objects[object.id] ?? null,
+      incoming: conns.filter((c) => c.to === object.id),
+      outgoing: conns.filter((c) => c.from === object.id),
+      issues: validationSummary(files).issues.filter((i) => i.objectId === object.id),
+    };
+  },
+});
+
+export const modelValidate = defineCommand({
+  name: "model.validate",
+  title: "Validate model",
+  use: "Use after edits, or before simulation.start, to list errors and warnings with the objects they concern.",
+  description:
+    "Checks the model, run settings, layout and every scenario. Returns errors (block runs) and warnings, each with the object id and field path to fix.",
+  scope: "read",
+  ui: { label: "Validate", icon: "shield-check", toolbar: { group: "model", order: 1 } },
+  enabled: needsProject,
+  input: {},
+  output: ValidationSummary.extend({ revision: z.number().int() }),
+  examples: [{ title: "Validate", input: {} }],
+  handler: (_input, { session }) => ({
+    revision: session.revision,
+    ...validationSummary(currentFiles(session)),
+  }),
+});
+
+const OPS_DESCRIPTION =
+  'Ops: add_object {object, placement?} (kind accepts aliases like "Service"), update_object {id, changes} (null removes an optional field), remove_object {id} (also removes its connections and placement), connect {from, to, id?}, disconnect {id | from+to}, set_parameter {objectId, path, value}, set_layout {objectId, placement|null}, add_entity_type {entityType}, set_assumptions {objectId, assumptions} (replaces the assumptions about that object), set_editor_layout {editor|null} (visual editor presentation), set_run_settings {runSettings}.';
+
+const EXAMPLE_OPS = [
+  {
+    op: "set_parameter" as const,
+    objectId: "proc_assembly",
+    path: ["capacity"],
+    value: 2,
+  },
+];
+
+export const modelApply = defineEdit({
+  name: "model.apply",
+  title: "Apply model edits",
+  use: "Use to change the model (add, remove, connect or reconfigure objects) as one undoable step.",
+  description: `Applies a batch of edits atomically as one undo step: all apply or none do. Returns the semantic diff and validation. Preview first with model.diff. ${OPS_DESCRIPTION}`,
+  ui: { label: "Apply Edits", icon: "pencil" },
+  input: { ops: EditOps },
+  output: z
+    .object({ revision: z.number().int(), diff: SemanticDiff, validation: ValidationSummary })
+    .strict(),
+  examples: [
+    { title: "Add a second assembly slot", input: { ops: EXAMPLE_OPS, expectedRevision: 1 } },
+    {
+      title: "Insert a buffer (AnyLogic Queue) between two stations",
+      input: {
+        expectedRevision: 1,
+        ops: [
+          {
+            op: "add_object",
+            object: {
+              id: "q_new",
+              name: "New buffer",
+              kind: "Queue",
+              capacity: { kind: "finite", value: 5 },
+            },
+          },
+          { op: "disconnect", from: "proc_cutting", to: "q_buffer" },
+          { op: "connect", from: "proc_cutting", to: "q_new" },
+          { op: "connect", from: "q_new", to: "q_buffer" },
+        ],
+      },
+    },
+  ],
+  preview: (input, session) => {
+    const files = currentFiles(session);
+    return diffProjects(files, applyEdits(files, input.ops));
+  },
+  handler: (input, ctx) => {
+    const next = applyEdits(currentFiles(ctx.session), input.ops);
+    const { revision, diff } = ctx.commit(next);
+    return { revision, diff, validation: validationSummary(next) };
+  },
+});
+
+export const modelDiff = defineCommand({
+  name: "model.diff",
+  title: "Preview model edits",
+  use: "Use to preview what a list of model.apply ops would change without changing anything.",
+  description: `Dry run of model.apply: returns the semantic diff and the validation the edits would produce, without changing anything. ${OPS_DESCRIPTION}`,
+  scope: "read",
+  ui: { label: "Preview Edits", icon: "git-compare" },
+  enabled: needsProject,
+  input: { ops: EditOps },
+  output: z
+    .object({ baseRevision: z.number().int(), diff: SemanticDiff, validation: ValidationSummary })
+    .strict(),
+  examples: [{ title: "Preview a capacity change", input: { ops: EXAMPLE_OPS } }],
+  handler: (input, { session }) => {
+    const files = currentFiles(session);
+    const next = applyEdits(files, input.ops);
+    return {
+      baseRevision: session.revision,
+      diff: diffProjects(files, next),
+      validation: validationSummary(next),
+    };
+  },
+});

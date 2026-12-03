@@ -1,0 +1,232 @@
+import {
+  type Model,
+  type ModelObject,
+  type Project,
+  type ScenarioRef,
+  UnbuiltError,
+  type ValidationIssue,
+} from "@unbuilt/contracts";
+import {
+  cumulativeWeights,
+  type EngineEntityType,
+  type EngineModel,
+  type EngineNode,
+  type EngineRouterRule,
+  type TickDistribution,
+} from "@unbuilt/engine";
+import { flowGraph } from "./graph.ts";
+import { hashModel } from "./hash.ts";
+import { applyScenario } from "./scenario.ts";
+import { distributionTicks, durationTicks, travelTicks } from "./ticks.ts";
+import { validateModel } from "./validate-model.ts";
+
+export type CompileResult =
+  | {
+      readonly ok: true;
+      readonly engineModel: EngineModel;
+      /** The scenario's effective semantic model (baseline + patches). */
+      readonly model: Model;
+      readonly modelHash: string;
+      readonly warnings: readonly ValidationIssue[];
+    }
+  | { readonly ok: false; readonly issues: readonly ValidationIssue[] };
+
+/**
+ * Validates and compiles one scenario of a project into an engine model.
+ * Fails with the validation issues if any error is found, so an engine model
+ * only ever comes from a valid semantic model.
+ */
+export function compile(project: Project, options: { scenario?: ScenarioRef } = {}): CompileResult {
+  const applied = applyScenario(project, options.scenario ?? "baseline");
+  if (!applied.ok) return { ok: false, issues: applied.issues };
+  const issues = validateModel(applied.model);
+  if (issues.some((i) => i.severity === "error")) return { ok: false, issues };
+  return {
+    ok: true,
+    engineModel: toEngineModel(applied.model),
+    model: applied.model,
+    modelHash: hashModel(applied.model),
+    warnings: issues,
+  };
+}
+
+/** Invariant guaranteed by validation; reaching the throw is a compiler bug. */
+function must<T>(value: T | null | undefined, what: string): T {
+  if (value === null || value === undefined) throw new UnbuiltError("internal", `compile: ${what}`);
+  return value;
+}
+
+function toEngineModel(model: Model): EngineModel {
+  const graph = flowGraph(model);
+  const flow = model.objects.filter((o) => o.kind !== "resourcePool");
+  const pools = model.objects.filter((o) => o.kind === "resourcePool");
+  const nodeIndex = new Map(flow.map((o, i) => [o.id as string, i]));
+  const poolIndex = new Map(pools.map((p, i) => [p.id as string, i]));
+  const scheduleIndex = new Map(model.schedules.map((s, i) => [s.id as string, i]));
+  const typeIndex = new Map(model.entityTypes.map((t, i) => [t.id as string, i]));
+
+  const entityTypes: EngineEntityType[] = model.entityTypes.map((t) => ({
+    id: t.id,
+    attributes: Object.keys(t.attributes)
+      .sort()
+      .map((name) => ({ name, default: must(t.attributes[name], name).default })),
+  }));
+  const attrIndex = (type: number, name: string): number | null => {
+    const i = entityTypes[type]?.attributes.findIndex((a) => a.name === name) ?? -1;
+    return i < 0 ? null : i;
+  };
+
+  const node = (id: string) => must(nodeIndex.get(id), `unknown node ${id}`);
+  const next = (o: ModelObject) =>
+    node(must(graph.outputs.get(o.id)?.[0], `${o.id} has no output`));
+  const dist = (d: Parameters<typeof distributionTicks>[0], what: string): TickDistribution =>
+    must(distributionTicks(d), what);
+  const cap = (c: { kind: "finite"; value: number } | { kind: "unbounded" }) =>
+    c.kind === "finite" ? c.value : Number.POSITIVE_INFINITY;
+  const type = (id: string) => must(typeIndex.get(id), `unknown entity type ${id}`);
+  const schedule = (id: string | undefined) =>
+    id === undefined ? null : must(scheduleIndex.get(id), `unknown schedule ${id}`);
+
+  const routerRule = (o: Extract<ModelObject, { kind: "router" }>): EngineRouterRule => {
+    const r = o.rule;
+    switch (r.kind) {
+      case "probability":
+        return {
+          kind: "probability",
+          targets: r.branches.map((b) => node(b.to)),
+          cumulative: cumulativeWeights(r.branches.map((b) => b.weight)),
+        };
+      case "roundRobin":
+        return { kind: "roundRobin", targets: r.to.map(node) };
+      case "shortestQueue":
+        return { kind: "shortestQueue", targets: r.to.map(node) };
+      case "byAttribute":
+        return {
+          kind: "byAttribute",
+          attributeIndexByType: entityTypes.map((_, t) => attrIndex(t, r.attribute)),
+          cases: r.cases.map((c) => ({ equals: c.equals, target: node(c.to) })),
+          defaultTarget: node(r.default),
+        };
+    }
+  };
+
+  const toNode = (o: (typeof flow)[number]): EngineNode => {
+    switch (o.kind) {
+      case "source": {
+        const t = type(o.entityType);
+        return {
+          kind: "source",
+          id: o.id,
+          next: next(o),
+          entityType: t,
+          interarrival: dist(o.interarrival, `${o.id}.interarrival`),
+          startAt: must(durationTicks(o.startAt), `${o.id}.startAt`),
+          maxArrivals: o.maxArrivals ?? null,
+          assign: o.assign.map((a) => ({
+            attribute: must(attrIndex(t, a.attribute), `${o.id} attribute ${a.attribute}`),
+            value:
+              a.value.kind === "fixed"
+                ? a.value
+                : {
+                    kind: "choice",
+                    values: a.value.options.map((x) => x.value),
+                    cumulative: cumulativeWeights(a.value.options.map((x) => x.weight)),
+                  },
+          })),
+        };
+      }
+      case "sink":
+        return { kind: "sink", id: o.id, disposition: o.disposition };
+      case "queue":
+        return {
+          kind: "queue",
+          id: o.id,
+          next: next(o),
+          capacity: cap(o.capacity),
+          discipline: o.discipline,
+        };
+      case "processor":
+        return {
+          kind: "processor",
+          id: o.id,
+          next: next(o),
+          slots: o.capacity,
+          processTime: dist(o.processTime, `${o.id}.processTime`),
+          resources: o.resources.map((r) => ({
+            pool: must(poolIndex.get(r.pool), `unknown pool ${r.pool}`),
+            quantity: r.quantity,
+          })),
+          schedule: schedule(o.schedule),
+          downtime: o.downtime
+            ? {
+                timeBetweenFailures: dist(o.downtime.timeBetweenFailures, `${o.id}.tbf`),
+                timeToRepair: dist(o.downtime.timeToRepair, `${o.id}.ttr`),
+              }
+            : null,
+        };
+      case "router":
+        return { kind: "router", id: o.id, rule: routerRule(o) };
+      case "batch":
+        return {
+          kind: "batch",
+          id: o.id,
+          next: next(o),
+          size: o.size,
+          outputType: type(o.outputEntityType),
+        };
+      case "split":
+        return {
+          kind: "split",
+          id: o.id,
+          next: next(o),
+          count: o.count,
+          outputType: type(o.outputEntityType),
+        };
+      case "delay":
+        return {
+          kind: "delay",
+          id: o.id,
+          next: next(o),
+          duration: dist(o.duration, `${o.id}.duration`),
+          capacity: cap(o.capacity),
+        };
+      case "transportLink":
+        return {
+          kind: "transportLink",
+          id: o.id,
+          next: next(o),
+          travel: must(travelTicks(o.travel), `${o.id}.travel`),
+          capacity: cap(o.capacity),
+        };
+      case "storage":
+        return {
+          kind: "storage",
+          id: o.id,
+          next: next(o),
+          dwell: o.dwell ? dist(o.dwell, `${o.id}.dwell`) : null,
+          capacity: cap(o.capacity),
+        };
+    }
+  };
+  const nodes = flow.map(toNode);
+
+  return {
+    entityTypes,
+    nodes,
+    pools: pools.map((p) => ({
+      id: p.id,
+      capacity: p.capacity,
+      schedule: schedule(p.schedule),
+    })),
+    schedules: model.schedules.map((s) => ({
+      id: s.id,
+      cycle: must(durationTicks(s.cycle), `${s.id}.cycle`),
+      shifts: s.shifts
+        .map((sh) => ({
+          start: must(durationTicks(sh.start), `${s.id} shift start`),
+          end: must(durationTicks(sh.end), `${s.id} shift end`),
+        }))
+        .sort((a, b) => a.start - b.start),
+    })),
+  };
+}

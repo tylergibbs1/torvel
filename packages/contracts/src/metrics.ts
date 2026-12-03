@@ -1,0 +1,139 @@
+import { z } from "zod";
+import { EntityTypeId, ObjectId } from "./ids.ts";
+import { OBJECT_KINDS } from "./model.ts";
+import { Seed } from "./run.ts";
+
+const count = z.number().int().nonnegative();
+const seconds = z.number().finite().nonnegative();
+
+/** Per-entity statistic. `stdDev` is null below two observations. */
+export const SampleStat = z
+  .object({
+    count: z.number().int().positive(),
+    mean: z.number().finite(),
+    stdDev: z.number().finite().nullable(),
+    min: z.number().finite(),
+    max: z.number().finite(),
+  })
+  .strict();
+export type SampleStat = z.infer<typeof SampleStat>;
+
+/** Time-weighted statistic over the observation window. `mean` is null for an empty window. */
+export const TimeWeightedStat = z
+  .object({
+    mean: z.number().finite().nullable(),
+    max: z.number().finite(),
+    final: z.number().finite(),
+  })
+  .strict();
+export type TimeWeightedStat = z.infer<typeof TimeWeightedStat>;
+
+export const STATION_STATES = [
+  "busy",
+  "blocked",
+  "starved",
+  "waitingResource",
+  "down",
+  "offShift",
+] as const;
+export const StationState = z.enum(STATION_STATES);
+export type StationState = z.infer<typeof StationState>;
+
+export const Utilization = z
+  .object({
+    capacity: z.number().int().positive(),
+    busyUnitSeconds: seconds,
+    /** Seconds not down and on shift (processors also count work finishing past shift end). */
+    availableSeconds: seconds,
+    /** busyUnitSeconds / (capacity x window length). */
+    calendar: z.number().finite().nullable(),
+    /** busyUnitSeconds / (capacity x availableSeconds); null when never available. */
+    scheduledAvailable: z.number().finite().nullable(),
+  })
+  .strict();
+export type Utilization = z.infer<typeof Utilization>;
+
+export const ObjectMetrics = z
+  .object({
+    kind: z.enum(OBJECT_KINDS),
+    entered: count,
+    exited: count,
+    occupancy: TimeWeightedStat,
+    /** Seconds from entering to leaving, for entities that left during the window. */
+    timeInObject: SampleStat.nullable(),
+    /** Seconds spent in each station state (processors only). */
+    states: z.record(StationState, seconds).nullable(),
+    utilization: Utilization.nullable(),
+  })
+  .strict();
+export type ObjectMetrics = z.infer<typeof ObjectMetrics>;
+
+/**
+ * Entity accounting over the window:
+ * inSystemAtStart + arrivals + created = completions + scrapped + consumed + inSystemAtEnd,
+ * where `created`/`consumed` count entities produced/absorbed by batch and split.
+ */
+export const Conservation = z
+  .object({
+    inSystemAtStart: count,
+    arrivals: count,
+    created: count,
+    completions: count,
+    scrapped: count,
+    consumed: count,
+    inSystemAtEnd: count,
+    balanced: z.boolean(),
+  })
+  .strict();
+export type Conservation = z.infer<typeof Conservation>;
+
+export const EntityTypeMetrics = z
+  .object({
+    completed: count,
+    /** Cycle time (seconds) of the cohort that completed during the window. */
+    cycleTime: SampleStat.nullable(),
+    /** Entities of this type still in the system at the end of the window. */
+    unfinished: count,
+    unfinishedMeanAgeSeconds: z.number().finite().nullable(),
+  })
+  .strict();
+export type EntityTypeMetrics = z.infer<typeof EntityTypeMetrics>;
+
+/** Most buckets a WIP time series may have; keeps stored results bounded. */
+export const MAX_SERIES_BUCKETS = 120;
+
+/** Time-weighted mean WIP in equal buckets of the observation window, oldest first. */
+export const WipSeries = z
+  .object({
+    startSeconds: seconds,
+    bucketSeconds: z.number().finite().positive(),
+    means: z.array(z.number().finite().nonnegative()).min(1).max(MAX_SERIES_BUCKETS),
+  })
+  .strict();
+export type WipSeries = z.infer<typeof WipSeries>;
+
+export const ReplicationResult = z
+  .object({
+    replication: z.number().int().nonnegative(),
+    seed: Seed,
+    status: z.enum(["completed", "cancelled"]),
+    window: z.object({ startSeconds: seconds, endSeconds: seconds }).strict(),
+    eventCount: count,
+    system: z
+      .object({
+        arrivals: count,
+        completions: count,
+        scrapped: count,
+        throughputPerHour: z.number().finite().nullable(),
+        wip: TimeWeightedStat,
+        queueWait: SampleStat.nullable(),
+      })
+      .strict(),
+    conservation: Conservation,
+    entityTypes: z.record(EntityTypeId, EntityTypeMetrics),
+    objects: z.record(ObjectId, ObjectMetrics),
+    /** Present when the run was asked for a WIP series. */
+    wipSeries: WipSeries.optional(),
+  })
+  .strict();
+export type ReplicationResult = z.infer<typeof ReplicationResult>;

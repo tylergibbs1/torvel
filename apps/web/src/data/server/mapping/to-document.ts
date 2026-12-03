@@ -1,0 +1,355 @@
+import type * as C from "@unbuilt/contracts";
+import { METRES_PER_LENGTH_UNIT, METRES_PER_SECOND_PER_SPEED_UNIT } from "@unbuilt/contracts";
+import { COLUMN_STEP, NODE_H } from "../../../workspace/process/geometry.ts";
+import type { Distribution } from "../../distribution.ts";
+import {
+  type AssumptionStatus,
+  type Block,
+  type Connection,
+  type FloorLayout,
+  type FloorPath,
+  type Footprint,
+  type ModelDocument,
+  objectId,
+  type PortId,
+  type ProjectSummary,
+  type Scenario,
+  type XY,
+} from "../../types.ts";
+import {
+  embeddedQueues,
+  meanOf,
+  msOf,
+  objectsById,
+  round12,
+  type ServerFiles,
+  uiField,
+} from "./shared.ts";
+
+/** The editor's view of the server's project: blocks, connections, diagram and floor. */
+export function filesToDocument(files: ServerFiles): ModelDocument {
+  const { model } = files.project;
+  const editor = files.layout.editor;
+  const embedded = embeddedQueues(files);
+  const queueOf = new Map([...embedded].map(([q, p]) => [p, q]));
+  const objects = objectsById(files.project);
+  const visible = model.objects.filter((o) => !embedded.has(o.id));
+  /** Where a connection ends in the editor: a queue drawn inside a processor stands for it. */
+  const uiTarget = (id: string) => embedded.get(id) ?? id;
+
+  const connections: Connection[] = [];
+  for (const c of model.connections) {
+    if (embedded.has(c.from)) continue;
+    const view = editor?.connections[c.id];
+    const port = view?.port ?? derivedPort(c, objects.get(c.from), model.connections);
+    connections.push({
+      id: view?.editorId ?? c.id,
+      from: objectId(c.from),
+      fromPort: port,
+      to: objectId(uiTarget(c.to)),
+      ...(view?.route === undefined ? {} : { path: view.route }),
+    });
+  }
+
+  const blocks: Record<string, Block> = {};
+  for (const o of visible) {
+    const queue = queueOf.get(o.id);
+    blocks[o.id] = toBlock(o, {
+      assumptions: assumptionsOf(o, model.assumptions),
+      embeddedQueue: queue === undefined ? undefined : objects.get(queue),
+      outgoing: connections.filter((c) => c.from === (o.id as string)),
+      targetOf: (id) => uiTarget(id),
+      rate: editor?.rateArrivals.includes(o.id) ?? false,
+    });
+  }
+
+  const order = visible.map((o) => objectId(o.id));
+  return {
+    blocks,
+    order,
+    connections,
+    diagram: diagramOf(visible, editor?.diagram ?? {}),
+    layout: floorOf(files, visible, connections),
+  };
+}
+
+export function projectSummary(project: C.Project, revision: number): ProjectSummary {
+  const scenarios: Scenario[] = project.scenarios.map((s) => ({
+    id: s.id,
+    name: s.name,
+    overrides: s.patches.map((p) => ({
+      object: objectId(p.objectId),
+      parameter: p.path.join("."),
+      value: show(p.value),
+    })),
+  }));
+  return {
+    name: project.name,
+    revision,
+    scenarios: [{ id: "baseline", name: "Baseline", overrides: [] }, ...scenarios],
+  };
+}
+
+/* ------------------------------------------------------------------ */
+
+interface BlockContext {
+  readonly assumptions: Readonly<Partial<Record<string, AssumptionStatus>>>;
+  readonly embeddedQueue: C.ModelObject | undefined;
+  readonly outgoing: readonly Connection[];
+  readonly targetOf: (modelId: string) => string;
+  readonly rate: boolean;
+}
+
+function toBlock(o: C.ModelObject, ctx: BlockContext): Block {
+  const base = {
+    id: objectId(o.id),
+    name: o.name,
+    assumptions: ctx.assumptions,
+    ...(o.description === undefined ? {} : { note: o.description }),
+  };
+  switch (o.kind) {
+    case "source":
+      return {
+        ...base,
+        kind: "source",
+        arrivals:
+          ctx.rate && o.interarrival.kind === "exponential"
+            ? {
+                mode: "rate",
+                perHour: round12(
+                  3_600_000 / msOf({ value: o.interarrival.mean, unit: o.interarrival.unit }),
+                ),
+              }
+            : { mode: "interarrival", time: dist(o.interarrival) },
+        limit:
+          o.maxArrivals === undefined
+            ? { kind: "unbounded" }
+            : { kind: "finite", value: o.maxArrivals },
+      };
+    case "sink":
+      return { ...base, kind: "sink" };
+    case "queue":
+      return { ...base, kind: "queue", capacity: o.capacity, discipline: o.discipline };
+    case "delay":
+      return { ...base, kind: "delay", duration: dist(o.duration), capacity: o.capacity };
+    case "processor": {
+      const q = ctx.embeddedQueue;
+      return {
+        ...base,
+        kind: "processor",
+        duration: dist(o.processTime),
+        servers: o.capacity,
+        queueCapacity: q?.kind === "queue" ? q.capacity : { kind: "finite", value: 0 },
+        resources: o.resources.map((r) => ({ pool: objectId(r.pool), quantity: r.quantity })),
+        downtime:
+          o.downtime === undefined
+            ? null
+            : {
+                mtbf: meanOf(o.downtime.timeBetweenFailures),
+                mttr: meanOf(o.downtime.timeToRepair),
+              },
+      };
+    }
+    case "resourcePool":
+      return { ...base, kind: "resourcePool", capacity: o.capacity };
+    case "router":
+      return {
+        ...base,
+        kind: "router",
+        probabilityTrue: probabilityTrue(o.rule, ctx.outgoing, ctx.targetOf),
+      };
+    case "batch":
+      return { ...base, kind: "batch", size: o.size };
+    case "split":
+      return { ...base, kind: "split", copies: o.count };
+    case "transportLink":
+      return {
+        ...base,
+        kind: "transportLink",
+        speed:
+          o.travel.kind === "distance"
+            ? round12(o.travel.speed.value * METRES_PER_SECOND_PER_SPEED_UNIT[o.travel.speed.unit])
+            : 1,
+        capacity: o.capacity,
+      };
+    case "storage":
+      return { ...base, kind: "storage", capacity: o.capacity };
+  }
+}
+
+function dist(d: C.Distribution): Distribution {
+  switch (d.kind) {
+    case "constant":
+      return { kind: "constant", value: d.value, unit: d.unit };
+    case "uniform":
+      return { kind: "uniform", min: d.min, max: d.max, unit: d.unit };
+    case "triangular":
+      return { kind: "triangular", min: d.min, mode: d.mode, max: d.max, unit: d.unit };
+    case "exponential":
+      return { kind: "exponential", mean: d.mean, unit: d.unit };
+    case "empirical":
+      return { kind: "empirical", values: [...d.values], unit: d.unit };
+  }
+}
+
+/**
+ * The editor's router has a true and a false output. A probability rule's
+ * weight on true-port targets over the total is P(true); with only one port
+ * connected, that port's weight is kept as is (the editor wrote it that way).
+ */
+function probabilityTrue(
+  rule: C.RouterRule,
+  outgoing: readonly Connection[],
+  targetOf: (id: string) => string,
+): number {
+  if (rule.kind !== "probability") return 0.5;
+  const weight = (port: PortId) =>
+    rule.branches
+      .filter((b) => outgoing.some((c) => c.fromPort === port && c.to === targetOf(b.to)))
+      .reduce((sum, b) => sum + b.weight, 0);
+  const t = weight("outT");
+  const f = weight("outF");
+  if (t > 0 && f > 0) return round12(t / (t + f));
+  if (t > 0) return round12(t);
+  if (f > 0) return round12(1 - f);
+  return 0.5;
+}
+
+/** Port of a connection the editor never drew: a router's first branch is "true", the rest "false". */
+function derivedPort(
+  c: C.Connection,
+  from: C.ModelObject | undefined,
+  all: readonly C.Connection[],
+): PortId {
+  if (from?.kind !== "router") return "out";
+  const first =
+    from.rule.kind === "probability"
+      ? from.rule.branches[0]?.to
+      : all.find((x) => x.from === from.id)?.to;
+  return c.to === first ? "outT" : "outF";
+}
+
+function assumptionsOf(
+  o: C.ModelObject,
+  all: readonly C.Assumption[],
+): Partial<Record<string, AssumptionStatus>> {
+  const out: Partial<Record<string, AssumptionStatus>> = {};
+  for (const a of all) {
+    if (a.subject?.objectId !== o.id) continue;
+    out[a.subject.field === undefined ? "" : uiField(o.kind, a.subject.field)] = a.status;
+  }
+  return out;
+}
+
+/** Unplaced blocks: the flow on one row, resource pools on the row below. */
+const FLOW_ROW_Y = 120;
+const POOL_ROW_Y = FLOW_ROW_Y + NODE_H * 2;
+
+function diagramOf(
+  objects: readonly C.ModelObject[],
+  stored: Readonly<Record<string, C.Point>>,
+): Record<string, XY> {
+  const out: Record<string, XY> = {};
+  let flow = 0;
+  let pools = 0;
+  for (const o of objects) {
+    const at = stored[o.id];
+    if (at) out[o.id] = { x: at.x, y: at.y };
+    else if (o.kind === "resourcePool") out[o.id] = { x: COLUMN_STEP * pools++, y: POOL_ROW_Y };
+    else out[o.id] = { x: COLUMN_STEP * flow++, y: FLOW_ROW_Y };
+  }
+  return out;
+}
+
+export function footprintOf(p: C.Placement): Footprint {
+  return { x: p.x, y: p.y, w: p.size.width, d: p.size.depth, rotation: p.rotation };
+}
+
+function floorOf(
+  files: ServerFiles,
+  objects: readonly C.ModelObject[],
+  connections: readonly Connection[],
+): FloorLayout {
+  const editor = files.layout.editor;
+  const footprints: Record<string, Footprint> = {};
+  for (const o of objects) {
+    const p = files.layout.objects[o.id];
+    if (p) footprints[o.id] = footprintOf(p);
+  }
+  const extent = Object.values(footprints).reduce(
+    (acc, f) => ({
+      w: Math.max(acc.w, f.x + Math.max(f.w, f.d) / 2 + 2),
+      d: Math.max(acc.d, f.y + Math.max(f.w, f.d) / 2 + 2),
+    }),
+    { w: 10, d: 10 },
+  );
+  const paths: FloorPath[] = editor
+    ? editor.routes.map((r) => ({
+        id: r.id,
+        name: r.name,
+        from: objectId(r.from),
+        to: objectId(r.to),
+        via: r.via.map((p) => ({ x: p.x, y: p.y })),
+        speed: r.speed,
+      }))
+    : drawnLinkPaths(files, connections);
+  return {
+    width: editor?.floor.width ?? Math.ceil(extent.w),
+    depth: editor?.floor.depth ?? Math.ceil(extent.d),
+    footprints,
+    paths,
+    areas: (editor?.areas ?? []).map((a) => ({
+      id: a.id,
+      name: a.name,
+      x: a.x,
+      y: a.y,
+      w: a.width,
+      d: a.depth,
+    })),
+  };
+}
+
+/** Polylines drawn for transport links, shown as floor routes from the link's feeder to its destination. */
+function drawnLinkPaths(files: ServerFiles, connections: readonly Connection[]): FloorPath[] {
+  const objects = objectsById(files.project);
+  const out: FloorPath[] = [];
+  for (const p of files.layout.paths) {
+    const link = objects.get(p.transportLink);
+    const from = connections.find((c) => c.to === (p.transportLink as string))?.from;
+    const to = connections.find((c) => c.from === (p.transportLink as string))?.to;
+    if (link?.kind !== "transportLink" || from === undefined || to === undefined) continue;
+    const speed =
+      link.travel.kind === "distance"
+        ? link.travel.speed.value * METRES_PER_SECOND_PER_SPEED_UNIT[link.travel.speed.unit]
+        : (lengthOf(p.points) * METRES_PER_LENGTH_UNIT.m) /
+          (msOf(meanOf(link.travel.time)) / 1000 || 1);
+    out.push({
+      id: p.id,
+      name: link.name,
+      from,
+      to,
+      via: p.points.slice(1, -1).map((q) => ({ x: q.x, y: q.y })),
+      speed: round12(speed),
+    });
+  }
+  return out;
+}
+
+const lengthOf = (points: readonly C.Point[]) =>
+  points.slice(1).reduce((sum, q, i) => {
+    const a = points[i];
+    return a ? sum + Math.hypot(q.x - a.x, q.y - a.y) : sum;
+  }, 0);
+
+function show(value: unknown): string {
+  if (value === undefined) return "";
+  if (typeof value === "number" || typeof value === "string") return String(value);
+  if (typeof value === "object" && value !== null && "kind" in value) {
+    const d = value as Record<string, unknown>;
+    const args = Object.entries(d)
+      .filter(([k]) => k !== "kind" && k !== "unit")
+      .map(([, v]) => (Array.isArray(v) ? v.join(", ") : String(v)));
+    return `${String(d.kind)}(${args.join(", ")})${d.unit ? ` ${String(d.unit)}` : ""}`;
+  }
+  return JSON.stringify(value);
+}

@@ -1,0 +1,82 @@
+import { z } from "zod";
+import { EntityTypeId, ObjectId } from "./ids.ts";
+import { STATION_STATES } from "./metrics.ts";
+
+export const ObjectState = z.enum([...STATION_STATES, "idle"]);
+export type ObjectState = z.infer<typeof ObjectState>;
+
+export const EntityActivity = z.enum(["held", "waiting", "processing", "blocked", "moving"]);
+export type EntityActivity = z.infer<typeof EntityActivity>;
+
+/**
+ * Renderer-facing view of the simulation at one instant. Reading it never
+ * changes the simulation. `progress` is the completed fraction of the current
+ * timed activity (processing, travel, delay), otherwise null.
+ */
+export const SimSnapshot = z
+  .object({
+    timeMs: z.number().int().nonnegative(),
+    horizonMs: z.number().int().positive(),
+    eventCount: z.number().int().nonnegative(),
+    finished: z.boolean(),
+    objects: z.record(
+      ObjectId,
+      z
+        .object({
+          state: ObjectState,
+          occupancy: z.number().int().nonnegative(),
+          capacity: z.number().int().positive().nullable(),
+        })
+        .strict(),
+    ),
+    entities: z.array(
+      z
+        .object({
+          id: z.number().int().nonnegative(),
+          type: EntityTypeId,
+          objectId: ObjectId,
+          activity: EntityActivity,
+          progress: z.number().min(0).max(1).nullable(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+export type SimSnapshot = z.infer<typeof SimSnapshot>;
+
+export const TraceKind = z.enum([
+  "arrive",
+  "enter",
+  "start",
+  "finish",
+  "leave",
+  "complete",
+  "scrap",
+  "batch",
+  "split",
+  "fail",
+  "repair",
+  "shiftOn",
+  "shiftOff",
+]);
+export type TraceKind = z.infer<typeof TraceKind>;
+
+export const TraceEntry = z
+  .object({
+    timeMs: z.number().int().nonnegative(),
+    kind: TraceKind,
+    objectId: ObjectId,
+    entityId: z.number().int().nonnegative().nullable(),
+  })
+  .strict();
+export type TraceEntry = z.infer<typeof TraceEntry>;
+
+/** `complete` is false when entries were dropped because the bound was reached. */
+export const Trace = z
+  .object({
+    entries: z.array(TraceEntry),
+    complete: z.boolean(),
+    dropped: z.number().int().nonnegative(),
+  })
+  .strict();
+export type Trace = z.infer<typeof Trace>;

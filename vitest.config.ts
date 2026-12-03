@@ -1,0 +1,7 @@
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  test: {
+    projects: ["packages/*", "apps/server", "apps/cli", "apps/mcp", "apps/web", "apps/desktop"],
+  },
+});

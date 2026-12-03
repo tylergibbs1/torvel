@@ -1,0 +1,27 @@
+appId: dev.unbuilt.desktop
+productName: Unbuilt
+copyright: Apache-2.0
+directories:
+  output: release
+files:
+  - dist/main.mjs
+  - dist/preload.cjs
+  - package.json
+extraResources:
+  - from: dist/server
+    to: server
+  - from: ../web/dist
+    to: web
+asar: true
+mac:
+  category: public.app-category.developer-tools
+  target: [dmg, zip]
+  hardenedRuntime: true
+win:
+  target: [nsis, zip]
+linux:
+  target: [AppImage, deb]
+  category: Development
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true

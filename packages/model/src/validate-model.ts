@@ -1,0 +1,480 @@
+import {
+  type AttributeValue,
+  type Layout,
+  type Model,
+  type ModelObject,
+  polylineLength,
+  type ValidationIssue,
+} from "@unbuilt/contracts";
+import type { TickDistribution } from "@unbuilt/engine";
+import { cycles, type FlowGraph, flowGraph, reachableFrom } from "./graph.ts";
+import { error, warning } from "./issues.ts";
+import { distributionTicks, durationTicks, maxTicks, travelTicks } from "./ticks.ts";
+
+/**
+ * Semantic checks on a schema-valid model. Errors make the model unrunnable;
+ * warnings point at likely mistakes that still allow a run.
+ */
+export function validateModel(model: Model, layout?: Layout): ValidationIssue[] {
+  const graph = flowGraph(model);
+  return [
+    ...duplicateIds(model),
+    ...connectionIssues(model),
+    ...topologyIssues(graph),
+    ...referenceIssues(model),
+    ...routerIssues(model, graph),
+    ...attributeIssues(model),
+    ...durationIssues(model),
+    ...zeroDurationCycles(graph),
+    ...scheduleIssues(model),
+    ...(layout ? layoutIssues(model, layout) : []),
+  ];
+}
+
+function duplicateIds(model: Model): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const check = (what: string, ids: readonly string[]) => {
+    const seen = new Set<string>();
+    for (const id of ids) {
+      if (seen.has(id)) {
+        issues.push(error("duplicate_id", `Duplicate ${what} id "${id}"`, { objectId: id }));
+      }
+      seen.add(id);
+    }
+  };
+  check(
+    "object",
+    model.objects.map((o) => o.id),
+  );
+  check(
+    "entity type",
+    model.entityTypes.map((t) => t.id),
+  );
+  check(
+    "schedule",
+    model.schedules.map((s) => s.id),
+  );
+  check(
+    "connection",
+    model.connections.map((c) => c.id),
+  );
+  check(
+    "assumption",
+    model.assumptions.map((a) => a.id),
+  );
+  return issues;
+}
+
+function connectionIssues(model: Model): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const byId = new Map(model.objects.map((o) => [o.id as string, o]));
+  const pairs = new Set<string>();
+  model.connections.forEach((c, i) => {
+    const path = ["model", "connections", i];
+    const from = byId.get(c.from);
+    const to = byId.get(c.to);
+    if (!from)
+      issues.push(
+        error("unknown_reference", `Connection "${c.id}" starts at unknown object "${c.from}"`, {
+          path,
+        }),
+      );
+    if (!to)
+      issues.push(
+        error("unknown_reference", `Connection "${c.id}" ends at unknown object "${c.to}"`, {
+          path,
+        }),
+      );
+    if (!from || !to) return;
+    const bad = (msg: string) =>
+      issues.push(error("invalid_connection", msg, { objectId: c.from, path }));
+    if (from.kind === "resourcePool" || to.kind === "resourcePool") {
+      bad(`Connection "${c.id}" links resource pool; pools are used by processors, not connected`);
+    } else if (from.kind === "sink")
+      bad(`Connection "${c.id}" leaves sink "${from.id}"; sinks have no outputs`);
+    else if (to.kind === "source")
+      bad(`Connection "${c.id}" enters source "${to.id}"; sources have no inputs`);
+    else if (c.from === c.to) bad(`Connection "${c.id}" connects "${c.from}" to itself`);
+    const key = `${c.from}->${c.to}`;
+    if (pairs.has(key)) bad(`"${c.from}" is connected to "${c.to}" more than once`);
+    pairs.add(key);
+  });
+  return issues;
+}
+
+function topologyIssues(graph: FlowGraph): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const sources: string[] = [];
+  for (const [id, o] of graph.nodes) {
+    if (o.kind === "source") sources.push(id);
+    const outs = graph.outputs.get(id)?.length ?? 0;
+    if (o.kind === "sink") continue;
+    if (outs === 0) {
+      issues.push(
+        error(
+          "unconnected_output",
+          `${label(o)} has no outgoing connection; entities would have nowhere to go`,
+          { objectId: id },
+        ),
+      );
+    } else if (outs > 1 && o.kind !== "router") {
+      issues.push(
+        error(
+          "multiple_outputs",
+          `${label(o)} has ${outs} outgoing connections; use a router to split flow`,
+          { objectId: id },
+        ),
+      );
+    }
+  }
+  if (sources.length === 0 && graph.nodes.size > 0) {
+    issues.push(warning("no_source", "The model has no source, so no entities will be created"));
+  }
+  const reached = reachableFrom(graph, sources);
+  for (const [id, o] of graph.nodes) {
+    if (!reached.has(id)) {
+      issues.push(
+        warning("unreachable", `${label(o)} cannot be reached from any source`, { objectId: id }),
+      );
+    }
+  }
+  return issues;
+}
+
+function referenceIssues(model: Model): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const types = new Set<string>(model.entityTypes.map((t) => t.id));
+  const schedules = new Set<string>(model.schedules.map((s) => s.id));
+  const pools = new Map(
+    model.objects.filter((o) => o.kind === "resourcePool").map((p) => [p.id as string, p]),
+  );
+  const usedPools = new Set<string>();
+  const usedSchedules = new Set<string>();
+  const missingType = (o: ModelObject, t: string, field: string) => {
+    if (!types.has(t)) {
+      issues.push(
+        error(
+          "missing_entity_type",
+          `${label(o)} refers to unknown entity type "${t}" in ${field}`,
+          { objectId: o.id },
+        ),
+      );
+    }
+  };
+  for (const o of model.objects) {
+    if (o.kind === "source") missingType(o, o.entityType, "entityType");
+    if (o.kind === "batch" || o.kind === "split")
+      missingType(o, o.outputEntityType, "outputEntityType");
+    if ((o.kind === "processor" || o.kind === "resourcePool") && o.schedule !== undefined) {
+      usedSchedules.add(o.schedule);
+      if (!schedules.has(o.schedule)) {
+        issues.push(
+          error("unknown_reference", `${label(o)} uses unknown schedule "${o.schedule}"`, {
+            objectId: o.id,
+          }),
+        );
+      }
+    }
+    if (o.kind !== "processor") continue;
+    const seen = new Set<string>();
+    for (const r of o.resources) {
+      usedPools.add(r.pool);
+      const pool = pools.get(r.pool);
+      if (seen.has(r.pool))
+        issues.push(
+          error("unknown_reference", `${label(o)} lists pool "${r.pool}" twice`, {
+            objectId: o.id,
+          }),
+        );
+      seen.add(r.pool);
+      if (pool === undefined) {
+        issues.push(
+          error("unknown_reference", `${label(o)} requires unknown resource pool "${r.pool}"`, {
+            objectId: o.id,
+          }),
+        );
+      } else if (pool.kind === "resourcePool" && r.quantity > pool.capacity) {
+        issues.push(
+          error(
+            "unsatisfiable_resource",
+            `${label(o)} needs ${r.quantity} of "${r.pool}" but the pool has only ${pool.capacity}`,
+            { objectId: o.id },
+          ),
+        );
+      }
+    }
+  }
+  for (const id of pools.keys()) {
+    if (!usedPools.has(id))
+      issues.push(
+        warning("unused", `Resource pool "${id}" is not used by any processor`, { objectId: id }),
+      );
+  }
+  for (const s of model.schedules) {
+    if (!usedSchedules.has(s.id))
+      issues.push(warning("unused", `Schedule "${s.id}" is not used`, { objectId: s.id }));
+  }
+  return issues;
+}
+
+function routerIssues(model: Model, graph: FlowGraph): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  for (const o of model.objects) {
+    if (o.kind !== "router") continue;
+    const outs = new Set(graph.outputs.get(o.id) ?? []);
+    const r = o.rule;
+    const targets: string[] =
+      r.kind === "probability"
+        ? r.branches.map((b) => b.to)
+        : r.kind === "byAttribute"
+          ? [...r.cases.map((c) => c.to), r.default]
+          : r.to;
+    const unique = r.kind === "byAttribute" ? [...new Set(targets)] : targets;
+    if (new Set(unique).size !== unique.length) {
+      issues.push(
+        error("invalid_router", `${label(o)} lists the same target more than once`, {
+          objectId: o.id,
+        }),
+      );
+    }
+    for (const t of new Set(targets)) {
+      if (!outs.has(t)) {
+        issues.push(
+          error(
+            "invalid_router",
+            `${label(o)} routes to "${t}", which is not one of its connected outputs`,
+            { objectId: o.id },
+          ),
+        );
+      }
+    }
+    for (const out of outs) {
+      if (!targets.includes(out)) {
+        issues.push(
+          warning(
+            "invalid_router",
+            `${label(o)} is connected to "${out}" but its rule never chooses it`,
+            { objectId: o.id },
+          ),
+        );
+      }
+    }
+  }
+  return issues;
+}
+
+function attributeIssues(model: Model): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const types = new Map(model.entityTypes.map((t) => [t.id as string, t]));
+  const typeOf = (v: AttributeValue) => (typeof v === "number" ? "number" : "string");
+  for (const o of model.objects) {
+    if (o.kind === "source") {
+      const attrs = types.get(o.entityType)?.attributes ?? {};
+      for (const a of o.assign) {
+        const def = attrs[a.attribute];
+        if (def === undefined) {
+          issues.push(
+            error(
+              "attribute_mismatch",
+              `${label(o)} assigns "${a.attribute}", which entity type "${o.entityType}" does not define`,
+              { objectId: o.id },
+            ),
+          );
+          continue;
+        }
+        const values =
+          a.value.kind === "fixed" ? [a.value.value] : a.value.options.map((x) => x.value);
+        if (values.some((v) => typeOf(v) !== def.type)) {
+          issues.push(
+            error(
+              "attribute_mismatch",
+              `${label(o)} assigns a non-${def.type} value to "${a.attribute}"`,
+              { objectId: o.id },
+            ),
+          );
+        }
+      }
+    }
+    if (o.kind === "router" && o.rule.kind === "byAttribute") {
+      const { attribute, cases } = o.rule;
+      const defs = model.entityTypes
+        .map((t) => t.attributes[attribute])
+        .filter((d) => d !== undefined);
+      if (defs.length === 0) {
+        issues.push(
+          error(
+            "attribute_mismatch",
+            `${label(o)} routes by "${attribute}", which no entity type defines`,
+            { objectId: o.id },
+          ),
+        );
+      } else if (cases.some((c) => !defs.some((d) => d.type === typeOf(c.equals)))) {
+        issues.push(
+          error(
+            "attribute_mismatch",
+            `${label(o)} compares "${attribute}" with a value of the wrong type`,
+            { objectId: o.id },
+          ),
+        );
+      }
+    }
+  }
+  return issues;
+}
+
+/** Converted duration of every timed parameter, for the checks below. */
+export function nodeDurations(o: ModelObject): { field: string; ticks: TickDistribution | null }[] {
+  switch (o.kind) {
+    case "source":
+      return [{ field: "interarrival", ticks: distributionTicks(o.interarrival) }];
+    case "processor":
+      return [
+        { field: "processTime", ticks: distributionTicks(o.processTime) },
+        ...(o.downtime
+          ? [
+              {
+                field: "downtime.timeBetweenFailures",
+                ticks: distributionTicks(o.downtime.timeBetweenFailures),
+              },
+              { field: "downtime.timeToRepair", ticks: distributionTicks(o.downtime.timeToRepair) },
+            ]
+          : []),
+      ];
+    case "delay":
+      return [{ field: "duration", ticks: distributionTicks(o.duration) }];
+    case "transportLink":
+      return [{ field: "travel", ticks: travelTicks(o.travel) }];
+    case "storage":
+      return o.dwell ? [{ field: "dwell", ticks: distributionTicks(o.dwell) }] : [];
+    default:
+      return [];
+  }
+}
+
+function durationIssues(model: Model): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  for (const o of model.objects) {
+    if (o.kind === "source" && durationTicks(o.startAt) === null) {
+      issues.push(
+        error(
+          "unrepresentable_duration",
+          `${label(o)} startAt is too large to represent in ms ticks`,
+          { objectId: o.id },
+        ),
+      );
+    }
+    for (const { field, ticks } of nodeDurations(o)) {
+      if (ticks === null) {
+        issues.push(
+          error(
+            "unrepresentable_duration",
+            `${label(o)} ${field} is too large to represent in ms ticks`,
+            { objectId: o.id },
+          ),
+        );
+      } else if (maxTicks(ticks) === 0) {
+        const fatal = o.kind === "source" || field === "downtime.timeBetweenFailures";
+        const msg = `${label(o)} ${field} is always 0 ms after rounding to whole ticks`;
+        issues.push(
+          fatal
+            ? error("zero_duration", `${msg}; this would create unlimited events at one instant`, {
+                objectId: o.id,
+              })
+            : warning("zero_duration", msg, { objectId: o.id }),
+        );
+      }
+    }
+  }
+  return issues;
+}
+
+/** A cycle in which every object always takes zero time would loop forever at one instant. */
+function zeroDurationCycles(graph: FlowGraph): ValidationIssue[] {
+  const alwaysZero = (o: ModelObject) =>
+    nodeDurations(o)
+      .filter((d) => !d.field.startsWith("downtime"))
+      .every((d) => d.ticks !== null && maxTicks(d.ticks) === 0);
+  return cycles(graph)
+    .filter((comp) =>
+      comp.every((id) => {
+        const o = graph.nodes.get(id);
+        return o !== undefined && alwaysZero(o);
+      }),
+    )
+    .map((comp) =>
+      error(
+        "zero_duration_cycle",
+        `Objects ${comp.map((c) => `"${c}"`).join(" -> ")} form a loop that takes no time; entities could circulate forever`,
+        { objectId: comp[0] ?? "" },
+      ),
+    );
+}
+
+function scheduleIssues(model: Model): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  for (const s of model.schedules) {
+    const cycle = durationTicks(s.cycle);
+    const shifts = s.shifts.map((sh) => ({
+      start: durationTicks(sh.start),
+      end: durationTicks(sh.end),
+    }));
+    const bad = (msg: string) =>
+      issues.push(error("invalid_schedule", `Schedule "${s.id}": ${msg}`, { objectId: s.id }));
+    if (cycle === null || shifts.some((x) => x.start === null || x.end === null)) {
+      bad("a time is too large to represent in ms ticks");
+      continue;
+    }
+    const sorted = (shifts as { start: number; end: number }[])
+      .slice()
+      .sort((a, b) => a.start - b.start);
+    sorted.forEach((x, i) => {
+      if (x.start >= x.end) bad(`shift ${i + 1} must end after it starts`);
+      if (x.end > cycle) bad(`shift ${i + 1} ends after the ${cycle} ms cycle`);
+      const prev = sorted[i - 1];
+      if (prev && x.start < prev.end) bad("shifts overlap");
+    });
+  }
+  return issues;
+}
+
+function layoutIssues(model: Model, layout: Layout): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const byId = new Map(model.objects.map((o) => [o.id as string, o]));
+  for (const id of Object.keys(layout.objects)) {
+    if (!byId.has(id))
+      issues.push(
+        warning("layout_mismatch", `Layout places unknown object "${id}"`, { objectId: id }),
+      );
+  }
+  for (const p of layout.paths) {
+    const link = byId.get(p.transportLink);
+    if (link?.kind !== "transportLink") {
+      issues.push(
+        error(
+          "unknown_reference",
+          `Layout path "${p.id}" is bound to "${p.transportLink}", which is not a transport link`,
+          { objectId: p.transportLink },
+        ),
+      );
+      continue;
+    }
+    if (link.travel.kind !== "distance") continue;
+    const modelMetres =
+      link.travel.distance.value * (link.travel.distance.unit === "mm" ? 0.001 : 1);
+    const drawn = polylineLength(p.points);
+    if (Math.abs(drawn - modelMetres) > 0.01 * modelMetres) {
+      issues.push(
+        warning(
+          "layout_mismatch",
+          `Path "${p.id}" is ${drawn.toFixed(2)} m long but ${label(link)} uses ${modelMetres.toFixed(2)} m; travel time follows the model value`,
+          { objectId: link.id },
+        ),
+      );
+    }
+  }
+  return issues;
+}
+
+function label(o: ModelObject): string {
+  return `${o.kind} "${o.id}"`;
+}

@@ -1,0 +1,24 @@
+export { type CompileResult, compile } from "./compile.ts";
+export {
+  completeExpression,
+  DISTRIBUTION_FUNCTIONS,
+  type ExprOptions,
+  type ExprResult,
+  formatDistribution,
+  formatDuration,
+  parseDistributionExpr,
+  parseDurationExpr,
+} from "./expressions.ts";
+export { hashModel } from "./hash.ts";
+export { type ParseResult, parseLayout, parseProject } from "./parse.ts";
+export { executeRun, type PlanResult, planRun, type RunOutput, type RunPlan } from "./run.ts";
+export {
+  type ResolvedRunSettings,
+  type RunSettingsResult,
+  resolveRunSettings,
+} from "./run-settings.ts";
+export { applyScenario, type ScenarioResult } from "./scenario.ts";
+export { sha256Hex } from "./sha256.ts";
+export { distributionTicks, durationTicks, travelTicks } from "./ticks.ts";
+export { validateModel } from "./validate-model.ts";
+export { type ValidationReport, validateProject } from "./validate-project.ts";

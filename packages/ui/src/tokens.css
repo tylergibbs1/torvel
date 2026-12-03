@@ -1,0 +1,108 @@
+/* Generated from tokens.ts by scripts/gen-tokens.ts. Do not edit. */
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b0b0c;
+  --surface-1: #111113;
+  --surface-2: #17171a;
+  --surface-3: #1e1e22;
+  --line: rgb(255 255 255 / 0.07);
+  --line-strong: rgb(255 255 255 / 0.12);
+  --line-control: #6c6c74;
+  --text: #ededef;
+  --text-muted: #9a9aa2;
+  --text-faint: #86868e;
+  --brand: #ff6b2c;
+  --brand-fg: #160700;
+  --brand-soft: rgb(255 107 44 / 0.14);
+  --brand-text: #ff6b2c;
+  --run: #2fbf71;
+  --run-hover: #38cf7d;
+  --run-fg: #03140a;
+  --danger: #ff5c7a;
+  --danger-soft: rgb(255 92 122 / 0.14);
+  --success: #4ade80;
+  --warning: #f5b83d;
+  --hover: rgb(255 255 255 / 0.045);
+  --active: rgb(255 255 255 / 0.08);
+  --scrim: rgb(0 0 0 / 0.45);
+  --grid-dot: rgb(255 255 255 / 0.09);
+  --grid-minor: rgb(255 255 255 / 0.035);
+  --grid-major: rgb(255 255 255 / 0.08);
+  --state-busy: #4ade80;
+  --state-idle: #6c6c74;
+  --state-blocked: #f5b83d;
+  --state-starved: #60a5fa;
+  --state-down: #ff5c7a;
+  --state-setup: #c4b5fd;
+  --state-off-shift: #a1a1aa;
+  --series-1: #9a9aa2;
+  --series-2: #2dd4bf;
+  --series-3: #e879f9;
+  --series-4: #ededef;
+  --shadow-float-value: 0 0 0 1px rgb(255 255 255 / 0.06), 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 4px 12px -4px rgb(0 0 0 / 0.5);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f4f2;
+  --surface-1: #fafaf9;
+  --surface-2: #f2f2f0;
+  --surface-3: #e8e8e5;
+  --line: rgb(17 17 19 / 0.08);
+  --line-strong: rgb(17 17 19 / 0.14);
+  --line-control: #808088;
+  --text: #111113;
+  --text-muted: #4b4b52;
+  --text-faint: #66666e;
+  --brand: #cf4802;
+  --brand-fg: #ffffff;
+  --brand-soft: rgb(207 72 2 / 0.12);
+  --brand-text: #af3c03;
+  --run: #15803d;
+  --run-hover: #166534;
+  --run-fg: #ffffff;
+  --danger: #9f1239;
+  --danger-soft: rgb(159 18 57 / 0.1);
+  --success: #166534;
+  --warning: #8a5300;
+  --hover: rgb(17 17 19 / 0.04);
+  --active: rgb(17 17 19 / 0.07);
+  --scrim: rgb(17 17 19 / 0.25);
+  --grid-dot: rgb(17 17 19 / 0.14);
+  --grid-minor: rgb(17 17 19 / 0.045);
+  --grid-major: rgb(17 17 19 / 0.1);
+  --state-busy: #15803d;
+  --state-idle: #808088;
+  --state-blocked: #a16207;
+  --state-starved: #1d4ed8;
+  --state-down: #e11d48;
+  --state-setup: #8b5cf6;
+  --state-off-shift: #52525b;
+  --series-1: #4b4b52;
+  --series-2: #0891b2;
+  --series-3: #a21caf;
+  --series-4: #111113;
+  --shadow-float-value: 0 0 0 1px rgb(17 17 19 / 0.08), 0 12px 32px -8px rgb(17 17 19 / 0.18), 0 4px 12px -4px rgb(17 17 19 / 0.1);
+}
+
+@theme {
+  --text-11: 11px;
+  --text-11--line-height: 16px;
+  --text-12: 12px;
+  --text-12--line-height: 16px;
+  --text-13: 13px;
+  --text-13--line-height: 20px;
+  --text-15: 15px;
+  --text-15--line-height: 20px;
+  --text-20: 20px;
+  --text-20--line-height: 28px;
+  --text-20--letter-spacing: -0.01em;
+  --text-32: 32px;
+  --text-32--line-height: 36px;
+  --text-32--letter-spacing: -0.02em;
+  --text-56: 56px;
+  --text-56--line-height: 56px;
+  --text-56--letter-spacing: -0.03em;
+}

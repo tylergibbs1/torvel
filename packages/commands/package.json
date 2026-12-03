@@ -1,0 +1,20 @@
+{
+  "name": "@unbuilt/commands",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./src/index.ts",
+    "./wire": "./src/wire.ts"
+  },
+  "dependencies": {
+    "@unbuilt/contracts": "workspace:*",
+    "@unbuilt/engine": "workspace:*",
+    "@unbuilt/fixtures": "workspace:*",
+    "@unbuilt/model": "workspace:*",
+    "@unbuilt/persistence": "workspace:*",
+    "zod": "^4.6.7",
+    "@unbuilt/experiments": "workspace:*"
+  }
+}

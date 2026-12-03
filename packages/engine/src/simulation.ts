@@ -1,0 +1,465 @@
+import {
+  type EntityTypeId,
+  type EntityTypeMetrics,
+  MAX_SERIES_BUCKETS,
+  type ObjectId,
+  type ObjectMetrics,
+  type ReplicationResult,
+  type SimSnapshot,
+  type Trace,
+  type TraceKind,
+  UnbuiltError,
+} from "@unbuilt/contracts";
+import {
+  type Dispatchable,
+  type EntityView,
+  Phase,
+  type SimContext,
+  type SimEvent,
+} from "./context.ts";
+import type { EngineModel, EngineNode } from "./engine-model.ts";
+import type { Entity } from "./entity.ts";
+import { EventHeap } from "./heap.ts";
+import { BatchNode } from "./nodes/batch.ts";
+import { type FlowNode, MS_TO_S } from "./nodes/flow-node.ts";
+import { PoolRuntime } from "./nodes/pool.ts";
+import { ProcessorNode } from "./nodes/processor.ts";
+import { QueueNode } from "./nodes/queue.ts";
+import { RouterNode } from "./nodes/router.ts";
+import { ScheduleRuntime } from "./nodes/schedule.ts";
+import { SinkNode } from "./nodes/sink.ts";
+import { SourceNode } from "./nodes/source.ts";
+import { SplitNode } from "./nodes/split.ts";
+import { TimedBufferNode } from "./nodes/timed-buffer.ts";
+import { type Pcg32, substream } from "./rng.ts";
+import { BucketSeries } from "./stats.ts";
+import { SystemStats } from "./system-stats.ts";
+import { TraceRecorder } from "./trace-recorder.ts";
+
+export const DEFAULT_MAX_EVENTS_PER_INSTANT = 100_000;
+
+export interface SimulationOptions {
+  /** Replication seed, 0..2^32-1. */
+  readonly seed: number;
+  /** Ticks; events at t >= horizon are never processed. */
+  readonly horizon: number;
+  /** Ticks; statistics reset at this time. Default 0. */
+  readonly warmup?: number;
+  /** Replication index reported in results. Default 0. */
+  readonly replication?: number;
+  /** Record up to this many trace entries. Default: no trace. */
+  readonly traceLimit?: number;
+  /** Report time-weighted WIP in this many equal buckets of [warmup, horizon). Default: none. */
+  readonly wipBuckets?: number;
+  /** Livelock bound: events allowed at one instant before failing. */
+  readonly maxEventsPerInstant?: number;
+}
+
+export interface CancellationControl {
+  readonly isCancelled: () => boolean;
+  /** Check the flag every this many events. Default 10 000. */
+  readonly checkEvery?: number;
+}
+
+/**
+ * One replication of a model, advanced by events. Observing it (snapshot,
+ * results, trace) never changes its course, so animation cannot affect results.
+ */
+export interface Simulation {
+  /** Current simulation time in ticks. */
+  readonly now: number;
+  readonly horizon: number;
+  readonly eventCount: number;
+  readonly finished: boolean;
+  /** Process the next event. Returns false (and moves the clock to the horizon) when none remain before it. */
+  step(): boolean;
+  /** Process every event with t < min(time, horizon), then set the clock to that time. */
+  advanceTo(time: number): void;
+  /** Run to the horizon, or until cancelled. */
+  runToHorizon(control?: CancellationControl): "completed" | "cancelled";
+  snapshot(): SimSnapshot;
+  /** Metrics over [warmup, now]. */
+  results(status?: "completed" | "cancelled"): ReplicationResult;
+  trace(): Trace | null;
+}
+
+export function createSimulation(model: EngineModel, options: SimulationOptions): Simulation {
+  return new SimulationImpl(model, options);
+}
+
+function checkOptions(o: SimulationOptions): void {
+  const bad = (msg: string) => {
+    throw new UnbuiltError("invalid_input", msg);
+  };
+  if (!Number.isInteger(o.seed) || o.seed < 0 || o.seed > 0xffff_ffff) bad("seed must be a uint32");
+  if (!Number.isSafeInteger(o.horizon) || o.horizon <= 0)
+    bad("horizon must be a positive integer tick count");
+  const w = o.warmup ?? 0;
+  if (!Number.isSafeInteger(w) || w < 0 || w >= o.horizon)
+    bad("warmup must be an integer in [0, horizon)");
+  const b = o.wipBuckets;
+  if (b !== undefined && (!Number.isInteger(b) || b < 1 || b > MAX_SERIES_BUCKETS))
+    bad(`wipBuckets must be an integer in [1, ${MAX_SERIES_BUCKETS}]`);
+}
+
+class SimulationImpl implements Simulation, SimContext {
+  now = 0;
+  eventCount = 0;
+  finished = false;
+  readonly horizon: number;
+  readonly system: SystemStats;
+  private seq = 0;
+  private nextEntityId = 0;
+  private readonly heap = new EventHeap<SimEvent>();
+  private readonly warmup: number;
+  private warmedUp = false;
+  private readonly nodes: FlowNode[];
+  private readonly pools: PoolRuntime[];
+  private readonly schedules: ScheduleRuntime[];
+  private readonly tracer: TraceRecorder | null;
+  private readonly wipSeries: BucketSeries | null;
+  private readonly maxPerInstant: number;
+  private instant = -1;
+  private instantCount = 0;
+  private readonly recentOwners: string[] = new Array(1024);
+
+  private readonly model: EngineModel;
+  private readonly options: SimulationOptions;
+
+  constructor(model: EngineModel, options: SimulationOptions) {
+    this.model = model;
+    this.options = options;
+    checkOptions(options);
+    this.horizon = options.horizon;
+    this.warmup = options.warmup ?? 0;
+    this.maxPerInstant = options.maxEventsPerInstant ?? DEFAULT_MAX_EVENTS_PER_INSTANT;
+    this.tracer = options.traceLimit === undefined ? null : new TraceRecorder(options.traceLimit);
+    this.system = new SystemStats(model.entityTypes.length);
+    this.wipSeries =
+      options.wipBuckets === undefined
+        ? null
+        : new BucketSeries(this.warmup, this.horizon, options.wipBuckets);
+    this.schedules = model.schedules.map((s) => new ScheduleRuntime(this, s));
+    this.pools = model.pools.map((p) => new PoolRuntime(this, p));
+    this.nodes = model.nodes.map((n, i) => this.buildNode(n, i));
+    this.wire();
+    for (const s of this.schedules) s.start();
+    for (const n of this.nodes) n.start();
+  }
+
+  private buildNode(n: EngineNode, index: number): FlowNode {
+    switch (n.kind) {
+      case "source":
+        return new SourceNode(this, n);
+      case "sink":
+        return new SinkNode(this, n);
+      case "queue":
+        return new QueueNode(this, n);
+      case "processor":
+        return new ProcessorNode(this, n, this.pools);
+      case "router":
+        return new RouterNode(this, index, n);
+      case "batch":
+        return new BatchNode(this, n);
+      case "split":
+        return new SplitNode(this, n);
+      case "delay":
+        return new TimedBufferNode(this, n.id, "delay", n.duration, n.capacity);
+      case "transportLink":
+        return new TimedBufferNode(this, n.id, "transportLink", n.travel, n.capacity);
+      case "storage":
+        return new TimedBufferNode(this, n.id, "storage", n.dwell, n.capacity);
+    }
+  }
+
+  private wire(): void {
+    const resolve = (i: number): FlowNode => {
+      const node = this.nodes[i];
+      if (node === undefined)
+        throw new UnbuiltError("invalid_input", `node index ${i} out of range`);
+      return node;
+    };
+    this.model.nodes.forEach((spec, i) => {
+      const node = resolve(i);
+      if (node instanceof RouterNode) node.connectTargets(resolve);
+      else if ("next" in spec) node.connect(resolve(spec.next));
+    });
+    this.model.nodes.forEach((spec, i) => {
+      const node = this.nodes[i];
+      if (spec.kind === "processor" && node instanceof ProcessorNode && spec.schedule !== null) {
+        this.schedules[spec.schedule]?.subscribe(node);
+      }
+    });
+    this.model.pools.forEach((spec, i) => {
+      const pool = this.pools[i];
+      if (pool && spec.schedule !== null) this.schedules[spec.schedule]?.subscribe(pool);
+    });
+  }
+
+  // ---------------------------------------------------------------- SimContext
+
+  schedule(delay: number, phase: Phase, owner: string, fire: () => void): SimEvent {
+    const ev: SimEvent = {
+      time: this.now + delay,
+      phase,
+      seq: this.seq++,
+      cancelled: false,
+      owner,
+      fire,
+    };
+    this.heap.push(ev);
+    return ev;
+  }
+
+  requestDispatch(node: Dispatchable): void {
+    if (node.dispatchPending) return;
+    node.dispatchPending = true;
+    this.schedule(0, Phase.Dispatch, node.id, () => {
+      node.dispatchPending = false;
+      node.dispatch();
+    });
+  }
+
+  stream(objectId: ObjectId, purpose: string): Pcg32 {
+    return substream(this.options.seed, objectId, purpose);
+  }
+
+  createEntity(type: number, createdAt: number, members: readonly Entity[] = []): Entity {
+    const attrs = this.model.entityTypes[type]?.attributes.map((a) => a.default) ?? [];
+    this.system.wip.add(this.now, 1);
+    return {
+      id: this.nextEntityId++,
+      type,
+      createdAt,
+      attrs,
+      members,
+      enteredAt: this.now,
+      routes: null,
+    };
+  }
+
+  retire(_e: Entity): void {
+    this.system.wip.add(this.now, -1);
+  }
+
+  record(kind: TraceKind, objectId: ObjectId, entity: Entity | null): void {
+    this.tracer?.record({ timeMs: this.now, kind, objectId, entityId: entity?.id ?? null });
+  }
+
+  // ---------------------------------------------------------------- execution
+
+  private processNext(limit: number): boolean {
+    for (;;) {
+      const ev = this.heap.peek();
+      if (ev === undefined || ev.time >= limit) return false;
+      this.heap.pop();
+      if (ev.cancelled) continue;
+      this.moveClock(ev.time);
+      if (ev.time === this.instant) {
+        if (++this.instantCount > this.maxPerInstant) this.livelock();
+      } else {
+        this.instant = ev.time;
+        this.instantCount = 1;
+      }
+      this.recentOwners[this.eventCount & 1023] = ev.owner;
+      this.eventCount++;
+      ev.fire();
+      return true;
+    }
+  }
+
+  private moveClock(t: number): void {
+    this.wipSeries?.add(this.now, t, this.system.wip.current);
+    if (!this.warmedUp && t >= this.warmup) {
+      this.warmedUp = true;
+      this.system.reset(this.warmup);
+      for (const n of this.nodes) n.resetStats(this.warmup);
+      for (const p of this.pools) p.resetStats(this.warmup);
+    }
+    this.now = t;
+  }
+
+  private livelock(): never {
+    const counts = new Map<string, number>();
+    for (const o of this.recentOwners) if (o !== undefined) counts.set(o, (counts.get(o) ?? 0) + 1);
+    const top = [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([id, n]) => `${id} (${n})`)
+      .join(", ");
+    throw new UnbuiltError(
+      "livelock",
+      `Livelock: more than ${this.maxPerInstant} events at t=${this.now} ms without the clock advancing. ` +
+        `Check for a loop of zero-duration objects. Most active recently: ${top}.`,
+    );
+  }
+
+  private finish(): void {
+    this.moveClock(this.horizon);
+    this.finished = true;
+  }
+
+  step(): boolean {
+    if (this.finished) return false;
+    if (this.processNext(this.horizon)) return true;
+    this.finish();
+    return false;
+  }
+
+  advanceTo(time: number): void {
+    if (time < this.now) {
+      throw new UnbuiltError(
+        "invalid_input",
+        `cannot advance backwards from ${this.now} to ${time}`,
+      );
+    }
+    const limit = Math.min(time, this.horizon);
+    while (this.processNext(limit));
+    if (limit === this.horizon) this.finish();
+    else this.moveClock(limit);
+  }
+
+  runToHorizon(control?: CancellationControl): "completed" | "cancelled" {
+    if (control === undefined) {
+      while (this.processNext(this.horizon));
+    } else {
+      const every = control.checkEvery ?? 10_000;
+      let n = 0;
+      while (this.processNext(this.horizon)) {
+        if (++n >= every) {
+          n = 0;
+          if (control.isCancelled()) return "cancelled";
+        }
+      }
+    }
+    this.finish();
+    return "completed";
+  }
+
+  // ---------------------------------------------------------------- observation
+
+  private views(): EntityView[] {
+    const out: EntityView[] = [];
+    for (const n of this.nodes) n.contents(out);
+    return out;
+  }
+
+  private typeId(type: number): EntityTypeId {
+    const t = this.model.entityTypes[type];
+    if (t === undefined) throw new UnbuiltError("internal", `unknown entity type index ${type}`);
+    return t.id;
+  }
+
+  snapshot(): SimSnapshot {
+    const objects: SimSnapshot["objects"] = {};
+    for (const n of this.nodes) {
+      objects[n.id] = { state: n.state(), occupancy: n.occupancyNow, capacity: n.capacity() };
+    }
+    for (const p of this.pools) {
+      objects[p.id] = { state: p.state(), occupancy: p.inUseNow, capacity: p.spec.capacity };
+    }
+    const entities: SimSnapshot["entities"] = [];
+    this.nodes.forEach((n) => {
+      const views: EntityView[] = [];
+      n.contents(views);
+      for (const v of views) {
+        entities.push({
+          id: v.entity.id,
+          type: this.typeId(v.entity.type),
+          objectId: n.id,
+          activity: v.activity,
+          progress: v.progress === null ? null : Math.min(1, Math.max(0, v.progress)),
+        });
+      }
+    });
+    return {
+      timeMs: this.now,
+      horizonMs: this.horizon,
+      eventCount: this.eventCount,
+      finished: this.finished,
+      objects,
+      entities,
+    };
+  }
+
+  results(
+    status: "completed" | "cancelled" = this.finished ? "completed" : "cancelled",
+  ): ReplicationResult {
+    const now = this.now;
+    const start = this.warmedUp ? this.warmup : 0;
+    const windowMs = now - start;
+    const sys = this.system;
+
+    const unfinished = this.model.entityTypes.map(() => ({ n: 0, ageSum: 0 }));
+    const live = this.views();
+    for (const v of live) {
+      const u = unfinished[v.entity.type];
+      if (u) {
+        u.n++;
+        u.ageSum += now - v.entity.createdAt;
+      }
+    }
+    const entityTypes: Record<EntityTypeId, EntityTypeMetrics> = {};
+    this.model.entityTypes.forEach((t, i) => {
+      const cycle = sys.cycleTime[i];
+      const u = unfinished[i] ?? { n: 0, ageSum: 0 };
+      entityTypes[t.id] = {
+        completed: cycle?.count ?? 0,
+        cycleTime: cycle?.stat(MS_TO_S) ?? null,
+        unfinished: u.n,
+        unfinishedMeanAgeSeconds: u.n > 0 ? (u.ageSum / u.n) * MS_TO_S : null,
+      };
+    });
+
+    const objects: Record<ObjectId, ObjectMetrics> = {};
+    for (const n of this.nodes) objects[n.id] = n.metrics(now, windowMs);
+    for (const p of this.pools) objects[p.id] = p.metrics(now, windowMs);
+
+    const inSystemAtEnd = live.length;
+    const conservation = {
+      inSystemAtStart: sys.inSystemAtStart,
+      arrivals: sys.arrivals,
+      created: sys.created,
+      completions: sys.completions,
+      scrapped: sys.scrapped,
+      consumed: sys.consumed,
+      inSystemAtEnd,
+      balanced:
+        sys.inSystemAtStart + sys.arrivals + sys.created ===
+          sys.completions + sys.scrapped + sys.consumed + inSystemAtEnd &&
+        inSystemAtEnd === sys.inSystem,
+    };
+
+    return {
+      replication: this.options.replication ?? 0,
+      seed: this.options.seed,
+      status,
+      window: { startSeconds: start * MS_TO_S, endSeconds: now * MS_TO_S },
+      eventCount: this.eventCount,
+      system: {
+        arrivals: sys.arrivals,
+        completions: sys.completions,
+        scrapped: sys.scrapped,
+        throughputPerHour: windowMs > 0 ? (sys.completions / windowMs) * 3_600_000 : null,
+        wip: sys.wip.stat(now),
+        queueWait: sys.queueWait.stat(MS_TO_S),
+      },
+      conservation,
+      entityTypes,
+      objects,
+      ...(this.wipSeries === null
+        ? {}
+        : {
+            wipSeries: {
+              startSeconds: this.warmup * MS_TO_S,
+              bucketSeconds: this.wipSeries.bucketWidth * MS_TO_S,
+              means: this.wipSeries.means(),
+            },
+          }),
+    };
+  }
+
+  trace(): Trace | null {
+    return this.tracer?.toTrace() ?? null;
+  }
+}

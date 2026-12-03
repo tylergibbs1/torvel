@@ -1,0 +1,142 @@
+{
+  "button": {
+    "name": "Button",
+    "what": "A labelled action. Variants carry meaning: run starts simulation, primary commits, danger destroys.",
+    "usage": "One primary or run button per surface. Pair destructive actions with undo rather than confirmation.",
+    "do": "Use the run variant only for starting or resuming a simulation.",
+    "dont": "Don't render a raw <button>; use Button, IconButton or Pressable."
+  },
+  "iconButton": {
+    "name": "IconButton",
+    "what": "A square icon-only action with a required accessible label.",
+    "usage": "Toolbars and dense headers. Wrap in Tooltip so the label is visible on hover.",
+    "do": "Give every icon button a label that names the action.",
+    "dont": "Don't use an icon button for an action that has no widely understood icon."
+  },
+  "pressable": {
+    "name": "Pressable",
+    "what": "Clickable rows, tiles, chips, links and triggers that are not standard buttons.",
+    "usage": "List rows in Problems, palette tiles, chips that select an object.",
+    "do": "Pick the variant that matches the surface; add a data-handle.",
+    "dont": "Don't restyle it with arbitrary values; add a variant to the kit instead."
+  },
+  "input": {
+    "name": "Input",
+    "what": "Single-line text entry in field, bare, inline and compact appearances.",
+    "usage": "Field for forms, bare for the command palette, inline for titles, compact for canvas rename.",
+    "do": "Always pass aria-label or an associated Field label.",
+    "dont": "Don't validate deep inside a handler; parse at commit and show the error under the field."
+  },
+  "numberInput": {
+    "name": "NumberInput",
+    "what": "Numeric entry with arrow-key stepping and a unit slot. Invalid drafts never reach onChange.",
+    "usage": "Every numeric model parameter. Put the unit in the unit slot, not the label.",
+    "do": "Set min, max and integer so invalid values are impossible to commit.",
+    "dont": "Don't clamp silently; show the draft as invalid."
+  },
+  "select": {
+    "name": "Select",
+    "what": "Choose one option from a short list.",
+    "usage": "Fewer than about 12 options. Use the ghost appearance in toolbars.",
+    "do": "Keep option labels short and parallel.",
+    "dont": "Don't use a select for two options; use SegmentedControl or Switch."
+  },
+  "segmented": {
+    "name": "SegmentedControl",
+    "what": "Two to four mutually exclusive modes, all visible at once.",
+    "usage": "View modes (perspective or orthographic), definition modes (rate or interarrival).",
+    "do": "Use arrow keys to move between segments.",
+    "dont": "Don't use it for actions; segments change state."
+  },
+  "switch": {
+    "name": "Switch",
+    "what": "An immediate on or off setting.",
+    "usage": "Enabling a model feature such as downtime.",
+    "do": "Label what turns on, not the current state.",
+    "dont": "Don't use a switch when the change needs a separate save step."
+  },
+  "badge": {
+    "name": "Badge",
+    "what": "A small status or category label with text-role tones (success, warning, danger, accent).",
+    "usage": "Assumption status, agent scopes, problem counts.",
+    "do": "Pick the tone by meaning; block states use StatusDot, not a badge tone.",
+    "dont": "Don't use a badge as a heading or as decoration."
+  },
+  "statusDot": {
+    "name": "StatusDot",
+    "what": "The live state of a block as a coloured shape: busy, idle, blocked, starved, down, setup or off shift.",
+    "usage": "Next to a block name in the tree, canvas and 3D labels. Pair every surface that shows states with a StateLegend.",
+    "do": "Pass the localised state name as the label. Pulse only for states that need attention while running.",
+    "dont": "Don't show a state by colour alone or invent colours for states; extend the state tokens and shapes."
+  },
+  "kbd": {
+    "name": "Shortcut",
+    "what": "A keyboard shortcut written in keymap notation and rendered per platform.",
+    "usage": "Tooltips, menus, the command palette.",
+    "do": "Read the key from the active keymap, not a literal.",
+    "dont": "Don't show shortcuts that the active profile doesn't bind."
+  },
+  "tooltip": {
+    "name": "Tooltip",
+    "what": "A short label shown on hover or focus, with an optional shortcut.",
+    "usage": "Icon buttons, and disabled controls where it explains why.",
+    "do": "Show the disabled reason on disabled commands.",
+    "dont": "Don't hide essential information in a tooltip."
+  },
+  "tabs": {
+    "name": "Tabs",
+    "what": "Switch between peer views in one region.",
+    "usage": "Centre views and the bottom dock.",
+    "do": "Keep tab labels to one or two words.",
+    "dont": "Don't nest tabs inside tabs."
+  },
+  "meter": {
+    "name": "Meter",
+    "what": "A segmented gauge for a 0 to 1 value, in the instrument style.",
+    "usage": "Utilization and queue fill.",
+    "do": "Give it a label that says what is measured.",
+    "dont": "Don't use it for progress over time; use a progress bar."
+  },
+  "stat": {
+    "name": "Stat",
+    "what": "A large KPI value with unit and supporting detail.",
+    "usage": "Run cells in the dock and result summaries.",
+    "do": "Keep the unit separate from the value.",
+    "dont": "Don't put more than five stats in a row."
+  },
+  "section": {
+    "name": "Section and Field",
+    "what": "Collapsible property groups with a fixed label column.",
+    "usage": "The properties panel and settings forms.",
+    "do": "Put assumption chips in the section aside.",
+    "dont": "Don't mix label columns of different widths in one panel."
+  },
+  "tree": {
+    "name": "Tree",
+    "what": "An ARIA tree with keyboard navigation and multi-select.",
+    "usage": "Project explorer.",
+    "do": "Put live state in the meta slot.",
+    "dont": "Don't make group rows selectable."
+  },
+  "menu": {
+    "name": "Menu, ContextMenu",
+    "what": "A list of commands opened from a trigger or a right-click, built on shadcn DropdownMenu and ContextMenu.",
+    "usage": "Build entries from CommandSpec so labels, shortcuts and disabled states match the toolbar and the command palette.",
+    "do": "Mark destructive entries with danger and keep them last, after a separator.",
+    "dont": "Don't put settings or forms in a menu; use a Popover."
+  },
+  "dialog": {
+    "name": "Dialog",
+    "what": "A modal surface for focused tasks such as the command palette or the shortcuts sheet, built on shadcn Dialog.",
+    "usage": "Always pass a title, even when it is hidden. Close on Escape and return focus to the trigger.",
+    "do": "Use placement top for search-style dialogs.",
+    "dont": "Don't use a dialog to confirm an action that undo can reverse."
+  },
+  "popover": {
+    "name": "Popover",
+    "what": "A non-modal floating panel anchored to a trigger, built on shadcn Popover.",
+    "usage": "Small editors and details that belong to one control.",
+    "do": "Keep the content short and dismissible with Escape.",
+    "dont": "Don't nest popovers."
+  }
+}

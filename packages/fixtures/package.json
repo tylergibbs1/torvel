@@ -1,0 +1,19 @@
+{
+  "name": "@unbuilt/fixtures",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@unbuilt/contracts": "workspace:*",
+    "@unbuilt/engine": "workspace:*",
+    "@unbuilt/model": "workspace:*"
+  },
+  "files": [
+    "src",
+    "samples"
+  ]
+}

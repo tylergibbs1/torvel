@@ -1,0 +1,438 @@
+import { z } from "zod";
+import { ErrorInfo } from "./errors.ts";
+import { EntityTypeId, ObjectId, ScenarioId, ScenarioRef } from "./ids.ts";
+import { MAX_SERIES_BUCKETS, type StationState } from "./metrics.ts";
+import { RunManifest, RunStatus, Seed, SeedPolicy } from "./run.ts";
+import { ParameterPatch } from "./scenario.ts";
+import { Duration, PositiveDuration } from "./units.ts";
+import { ValidationIssue } from "./validation.ts";
+
+/** Most candidates one experiment may evaluate, grid and explicit together. */
+export const MAX_EXPERIMENT_CANDIDATES = 1000;
+/** Most replications one experiment may run across all arms. */
+export const MAX_EXPERIMENT_RUNS = 250_000;
+/** Most WIP series points one experiment may store (runs x buckets). */
+export const MAX_EXPERIMENT_SERIES_POINTS = 2_000_000;
+
+export const SYSTEM_METRICS = [
+  "arrivals",
+  "completions",
+  "scrapped",
+  "throughputPerHour",
+  "wipMean",
+  "wipMax",
+  "queueWaitMean",
+] as const;
+/** Fraction of the observation window a station spent in each state (processors only). */
+export const STATE_FRACTION_METRICS = {
+  busy: "busyFraction",
+  blocked: "blockedFraction",
+  starved: "starvedFraction",
+  waitingResource: "waitingResourceFraction",
+  down: "downFraction",
+  offShift: "offShiftFraction",
+} as const satisfies Record<StationState, `${string}Fraction`>;
+
+export const OBJECT_METRICS = [
+  ...Object.values(STATE_FRACTION_METRICS),
+  "entered",
+  "exited",
+  "occupancyMean",
+  "occupancyMax",
+  "timeInObjectMean",
+  "utilizationCalendar",
+  "utilizationScheduledAvailable",
+] as const;
+export const ENTITY_TYPE_METRICS = ["completed", "cycleTimeMean", "unfinished"] as const;
+
+/** One scalar read from each replication's result. */
+export const MetricRef = z.discriminatedUnion("scope", [
+  z.object({ scope: z.literal("system"), metric: z.enum(SYSTEM_METRICS) }).strict(),
+  z
+    .object({ scope: z.literal("object"), objectId: ObjectId, metric: z.enum(OBJECT_METRICS) })
+    .strict(),
+  z
+    .object({
+      scope: z.literal("entityType"),
+      entityTypeId: EntityTypeId,
+      metric: z.enum(ENTITY_TYPE_METRICS),
+    })
+    .strict(),
+]);
+export type MetricRef = z.infer<typeof MetricRef>;
+
+/** Stable column name of a metric, e.g. `object.proc_cutting.utilizationCalendar`. */
+export function metricKey(ref: MetricRef): string {
+  switch (ref.scope) {
+    case "system":
+      return `system.${ref.metric}`;
+    case "object":
+      return `object.${ref.objectId}.${ref.metric}`;
+    case "entityType":
+      return `entityType.${ref.entityTypeId}.${ref.metric}`;
+  }
+}
+
+export const Objective = z
+  .object({ metric: MetricRef, direction: z.enum(["maximize", "minimize"]) })
+  .strict();
+export type Objective = z.infer<typeof Objective>;
+
+/** Bounds a metric's mean across replications; judged on the mean's 95% interval. */
+export const Constraint = z
+  .object({ metric: MetricRef, op: z.enum(["<=", "<", ">=", ">"]), threshold: z.number().finite() })
+  .strict();
+export type Constraint = z.infer<typeof Constraint>;
+
+/**
+ * An alternative: a project scenario plus extra patches. With patches, `id`
+ * becomes the id of a derived scenario, so it must not name a project scenario.
+ */
+export const Candidate = z
+  .object({
+    id: ScenarioId,
+    label: z.string().trim().min(1).max(120).optional(),
+    scenario: ScenarioRef.default("baseline"),
+    patches: z.array(ParameterPatch).default([]),
+  })
+  .strict();
+export type Candidate = z.infer<typeof Candidate>;
+
+export const GridFactor = z
+  .object({
+    objectId: ObjectId,
+    path: z.array(z.string().min(1)).min(1),
+    values: z.array(z.json()).min(1).max(MAX_EXPERIMENT_CANDIDATES),
+  })
+  .strict()
+  .refine((f) => f.path[0] !== "id" && f.path[0] !== "kind", {
+    message: "grid factors cannot change an object's id or kind",
+    path: ["path"],
+  });
+export type GridFactor = z.infer<typeof GridFactor>;
+
+/** Full factorial over the factors' values, applied on top of `scenario`. */
+export const GridSearch = z
+  .object({
+    idPrefix: z
+      .string()
+      .regex(/^[a-z][a-z0-9_]{0,47}$/, "idPrefix must be a lowercase slug of at most 48 chars")
+      .default("grid"),
+    scenario: ScenarioRef.default("baseline"),
+    factors: z.array(GridFactor).min(1).max(8),
+    maxCandidates: z.number().int().min(1).max(MAX_EXPERIMENT_CANDIDATES).default(100),
+  })
+  .strict();
+export type GridSearch = z.infer<typeof GridSearch>;
+
+/** Id of the grid candidate at `index` (0-based, factorial order, last factor fastest). */
+export function gridCandidateId(prefix: string, index: number): string {
+  return `${prefix}_${index + 1}`;
+}
+
+/** Number of grid candidates; computed without expanding the grid. */
+export function gridSize(grid: Pick<GridSearch, "factors">): number {
+  return grid.factors.reduce((n, f) => n * f.values.length, 1);
+}
+
+export const ExperimentDefinition = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    description: z.string().max(4000).optional(),
+    baseline: ScenarioRef.default("baseline"),
+    candidates: z.array(Candidate).default([]),
+    grid: GridSearch.optional(),
+    horizon: PositiveDuration,
+    warmup: Duration.default({ value: 0, unit: "s" }),
+    replications: z.number().int().min(1).max(10_000),
+    /** Every arm runs the same seed list (common random numbers). */
+    seedPolicy: SeedPolicy.default({ kind: "sequential", baseSeed: 1 }),
+    /** Ranked lexicographically in the order listed. */
+    objectives: z.array(Objective).default([]),
+    constraints: z.array(Constraint).default([]),
+    /** Extra metrics to report; objective and constraint metrics are always reported. */
+    metrics: z.array(MetricRef).default([]),
+    /** Record time-weighted WIP in equal buckets of the observation window. */
+    wipSeries: z
+      .object({ buckets: z.number().int().min(1).max(MAX_SERIES_BUCKETS) })
+      .strict()
+      .optional(),
+  })
+  .strict()
+  .superRefine((d, ctx) => {
+    if (d.seedPolicy.kind === "explicit" && d.seedPolicy.seeds.length !== d.replications) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["seedPolicy", "seeds"],
+        message: `explicit seeds must list one seed per replication (${d.replications}), got ${d.seedPolicy.seeds.length}`,
+      });
+    }
+    if (d.objectives.length + d.constraints.length + d.metrics.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["metrics"],
+        message: "track at least one metric through objectives, constraints or metrics",
+      });
+    }
+    const ids = new Set<string>();
+    d.candidates.forEach((c, i) => {
+      if (ids.has(c.id)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["candidates", i, "id"],
+          message: `duplicate candidate id "${c.id}"`,
+        });
+      }
+      ids.add(c.id);
+    });
+    const grid = d.grid;
+    let total = d.candidates.length;
+    if (grid !== undefined) {
+      const size = gridSize(grid);
+      total += size;
+      if (size > grid.maxCandidates) {
+        const shape = grid.factors.map((f) => f.values.length).join(" x ");
+        ctx.addIssue({
+          code: "custom",
+          path: ["grid", "maxCandidates"],
+          message: `grid has ${size} candidates (${shape}), above maxCandidates ${grid.maxCandidates}; remove factor values or raise maxCandidates (at most ${MAX_EXPERIMENT_CANDIDATES})`,
+        });
+      } else {
+        for (let i = 0; i < size; i++) {
+          const id = gridCandidateId(grid.idPrefix, i);
+          if (ids.has(id)) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["grid", "idPrefix"],
+              message: `grid candidate id "${id}" collides with an explicit candidate; choose another idPrefix`,
+            });
+            break;
+          }
+        }
+      }
+    }
+    if (total > MAX_EXPERIMENT_CANDIDATES) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["candidates"],
+        message: `experiment has ${total} candidates, above the limit of ${MAX_EXPERIMENT_CANDIDATES}; split it into several experiments`,
+      });
+    }
+    const runs = (total + 1) * d.replications;
+    if (d.wipSeries !== undefined && runs * d.wipSeries.buckets > MAX_EXPERIMENT_SERIES_POINTS) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["wipSeries", "buckets"],
+        message: `${runs} runs x ${d.wipSeries.buckets} WIP buckets exceeds ${MAX_EXPERIMENT_SERIES_POINTS} stored points; use fewer buckets`,
+      });
+    }
+    if (runs > MAX_EXPERIMENT_RUNS) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["replications"],
+        message: `experiment needs ${runs} replication runs (${total + 1} arms x ${d.replications}), above the limit of ${MAX_EXPERIMENT_RUNS}; reduce candidates or replications`,
+      });
+    }
+  });
+export type ExperimentDefinition = z.infer<typeof ExperimentDefinition>;
+export type ExperimentDefinitionInput = z.input<typeof ExperimentDefinition>;
+
+// ------------------------------------------------------------------ results
+
+const finite = z.number().finite();
+
+/** Student-t interval for a mean from independent replications. */
+export const ConfidenceInterval = z
+  .object({
+    level: z.literal(0.95),
+    lower: finite,
+    upper: finite,
+    halfWidth: finite.nonnegative(),
+  })
+  .strict();
+export type ConfidenceInterval = z.infer<typeof ConfidenceInterval>;
+
+/** A mean with its uncertainty; an interval exists only from two observations on. */
+export const Estimate = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("empty"), n: z.literal(0) }).strict(),
+  z
+    .object({
+      kind: z.literal("insufficient"),
+      n: z.literal(1),
+      mean: finite,
+      reason: z.string(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal("interval"),
+      n: z.number().int().min(2),
+      mean: finite,
+      stdDev: finite.nonnegative(),
+      ci: ConfidenceInterval,
+    })
+    .strict(),
+]);
+export type Estimate = z.infer<typeof Estimate>;
+
+export const QuantileSet = z
+  .object({
+    method: z.literal("hyndman-fan-7"),
+    sample: z.literal("replication values"),
+    points: z.array(z.object({ p: z.number().min(0).max(1), value: finite }).strict()),
+  })
+  .strict();
+export type QuantileSet = z.infer<typeof QuantileSet>;
+
+/** Candidate minus baseline, per common seed. */
+export const PairedDifference = z
+  .object({
+    baseline: ScenarioRef,
+    pairs: z.number().int().nonnegative(),
+    estimate: Estimate,
+  })
+  .strict();
+export type PairedDifference = z.infer<typeof PairedDifference>;
+
+export const MetricSummary = z
+  .object({
+    metric: z.string(),
+    /** Completed replications whose result has no value for this metric. */
+    missing: z.number().int().nonnegative(),
+    estimate: Estimate,
+    quantiles: QuantileSet.nullable(),
+    /** Null for the baseline itself, or when the baseline has no results. */
+    difference: PairedDifference.nullable(),
+  })
+  .strict();
+export type MetricSummary = z.infer<typeof MetricSummary>;
+
+export const ReplicationRecord = z.discriminatedUnion("status", [
+  z
+    .object({
+      status: z.literal("completed"),
+      replication: z.number().int().nonnegative(),
+      seed: Seed,
+      eventCount: z.number().int().nonnegative(),
+      values: z.record(z.string(), finite.nullable()),
+      /** Mean WIP per bucket, when the definition asks for a WIP series. */
+      wip: z.array(finite.nonnegative()).max(MAX_SERIES_BUCKETS).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      status: z.literal("failed"),
+      replication: z.number().int().nonnegative(),
+      seed: Seed,
+      error: ErrorInfo,
+    })
+    .strict(),
+  z
+    .object({
+      status: z.literal("cancelled"),
+      replication: z.number().int().nonnegative(),
+      seed: Seed,
+    })
+    .strict(),
+]);
+export type ReplicationRecord = z.infer<typeof ReplicationRecord>;
+
+export const ConstraintVerdict = z.enum(["satisfied", "violated", "inconclusive", "noData"]);
+export type ConstraintVerdict = z.infer<typeof ConstraintVerdict>;
+
+export const ConstraintCheck = z
+  .object({
+    constraint: Constraint,
+    verdict: ConstraintVerdict,
+    /** `ci`: judged on the 95% interval; `point`: one replication, judged on its value. */
+    basis: z.enum(["ci", "point", "none"]),
+  })
+  .strict();
+export type ConstraintCheck = z.infer<typeof ConstraintCheck>;
+
+export const Feasibility = z
+  .object({
+    status: z.enum(["feasible", "infeasible", "inconclusive", "unknown"]),
+    checks: z.array(ConstraintCheck),
+  })
+  .strict();
+export type Feasibility = z.infer<typeof Feasibility>;
+
+/** Mean WIP per bucket across an arm's replications, with 95% intervals. */
+export const WipBand = z
+  .object({
+    startSeconds: finite.nonnegative(),
+    bucketSeconds: finite.positive(),
+    points: z.array(Estimate).max(MAX_SERIES_BUCKETS),
+  })
+  .strict();
+export type WipBand = z.infer<typeof WipBand>;
+
+export const ArmResult = z
+  .object({
+    id: ScenarioRef,
+    role: z.enum(["baseline", "candidate"]),
+    label: z.string(),
+    /** Project scenario the arm starts from. */
+    scenario: ScenarioRef,
+    /** Patches on top of the base model: the scenario's, then the candidate's. */
+    patches: z.array(ParameterPatch),
+    status: RunStatus,
+    /** Null when the arm could not be planned (see `issues`). */
+    manifest: RunManifest.nullable(),
+    issues: z.array(ValidationIssue),
+    replications: z.array(ReplicationRecord),
+    summaries: z.array(MetricSummary),
+    feasibility: Feasibility,
+    /** Null unless the definition asked for a WIP series. */
+    wipSeries: WipBand.nullable().default(null),
+  })
+  .strict();
+export type ArmResult = z.infer<typeof ArmResult>;
+
+export const RankingEntry = z
+  .object({
+    rank: z.number().int().positive(),
+    arm: ScenarioRef,
+    feasibility: Feasibility.shape.status,
+    objectiveMeans: z.array(finite),
+  })
+  .strict();
+export type RankingEntry = z.infer<typeof RankingEntry>;
+
+export const Ranking = z
+  .object({
+    objectives: z.array(Objective).min(1),
+    /** Top arm if it is feasible or inconclusive; otherwise null. */
+    bestObserved: ScenarioRef.nullable(),
+    entries: z.array(RankingEntry),
+    /** Failed arms, and arms with no mean for some objective. */
+    unranked: z.array(ScenarioRef),
+    statement: z.string(),
+  })
+  .strict();
+export type Ranking = z.infer<typeof Ranking>;
+
+export const ExperimentStatus = z.enum(["completed", "completedWithErrors", "cancelled"]);
+export type ExperimentStatus = z.infer<typeof ExperimentStatus>;
+
+export const ExperimentResult = z
+  .object({
+    resultVersion: z.literal(1),
+    status: ExperimentStatus,
+    definition: ExperimentDefinition,
+    seeds: z.array(Seed).min(1),
+    metrics: z.array(z.object({ key: z.string(), ref: MetricRef }).strict()),
+    assumptions: z
+      .object({
+        intervals: z.string(),
+        pairing: z.string(),
+        quantiles: z.string(),
+        ranking: z.string(),
+      })
+      .strict(),
+    arms: z.array(ArmResult).min(1),
+    ranking: Ranking.nullable(),
+  })
+  .strict();
+export type ExperimentResult = z.infer<typeof ExperimentResult>;

@@ -1,0 +1,27 @@
+{
+  "name": "@unbuilt/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Unbuilt desktop shell",
+  "main": "dist/main.mjs",
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "dev": "node scripts/dev.ts",
+    "start": "node scripts/build.ts && electron .",
+    "dist": "node scripts/build.ts --prod && electron-builder --config electron-builder.yml"
+  },
+  "dependencies": {
+    "@unbuilt/contracts": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@unbuilt/server": "workspace:*",
+    "@unbuilt/web": "workspace:*",
+    "electron": "45.6.0",
+    "electron-builder": "26.18.0",
+    "esbuild": "^0.27.0",
+    "vite": "^8.4.1"
+  }
+}

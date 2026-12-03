@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "../..",
+    "outDir": "dist-types",
+    "types": ["node"]
+  },
+  "include": [
+    "src",
+    "test",
+    "scripts",
+    "../web/keymaps/*.json",
+    "../web/src/locales/en.json",
+    "../web/src/workspace/command-ids.ts"
+  ],
+  "references": [{ "path": "../../packages/contracts" }, { "path": "../server" }]
+}

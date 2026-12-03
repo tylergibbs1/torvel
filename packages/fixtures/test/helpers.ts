@@ -1,0 +1,98 @@
+import { Project, type ProjectInput, type ReplicationResult, type Trace } from "@unbuilt/contracts";
+import { executeRun, planRun, type RunOutput } from "@unbuilt/model";
+import { expect } from "vitest";
+import type { DeterministicExpectation } from "../src/types.ts";
+
+/** Parse, plan and execute a project exactly as a user-facing surface would. */
+export function run(input: ProjectInput): RunOutput {
+  const planned = planRun(Project.parse(input));
+  if (!planned.ok) throw new Error(planned.issues.map((i) => i.message).join("\n"));
+  return executeRun(planned.plan);
+}
+
+export function completedReplications(
+  output: RunOutput,
+): { result: ReplicationResult; trace: Trace | null }[] {
+  return output.outcomes.map((o) => {
+    if (o.status !== "completed") throw new Error(`replication ${o.status}: ${JSON.stringify(o)}`);
+    return { result: o.result, trace: o.trace };
+  });
+}
+
+const close = (actual: number | null | undefined, expected: number, label: string) =>
+  expect(actual, label).toBeCloseTo(expected, 6);
+
+export function expectDeterministic(
+  result: ReplicationResult,
+  trace: Trace | null,
+  e: DeterministicExpectation,
+): void {
+  const c = result.conservation;
+  expect(c.balanced, "conservation balanced").toBe(true);
+  if (e.arrivals !== undefined) expect(result.system.arrivals, "arrivals").toBe(e.arrivals);
+  if (e.completions !== undefined)
+    expect(result.system.completions, "completions").toBe(e.completions);
+  if (e.scrapped !== undefined) expect(result.system.scrapped, "scrapped").toBe(e.scrapped);
+  if (e.inSystemAtStart !== undefined)
+    expect(c.inSystemAtStart, "inSystemAtStart").toBe(e.inSystemAtStart);
+  if (e.inSystemAtEnd !== undefined) expect(c.inSystemAtEnd, "inSystemAtEnd").toBe(e.inSystemAtEnd);
+  if (e.created !== undefined) expect(c.created, "created").toBe(e.created);
+  if (e.consumed !== undefined) expect(c.consumed, "consumed").toBe(e.consumed);
+  if (e.meanQueueWaitSeconds !== undefined) {
+    close(result.system.queueWait?.mean, e.meanQueueWaitSeconds, "mean queue wait");
+  }
+  for (const [id, oe] of Object.entries(e.objects ?? {})) {
+    const m = result.objects[id as keyof typeof result.objects];
+    expect(m, `metrics for ${id}`).toBeDefined();
+    if (!m) continue;
+    for (const [state, secs] of Object.entries(oe.states ?? {})) {
+      close(m.states?.[state as keyof typeof m.states], secs, `${id}.states.${state}`);
+    }
+    if (oe.entered !== undefined) expect(m.entered, `${id}.entered`).toBe(oe.entered);
+    if (oe.exited !== undefined) expect(m.exited, `${id}.exited`).toBe(oe.exited);
+    if (oe.finalOccupancy !== undefined)
+      expect(m.occupancy.final, `${id}.final`).toBe(oe.finalOccupancy);
+    if (oe.meanOccupancy !== undefined)
+      close(m.occupancy.mean, oe.meanOccupancy, `${id}.meanOccupancy`);
+    if (oe.meanTimeInObjectSeconds !== undefined) {
+      close(m.timeInObject?.mean, oe.meanTimeInObjectSeconds, `${id}.timeInObject`);
+    }
+    if (oe.utilizationCalendar !== undefined) {
+      close(m.utilization?.calendar, oe.utilizationCalendar, `${id}.utilization.calendar`);
+    }
+    if (oe.utilizationScheduled !== undefined) {
+      close(
+        m.utilization?.scheduledAvailable,
+        oe.utilizationScheduled,
+        `${id}.utilization.scheduled`,
+      );
+    }
+  }
+  for (const [id, te] of Object.entries(e.entityTypes ?? {})) {
+    const m = result.entityTypes[id as keyof typeof result.entityTypes];
+    expect(m, `entity type ${id}`).toBeDefined();
+    if (!m) continue;
+    if (te.completed !== undefined) expect(m.completed, `${id}.completed`).toBe(te.completed);
+    if (te.unfinished !== undefined) expect(m.unfinished, `${id}.unfinished`).toBe(te.unfinished);
+    if (te.meanCycleSeconds !== undefined)
+      close(m.cycleTime?.mean, te.meanCycleSeconds, `${id}.cycle`);
+  }
+  if (e.trace) {
+    expect(trace?.complete, "trace complete").toBe(true);
+    const kinds = new Set(e.trace.kinds);
+    const rows = (trace?.entries ?? [])
+      .filter((t) => kinds.has(t.kind))
+      .map((t) => [t.timeMs, t.kind, t.objectId, t.entityId]);
+    expect(rows).toEqual(e.trace.rows);
+  }
+}
+
+/** Two-sided 99% Student-t quantile for 29 degrees of freedom (t_{0.995, 29}). */
+export const T_0995_DF29 = 2.756_386;
+
+export function meanCi(xs: readonly number[], t: number): { mean: number; half: number } {
+  const n = xs.length;
+  const mean = xs.reduce((s, x) => s + x, 0) / n;
+  const sd = Math.sqrt(xs.reduce((s, x) => s + (x - mean) ** 2, 0) / (n - 1));
+  return { mean, half: (t * sd) / Math.sqrt(n) };
+}

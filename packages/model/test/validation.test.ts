@@ -1,0 +1,308 @@
+import {
+  type IssueCode,
+  Layout,
+  Project,
+  type ProjectInput,
+  type TimeUnit,
+} from "@unbuilt/contracts";
+import { describe, expect, it } from "vitest";
+import { compile, parseProject, validateProject } from "../src/index.ts";
+
+const c = (value: number, unit: TimeUnit = "s") => ({ kind: "constant", value, unit }) as const;
+
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+function base(): ProjectInput {
+  return {
+    schemaVersion: 1,
+    name: "t",
+    model: {
+      entityTypes: [
+        { id: "part", name: "Part", attributes: { size: { type: "number", default: 1 } } },
+      ],
+      objects: [
+        { kind: "source", id: "src", name: "Src", entityType: "part", interarrival: c(5) },
+        { kind: "processor", id: "proc", name: "Proc", processTime: c(3) },
+        { kind: "sink", id: "exit", name: "Exit" },
+      ],
+      connections: [
+        { id: "c1", from: "src", to: "proc" },
+        { id: "c2", from: "proc", to: "exit" },
+      ],
+    },
+    runSettings: { horizon: { value: 1, unit: "h" } },
+  };
+}
+
+type Mutator = (p: ProjectInput & { model: NonNullable<ProjectInput["model"]> }) => void;
+
+function issuesAfter(mutate: Mutator, layout?: Layout) {
+  const input = clone(base()) as Parameters<Mutator>[0];
+  mutate(input);
+  return validateProject(Project.parse(input), layout ? { layout } : {}).issues;
+}
+
+const codes = (issues: readonly { code: IssueCode; severity: string }[]) =>
+  issues.map((i) => `${i.severity}:${i.code}`);
+
+describe("validateProject", () => {
+  it("accepts a valid model without issues", () => {
+    expect(issuesAfter(() => {})).toEqual([]);
+  });
+
+  it.each<[string, Mutator, string]>([
+    ["unconnected output", (p) => void p.model.connections?.pop(), "error:unconnected_output"],
+    [
+      "multiple outputs without a router",
+      (p) => {
+        p.model.objects?.push({ kind: "sink", id: "exit2", name: "Exit 2" });
+        p.model.connections?.push({ id: "c3", from: "proc", to: "exit2" });
+      },
+      "error:multiple_outputs",
+    ],
+    [
+      "missing entity type",
+      (p) => Object.assign(p.model.objects?.[0] ?? {}, { entityType: "widget" }),
+      "error:missing_entity_type",
+    ],
+    [
+      "unreachable object",
+      (p) => {
+        p.model.objects?.push({
+          kind: "queue",
+          id: "orphan",
+          name: "Orphan",
+          capacity: { kind: "unbounded" },
+        });
+        p.model.connections?.push({ id: "c3", from: "orphan", to: "exit" });
+      },
+      "warning:unreachable",
+    ],
+    [
+      "unknown connection endpoint",
+      (p) => p.model.connections?.push({ id: "c3", from: "proc", to: "nowhere" }),
+      "error:unknown_reference",
+    ],
+    [
+      "connection into a source",
+      (p) => p.model.connections?.push({ id: "c3", from: "proc", to: "src" }),
+      "error:invalid_connection",
+    ],
+    [
+      "duplicate object id",
+      (p) => p.model.objects?.push({ kind: "sink", id: "exit", name: "Again" }),
+      "error:duplicate_id",
+    ],
+    [
+      "unknown resource pool",
+      (p) =>
+        Object.assign(p.model.objects?.[1] ?? {}, { resources: [{ pool: "ghost", quantity: 1 }] }),
+      "error:unknown_reference",
+    ],
+    [
+      "resource need above pool capacity",
+      (p) => {
+        p.model.objects?.push({ kind: "resourcePool", id: "ops", name: "Ops", capacity: 1 });
+        Object.assign(p.model.objects?.[1] ?? {}, { resources: [{ pool: "ops", quantity: 2 }] });
+      },
+      "error:unsatisfiable_resource",
+    ],
+    [
+      "unused pool",
+      (p) => p.model.objects?.push({ kind: "resourcePool", id: "ops", name: "Ops", capacity: 1 }),
+      "warning:unused",
+    ],
+    [
+      "zero interarrival",
+      (p) => Object.assign(p.model.objects?.[0] ?? {}, { interarrival: c(0) }),
+      "error:zero_duration",
+    ],
+    [
+      "sub-tick interarrival",
+      (p) => Object.assign(p.model.objects?.[0] ?? {}, { interarrival: c(0.2, "ms") }),
+      "error:zero_duration",
+    ],
+    [
+      "zero processing time",
+      (p) => Object.assign(p.model.objects?.[1] ?? {}, { processTime: c(0) }),
+      "warning:zero_duration",
+    ],
+    [
+      "unrepresentable duration",
+      (p) => Object.assign(p.model.objects?.[1] ?? {}, { processTime: c(1e300, "h") }),
+      "error:unrepresentable_duration",
+    ],
+    [
+      "invalid schedule",
+      (p) => {
+        p.model.schedules = [
+          {
+            id: "s",
+            name: "S",
+            cycle: { value: 8, unit: "h" },
+            shifts: [{ start: { value: 6, unit: "h" }, end: { value: 9, unit: "h" } }],
+          },
+        ];
+        Object.assign(p.model.objects?.[1] ?? {}, { schedule: "s" });
+      },
+      "error:invalid_schedule",
+    ],
+    [
+      "attribute of the wrong type",
+      (p) =>
+        Object.assign(p.model.objects?.[0] ?? {}, {
+          assign: [{ attribute: "size", value: { kind: "fixed", value: "big" } }],
+        }),
+      "error:attribute_mismatch",
+    ],
+    [
+      "warm-up not shorter than horizon",
+      (p) => Object.assign(p.runSettings, { warmup: { value: 60, unit: "min" } }),
+      "error:invalid_run_settings",
+    ],
+  ])("%s", (_name, mutate, expected) => {
+    expect(codes(issuesAfter(mutate))).toContain(expected);
+  });
+
+  it("flags a loop of objects that always take zero time", () => {
+    const issues = issuesAfter((p) => {
+      p.model.objects?.push(
+        { kind: "queue", id: "qa", name: "A", capacity: { kind: "unbounded" } },
+        { kind: "router", id: "r", name: "R", rule: { kind: "roundRobin", to: ["qa", "exit"] } },
+      );
+      p.model.connections = [
+        { id: "c1", from: "src", to: "proc" },
+        { id: "c2", from: "proc", to: "qa" },
+        { id: "c3", from: "qa", to: "r" },
+        { id: "c4", from: "r", to: "qa" },
+        { id: "c5", from: "r", to: "exit" },
+      ];
+    });
+    expect(codes(issues)).toContain("error:zero_duration_cycle");
+    expect(issues.find((i) => i.code === "zero_duration_cycle")?.message).toMatch(
+      /"qa" -> "r"|"r" -> "qa"/,
+    );
+  });
+
+  it("allows rework loops that contain a timed object", () => {
+    const issues = issuesAfter((p) => {
+      p.model.objects?.push({
+        kind: "router",
+        id: "r",
+        name: "R",
+        rule: {
+          kind: "probability",
+          branches: [
+            { to: "proc", weight: 1 },
+            { to: "exit", weight: 9 },
+          ],
+        },
+      });
+      p.model.connections = [
+        { id: "c1", from: "src", to: "proc" },
+        { id: "c2", from: "proc", to: "r" },
+        { id: "c3", from: "r", to: "proc" },
+        { id: "c4", from: "r", to: "exit" },
+      ];
+    });
+    expect(issues).toEqual([]);
+  });
+
+  it("checks router targets against connections", () => {
+    const issues = issuesAfter((p) => {
+      p.model.objects?.push({
+        kind: "router",
+        id: "r",
+        name: "R",
+        rule: { kind: "roundRobin", to: ["exit", "proc"] },
+      });
+      p.model.connections = [
+        { id: "c1", from: "src", to: "r" },
+        { id: "c2", from: "r", to: "exit" },
+        { id: "c3", from: "proc", to: "exit" },
+      ];
+    });
+    expect(issues.find((i) => i.code === "invalid_router")).toMatchObject({
+      severity: "error",
+      objectId: "r",
+    });
+  });
+
+  it("warns when a layout path disagrees with the transport distance", () => {
+    const layout = Layout.parse({
+      schemaVersion: 1,
+      units: "m",
+      paths: [
+        {
+          id: "p",
+          transportLink: "belt",
+          points: [
+            { x: 0, y: 0 },
+            { x: 0, y: 12 },
+          ],
+        },
+      ],
+    });
+    const issues = issuesAfter((p) => {
+      p.model.objects?.push({
+        kind: "transportLink",
+        id: "belt",
+        name: "Belt",
+        travel: {
+          kind: "distance",
+          distance: { value: 10, unit: "m" },
+          speed: { value: 1, unit: "m/s" },
+        },
+        capacity: { kind: "unbounded" },
+      });
+      p.model.connections = [
+        { id: "c1", from: "src", to: "proc" },
+        { id: "c2", from: "proc", to: "belt" },
+        { id: "c3", from: "belt", to: "exit" },
+      ];
+    }, layout);
+    expect(issues.find((i) => i.code === "layout_mismatch")).toMatchObject({
+      severity: "warning",
+      objectId: "belt",
+    });
+  });
+});
+
+describe("parseProject", () => {
+  it("classifies unit and distribution errors and names the object", () => {
+    const input = clone(base()) as { model: { objects: Record<string, unknown>[] } };
+    Object.assign(input.model.objects[1] ?? {}, {
+      processTime: { kind: "constant", value: 3, unit: "m" },
+    });
+    const r = parseProject(input);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.issues[0]).toMatchObject({ code: "unit_mismatch", objectId: "proc" });
+
+    Object.assign(input.model.objects[1] ?? {}, {
+      processTime: { kind: "uniform", min: 3, max: 1, unit: "s" },
+    });
+    const r2 = parseProject(input);
+    expect(r2.ok ? null : r2.issues[0]?.code).toBe("invalid_distribution");
+  });
+});
+
+describe("compile", () => {
+  it("refuses invalid models and returns their issues", () => {
+    const input = clone(base()) as Parameters<Mutator>[0];
+    input.model.connections?.pop();
+    const r = compile(Project.parse(input));
+    expect(r.ok).toBe(false);
+  });
+
+  it("converts durations to ticks once", () => {
+    const r = compile(Project.parse(base()));
+    if (!r.ok) throw new Error("compile failed");
+    const src = r.engineModel.nodes[0];
+    expect(src).toMatchObject({
+      kind: "source",
+      interarrival: { kind: "constant", ticks: 5000 },
+      next: 1,
+    });
+  });
+});

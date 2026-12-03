@@ -1,0 +1,195 @@
+import {
+  type ExperimentDefinition,
+  type MetricRef,
+  metricKey,
+  type ParameterPatch,
+  type Project,
+  type RunManifest,
+  type RunSettings,
+  type ScenarioRef,
+  type ValidationIssue,
+} from "@unbuilt/contracts";
+import type { EngineModel } from "@unbuilt/engine";
+import { planRun, resolveRunSettings } from "@unbuilt/model";
+import { deepFreeze } from "./freeze.ts";
+import { expandGrid } from "./grid.ts";
+import { checkMetricRefs } from "./metrics.ts";
+
+export interface TrackedMetric {
+  readonly key: string;
+  readonly ref: MetricRef;
+}
+
+export type ArmPlan =
+  | {
+      readonly ok: true;
+      /** Deep-frozen: shared by every replication of the arm. */
+      readonly engineModel: EngineModel;
+      readonly manifest: RunManifest;
+      readonly warnings: readonly ValidationIssue[];
+    }
+  | { readonly ok: false; readonly issues: readonly ValidationIssue[] };
+
+export interface PlannedArm {
+  readonly id: ScenarioRef;
+  readonly role: "baseline" | "candidate";
+  readonly label: string;
+  readonly scenario: ScenarioRef;
+  readonly patches: readonly ParameterPatch[];
+  readonly plan: ArmPlan;
+}
+
+export interface ExperimentPlan {
+  readonly definition: ExperimentDefinition;
+  readonly seeds: readonly number[];
+  readonly horizon: number;
+  readonly warmup: number;
+  readonly metrics: readonly TrackedMetric[];
+  /** WIP series buckets per replication, or null for none. */
+  readonly wipBuckets: number | null;
+  /** The baseline first, then explicit candidates, then grid candidates. */
+  readonly arms: readonly PlannedArm[];
+}
+
+export type ExperimentPlanResult =
+  | { readonly ok: true; readonly plan: ExperimentPlan }
+  | { readonly ok: false; readonly issues: readonly ValidationIssue[] };
+
+const issue = (code: ValidationIssue["code"], message: string): ValidationIssue => ({
+  severity: "error",
+  code,
+  message,
+});
+
+/**
+ * Resolves seeds and time settings, expands the grid and compiles every arm.
+ * Problems with the experiment as a whole (unknown scenarios or metrics, bad
+ * time settings) fail the plan; a candidate whose patched model is invalid
+ * fails only that arm, so the other arms still run.
+ */
+export function planExperiment(
+  project: Project,
+  definition: ExperimentDefinition,
+): ExperimentPlanResult {
+  const settings: RunSettings = {
+    horizon: definition.horizon,
+    warmup: definition.warmup,
+    replications: definition.replications,
+    seedPolicy: definition.seedPolicy,
+    trace: { kind: "off" },
+  };
+  const resolved = resolveRunSettings(settings);
+  const metrics = trackedMetrics(definition);
+  const candidates = [
+    ...definition.candidates,
+    ...(definition.grid === undefined ? [] : expandGrid(definition.grid)),
+  ];
+  const scenarioPatches = new Map(project.scenarios.map((s) => [s.id as string, s.patches]));
+  const known = (ref: ScenarioRef) => ref === "baseline" || scenarioPatches.has(ref);
+
+  const issues: ValidationIssue[] = [
+    ...(resolved.ok ? [] : resolved.issues),
+    ...checkMetricRefs(
+      project.model,
+      metrics.map((m) => m.ref),
+    ),
+  ];
+  if (!known(definition.baseline)) {
+    issues.push(issue("unknown_reference", `Baseline scenario "${definition.baseline}" not found`));
+  }
+  for (const c of candidates) {
+    if (!known(c.scenario)) {
+      issues.push(
+        issue("unknown_reference", `Candidate "${c.id}" uses unknown scenario "${c.scenario}"`),
+      );
+    }
+    if (c.patches.length > 0 && scenarioPatches.has(c.id)) {
+      issues.push(
+        issue(
+          "duplicate_id",
+          `Candidate "${c.id}" has patches, so its id names a derived scenario and must differ from the project scenario "${c.id}"; rename the candidate`,
+        ),
+      );
+    }
+  }
+  if (!resolved.ok || issues.length > 0) return { ok: false, issues };
+
+  const basePatches = (ref: ScenarioRef) =>
+    ref === "baseline" ? [] : (scenarioPatches.get(ref) ?? []);
+  const armPlan = (
+    id: ScenarioRef,
+    scenario: ScenarioRef,
+    extra: readonly ParameterPatch[],
+    label: string,
+  ): ArmPlan => {
+    const derived =
+      extra.length > 0 && id !== "baseline"
+        ? {
+            ...project,
+            scenarios: [
+              ...project.scenarios,
+              { id, name: label, patches: [...basePatches(scenario), ...extra] },
+            ],
+          }
+        : null;
+    const planned = planRun(derived ?? project, {
+      scenario: derived === null ? scenario : id,
+      settings,
+    });
+    if (!planned.ok) return { ok: false, issues: planned.issues };
+    return {
+      ok: true,
+      engineModel: deepFreeze(planned.plan.engineModel),
+      manifest: planned.plan.manifest,
+      warnings: planned.plan.warnings,
+    };
+  };
+
+  const arms: PlannedArm[] = [
+    {
+      id: "baseline",
+      role: "baseline",
+      label: definition.baseline === "baseline" ? "Baseline" : `Baseline (${definition.baseline})`,
+      scenario: definition.baseline,
+      patches: basePatches(definition.baseline),
+      plan: armPlan("baseline", definition.baseline, [], "Baseline"),
+    },
+    ...candidates.map((c): PlannedArm => {
+      const label = c.label ?? c.id;
+      return {
+        id: c.id,
+        role: "candidate",
+        label,
+        scenario: c.scenario,
+        patches: [...basePatches(c.scenario), ...c.patches],
+        plan: armPlan(c.id, c.scenario, c.patches, label),
+      };
+    }),
+  ];
+  return {
+    ok: true,
+    plan: {
+      definition,
+      seeds: resolved.settings.seeds,
+      horizon: resolved.settings.horizon,
+      warmup: resolved.settings.warmup,
+      metrics,
+      wipBuckets: definition.wipSeries?.buckets ?? null,
+      arms,
+    },
+  };
+}
+
+/** Objective, constraint and extra metrics, each once, in that order. */
+function trackedMetrics(d: ExperimentDefinition): TrackedMetric[] {
+  const out = new Map<string, MetricRef>();
+  for (const ref of [
+    ...d.objectives.map((o) => o.metric),
+    ...d.constraints.map((c) => c.metric),
+    ...d.metrics,
+  ]) {
+    const key = metricKey(ref);
+    if (!out.has(key)) out.set(key, ref);
+  }
+  return [...out].map(([key, ref]) => ({ key, ref }));
+}

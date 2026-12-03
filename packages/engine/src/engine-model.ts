@@ -1,0 +1,106 @@
+import type { AttributeValue, EntityTypeId, ObjectId, ObjectKind } from "@unbuilt/contracts";
+import type { TickDistribution } from "./sampling.ts";
+
+/**
+ * Compiled, reference-resolved model the engine executes. Produced by
+ * `@unbuilt/model`'s compiler from a validated project; all times are ticks
+ * (1 tick = 1 ms), references are array indices, and `Infinity` marks an
+ * explicitly unbounded capacity.
+ */
+export interface EngineModel {
+  readonly entityTypes: readonly EngineEntityType[];
+  readonly nodes: readonly EngineNode[];
+  readonly pools: readonly EnginePool[];
+  readonly schedules: readonly EngineSchedule[];
+}
+
+export interface EngineEntityType {
+  readonly id: EntityTypeId;
+  /** Attribute names and default values, by attribute index. */
+  readonly attributes: readonly { readonly name: string; readonly default: AttributeValue }[];
+}
+
+export interface EngineSchedule {
+  readonly id: string;
+  readonly cycle: number;
+  /** Sorted, non-overlapping `[start, end)` working intervals within `[0, cycle]`. */
+  readonly shifts: readonly { readonly start: number; readonly end: number }[];
+}
+
+export interface EnginePool {
+  readonly id: ObjectId;
+  readonly capacity: number;
+  readonly schedule: number | null;
+}
+
+export type EngineAssignment = {
+  readonly attribute: number;
+  readonly value:
+    | { readonly kind: "fixed"; readonly value: AttributeValue }
+    | {
+        readonly kind: "choice";
+        readonly values: readonly AttributeValue[];
+        readonly cumulative: readonly number[];
+      };
+};
+
+export type EngineRouterRule =
+  | {
+      readonly kind: "probability";
+      readonly targets: readonly number[];
+      readonly cumulative: readonly number[];
+    }
+  | { readonly kind: "roundRobin"; readonly targets: readonly number[] }
+  | { readonly kind: "shortestQueue"; readonly targets: readonly number[] }
+  | {
+      readonly kind: "byAttribute";
+      /** Attribute index for each entity type (by type index); null if the type lacks it. */
+      readonly attributeIndexByType: readonly (number | null)[];
+      readonly cases: readonly { readonly equals: AttributeValue; readonly target: number }[];
+      readonly defaultTarget: number;
+    };
+
+interface NodeBase<K extends ObjectKind> {
+  readonly kind: K;
+  readonly id: ObjectId;
+}
+
+/** Nodes with exactly one downstream node (index into `nodes`). */
+interface Forwarding {
+  readonly next: number;
+}
+
+export type EngineNode =
+  | (NodeBase<"source"> &
+      Forwarding & {
+        readonly entityType: number;
+        readonly interarrival: TickDistribution;
+        readonly startAt: number;
+        readonly maxArrivals: number | null;
+        readonly assign: readonly EngineAssignment[];
+      })
+  | (NodeBase<"sink"> & { readonly disposition: "completed" | "scrapped" })
+  | (NodeBase<"queue"> &
+      Forwarding & { readonly capacity: number; readonly discipline: "fifo" | "lifo" })
+  | (NodeBase<"processor"> &
+      Forwarding & {
+        readonly slots: number;
+        readonly processTime: TickDistribution;
+        readonly resources: readonly { readonly pool: number; readonly quantity: number }[];
+        readonly schedule: number | null;
+        readonly downtime: {
+          readonly timeBetweenFailures: TickDistribution;
+          readonly timeToRepair: TickDistribution;
+        } | null;
+      })
+  | (NodeBase<"router"> & { readonly rule: EngineRouterRule })
+  | (NodeBase<"batch"> & Forwarding & { readonly size: number; readonly outputType: number })
+  | (NodeBase<"split"> & Forwarding & { readonly count: number; readonly outputType: number })
+  | (NodeBase<"delay"> &
+      Forwarding & { readonly duration: TickDistribution; readonly capacity: number })
+  | (NodeBase<"transportLink"> &
+      Forwarding & { readonly travel: TickDistribution; readonly capacity: number })
+  | (NodeBase<"storage"> &
+      Forwarding & { readonly dwell: TickDistribution | null; readonly capacity: number });
+
+export type EngineNodeOfKind<K extends EngineNode["kind"]> = Extract<EngineNode, { kind: K }>;

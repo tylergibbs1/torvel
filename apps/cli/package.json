@@ -1,0 +1,25 @@
+{
+  "name": "@unbuilt/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@unbuilt/commands": "workspace:*",
+    "@unbuilt/contracts": "workspace:*",
+    "@unbuilt/mcp": "workspace:*",
+    "@unbuilt/server": "workspace:*",
+    "zod": "^4.6.7",
+    "@unbuilt/experiments": "workspace:*",
+    "@unbuilt/model": "workspace:*"
+  },
+  "bin": {
+    "unbuilt": "./bin/unbuilt.js"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2"
+  }
+}

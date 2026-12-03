@@ -1,0 +1,44 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/contracts"
+    },
+    {
+      "path": "packages/engine"
+    },
+    {
+      "path": "packages/model"
+    },
+    {
+      "path": "packages/fixtures"
+    },
+    {
+      "path": "packages/experiments"
+    },
+    {
+      "path": "packages/persistence"
+    },
+    {
+      "path": "packages/commands"
+    },
+    {
+      "path": "apps/server"
+    },
+    {
+      "path": "apps/mcp"
+    },
+    {
+      "path": "apps/cli"
+    },
+    {
+      "path": "packages/ui"
+    },
+    {
+      "path": "apps/web"
+    },
+    {
+      "path": "apps/desktop"
+    }
+  ]
+}

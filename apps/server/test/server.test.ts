@@ -1,0 +1,268 @@
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createSession, type SessionEvent } from "@unbuilt/commands";
+import { type ServerFrame, WS_BEARER_PREFIX, WS_PROTOCOL } from "@unbuilt/contracts";
+import { afterEach, describe, expect, it } from "vitest";
+import { WebSocket } from "ws";
+import { PushChannel, type RunningServer, startServer } from "../src/index.ts";
+
+type Fail = { error: { code: string; message: string } };
+
+let server: RunningServer | null = null;
+afterEach(async () => {
+  await server?.close();
+  server = null;
+});
+
+async function start(staticDir: string | null = null, session = createSession()) {
+  server = await startServer({
+    session,
+    allowedOrigins: ["http://localhost:5173"],
+    staticDir,
+  });
+  return server;
+}
+
+const rpc = (s: RunningServer, body: unknown, headers: Record<string, string> = {}) =>
+  fetch(`${s.url}/rpc`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${s.token}`, ...headers },
+    body: JSON.stringify(body),
+  });
+
+function openWs(s: RunningServer, protocols: string[], headers: Record<string, string> = {}) {
+  return new WebSocket(`ws://127.0.0.1:${s.port}/ws`, protocols, { headers });
+}
+
+describe("server security", () => {
+  it("binds loopback and issues a long random token", async () => {
+    const s = await start();
+    expect(s.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+    expect(s.token.length).toBeGreaterThanOrEqual(32);
+  });
+
+  it("rejects missing and wrong tokens", async () => {
+    const s = await start();
+    const missing = await fetch(`${s.url}/rpc`, { method: "POST", body: "{}" });
+    expect(missing.status).toBe(401);
+    expect(((await missing.json()) as Fail).error.code).toBe("unauthorized");
+    const wrong = await rpc(
+      s,
+      { id: 1, command: "project.info" },
+      { authorization: "Bearer nope" },
+    );
+    expect(wrong.status).toBe(401);
+  });
+
+  it("rejects foreign origins even with a valid token", async () => {
+    const s = await start();
+    const bad = await rpc(
+      s,
+      { id: 1, command: "project.info" },
+      { origin: "https://evil.example" },
+    );
+    expect(bad.status).toBe(403);
+    const good = await rpc(
+      s,
+      { id: 1, command: "project.info" },
+      { origin: "http://localhost:5173" },
+    );
+    expect(good.status).toBe(200);
+  });
+
+  it("refuses WebSocket upgrades without a token or from a bad origin", async () => {
+    const s = await start();
+    const failed = (ws: WebSocket) =>
+      new Promise<boolean>((resolve) => {
+        ws.on("open", () => resolve(false));
+        ws.on("error", () => resolve(true));
+      });
+    expect(await failed(openWs(s, [WS_PROTOCOL]))).toBe(true);
+    expect(
+      await failed(
+        openWs(s, [WS_PROTOCOL, `${WS_BEARER_PREFIX}${s.token}`], {
+          origin: "https://evil.example",
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not serve files outside the static root", async () => {
+    const root = await mkdtemp(join(tmpdir(), "unbuilt-static-"));
+    await writeFile(join(root, "index.html"), "<p>app</p>");
+    const s = await start(root);
+    const traversal = await fetch(`${s.url}/..%2f..%2fetc%2fpasswd`);
+    expect(await traversal.text()).toBe("<p>app</p>");
+    expect((await fetch(`${s.url}/.env`)).status).toBe(404);
+  });
+});
+
+describe("server protocol", () => {
+  it("answers envelopes over HTTP with shared error codes", async () => {
+    const s = await start();
+    const opened = await (
+      await rpc(s, { id: "a", command: "sample.open", input: { name: "warehouse" } })
+    ).json();
+    expect(opened).toMatchObject({ id: "a", ok: true, output: { revision: 1 } });
+    const bad = await (
+      await rpc(s, {
+        id: "b",
+        command: "model.apply",
+        input: { expectedRevision: 0, ops: [{ op: "remove_object", id: "x" }] },
+      })
+    ).json();
+    expect(bad).toMatchObject({ id: "b", ok: false, error: { code: "conflict" } });
+    const envelope = (await (await rpc(s, { nope: true })).json()) as Fail;
+    expect(envelope.error.code).toBe("invalid_input");
+  });
+
+  it("refuses an envelope actor that does not match the credential", async () => {
+    const s = await start();
+    const r = (await (
+      await rpc(s, { id: 2, actor: "mcp:claude", command: "project.info", input: {} })
+    ).json()) as Fail;
+    expect(r.error.code).toBe("permission_denied");
+    const same = await (await rpc(s, { id: 3, actor: "gui", command: "project.info" })).json();
+    expect(same).toMatchObject({ ok: true });
+  });
+
+  it("pushes revision, audit and response frames over the WebSocket", async () => {
+    const s = await start();
+    const ws = openWs(s, [WS_PROTOCOL, `${WS_BEARER_PREFIX}${s.token}`]);
+    const frames: ServerFrame[] = [];
+    await new Promise((resolve) => ws.on("open", resolve));
+    expect(ws.protocol).toBe(WS_PROTOCOL);
+    const response = new Promise<void>((resolve) =>
+      ws.on("message", (d) => {
+        const f = JSON.parse(d.toString()) as ServerFrame;
+        frames.push(f);
+        if (f.type === "response") resolve();
+      }),
+    );
+    ws.send(JSON.stringify({ id: 7, command: "sample.open", input: { name: "warehouse" } }));
+    await response;
+    ws.close();
+    const types = frames.map((f) => (f.type === "event" ? f.event.type : "response"));
+    expect(types).toEqual(["revision.changed", "audit.appended", "response"]);
+  });
+});
+
+describe("agent tokens", () => {
+  type Ok<T> = { ok: true; output: T };
+  const withToken = (s: RunningServer, token: string, body: unknown) =>
+    rpc(s, body, { authorization: `Bearer ${token}` }).then(
+      async (r) => (await r.json()) as Ok<Record<string, unknown>> & Fail,
+    );
+
+  async function agent(s: RunningServer, scopes: string[], requireApproval: string[] = []) {
+    await rpc(s, { id: "o", command: "sample.open", input: { name: "warehouse" } });
+    const created = (await (
+      await rpc(s, {
+        id: "t",
+        command: "agent.create_token",
+        input: { name: "claude", scopes, requireApproval },
+      })
+    ).json()) as Ok<{ token: string; agent: { actor: string } }>;
+    expect(created.output.agent.actor).toBe("mcp:claude");
+    return created.output.token;
+  }
+
+  const edit = (revision: number) => ({
+    id: "e",
+    command: "model.apply",
+    input: {
+      expectedRevision: revision,
+      ops: [{ op: "set_parameter", objectId: "q_dock", path: ["name"], value: "Dock" }],
+    },
+  });
+
+  it("acts as the token's agent with exactly its scopes", async () => {
+    const s = await start();
+    const token = await agent(s, ["run"]);
+    const who = await withToken(s, token, { id: 1, command: "session.whoami" });
+    expect(who.output).toEqual({
+      actor: "mcp:claude",
+      granted: ["read", "run"],
+      requireApproval: [],
+    });
+    const write = await withToken(s, token, edit(1));
+    expect(write.error.code).toBe("permission_denied");
+  });
+
+  it("cannot spoof the gui actor or call GUI-only commands", async () => {
+    const s = await start();
+    const token = await agent(s, []);
+    const spoof = await withToken(s, token, { ...edit(1), actor: "gui" });
+    expect(spoof.error.code).toBe("permission_denied");
+    expect(spoof.error.message).toContain("mcp:claude");
+    const mint = await withToken(s, token, {
+      id: 2,
+      command: "agent.create_token",
+      input: { name: "evil", scopes: ["write"] },
+    });
+    expect(mint.error.code).toBe("permission_denied");
+  });
+
+  it("parks approval-gated writes until the GUI accepts them", async () => {
+    const session = createSession();
+    const s = await start(null, session);
+    const token = await agent(s, ["write"], ["write"]);
+    const parked = new Promise<{ id: string; actor: string }>((resolve) => {
+      session.events.on((e) => {
+        if (e.type === "approval.pending") resolve(e.approval);
+      });
+    });
+    const call = withToken(s, token, edit(1));
+    const approval = await parked;
+    expect(approval.actor).toBe("mcp:claude");
+    const pending = approval.id;
+    const accepted = await (
+      await rpc(s, { id: "a", command: "approval.accept", input: { id: pending } })
+    ).json();
+    expect(accepted).toMatchObject({ ok: true });
+    expect(await call).toMatchObject({ ok: true, output: { revision: 2 } });
+  });
+
+  it("stops working once revoked and never opens the GUI WebSocket", async () => {
+    const s = await start();
+    const token = await agent(s, ["write"]);
+    const ws = openWs(s, [WS_PROTOCOL, `${WS_BEARER_PREFIX}${token}`]);
+    expect(
+      await new Promise<boolean>((resolve) => {
+        ws.on("open", () => resolve(false));
+        ws.on("error", () => resolve(true));
+      }),
+    ).toBe(true);
+    await rpc(s, { id: "r", command: "agent.revoke_token", input: { name: "claude" } });
+    const after = await rpc(
+      s,
+      { id: 1, command: "project.info" },
+      { authorization: `Bearer ${token}` },
+    );
+    expect(after.status).toBe(401);
+  });
+});
+
+describe("push channel", () => {
+  const snapshot = (jobId: string, timeMs: number): SessionEvent => ({
+    type: "run.snapshot",
+    jobId,
+    snapshot: { timeMs, horizonMs: 10, eventCount: 0, finished: false, objects: {}, entities: [] },
+  });
+
+  it("coalesces snapshots per job to the latest and bounds the buffer", async () => {
+    const sent: string[] = [];
+    const target = { bufferedAmount: 0, send: (d: string) => sent.push(d) };
+    const channel = new PushChannel(target, { hz: 30, maxBufferedBytes: 100 });
+    for (let t = 0; t < 50; t++) channel.push(snapshot("job_1", t));
+    channel.push(snapshot("job_2", 1));
+    channel.flush();
+    expect(sent.map((s) => JSON.parse(s).event.snapshot.timeMs)).toEqual([49, 1]);
+    target.bufferedAmount = 1000;
+    channel.push(snapshot("job_1", 99));
+    channel.flush();
+    expect(sent).toHaveLength(2);
+    channel.close();
+  });
+});

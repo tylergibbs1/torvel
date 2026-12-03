@@ -1,0 +1,117 @@
+{
+  "objects": {
+    "delay_rework": {
+      "rotation": 0,
+      "size": {
+        "depth": 3,
+        "height": 1.5,
+        "width": 4
+      },
+      "x": 32,
+      "y": 4
+    },
+    "pool_operators": {
+      "rotation": 0,
+      "size": {
+        "depth": 2,
+        "height": 1.8,
+        "width": 4
+      },
+      "x": 29,
+      "y": 16
+    },
+    "proc_assembly": {
+      "rotation": 0,
+      "size": {
+        "depth": 4,
+        "height": 1.8,
+        "width": 6
+      },
+      "x": 29,
+      "y": 10
+    },
+    "proc_cutting": {
+      "rotation": 0,
+      "size": {
+        "depth": 3,
+        "height": 2.2,
+        "width": 4
+      },
+      "x": 14,
+      "y": 10
+    },
+    "proc_inspection": {
+      "rotation": 0,
+      "size": {
+        "depth": 3,
+        "height": 2,
+        "width": 3
+      },
+      "x": 37,
+      "y": 10
+    },
+    "q_buffer": {
+      "rotation": 0,
+      "size": {
+        "depth": 2,
+        "height": 1.2,
+        "width": 4
+      },
+      "x": 21,
+      "y": 10
+    },
+    "q_raw": {
+      "rotation": 0,
+      "size": {
+        "depth": 3,
+        "height": 1.5,
+        "width": 4
+      },
+      "x": 7,
+      "y": 10
+    },
+    "router_quality": {
+      "rotation": 0,
+      "size": {
+        "depth": 1,
+        "height": 1,
+        "width": 1
+      },
+      "x": 42,
+      "y": 10
+    },
+    "sink_scrap": {
+      "rotation": 0,
+      "size": {
+        "depth": 2,
+        "height": 1,
+        "width": 2
+      },
+      "x": 46,
+      "y": 4
+    },
+    "sink_shipped": {
+      "rotation": 0,
+      "size": {
+        "depth": 3,
+        "height": 1,
+        "width": 3
+      },
+      "x": 48,
+      "y": 10
+    },
+    "src_raw": {
+      "rotation": 0,
+      "size": {
+        "depth": 2,
+        "height": 1,
+        "width": 2
+      },
+      "x": 2,
+      "y": 10
+    }
+  },
+  "paths": [],
+  "schemaVersion": 1,
+  "units": "m"
+}

@@ -1,0 +1,23 @@
+{
+  "_provenance": "Unbuilt default profile. Matches common AnyLogic and Eclipse bindings where sensible (docs/DESIGN.md).",
+  "edit.delete": ["Delete", "Backspace"],
+  "edit.deselect": "Escape",
+  "edit.duplicate": "Mod+D",
+  "edit.redo": "Mod+Shift+Z",
+  "edit.rename": "F2",
+  "edit.selectAll": "Mod+A",
+  "edit.undo": "Mod+Z",
+  "project.save": "Mod+S",
+  "run.step": "F6",
+  "run.stop": "Shift+F5",
+  "run.toggle": "F5",
+  "view.3d": "Mod+3",
+  "view.commandPalette": "Mod+K",
+  "view.experiments": "Mod+4",
+  "view.layout": "Mod+2",
+  "view.process": "Mod+1",
+  "view.results": "Mod+5",
+  "view.shortcuts": "?",
+  "view.toggleDock": "Mod+J",
+  "view.toggleProjects": "Mod+B"
+}

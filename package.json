@@ -1,0 +1,28 @@
+{
+  "name": "unbuilt",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.25.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "check": "biome check . && node scripts/check-layers.mjs && pnpm check:ui-discipline && pnpm check:components && tsc -b && vitest run",
+    "test": "vitest run",
+    "format": "biome check --write .",
+    "typecheck": "tsc -b",
+    "check:layers": "node scripts/check-layers.mjs",
+    "unbuilt": "node apps/cli/bin/unbuilt.js",
+    "check:ui-discipline": "node apps/web/scripts/check-ui-discipline.ts",
+    "check:components": "node packages/ui/scripts/check-components.ts",
+    "gen:tokens": "node packages/ui/scripts/gen-tokens.ts",
+    "gen:messages": "node apps/web/scripts/gen-messages.ts",
+    "desktop": "pnpm --filter @unbuilt/desktop dev"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

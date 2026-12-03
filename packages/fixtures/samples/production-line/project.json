@@ -1,0 +1,355 @@
+{
+  "description": "Cutting, assembly and inspection with rework and scrap, two shifts, and breakdowns on the cutting machine.",
+  "model": {
+    "assumptions": [
+      {
+        "id": "a_arrivals",
+        "statement": "Raw material arrives as a Poisson stream averaging one part every 6 minutes, around the clock.",
+        "status": "estimated",
+        "subject": {
+          "field": "interarrival",
+          "objectId": "src_raw"
+        }
+      },
+      {
+        "id": "a_cutting_time",
+        "source": "Time study 2026-Q3",
+        "statement": "Cutting time from 40 timed cycles last quarter.",
+        "status": "measured",
+        "subject": {
+          "field": "processTime",
+          "objectId": "proc_cutting"
+        }
+      },
+      {
+        "id": "a_cutting_downtime",
+        "source": "CMMS export",
+        "statement": "Breakdown and repair times from the maintenance log.",
+        "status": "imported",
+        "subject": {
+          "field": "downtime",
+          "objectId": "proc_cutting"
+        }
+      },
+      {
+        "id": "a_rework_rate",
+        "statement": "8% rework and 2% scrap at inspection.",
+        "status": "estimated",
+        "subject": {
+          "objectId": "router_quality"
+        }
+      }
+    ],
+    "connections": [
+      {
+        "from": "src_raw",
+        "id": "c_src_raw_q_raw",
+        "to": "q_raw"
+      },
+      {
+        "from": "q_raw",
+        "id": "c_q_raw_proc_cutting",
+        "to": "proc_cutting"
+      },
+      {
+        "from": "proc_cutting",
+        "id": "c_proc_cutting_q_buffer",
+        "to": "q_buffer"
+      },
+      {
+        "from": "q_buffer",
+        "id": "c_q_buffer_proc_assembly",
+        "to": "proc_assembly"
+      },
+      {
+        "from": "proc_assembly",
+        "id": "c_proc_assembly_proc_inspection",
+        "to": "proc_inspection"
+      },
+      {
+        "from": "proc_inspection",
+        "id": "c_proc_inspection_router_quality",
+        "to": "router_quality"
+      },
+      {
+        "from": "router_quality",
+        "id": "c_router_quality_sink_shipped",
+        "to": "sink_shipped"
+      },
+      {
+        "from": "router_quality",
+        "id": "c_router_quality_delay_rework",
+        "to": "delay_rework"
+      },
+      {
+        "from": "router_quality",
+        "id": "c_router_quality_sink_scrap",
+        "to": "sink_scrap"
+      },
+      {
+        "from": "delay_rework",
+        "id": "c_delay_rework_q_buffer",
+        "to": "q_buffer"
+      }
+    ],
+    "entityTypes": [
+      {
+        "attributes": {},
+        "id": "part",
+        "name": "Part"
+      }
+    ],
+    "objects": [
+      {
+        "assign": [],
+        "entityType": "part",
+        "id": "src_raw",
+        "interarrival": {
+          "kind": "exponential",
+          "mean": 6,
+          "unit": "min"
+        },
+        "kind": "source",
+        "name": "Raw material arrivals",
+        "startAt": {
+          "unit": "s",
+          "value": 0
+        }
+      },
+      {
+        "capacity": {
+          "kind": "unbounded"
+        },
+        "discipline": "fifo",
+        "id": "q_raw",
+        "kind": "queue",
+        "name": "Raw stock"
+      },
+      {
+        "capacity": 1,
+        "downtime": {
+          "preemption": "resume",
+          "timeBetweenFailures": {
+            "kind": "exponential",
+            "mean": 240,
+            "unit": "min"
+          },
+          "timeToRepair": {
+            "kind": "triangular",
+            "max": 45,
+            "min": 10,
+            "mode": 20,
+            "unit": "min"
+          }
+        },
+        "id": "proc_cutting",
+        "kind": "processor",
+        "name": "Cutting",
+        "processTime": {
+          "kind": "triangular",
+          "max": 3.5,
+          "min": 2,
+          "mode": 2.5,
+          "unit": "min"
+        },
+        "resources": [],
+        "schedule": "two_shift"
+      },
+      {
+        "capacity": {
+          "kind": "finite",
+          "value": 10
+        },
+        "discipline": "fifo",
+        "id": "q_buffer",
+        "kind": "queue",
+        "name": "Assembly buffer"
+      },
+      {
+        "capacity": 2,
+        "id": "pool_operators",
+        "kind": "resourcePool",
+        "name": "Assembly operators",
+        "schedule": "two_shift"
+      },
+      {
+        "capacity": 2,
+        "id": "proc_assembly",
+        "kind": "processor",
+        "name": "Assembly",
+        "processTime": {
+          "kind": "triangular",
+          "max": 7,
+          "min": 4,
+          "mode": 5,
+          "unit": "min"
+        },
+        "resources": [
+          {
+            "pool": "pool_operators",
+            "quantity": 1
+          }
+        ]
+      },
+      {
+        "capacity": 1,
+        "id": "proc_inspection",
+        "kind": "processor",
+        "name": "Inspection",
+        "processTime": {
+          "kind": "uniform",
+          "max": 2.5,
+          "min": 1.5,
+          "unit": "min"
+        },
+        "resources": [],
+        "schedule": "two_shift"
+      },
+      {
+        "id": "router_quality",
+        "kind": "router",
+        "name": "Quality decision",
+        "rule": {
+          "branches": [
+            {
+              "to": "sink_shipped",
+              "weight": 0.9
+            },
+            {
+              "to": "delay_rework",
+              "weight": 0.08
+            },
+            {
+              "to": "sink_scrap",
+              "weight": 0.02
+            }
+          ],
+          "kind": "probability"
+        }
+      },
+      {
+        "capacity": {
+          "kind": "unbounded"
+        },
+        "duration": {
+          "kind": "triangular",
+          "max": 12,
+          "min": 5,
+          "mode": 8,
+          "unit": "min"
+        },
+        "id": "delay_rework",
+        "kind": "delay",
+        "name": "Rework"
+      },
+      {
+        "disposition": "completed",
+        "id": "sink_shipped",
+        "kind": "sink",
+        "name": "Shipped"
+      },
+      {
+        "disposition": "scrapped",
+        "id": "sink_scrap",
+        "kind": "sink",
+        "name": "Scrap"
+      }
+    ],
+    "schedules": [
+      {
+        "cycle": {
+          "unit": "h",
+          "value": 24
+        },
+        "id": "two_shift",
+        "name": "Two shifts, 06:00-22:00 (run starts 06:00)",
+        "shifts": [
+          {
+            "end": {
+              "unit": "h",
+              "value": 8
+            },
+            "start": {
+              "unit": "h",
+              "value": 0
+            }
+          },
+          {
+            "end": {
+              "unit": "h",
+              "value": 16
+            },
+            "start": {
+              "unit": "h",
+              "value": 8
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "name": "Production line",
+  "runSettings": {
+    "horizon": {
+      "unit": "h",
+      "value": 168
+    },
+    "replications": 10,
+    "seedPolicy": {
+      "baseSeed": 1,
+      "kind": "sequential"
+    },
+    "trace": {
+      "kind": "off"
+    },
+    "warmup": {
+      "unit": "h",
+      "value": 24
+    }
+  },
+  "scenarios": [
+    {
+      "description": "Add one assembly station and one operator.",
+      "id": "assembly_three_stations",
+      "name": "Third assembly station",
+      "patches": [
+        {
+          "objectId": "proc_assembly",
+          "path": [
+            "capacity"
+          ],
+          "value": 3
+        },
+        {
+          "objectId": "pool_operators",
+          "path": [
+            "capacity"
+          ],
+          "value": 3
+        }
+      ]
+    },
+    {
+      "description": "Spare parts kit halves repair time.",
+      "id": "faster_repair",
+      "name": "Faster cutting repair",
+      "patches": [
+        {
+          "objectId": "proc_cutting",
+          "path": [
+            "downtime",
+            "timeToRepair"
+          ],
+          "value": {
+            "kind": "triangular",
+            "max": 22,
+            "min": 5,
+            "mode": 10,
+            "unit": "min"
+          }
+        }
+      ]
+    }
+  ],
+  "schemaVersion": 1
+}

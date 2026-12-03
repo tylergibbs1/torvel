@@ -1,0 +1,41 @@
+import { z } from "zod";
+
+export const IssueCode = z.enum([
+  "schema",
+  "unit_mismatch",
+  "duplicate_id",
+  "unknown_reference",
+  "missing_entity_type",
+  "invalid_connection",
+  "unconnected_output",
+  "multiple_outputs",
+  "unreachable",
+  "no_source",
+  "zero_duration_cycle",
+  "zero_duration",
+  "invalid_distribution",
+  "invalid_schedule",
+  "invalid_router",
+  "unsatisfiable_resource",
+  "attribute_mismatch",
+  "unused",
+  "invalid_run_settings",
+  "unrepresentable_duration",
+  "layout_mismatch",
+]);
+export type IssueCode = z.infer<typeof IssueCode>;
+
+export const Severity = z.enum(["error", "warning"]);
+export type Severity = z.infer<typeof Severity>;
+
+/** `objectId` is a plain string because the issue may be that the id itself is invalid. */
+export const ValidationIssue = z
+  .object({
+    severity: Severity,
+    code: IssueCode,
+    message: z.string(),
+    objectId: z.string().optional(),
+    path: z.array(z.union([z.string(), z.number()])).optional(),
+  })
+  .strict();
+export type ValidationIssue = z.infer<typeof ValidationIssue>;

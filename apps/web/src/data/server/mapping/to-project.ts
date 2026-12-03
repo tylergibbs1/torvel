@@ -1,0 +1,468 @@
+import type * as C from "@unbuilt/contracts";
+import { Layout, Project } from "@unbuilt/contracts";
+import type { Block, BlockKind, BlockOfKind, ModelDocument } from "../../types.ts";
+import {
+  embeddedQueues,
+  freshSlug,
+  isSlug,
+  keyed,
+  modelField,
+  objectsById,
+  round12,
+  type ServerFiles,
+  sameJson,
+} from "./shared.ts";
+import { filesToDocument, footprintOf } from "./to-document.ts";
+
+/** Something in the editor's document the model cannot hold; `object` is the editor's id. */
+export interface MappingProblem {
+  readonly object: string | null;
+  readonly message: string;
+}
+
+export type ToFilesResult =
+  | { readonly ok: true; readonly files: ServerFiles }
+  | { readonly ok: false; readonly problems: readonly MappingProblem[] };
+
+type Json = Record<string, unknown>;
+
+const DEFAULT_ENTITY = { id: "part", name: "Part" };
+const BATCH_ENTITY = { id: "batch", name: "Batch" };
+
+const DEFAULT_HEIGHT: Readonly<Record<BlockKind, number>> = {
+  source: 1,
+  sink: 1,
+  queue: 1.2,
+  delay: 1.5,
+  processor: 2,
+  resourcePool: 1.8,
+  router: 1,
+  batch: 1.5,
+  split: 1.5,
+  transportLink: 0.8,
+  storage: 2.5,
+};
+
+/**
+ * The editor's document as project files, built on the server's current files:
+ * a field the editor shows unchanged keeps the model's value exactly (a
+ * triangular repair time stays triangular), and everything the editor does not
+ * know about (schedules, entity types, scenarios, run settings) is kept.
+ * The result is parsed with the contract schemas, so it is a valid document.
+ */
+export function documentToFiles(doc: ModelDocument, base: ServerFiles): ToFilesResult {
+  const problems: MappingProblem[] = [];
+  const problem = (object: string | null, message: string) => problems.push({ object, message });
+  const baseDoc = filesToDocument(base);
+  const baseObjects = objectsById(base.project);
+  const baseEmbedded = embeddedQueues(base);
+  const baseQueueOf = new Map([...baseEmbedded].map(([q, p]) => [p, q]));
+  const takenIds = new Set<string>(doc.order);
+  for (const id of doc.order) {
+    if (!isSlug(id))
+      problem(id, `"${id}" is not a valid object id (lowercase letters, digits, _).`);
+  }
+
+  // Processors with their own queue get a real queue object in front of them.
+  const queueOf = new Map<string, string>();
+  for (const id of doc.order) {
+    const b = doc.blocks[id];
+    if (
+      b?.kind !== "processor" ||
+      (b.queueCapacity.kind === "finite" && b.queueCapacity.value === 0)
+    )
+      continue;
+    const kept = baseQueueOf.get(id);
+    queueOf.set(id, kept && !takenIds.has(kept) ? kept : freshSlug(`${id}_queue`, takenIds));
+    takenIds.add(queueOf.get(id) ?? "");
+  }
+  const modelTarget = (uiId: string) => queueOf.get(uiId) ?? uiId;
+
+  const entityTypes = [...base.project.model.entityTypes] as Json[];
+  const needEntity = (preferred: { id: string; name: string }) => {
+    const existing = base.project.model.entityTypes[0]?.id;
+    if (preferred === DEFAULT_ENTITY && existing) return existing;
+    if (!entityTypes.some((t) => t.id === preferred.id)) {
+      entityTypes.push({ id: preferred.id, name: preferred.name, attributes: {} });
+    }
+    return preferred.id;
+  };
+
+  const objects: Json[] = [];
+  for (const id of doc.order) {
+    const block = doc.blocks[id];
+    if (!block) {
+      problem(id, `"${id}" is listed but has no block.`);
+      continue;
+    }
+    const baseObj = baseObjects.get(id);
+    const baseBlock = baseDoc.blocks[id];
+    const prev = baseObj?.kind === block.kind ? baseObj : undefined;
+    const prevBlock = baseBlock?.kind === block.kind ? baseBlock : undefined;
+    const queueId = queueOf.get(id);
+    if (block.kind === "processor" && queueId !== undefined) {
+      const q = baseObjects.get(queueId);
+      objects.push({
+        ...(q?.kind === "queue" ? q : { discipline: "fifo" }),
+        id: queueId,
+        kind: "queue",
+        name: q?.kind === "queue" ? q.name : `${block.name} queue`,
+        capacity: block.queueCapacity,
+      });
+    }
+    const object = toObject(block, prev, prevBlock, {
+      doc,
+      baseDoc,
+      modelTarget,
+      needEntity,
+      problem,
+    });
+    if (object) objects.push(object);
+  }
+
+  // Connections, in the editor's order, with the editor's id when it is not a slug.
+  const connectionIds = new Set<string>();
+  const views: Record<string, C.ConnectionView> = {};
+  const connections: Json[] = [];
+  for (const c of doc.connections) {
+    const id =
+      isSlug(c.id) && !connectionIds.has(c.id)
+        ? c.id
+        : freshSlug(`c_${c.from}_${c.to}`, connectionIds);
+    connectionIds.add(id);
+    connections.push({ id, from: c.from, to: modelTarget(c.to) });
+    const view: Json = {};
+    if (c.fromPort !== "out") view.port = c.fromPort;
+    if (c.path !== undefined) view.route = c.path;
+    if (id !== c.id) view.editorId = c.id;
+    if (Object.keys(view).length > 0) views[id] = view as C.ConnectionView;
+  }
+  for (const [proc, queue] of queueOf) {
+    const kept = base.project.model.connections.find((c) => c.from === queue && c.to === proc)?.id;
+    const id =
+      kept && !connectionIds.has(kept) ? kept : freshSlug(`c_${queue}_${proc}`, connectionIds);
+    connectionIds.add(id);
+    connections.push({ id, from: queue, to: proc });
+  }
+
+  const assumptions = mergeAssumptions(doc, base, baseDoc);
+
+  const placements: Record<string, unknown> = {};
+  for (const id of doc.order) {
+    const block = doc.blocks[id];
+    const fp = doc.layout.footprints[id];
+    if (!block || !fp) continue;
+    const p = keyed(base.layout.objects)[id];
+    placements[id] =
+      p && sameJson(footprintOf(p), fp)
+        ? p
+        : {
+            x: fp.x,
+            y: fp.y,
+            rotation: fp.rotation,
+            size: {
+              width: fp.w,
+              depth: fp.d,
+              height: p?.size.height ?? DEFAULT_HEIGHT[block.kind],
+            },
+          };
+  }
+  for (const queue of queueOf.values()) {
+    const p = keyed(base.layout.objects)[queue];
+    if (p) placements[queue] = p;
+  }
+  const links = new Set(objects.filter((o) => o.kind === "transportLink").map((o) => o.id));
+
+  const project = Project.safeParse({
+    ...base.project,
+    model: { ...base.project.model, entityTypes, objects, connections, assumptions },
+  });
+  const layout = Layout.safeParse({
+    ...base.layout,
+    objects: placements,
+    paths: base.layout.paths.filter((p) => links.has(p.transportLink)),
+    editor: {
+      floor: { width: doc.layout.width, depth: doc.layout.depth },
+      diagram: Object.fromEntries(
+        Object.entries(doc.diagram).filter(([id]) => doc.blocks[id] !== undefined),
+      ),
+      areas: doc.layout.areas.map((a) => ({
+        id: a.id,
+        name: a.name,
+        x: a.x,
+        y: a.y,
+        width: a.w,
+        depth: a.d,
+      })),
+      routes: doc.layout.paths.map((p) => ({
+        id: p.id,
+        name: p.name,
+        from: p.from,
+        to: p.to,
+        via: p.via.map((q) => ({ x: q.x, y: q.y })),
+        speed: p.speed,
+      })),
+      connections: views,
+      embeddedQueues: Object.fromEntries([...queueOf].map(([proc, queue]) => [queue, proc])),
+      rateArrivals: doc.order.filter((id) => {
+        const b = doc.blocks[id];
+        return b?.kind === "source" && b.arrivals.mode === "rate";
+      }),
+    },
+  });
+  if (problems.length > 0) return { ok: false, problems };
+  if (!project.success || !layout.success) {
+    const issues = [
+      ...(project.success ? [] : project.error.issues),
+      ...(layout.success ? [] : layout.error.issues),
+    ];
+    return {
+      ok: false,
+      problems: issues.map((i) => ({
+        object: objectAt(i.path, objects),
+        message: `${i.path.join(".")}: ${i.message}`,
+      })),
+    };
+  }
+  return { ok: true, files: { project: project.data, layout: layout.data } };
+}
+
+/* ------------------------------------------------------------------ */
+
+interface ObjectContext {
+  readonly doc: ModelDocument;
+  readonly baseDoc: ModelDocument;
+  readonly modelTarget: (uiId: string) => string;
+  readonly needEntity: (t: { id: string; name: string }) => string;
+  readonly problem: (object: string | null, message: string) => void;
+}
+
+/** A field the editor shows unchanged keeps the model's value; otherwise the editor's wins. */
+function keeper<B extends Block>(
+  block: B,
+  prevBlock: Block | undefined,
+  prev: C.ModelObject | undefined,
+) {
+  const before = prevBlock as B | undefined;
+  return <K extends keyof B, T>(key: K, modelKey: string, fresh: () => T): unknown => {
+    if (before && prev && sameJson(block[key], before[key])) {
+      return (prev as unknown as Json)[modelKey];
+    }
+    return fresh();
+  };
+}
+
+function toObject(
+  block: Block,
+  prev: C.ModelObject | undefined,
+  prevBlock: Block | undefined,
+  ctx: ObjectContext,
+): Json | null {
+  const out: Json = { ...(prev ?? {}), id: block.id, kind: block.kind, name: block.name };
+  if (block.note === undefined || block.note === "") delete out.description;
+  else out.description = block.note;
+  const set = (key: string, value: unknown) => {
+    if (value === undefined) delete out[key];
+    else out[key] = value;
+  };
+  switch (block.kind) {
+    case "source": {
+      const keep = keeper(block, prevBlock, prev);
+      set(
+        "interarrival",
+        keep("arrivals", "interarrival", () =>
+          block.arrivals.mode === "interarrival"
+            ? block.arrivals.time
+            : { kind: "exponential", mean: round12(1 / block.arrivals.perHour), unit: "h" },
+        ),
+      );
+      set(
+        "maxArrivals",
+        keep("limit", "maxArrivals", () =>
+          block.limit.kind === "finite" ? block.limit.value : undefined,
+        ),
+      );
+      out.entityType = prev?.kind === "source" ? prev.entityType : ctx.needEntity(DEFAULT_ENTITY);
+      return out;
+    }
+    case "sink":
+      out.disposition = prev?.kind === "sink" ? prev.disposition : "completed";
+      return out;
+    case "queue":
+      if (block.discipline === "priority") {
+        ctx.problem(
+          block.id,
+          `${block.name}: priority queues are not supported by the engine yet; use FIFO or LIFO.`,
+        );
+        return null;
+      }
+      out.capacity = block.capacity;
+      out.discipline = block.discipline;
+      return out;
+    case "delay":
+      out.duration = block.duration;
+      out.capacity = block.capacity;
+      return out;
+    case "processor": {
+      const keep = keeper(block, prevBlock, prev);
+      out.capacity = block.servers;
+      set(
+        "processTime",
+        keep("duration", "processTime", () => block.duration),
+      );
+      out.resources = block.resources.map((r) => ({ pool: r.pool, quantity: r.quantity }));
+      set("downtime", downtime(block, prev, prevBlock));
+      return out;
+    }
+    case "resourcePool":
+      out.capacity = block.capacity;
+      return out;
+    case "router": {
+      const outgoing = ctx.doc.connections.filter((c) => c.from === block.id);
+      const before = prevBlock?.kind === "router" ? prevBlock : undefined;
+      const baseRule = prev?.kind === "router" ? prev.rule : undefined;
+      if (
+        before &&
+        baseRule &&
+        before.probabilityTrue === block.probabilityTrue &&
+        sameJson(routing(ctx.doc, block.id), routing(ctx.baseDoc, block.id))
+      ) {
+        out.rule = baseRule;
+        return out;
+      }
+      const p = block.probabilityTrue;
+      const branches = [
+        ...outgoing
+          .filter((c) => c.fromPort === "outT")
+          .map((c) => ({ to: ctx.modelTarget(c.to), weight: p })),
+        ...outgoing
+          .filter((c) => c.fromPort === "outF")
+          .map((c) => ({ to: ctx.modelTarget(c.to), weight: round12(1 - p) })),
+      ].filter((b) => b.weight > 0);
+      if (branches.length === 0) {
+        ctx.problem(block.id, `${block.name}: connect its true and false outputs before saving.`);
+        return null;
+      }
+      out.rule = { kind: "probability", branches };
+      return out;
+    }
+    case "batch":
+      out.size = block.size;
+      out.outputEntityType =
+        prev?.kind === "batch" ? prev.outputEntityType : ctx.needEntity(BATCH_ENTITY);
+      return out;
+    case "split":
+      out.count = block.copies;
+      out.outputEntityType =
+        prev?.kind === "split" ? prev.outputEntityType : ctx.needEntity(DEFAULT_ENTITY);
+      return out;
+    case "transportLink": {
+      const keep = keeper(block, prevBlock, prev);
+      out.capacity = block.capacity;
+      set(
+        "travel",
+        keep("speed", "travel", () => {
+          const fp = ctx.doc.layout.footprints[block.id];
+          const distance =
+            prev?.kind === "transportLink" && prev.travel.kind === "distance"
+              ? prev.travel.distance
+              : { value: fp ? Math.max(fp.w, fp.d) : 1, unit: "m" };
+          return { kind: "distance", distance, speed: { value: block.speed, unit: "m/s" } };
+        }),
+      );
+      return out;
+    }
+    case "storage":
+      out.capacity = block.capacity;
+      return out;
+  }
+}
+
+/** Breakdowns as exponential times with the editor's means, keeping each unchanged side as modelled. */
+function downtime(
+  block: BlockOfKind<"processor">,
+  prev: C.ModelObject | undefined,
+  prevBlock: Block | undefined,
+): unknown {
+  if (block.downtime === null) return undefined;
+  const before = prevBlock?.kind === "processor" ? prevBlock.downtime : null;
+  const kept = prev?.kind === "processor" ? prev.downtime : undefined;
+  const side = (key: "mtbf" | "mttr", modelKey: "timeBetweenFailures" | "timeToRepair") => {
+    const d = block.downtime?.[key];
+    if (!d) return undefined;
+    if (before && kept && sameJson(before[key], d)) return kept[modelKey];
+    return { kind: "exponential", mean: d.value, unit: d.unit };
+  };
+  return {
+    timeBetweenFailures: side("mtbf", "timeBetweenFailures"),
+    timeToRepair: side("mttr", "timeToRepair"),
+    preemption: "resume",
+  };
+}
+
+const routing = (doc: ModelDocument, id: string) =>
+  doc.connections
+    .filter((c) => c.from === id)
+    .map((c) => `${c.fromPort}>${c.to}`)
+    .sort();
+
+/**
+ * Assumptions: an object whose statuses the editor shows unchanged keeps its
+ * modelled assumptions (statements, sources); a changed one gets one
+ * assumption per status, reusing ids and statements where the field matches.
+ */
+function mergeAssumptions(
+  doc: ModelDocument,
+  base: ServerFiles,
+  baseDoc: ModelDocument,
+): unknown[] {
+  const all = base.project.model.assumptions;
+  const changed = new Set<string>(
+    doc.order.filter((id) => {
+      const b = doc.blocks[id];
+      const before = baseDoc.blocks[id];
+      return (
+        b !== undefined &&
+        !(before && before.kind === b.kind && sameJson(before.assumptions, b.assumptions))
+      );
+    }),
+  );
+  const exists = (id: string) => doc.blocks[id] !== undefined;
+  const kept = all.filter(
+    (a) =>
+      a.subject === undefined || (exists(a.subject.objectId) && !changed.has(a.subject.objectId)),
+  );
+  const taken = new Set(kept.map((a) => a.id as string));
+  const fresh: unknown[] = [];
+  for (const id of changed) {
+    const block = doc.blocks[id];
+    if (!block) continue;
+    for (const [key, status] of Object.entries(block.assumptions)) {
+      if (status === undefined) continue;
+      const field = key === "" ? undefined : modelField(block.kind, key);
+      const old = all.find(
+        (a) => (a.subject?.objectId as string | undefined) === id && a.subject?.field === field,
+      );
+      const assumptionId =
+        old && !taken.has(old.id) ? old.id : freshSlug(`a_${id}_${field ?? "all"}`, taken);
+      taken.add(assumptionId);
+      fresh.push({
+        ...(old ?? {}),
+        id: assumptionId,
+        statement:
+          old?.statement ?? `${block.name}: ${key === "" ? "inputs are" : `${key} is`} ${status}.`,
+        status,
+        subject: { objectId: id, ...(field === undefined ? {} : { field }) },
+      });
+    }
+  }
+  return [...kept, ...fresh];
+}
+
+function objectAt(path: readonly PropertyKey[], objects: readonly Json[]): string | null {
+  if (path[0] === "model" && path[1] === "objects" && typeof path[2] === "number") {
+    const id = objects[path[2]]?.id;
+    return typeof id === "string" ? id : null;
+  }
+  return null;
+}

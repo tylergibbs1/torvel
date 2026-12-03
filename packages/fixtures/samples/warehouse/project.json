@@ -1,0 +1,335 @@
+{
+  "description": "Receiving, put-away, storage, picking with a labour pool, and conveyors to packing and shipping.",
+  "model": {
+    "assumptions": [
+      {
+        "id": "a_inbound",
+        "statement": "Inbound totes average one every 3 minutes, around the clock.",
+        "status": "estimated",
+        "subject": {
+          "objectId": "src_inbound"
+        }
+      },
+      {
+        "id": "a_pick_time",
+        "source": "WMS export",
+        "statement": "Pick time per tote from WMS task timestamps.",
+        "status": "imported",
+        "subject": {
+          "field": "processTime",
+          "objectId": "proc_pick"
+        }
+      },
+      {
+        "id": "a_forklift_speed",
+        "statement": "Forklift travel speed with load.",
+        "status": "unknown",
+        "subject": {
+          "field": "travel",
+          "objectId": "link_putaway"
+        }
+      }
+    ],
+    "connections": [
+      {
+        "from": "src_inbound",
+        "id": "c_src_inbound_q_dock",
+        "to": "q_dock"
+      },
+      {
+        "from": "q_dock",
+        "id": "c_q_dock_proc_receiving",
+        "to": "proc_receiving"
+      },
+      {
+        "from": "proc_receiving",
+        "id": "c_proc_receiving_link_putaway",
+        "to": "link_putaway"
+      },
+      {
+        "from": "link_putaway",
+        "id": "c_link_putaway_store_racks",
+        "to": "store_racks"
+      },
+      {
+        "from": "store_racks",
+        "id": "c_store_racks_proc_pick",
+        "to": "proc_pick"
+      },
+      {
+        "from": "proc_pick",
+        "id": "c_proc_pick_link_to_pack",
+        "to": "link_to_pack"
+      },
+      {
+        "from": "link_to_pack",
+        "id": "c_link_to_pack_proc_pack",
+        "to": "proc_pack"
+      },
+      {
+        "from": "proc_pack",
+        "id": "c_proc_pack_link_to_ship",
+        "to": "link_to_ship"
+      },
+      {
+        "from": "link_to_ship",
+        "id": "c_link_to_ship_sink_shipped",
+        "to": "sink_shipped"
+      }
+    ],
+    "entityTypes": [
+      {
+        "attributes": {},
+        "id": "tote",
+        "name": "Tote"
+      }
+    ],
+    "objects": [
+      {
+        "assign": [],
+        "entityType": "tote",
+        "id": "src_inbound",
+        "interarrival": {
+          "kind": "exponential",
+          "mean": 3,
+          "unit": "min"
+        },
+        "kind": "source",
+        "name": "Inbound totes",
+        "startAt": {
+          "unit": "s",
+          "value": 0
+        }
+      },
+      {
+        "capacity": {
+          "kind": "unbounded"
+        },
+        "discipline": "fifo",
+        "id": "q_dock",
+        "kind": "queue",
+        "name": "Dock staging"
+      },
+      {
+        "capacity": 2,
+        "id": "pool_forklifts",
+        "kind": "resourcePool",
+        "name": "Forklifts"
+      },
+      {
+        "capacity": 2,
+        "id": "proc_receiving",
+        "kind": "processor",
+        "name": "Receiving",
+        "processTime": {
+          "kind": "triangular",
+          "max": 3,
+          "min": 1,
+          "mode": 2,
+          "unit": "min"
+        },
+        "resources": [
+          {
+            "pool": "pool_forklifts",
+            "quantity": 1
+          }
+        ]
+      },
+      {
+        "capacity": {
+          "kind": "finite",
+          "value": 2
+        },
+        "id": "link_putaway",
+        "kind": "transportLink",
+        "name": "Put-away aisle",
+        "travel": {
+          "distance": {
+            "unit": "m",
+            "value": 42
+          },
+          "kind": "distance",
+          "speed": {
+            "unit": "m/s",
+            "value": 1.5
+          }
+        }
+      },
+      {
+        "capacity": {
+          "kind": "finite",
+          "value": 400
+        },
+        "dwell": {
+          "kind": "triangular",
+          "max": 180,
+          "min": 30,
+          "mode": 60,
+          "unit": "min"
+        },
+        "id": "store_racks",
+        "kind": "storage",
+        "name": "Racking"
+      },
+      {
+        "capacity": 4,
+        "id": "pool_pickers",
+        "kind": "resourcePool",
+        "name": "Pickers",
+        "schedule": "two_shift"
+      },
+      {
+        "capacity": 4,
+        "id": "proc_pick",
+        "kind": "processor",
+        "name": "Picking",
+        "processTime": {
+          "kind": "triangular",
+          "max": 5,
+          "min": 2,
+          "mode": 3,
+          "unit": "min"
+        },
+        "resources": [
+          {
+            "pool": "pool_pickers",
+            "quantity": 1
+          }
+        ]
+      },
+      {
+        "capacity": {
+          "kind": "finite",
+          "value": 20
+        },
+        "id": "link_to_pack",
+        "kind": "transportLink",
+        "name": "Conveyor to packing",
+        "travel": {
+          "distance": {
+            "unit": "m",
+            "value": 36
+          },
+          "kind": "distance",
+          "speed": {
+            "unit": "m/s",
+            "value": 0.5
+          }
+        }
+      },
+      {
+        "capacity": 2,
+        "id": "proc_pack",
+        "kind": "processor",
+        "name": "Packing",
+        "processTime": {
+          "kind": "uniform",
+          "max": 3,
+          "min": 1.5,
+          "unit": "min"
+        },
+        "resources": []
+      },
+      {
+        "capacity": {
+          "kind": "unbounded"
+        },
+        "id": "link_to_ship",
+        "kind": "transportLink",
+        "name": "Conveyor to shipping",
+        "travel": {
+          "distance": {
+            "unit": "m",
+            "value": 18
+          },
+          "kind": "distance",
+          "speed": {
+            "unit": "m/s",
+            "value": 1.2
+          }
+        }
+      },
+      {
+        "disposition": "completed",
+        "id": "sink_shipped",
+        "kind": "sink",
+        "name": "Shipping"
+      }
+    ],
+    "schedules": [
+      {
+        "cycle": {
+          "unit": "h",
+          "value": 24
+        },
+        "id": "two_shift",
+        "name": "Two shifts, 06:00-22:00 (run starts 06:00)",
+        "shifts": [
+          {
+            "end": {
+              "unit": "h",
+              "value": 8
+            },
+            "start": {
+              "unit": "h",
+              "value": 0
+            }
+          },
+          {
+            "end": {
+              "unit": "h",
+              "value": 16
+            },
+            "start": {
+              "unit": "h",
+              "value": 8
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "name": "Warehouse",
+  "runSettings": {
+    "horizon": {
+      "unit": "h",
+      "value": 72
+    },
+    "replications": 5,
+    "seedPolicy": {
+      "baseSeed": 1,
+      "kind": "sequential"
+    },
+    "trace": {
+      "kind": "off"
+    },
+    "warmup": {
+      "unit": "h",
+      "value": 24
+    }
+  },
+  "scenarios": [
+    {
+      "description": "Two extra pickers per shift.",
+      "id": "six_pickers",
+      "name": "Six pickers",
+      "patches": [
+        {
+          "objectId": "pool_pickers",
+          "path": [
+            "capacity"
+          ],
+          "value": 6
+        },
+        {
+          "objectId": "proc_pick",
+          "path": [
+            "capacity"
+          ],
+          "value": 6
+        }
+      ]
+    }
+  ],
+  "schemaVersion": 1
+}

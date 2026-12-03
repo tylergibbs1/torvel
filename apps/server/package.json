@@ -1,0 +1,25 @@
+{
+  "name": "@unbuilt/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./src/index.ts",
+    "./main": "./src/main.ts"
+  },
+  "dependencies": {
+    "@unbuilt/commands": "workspace:*",
+    "@unbuilt/contracts": "workspace:*",
+    "ws": "^8.23.1",
+    "zod": "^4.6.7",
+    "@unbuilt/experiments": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2",
+    "@unbuilt/fixtures": "workspace:*"
+  },
+  "bin": {
+    "unbuilt-server": "./bin/unbuilt-server.js"
+  }
+}
