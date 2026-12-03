@@ -32,6 +32,9 @@ import { useModel, useModelStore } from "../state/model-store.ts";
 import { useProblems } from "../state/problems-store.ts";
 import { useRun } from "../state/run-store.ts";
 import { useUi, type WorkspaceTab } from "../state/ui-store.ts";
+import { useViewLayout } from "../state/view-layout.ts";
+import { showsShortcutHud, spatialCommands } from "./canvas/spatial-commands.ts";
+import { useSpatial } from "./canvas/spatial-store.ts";
 import { type CommandId, KEYMAPS } from "./keymap.ts";
 import { saveProject } from "./save.ts";
 
@@ -82,6 +85,8 @@ export function useCommands(): readonly CommandSpec[] {
   const revision = useModel((s) => s.project.revision);
   const dirty = useModel((s) => s.history.present !== s.savedDocument);
   const selection = useUi((s) => s.selection);
+  const tab = useUi((s) => s.tab);
+  const split = useViewLayout((s) => s.split);
   const keymap = KEYMAPS[useUi((s) => s.keymap)];
   const problems = useProblems((s) => s.problems);
   const errors = useMemo(() => problems.filter((p) => p.severity === "error"), [problems]);
@@ -276,7 +281,10 @@ export function useCommands(): readonly CommandSpec[] {
         icon: Keyboard,
         scope: "ui",
         enabled: OK,
-        run: () => ui().setShortcutsOpen(true),
+        run: () =>
+          showsShortcutHud(ui().tab)
+            ? useSpatial.getState().toggleHud()
+            : ui().setShortcutsOpen(true),
       },
       {
         id: "view.theme",
@@ -287,9 +295,27 @@ export function useCommands(): readonly CommandSpec[] {
         enabled: OK,
         run: () => ui().setTheme(ui().theme === "dark" ? "light" : "dark"),
       },
+      ...spatialCommands({
+        tab,
+        split,
+        placedSelection: selection.filter((id) => model().history.present.layout.footprints[id]),
+      }),
     ];
     return list.map((c) => ({ ...c, keys: keymap[c.id] ?? [] }));
-  }, [store, toast, status, undoable, redoable, revision, dirty, selection, keymap, errors]);
+  }, [
+    store,
+    toast,
+    status,
+    undoable,
+    redoable,
+    revision,
+    dirty,
+    selection,
+    keymap,
+    errors,
+    tab,
+    split,
+  ]);
 }
 
 export function findCommand(list: readonly CommandSpec[], id: CommandId): CommandSpec {

@@ -37,8 +37,8 @@ export function Dialog({
       <DialogContent
         showCloseButton={false}
         className={cn(
-          "block gap-0 rounded-lg bg-surface-1 p-0 text-13 shadow-float sm:max-w-140",
-          placement === "top" && "top-[12vh] translate-y-0",
+          "block gap-0 rounded-xl bg-popover p-0 text-13 squircle sm:max-w-140",
+          placement === "top" ? "top-[12vh] translate-y-0 shadow-popover" : "shadow-elevation-6",
           className,
         )}
       >

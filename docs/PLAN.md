@@ -43,3 +43,7 @@ Dependency rule: `engine`, `model`, `experiments`, `contracts` never import UI, 
 2. In parallel: commands/persistence/experiments/server/cli/mcp ‖ design system + web workspace.
 3. Integration: web ↔ server, Electron shell, samples (production line, warehouse), reports.
 4. Verification: orchestrator runs fixtures, cross-surface equivalence, browser QA of UI.
+
+## Agent integration scope (decided 2026-12-03)
+
+Users bring their own agent. Unbuilt ships **only** the MCP server (`unbuilt mcp`, stdio, optionally `--connect` to the open GUI session) and the CLI — no in-app agent harness, chat panel, model picker or LLM SDK dependency. PRD P1 #6 (in-app BYO-model agent UI) is out of scope. The GUI's agent features exist only to supervise external agents: Agent activity feed, approvals with diffs, per-transaction undo, scoped agent tokens and the copyable MCP config, and live/animated display of agent edits.

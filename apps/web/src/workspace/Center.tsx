@@ -1,24 +1,22 @@
-import { type BlockState, StateLegend, Tab, TabPanel, Tabs, TabsList } from "@unbuilt/ui";
+import {
+  type BlockState,
+  floatingPill,
+  StateLegend,
+  Tab,
+  TabPanel,
+  Tabs,
+  TabsList,
+} from "@unbuilt/ui";
 import { Box, ChartColumn, FlaskConical, Map as MapIcon, Workflow } from "lucide-react";
 import { lazy, type ReactElement, Suspense } from "react";
 import { t } from "../locales/t.ts";
 import { useRun } from "../state/run-store.ts";
 import { useUi, type WorkspaceTab } from "../state/ui-store.ts";
+import { SpatialStage } from "./canvas/SpatialStage.tsx";
 import { PanelBoundary } from "./PanelBoundary.tsx";
 import { ProcessCanvas } from "./process/ProcessCanvas.tsx";
-import {
-  ExperimentsSkeleton,
-  LayoutSkeleton,
-  ResultsSkeleton,
-  ThreeSkeleton,
-} from "./skeletons.tsx";
+import { ExperimentsSkeleton, ResultsSkeleton } from "./skeletons.tsx";
 
-const LayoutView = lazy(() =>
-  import("./layout/LayoutView.tsx").then((m) => ({ default: m.LayoutView })),
-);
-const ThreeView = lazy(() =>
-  import("./three/ThreeView.tsx").then((m) => ({ default: m.ThreeView })),
-);
 const ExperimentsView = lazy(() =>
   import("./experiments/ExperimentsView.tsx").then((m) => ({ default: m.ExperimentsView })),
 );
@@ -48,8 +46,8 @@ export function Center() {
   const tab = useUi((s) => s.tab);
   const setTab = useUi((s) => s.setTab);
   return (
-    <Tabs value={tab} onValueChange={setTab} className="h-full bg-bg">
-      <div className="flex h-9 shrink-0 items-stretch bg-surface-1 px-2 hairline-b">
+    <Tabs value={tab} onValueChange={setTab} className="h-full">
+      <div className="flex h-10 shrink-0 items-center bg-surface-1 px-2 hairline-b">
         <TabsList aria-label={t("view.tabsLabel")}>
           {TABS.map((tab) => (
             <Tab key={tab.value} value={tab.value}>
@@ -68,16 +66,12 @@ export function Center() {
       </TabPanel>
       <TabPanel value="layout" className="relative">
         <PanelBoundary name="layout">
-          <Suspense fallback={<LayoutSkeleton />}>
-            <LayoutView />
-          </Suspense>
+          <SpatialStage tab="layout" />
         </PanelBoundary>
       </TabPanel>
       <TabPanel value="3d" className="relative">
         <PanelBoundary name="3d">
-          <Suspense fallback={<ThreeSkeleton />}>
-            <ThreeView />
-          </Suspense>
+          <SpatialStage tab="3d" />
         </PanelBoundary>
       </TabPanel>
       <TabPanel value="experiments" className="overflow-y-auto">
@@ -115,7 +109,7 @@ function RunStateKey() {
     <StateLegend
       states={CANVAS_STATES}
       label={(s) => t(`state.${s}`)}
-      className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-control bg-surface-2 px-2.5 py-1 edge-out"
+      className={`pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 ${floatingPill}`}
     />
   );
 }

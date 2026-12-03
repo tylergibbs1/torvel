@@ -1,15 +1,10 @@
-import type { KpiDefinition, ObjectiveKpi } from "../data/types.ts";
+import { studentTQuantile } from "@unbuilt/experiments/student-t";
+import { objectiveVerdict, type VerdictFor } from "@unbuilt/experiments/verdict";
+import type { ExperimentResults, KpiDefinition, ObjectiveKpi } from "../data/types.ts";
 
-/** Two-sided 95% Student t critical values by degrees of freedom (1…30), then normal. */
-const T95 = [
-  12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.16, 2.145,
-  2.131, 2.12, 2.11, 2.101, 2.093, 2.086, 2.08, 2.074, 2.069, 2.064, 2.06, 2.056, 2.052, 2.048,
-  2.045, 2.042,
-];
-
+/** Two-sided 95% Student t critical value; the same quantile the experiment engine uses. */
 export function tCritical95(df: number): number {
-  if (df < 1) return Number.NaN;
-  return T95[df - 1] ?? (df <= 60 ? 2.0 : 1.96);
+  return df < 1 ? Number.NaN : studentTQuantile(0.975, df);
 }
 
 export interface Estimate {
@@ -68,4 +63,29 @@ export function compare(kpi: KpiDefinition, difference: Estimate): Comparison {
   return kpi.objective === null
     ? { kind: "difference", difference }
     : { kind: "verdict", difference, verdict: verdict(difference, kpi) };
+}
+
+/** The experiment's verdict on its objective KPI, in the units the results view shows. */
+export interface ObjectiveReading {
+  kpi: ObjectiveKpi;
+  verdict: VerdictFor<string>;
+}
+
+/**
+ * Judges the first objective KPI with the engine's rule: only a paired 95% interval clear of zero
+ * on the objective's side makes a best observed candidate. Null when no KPI is an objective.
+ */
+export function objectiveReading(results: ExperimentResults): ObjectiveReading | null {
+  const [base, ...candidates] = results.scenarios;
+  const kpi = results.kpis.find((k): k is ObjectiveKpi => k.objective !== null);
+  if (!base || !kpi) return null;
+  const series = (values: readonly number[]) => values.map((v) => (Number.isFinite(v) ? v : null));
+  return {
+    kpi,
+    verdict: objectiveVerdict(
+      kpi.objective,
+      series(base.values[kpi.key]),
+      candidates.map((s) => ({ arm: s.scenario, values: series(s.values[kpi.key]) })),
+    ),
+  };
 }

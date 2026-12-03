@@ -330,6 +330,9 @@ importers:
       '@unbuilt/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@unbuilt/experiments':
+        specifier: workspace:*
+        version: link:../../packages/experiments
       '@unbuilt/ui':
         specifier: workspace:*
         version: link:../../packages/ui

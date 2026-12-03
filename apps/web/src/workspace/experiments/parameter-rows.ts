@@ -1,5 +1,4 @@
-import { parameterValue } from "../../data/parameter-value.ts";
-import type { ModelDocument, ObjectId, Scenario } from "../../data/types.ts";
+import type { ObjectId, Scenario } from "../../data/types.ts";
 
 /** One row of the Experiments parameter table: a parameter any compared scenario changes. */
 export interface ParameterRow {
@@ -12,9 +11,15 @@ export interface ParameterRow {
   readonly values: readonly (string | null)[];
 }
 
+/**
+ * Reads a parameter's value from the model as it is now (`WorkspaceSource.parameterValue` bound to
+ * the current document). Scenario overrides carry no baseline copy, so there is nothing stale to show.
+ */
+export type ReadParameter = (object: ObjectId, parameter: string) => string | null;
+
 export function parameterRows(
   scenarios: readonly Scenario[],
-  doc: ModelDocument,
+  read: ReadParameter,
 ): readonly ParameterRow[] {
   const rows = new Map<string, { object: ObjectId; parameter: string }>();
   for (const s of scenarios)
@@ -25,7 +30,7 @@ export function parameterRows(
   return [...rows].map(([key, r]) => ({
     key,
     ...r,
-    baseline: parameterValue(doc, r.object, r.parameter) ?? "—",
+    baseline: read(r.object, r.parameter) ?? "—",
     values: scenarios.map(
       (s) =>
         s.overrides.find((o) => o.object === r.object && o.parameter === r.parameter)?.value ??

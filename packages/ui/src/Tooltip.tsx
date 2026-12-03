@@ -29,11 +29,7 @@ export function Tooltip({ content, shortcut, side = "bottom", children }: Toolti
   return (
     <ShadTooltip>
       <TooltipTrigger render={children} />
-      <TooltipContent
-        side={side}
-        sideOffset={6}
-        className="gap-2 rounded-md bg-surface-3 px-2 py-1 text-12 text-foreground shadow-float"
-      >
+      <TooltipContent side={side} sideOffset={6} className="gap-2 rounded-md px-2 py-1 text-12">
         {content}
         {shortcut && <Shortcut keys={shortcut} />}
       </TooltipContent>

@@ -5,7 +5,9 @@ import {
   type Objective,
   type Ranking,
   type RankingEntry,
+  type ReplicationRecord,
 } from "@unbuilt/contracts";
+import { objectiveVerdict } from "./verdict.ts";
 
 const TIER: Record<Feasibility["status"], number> = {
   feasible: 0,
@@ -15,16 +17,26 @@ const TIER: Record<Feasibility["status"], number> = {
 };
 
 export const RANKING_STATEMENT =
-  "Ranked by feasibility (feasible, inconclusive, unknown, infeasible), then by each objective's mean across replications, in the order listed. The top arm is the best observed among the evaluated arms under these settings and seeds, not a proven global optimum: values that were not evaluated may do better, and differences inside the confidence intervals may be noise. Read each candidate's paired difference against the baseline before deciding.";
+  "Ranked by feasibility (feasible, inconclusive, unknown, infeasible), then by each objective's mean across replications, in the order listed. The order alone names no winner: a candidate is the best observed on the first objective only when its paired difference against the baseline favours the objective with a 95% interval that excludes zero, and no other such candidate is indistinguishable from it (that is a tie). Infeasible and failed candidates are never compared. A best observed candidate is the best among the evaluated arms under these settings and seeds, not a proven global optimum: values that were not evaluated may do better.";
+
+type RankedArm = Pick<ArmResult, "id" | "role" | "status" | "summaries" | "feasibility"> & {
+  replications: readonly ReplicationRecord[];
+};
+
+/** The arm's value of `key` by replication index; null where the replication has none. */
+function series(arm: RankedArm, key: string): (number | null)[] {
+  const values: (number | null)[] = [];
+  for (const r of arm.replications)
+    values[r.replication] = r.status === "completed" ? (r.values[key] ?? null) : null;
+  return Array.from(values, (v) => v ?? null);
+}
 
 /**
- * Orders arms by feasibility tier, then lexicographically by objective means.
- * Failed arms and arms without a mean for every objective stay unranked.
+ * Orders arms by feasibility tier, then lexicographically by objective means, and judges the
+ * first objective from paired differences (see `objectiveVerdict`). Failed arms and arms without
+ * a mean for every objective stay unranked.
  */
-export function rank(
-  objectives: readonly Objective[],
-  arms: readonly Pick<ArmResult, "id" | "status" | "summaries" | "feasibility">[],
-): Ranking | null {
+export function rank(objectives: readonly Objective[], arms: readonly RankedArm[]): Ranking | null {
   const [first, ...rest] = objectives;
   if (first === undefined) return null;
   const keys = objectives.map((o) => metricKey(o.metric));
@@ -49,10 +61,18 @@ export function rank(
     return 0;
   });
   const entries = ranked.map((e, i) => ({ rank: i + 1, ...e }));
-  const top = entries[0];
+  const key = metricKey(first.metric);
+  const baseline = arms.find((a) => a.role === "baseline");
+  const comparable = arms.filter(
+    (a) => a.role === "candidate" && a.status !== "failed" && TIER[a.feasibility.status] <= 1,
+  );
   return {
     objectives: [first, ...rest],
-    bestObserved: top !== undefined && TIER[top.feasibility] <= 1 ? top.arm : null,
+    verdict: objectiveVerdict(
+      first.direction,
+      baseline === undefined ? [] : series(baseline, key),
+      comparable.map((a) => ({ arm: a.id, values: series(a, key) })),
+    ),
     entries,
     unranked,
     statement: RANKING_STATEMENT,

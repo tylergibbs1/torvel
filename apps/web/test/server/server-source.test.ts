@@ -76,6 +76,29 @@ describe("ServerWorkspaceSource against a real server", () => {
     expect(loaded.document.blocks.proc_cutting?.kind).toBe("processor");
   });
 
+  it("reads scenario parameters from the model as edited now, nested paths included", async () => {
+    const { source, loaded } = await setup();
+    const assembly = loaded.document.blocks.proc_assembly;
+    if (assembly?.kind !== "processor") throw new Error("fixture changed");
+    const edited = {
+      ...loaded.document,
+      blocks: { ...loaded.document.blocks, proc_assembly: { ...assembly, servers: 5 } },
+    };
+    expect(source.parameterValue(loaded.document, "proc_assembly", "capacity")).toBe("2");
+    expect(source.parameterValue(edited, "proc_assembly", "capacity")).toBe("5");
+    // The editor keeps only downtime means; the model's distribution must still read as modelled.
+    expect(source.parameterValue(edited, "proc_cutting", "downtime.timeToRepair")).toBe(
+      "triangular(10, 20, 45) min",
+    );
+    expect(source.parameterValue(edited, "nope", "capacity")).toBeNull();
+  });
+
+  it("writes distribution overrides in their parameter order, whatever the file's key order", async () => {
+    const { loaded } = await setup();
+    const repair = loaded.project.scenarios.find((s) => s.id === "faster_repair");
+    expect(repair?.overrides[0]?.value).toBe("triangular(5, 10, 22) min");
+  });
+
   it("saves an edit as model.apply and the server's model follows", async () => {
     const { source, loaded, server } = await setup();
     const doc = loaded.document;

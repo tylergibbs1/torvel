@@ -35,3 +35,4 @@ export {
   quantiles,
 } from "./stats/estimate.ts";
 export { studentTQuantile } from "./stats/student-t.ts";
+export { type ArmSeries, objectiveVerdict, type VerdictFor } from "./verdict.ts";

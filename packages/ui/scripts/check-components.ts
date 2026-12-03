@@ -15,7 +15,22 @@ export interface ComponentInputs {
   customFiles: readonly string[];
   primitives: readonly string[];
   kit: readonly { file: string; source: string }[];
+  /** Sources of src/components/<name>.tsx, checked for shadcn idioms that clash with our tokens. */
+  primitiveSources?: readonly { name: string; source: string }[];
 }
+
+/**
+ * shadcn styles hovered and highlighted rows with `bg-accent` (its accent is a grey surface). In
+ * Unbuilt `accent` is the violet selection colour, so that idiom would paint every hovered menu
+ * row violet. Primitives use `bg-raised` / `bg-hover` instead.
+ */
+/**
+ * cmdk writes data-selected / data-disabled as "true" or "false", and Tailwind's `data-selected:`
+ * matches the attribute whatever its value, so every row would look selected. Use
+ * `data-[selected=true]:` in anything built on cmdk.
+ */
+const CMDK_BARE_BOOLEAN = /(?<![\w-])data-(?:selected|disabled|checked)(?=[:/])/;
+const SHADCN_ACCENT = /(?<![\w-])(?:bg-accent|text-accent-foreground)(?![\w-])/;
 
 /** Files named in the CUSTOM-COMPONENTS.md table (second column, backticked path). */
 export function customFilesFrom(markdown: string): string[] {
@@ -27,6 +42,7 @@ export function checkComponents({
   customFiles,
   primitives,
   kit,
+  primitiveSources = [],
 }: ComponentInputs): string[] {
   const custom = new Set(customFiles);
   const registry = new Set(shadcn);
@@ -41,6 +57,18 @@ export function checkComponents({
     if (!/from "#components\//.test(source) && !custom.has(path))
       errors.push(
         `${path}: builds on no shadcn component and is not justified in CUSTOM-COMPONENTS.md`,
+      );
+  }
+  for (const { name, source } of primitiveSources) {
+    const hit = SHADCN_ACCENT.exec(source);
+    if (hit)
+      errors.push(
+        `packages/ui/src/components/${name}.tsx: "${hit[0]}" is shadcn's grey hover; in Unbuilt accent is the violet selection colour. Use bg-raised or bg-hover.`,
+      );
+    const bare = source.includes('from "cmdk"') ? CMDK_BARE_BOOLEAN.exec(source) : null;
+    if (bare)
+      errors.push(
+        `packages/ui/src/components/${name}.tsx: "${bare[0]}:" matches cmdk's "false" too; use data-[${bare[0].slice(5)}=true]:`,
       );
   }
   for (const name of shadcn) {
@@ -59,6 +87,10 @@ function main() {
     shadcn: registry.components,
     customFiles: customFilesFrom(readFileSync(join(root, "CUSTOM-COMPONENTS.md"), "utf8")),
     primitives: tsx("src/components").map((f) => f.replace(/\.tsx$/, "")),
+    primitiveSources: tsx("src/components").map((f) => ({
+      name: f.replace(/\.tsx$/, ""),
+      source: readFileSync(join(root, "src/components", f), "utf8"),
+    })),
     kit: tsx("src").map((file) => ({
       file,
       source: readFileSync(join(root, "src", file), "utf8"),

@@ -5,7 +5,7 @@ import { cn } from "#lib/utils";
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
-    <div data-slot="table-container" className="relative w-full overflow-x-auto">
+    <div data-slot="table-container" className="relative w-full overflow-x-auto scroll-edges-x">
       <table
         data-slot="table"
         className={cn("w-full caption-bottom text-sm", className)}
@@ -44,7 +44,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "border-b transition-colors hover:bg-muted/50 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted",
+        "border-b transition-colors hover:bg-hover has-aria-expanded:bg-hover data-[state=selected]:bg-accent-soft",
         className,
       )}
       {...props}

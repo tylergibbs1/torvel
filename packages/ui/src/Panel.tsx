@@ -4,7 +4,10 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "#components
 import { Label } from "#components/label";
 import { cx } from "./cx.ts";
 
-/** A titled region with a hairline under its header. Title is the region's accessible name. */
+/**
+ * A titled region with a hairline under its header. Title is the region's accessible name. The
+ * card it sits in (surface, radius, elevation) belongs to the layout, not to the panel.
+ */
 export function Panel({
   title,
   actions,
@@ -28,8 +31,8 @@ export function Panel({
 
 export function PanelHeader({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
   return (
-    <header className="flex h-8 shrink-0 items-center gap-2 pr-1.5 pl-3 hairline-b">
-      <h2 className="min-w-0 flex-1 truncate text-12 font-medium text-fg">{children}</h2>
+    <header className="flex h-9 shrink-0 items-center gap-2 pr-1.5 pl-3 hairline-b">
+      <h2 className="min-w-0 flex-1 truncate text-13 font-semibold text-fg">{children}</h2>
       {actions && <div className="flex items-center gap-0.5">{actions}</div>}
     </header>
   );
@@ -49,8 +52,8 @@ export function Section({
 }) {
   return (
     <Collapsible defaultOpen={defaultOpen} className="group/section hairline-b">
-      <div className="flex h-8 items-center gap-1.5 pr-3 hover:bg-hover">
-        <CollapsibleTrigger className="flex h-full flex-1 cursor-default items-center gap-1.5 pl-3 text-left text-12 font-medium text-fg outline-none select-none focus-visible:bg-hover">
+      <div className="flex h-8 items-center gap-1.5 pr-3 transition-colors duration-150 hover:bg-hover">
+        <CollapsibleTrigger className="flex h-full flex-1 cursor-default items-center gap-1.5 pl-3 text-left text-13 font-medium text-fg outline-none select-none focus-visible:bg-hover">
           <ChevronRight
             aria-hidden
             className="size-3 text-faint transition-transform duration-150 ease-out group-data-open/section:rotate-90"
@@ -59,7 +62,7 @@ export function Section({
         </CollapsibleTrigger>
         {aside}
       </div>
-      <CollapsibleContent className="flex flex-col gap-2 px-3 pt-0.5 pb-3">
+      <CollapsibleContent className="flex flex-col gap-1.5 px-3 pt-0.5 pb-3">
         {children}
       </CollapsibleContent>
     </Collapsible>

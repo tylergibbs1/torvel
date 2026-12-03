@@ -82,7 +82,7 @@ export const FlowEdge = memo(function FlowEdge(props: EdgeProps<FlowEdgeType>) {
         interactionWidth={14}
         style={{
           strokeWidth: 1,
-          stroke: selected ? "var(--brand)" : undefined,
+          stroke: selected ? "var(--accent)" : undefined,
           strokeDasharray: data?.bound ? "4 3" : undefined,
         }}
       />

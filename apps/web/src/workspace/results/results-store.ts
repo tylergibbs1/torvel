@@ -9,6 +9,13 @@ source.subscribeResults((r) => {
   for (const l of listeners) l();
 });
 
+/** The latest results now, and a subscription to new ones, for imperative readers. */
+export const latestExperimentResults = (): ExperimentResults | null => latest;
+export function subscribeExperimentResults(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 /** Results of the latest finished experiment; null until one has run in this session. */
 export function useExperimentResults(): ExperimentResults | null {
   return useSyncExternalStore(

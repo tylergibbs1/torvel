@@ -1,3 +1,4 @@
+import { Stat } from "@unbuilt/ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { SpecimenCard } from "../src/kit/KitGallery.tsx";
@@ -25,5 +26,14 @@ describe("kit gallery", () => {
     const html = renderToStaticMarkup(<SpecimenCard id={id} theme={theme} />);
     expect(html).toContain(`data-theme="${theme}"`);
     expect(html).toContain(`data-handle="kit:${id}:${theme}"`);
+  });
+});
+
+describe("Stat", () => {
+  it("wraps a long label instead of cutting it off", () => {
+    const html = renderToStaticMarkup(<Stat label="Mean station utilization" value="81.2" />);
+    const label = /<div class="([^"]*)">Mean station utilization<\/div>/.exec(html);
+    expect(label?.[1]).toBeDefined();
+    expect(label?.[1]).not.toMatch(/\b(truncate|line-clamp-\d|whitespace-nowrap)\b/);
   });
 });

@@ -110,12 +110,22 @@ describe("UI discipline check", () => {
     );
   });
 
-  it("flags state and brand fills used as text, but not as sized icons or text-role tokens", () => {
+  it("flags state and accent fills used as text, but not as sized icons or text-role tokens", () => {
     const flagged = (line: string) => checkSource("x.tsx", line).map((v) => v.rule);
     expect(flagged('<span className="text-down">{msg}</span>')).toEqual(["fill-as-text"]);
-    expect(flagged('<span className="text-brand">{v}</span>')).toEqual(["fill-as-text"]);
+    expect(flagged('<span className="text-accent">{v}</span>')).toEqual(["fill-as-text"]);
     expect(flagged('<CircleX className="size-3.5 text-down" />')).toEqual([]);
-    expect(flagged('<span className="text-danger text-brand-text">{v}</span>')).toEqual([]);
+    expect(flagged('<span className="text-danger text-accent-ink">{v}</span>')).toEqual([]);
+  });
+
+  it("flags the retired orange brand tokens, which no longer generate any style", () => {
+    const flagged = (line: string) => checkSource("x.tsx", line).map((v) => v.rule);
+    expect(flagged('<span className="bg-brand-soft text-accent-ink" />')).toEqual([
+      "retired-token",
+    ]);
+    expect(flagged('<path stroke="var(--brand)" />')).toEqual(["retired-token"]);
+    expect(flagged("const c = colors[theme].brand;")).toEqual(["retired-token"]);
+    expect(flagged("type Id = string & { [objectIdBrand]: true }; // branded")).toEqual([]);
   });
 
   it("allows kit components, t() copy and an explained opt-out", () => {

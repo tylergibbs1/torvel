@@ -23,8 +23,8 @@ export function Dock() {
   const warnings = problems.length - errors;
 
   return (
-    <Tabs<DockTab> value={tab} onValueChange={setTab} className="h-full bg-surface-1">
-      <div className="flex h-9 shrink-0 items-stretch gap-2 pr-1.5 pl-2 hairline-b">
+    <Tabs<DockTab> value={tab} onValueChange={setTab} className="h-full">
+      <div className="flex h-10 shrink-0 items-center gap-2 pr-1.5 pl-2 hairline-b">
         <TabsList aria-label={t("dock.label")}>
           <Tab value="run">
             <Gauge />

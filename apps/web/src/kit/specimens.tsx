@@ -16,6 +16,7 @@ import {
   SegmentedControl,
   Select,
   Shortcut,
+  Slider,
   STATE_LABEL,
   Stat,
   StateLegend,
@@ -111,7 +112,7 @@ function TabsSpecimen() {
   const [tab, setTab] = useState("process");
   return (
     <Tabs value={tab} onValueChange={setTab}>
-      <div className="flex h-9 hairline-b">
+      <div className="flex h-10 items-center">
         <TabsList aria-label={demo.tabs}>
           <Tab value="process">{demo.tabProcess}</Tab>
           <Tab value="layout">{demo.tabLayout}</Tab>
@@ -161,6 +162,45 @@ function DialogSpecimen() {
         <p className="px-4 pt-2 pb-4 text-13 text-muted-foreground">{demo.dialogBody}</p>
       </Dialog>
     </>
+  );
+}
+
+/** Tailwind needs literal class names, so each step is spelled out. */
+const ELEVATION = [
+  "shadow-elevation-0",
+  "shadow-elevation-1",
+  "shadow-elevation-2",
+  "shadow-elevation-3",
+  "shadow-elevation-4",
+  "shadow-elevation-5",
+  "shadow-elevation-6",
+] as const;
+
+/** The colours that carry meaning: the accent, the block states and the chart series. */
+const ROLES = [
+  ["bg-accent", demo.roleAccent],
+  ["bg-busy", demo.busy],
+  ["bg-blocked", demo.blocked],
+  ["bg-starved", demo.roleStarved],
+  ["bg-down", demo.roleDown],
+  ["bg-setup", demo.roleSetup],
+  ["bg-series-2", demo.roleSeries2],
+  ["bg-series-3", demo.roleSeries3],
+] as const;
+
+function SliderSpecimen() {
+  const [value, setValue] = useState(60);
+  return (
+    <Field label={demo.utilization}>
+      <div className="flex h-7 items-center gap-3">
+        <Slider
+          aria-label={demo.utilization}
+          value={value}
+          onValueChange={(v) => setValue(typeof v === "number" ? v : (v[0] ?? 0))}
+        />
+        <span className="w-8 text-end font-mono text-12 tnum">{value}</span>
+      </div>
+    </Field>
   );
 }
 
@@ -253,6 +293,29 @@ export const SPECIMENS: Record<SpecimenId, () => ReactNode> = {
     />
   ),
   dialog: DialogSpecimen,
+  slider: SliderSpecimen,
+  elevation: () => (
+    <div className="flex flex-wrap items-end gap-4 rounded-lg bg-canvas p-4">
+      {ELEVATION.map((shadow, n) => (
+        <div
+          key={shadow}
+          className={`flex size-14 items-end rounded-lg bg-surface-1 p-1.5 font-mono text-11 text-faint tnum ${shadow}`}
+        >
+          {n}
+        </div>
+      ))}
+    </div>
+  ),
+  colorRoles: () => (
+    <ul className="grid grid-cols-4 gap-x-6 gap-y-2.5">
+      {ROLES.map(([fill, name]) => (
+        <li key={fill} className="flex items-center gap-2 text-12">
+          <span className={`size-3 shrink-0 rounded-sm ${fill}`} aria-hidden />
+          {name}
+        </li>
+      ))}
+    </ul>
+  ),
   popover: () => (
     <Popover trigger={<Button>{demo.popover}</Button>}>
       <span className="font-mono text-12 tnum">{demo.popoverBody}</span>

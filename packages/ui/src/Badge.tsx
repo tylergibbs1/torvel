@@ -9,8 +9,8 @@ import { cx } from "./cx.ts";
 export type BadgeTone = "neutral" | "accent" | "success" | "warning" | "danger";
 
 const tones: Record<BadgeTone, string> = {
-  neutral: "bg-surface-3 text-muted-foreground",
-  accent: "bg-brand-soft text-brand-text",
+  neutral: "bg-raised text-muted-foreground",
+  accent: "bg-accent-soft text-accent-ink",
   success: "bg-success/12 text-success",
   warning: "bg-warning/14 text-warning",
   danger: "bg-danger-soft text-danger",

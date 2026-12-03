@@ -29,6 +29,28 @@ describe("checkComponents (UI-ARCHITECTURE §3a)", () => {
     expect(checkComponents({ ...base, kit })).toHaveLength(1);
   });
 
+  it("rejects shadcn's bg-accent hover idiom in a primitive, since accent is violet here", () => {
+    const primitiveSources = [
+      { name: "button", source: '"focus:bg-raised hover:bg-hover"' },
+      { name: "menu", source: '"focus:bg-accent focus:text-accent-foreground"' },
+    ];
+    expect(checkComponents({ ...base, primitiveSources })).toEqual([
+      expect.stringContaining("src/components/menu.tsx"),
+    ]);
+  });
+
+  it('rejects bare data-selected variants on cmdk rows, which cmdk sets to "false" too', () => {
+    const cmdk = 'import { Command } from "cmdk";\n';
+    const primitiveSources = [
+      { name: "ok", source: `${cmdk}"data-[selected=true]:bg-raised"` },
+      { name: "bad", source: `${cmdk}"data-selected:bg-raised"` },
+      { name: "not-cmdk", source: '"data-selected:bg-raised"' },
+    ];
+    expect(checkComponents({ ...base, primitiveSources })).toEqual([
+      expect.stringContaining("src/components/bad.tsx"),
+    ]);
+  });
+
   it("flags registry entries whose file was deleted", () => {
     expect(checkComponents({ ...base, shadcn: ["button", "slider"] })).toHaveLength(1);
   });

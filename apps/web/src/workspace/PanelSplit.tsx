@@ -1,4 +1,4 @@
-import { ResizableHandle, ResizablePanel } from "@unbuilt/ui";
+import { cx, ResizableHandle, ResizablePanel } from "@unbuilt/ui";
 import type { ReactNode } from "react";
 import { PANEL_REGISTRY, type PanelId, panelSize } from "../state/panels.ts";
 import { useUi } from "../state/ui-store.ts";
@@ -32,12 +32,32 @@ export function RegisteredPanel({
   );
 }
 
+/**
+ * A workspace panel drawn as a Graphite card on the canvas. The inset leaves room for the card's
+ * ring and drop shadow, which the resizable panel would otherwise clip, and makes the gutter
+ * between neighbouring cards. The stage (centre workspace) gets the 16 px top-left corner.
+ */
+export function PanelCard({ children, stage = false }: { children: ReactNode; stage?: boolean }) {
+  return (
+    <div className="h-full p-0.75">
+      <div
+        className={cx(
+          "h-full overflow-hidden surface-card squircle",
+          stage && "rounded-tl-stage bg-bg",
+        )}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
 export function PanelHandle({ panel, label }: { panel: PanelId; label: string }) {
   return (
     <ResizableHandle
       aria-label={label}
       data-handle={`splitter:${panel}`}
-      className="hover:bg-primary focus-visible:bg-primary data-[separator=active]:bg-primary"
+      className="bg-transparent transition-colors duration-150 hover:bg-accent/60 focus-visible:bg-accent data-[separator=active]:bg-accent"
     />
   );
 }

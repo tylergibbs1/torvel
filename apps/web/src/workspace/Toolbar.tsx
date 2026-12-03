@@ -46,7 +46,7 @@ export function Toolbar({ commands }: { commands: readonly CommandSpec[] }) {
   return (
     <header
       ref={ref}
-      className="flex h-11 shrink-0 items-center gap-2 bg-surface-1 ps-3 pe-2 hairline-b"
+      className="flex h-11 shrink-0 items-center gap-2 bg-canvas ps-3 pe-2"
       data-handle="toolbar"
     >
       <div className="flex min-w-16 shrink items-center gap-2.5">
@@ -63,7 +63,7 @@ export function Toolbar({ commands }: { commands: readonly CommandSpec[] }) {
               {t("toolbar.revision", { n: project.revision })}
               {dirty && (
                 <span
-                  className="size-1.5 rounded-full bg-brand"
+                  className="size-1.5 rounded-full bg-accent"
                   role="img"
                   aria-label={t("toolbar.unsaved")}
                 />
@@ -106,7 +106,7 @@ export function Toolbar({ commands }: { commands: readonly CommandSpec[] }) {
         (shows("searchLabel") ? (
           <Pressable
             variant="field"
-            className="w-56 shrink-0"
+            className="w-56 shrink-0 shadow-control"
             onClick={palette.run}
             data-handle="toolbar:view.commandPalette"
           >
@@ -245,7 +245,7 @@ function Logo() {
         strokeWidth="1.5"
         strokeLinecap="round"
       />
-      <circle cx="13.5" cy="6.5" r="1.25" fill="var(--brand)" />
+      <circle cx="13.5" cy="6.5" r="1.25" fill="var(--accent)" />
     </svg>
   );
 }
@@ -291,7 +291,7 @@ function RunControls({ commands, fit }: { commands: readonly CommandSpec[]; fit:
       )}
 
       <div
-        className="ms-1 flex h-7 shrink-0 items-center gap-2 rounded-control bg-surface-2 px-2.5 edge"
+        className="ms-1 flex h-7 shrink-0 items-center gap-2 rounded-control bg-control px-2.5 shadow-control"
         data-handle="toolbar:clock"
       >
         <StatusDot

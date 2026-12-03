@@ -9,12 +9,15 @@ import {
 import { InputGroup, InputGroupAddon, InputGroupInput } from "#components/input-group";
 import { cn } from "#lib/utils";
 
-const FIELD_BOX = "h-7 rounded-md bg-surface-2 text-13 text-foreground dark:bg-surface-2";
-/** Editable fields get a 3:1 frame (line-control) so the control is findable without its label. */
-const FIELD = `${FIELD_BOX} border-line-control hover:border-muted-foreground`;
+/**
+ * Editable fields sit on the control surface with `shadow-field`: Pascal's control shadow plus a
+ * 3:1 frame (line-control), so the field is findable without its label.
+ */
+const FIELD = "h-7 rounded-md bg-control text-13 text-foreground shadow-field";
 
-/** Frame classes for read-only displays that sit in a form column next to inputs. */
-export const fieldFrame = cn("flex items-center gap-1.5 border border-line-strong px-2", FIELD_BOX);
+/** Read-only displays that sit in a form column next to inputs: same box, no editable frame. */
+export const fieldFrame =
+  "flex h-7 items-center gap-1.5 rounded-md bg-surface-2 px-2 text-13 text-foreground edge";
 
 export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "size"> {
   leading?: ReactNode;
@@ -27,11 +30,10 @@ export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
 
 const frames = {
   field: FIELD,
-  bare: "h-full border-0 bg-transparent text-15 dark:bg-transparent has-[[data-slot=input-group-control]:focus-visible]:ring-0",
-  inline:
-    "-ml-1.5 h-7 border-transparent bg-transparent text-15 font-medium hover:bg-hover dark:bg-transparent",
+  bare: "h-full bg-transparent text-15 shadow-none has-[[data-slot=input-group-control]:focus-visible]:ring-0",
+  inline: "-ml-1.5 h-7 bg-transparent text-15 font-medium shadow-none hover:bg-hover",
   compact:
-    "-my-0.5 -ml-1 h-5 rounded-sm border-ring bg-surface-1 text-12 font-medium dark:bg-surface-1",
+    "-my-0.5 -ml-1 h-5 rounded-sm bg-surface-1 text-12 font-medium shadow-none ring-1 ring-ring",
 } as const;
 
 const size = {

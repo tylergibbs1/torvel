@@ -5,7 +5,7 @@ import { cx } from "./cx.ts";
 /** shadcn Kbd at Unbuilt's dense size. */
 export function Kbd({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <ShadKbd className={cx("h-4.5 min-w-4.5 rounded-sm bg-surface-3 text-11 tnum", className)}>
+    <ShadKbd className={cx("h-4.5 min-w-4.5 rounded-sm bg-raised text-11 tnum", className)}>
       {children}
     </ShadKbd>
   );

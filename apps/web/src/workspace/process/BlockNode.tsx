@@ -30,7 +30,7 @@ export const BlockNode = memo(function BlockNode({ data, selected }: NodeProps<B
       style={{ width: NODE_W, height: NODE_H }}
       className={cx(
         "relative flex flex-col rounded-panel bg-surface-2 transition-shadow duration-150",
-        selected ? "edge-brand" : state === "down" ? "edge-down" : "edge-strong",
+        selected ? "edge-accent" : state === "down" ? "edge-down" : "edge-strong",
         isPool && "hatch",
       )}
     >
@@ -43,7 +43,7 @@ export const BlockNode = memo(function BlockNode({ data, selected }: NodeProps<B
         <span
           className={cx(
             "grid size-6 shrink-0 place-items-center rounded-control bg-surface-3",
-            selected ? "text-brand-text" : "text-muted-foreground",
+            selected ? "text-accent-ink" : "text-muted-foreground",
           )}
         >
           <BlockIcon kind={block.kind} className="size-4" />

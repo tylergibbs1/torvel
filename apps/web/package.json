@@ -21,6 +21,7 @@
     "@tanstack/react-router": "^1.170.46",
     "@unbuilt/commands": "workspace:*",
     "@unbuilt/contracts": "workspace:*",
+    "@unbuilt/experiments": "workspace:*",
     "@unbuilt/ui": "workspace:*",
     "@xyflow/react": "^13.0.3",
     "camera-controls": "^3.1.2",

@@ -24,6 +24,22 @@ export {
 } from "./Button.tsx";
 export { cx } from "./cx.ts";
 export { Dialog, DialogClose } from "./Dialog.tsx";
+export {
+  DockButton,
+  type DockButtonProps,
+  DockSeparator,
+  FloatingCard,
+  FloatingDock,
+  FloatingPill,
+} from "./FloatingDock.tsx";
+export {
+  dockButtonClass,
+  dockClass,
+  floatingActive,
+  floatingCard,
+  floatingPill,
+  floatingSurface,
+} from "./floating.ts";
 export { fieldFrame, Input, NumberInput, parseNumber } from "./Input.tsx";
 export { Kbd, Shortcut } from "./Kbd.tsx";
 export { ContextMenu, Menu, type MenuEntry } from "./Menu.tsx";
@@ -31,6 +47,17 @@ export { litSegments, Meter, type MeterTone } from "./Meter.tsx";
 export { Field, Panel, PanelHeader, Section } from "./Panel.tsx";
 export { Popover, PopoverDescription, PopoverTitle } from "./Popover.tsx";
 export { Pressable, type PressableProps, type PressableVariant } from "./Pressable.tsx";
+export {
+  type Cvd,
+  deltaE,
+  type Oklab,
+  oklab,
+  RAMPS,
+  type RampKind,
+  rampGradient,
+  sampleRamp,
+  simulateCvd,
+} from "./ramps.ts";
 export { SegmentedControl, type SegmentOption } from "./SegmentedControl.tsx";
 export { Select, type SelectItem } from "./Select.tsx";
 export { Stat } from "./Stat.tsx";
@@ -45,6 +72,15 @@ export {
   StatusDot,
 } from "./StatusDot.tsx";
 export { Switch } from "./Switch.tsx";
+export {
+  inkColorFor,
+  inkOpacityFor,
+  luma,
+  SCENE_THEMES,
+  type SceneLight,
+  type SceneTheme,
+  type SurfaceRole,
+} from "./scene-themes.ts";
 export { Tab, TabPanel, Tabs, TabsList } from "./Tabs.tsx";
 export {
   showToast,

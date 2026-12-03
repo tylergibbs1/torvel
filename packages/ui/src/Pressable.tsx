@@ -11,12 +11,12 @@ export type PressableVariant = "row" | "tile" | "chip" | "link" | "trigger" | "f
 const variants: Record<PressableVariant, string> = {
   row: "h-7 w-full justify-start gap-2.5 rounded-none px-3 text-left text-13 font-normal",
   tile: "group h-8 w-full justify-start gap-1.5 rounded-md px-1.5 text-12 font-normal text-muted-foreground hover:text-foreground",
-  chip: "h-auto rounded-sm bg-surface-3 px-1.5 py-0.5 text-12 font-normal text-muted-foreground hover:bg-surface-3 hover:text-foreground",
+  chip: "h-auto rounded-sm bg-raised px-1.5 py-0.5 text-12 font-normal text-muted-foreground hover:bg-selected hover:text-foreground",
   link: "h-auto justify-start truncate p-0 text-left font-normal text-muted-foreground hover:bg-transparent hover:text-primary",
   trigger:
-    "h-7 gap-1.5 rounded-md px-2 text-12 font-normal text-muted-foreground hover:text-foreground data-popup-open:bg-accent",
+    "h-7 gap-1.5 rounded-md px-2 text-12 font-normal text-muted-foreground hover:text-foreground data-popup-open:bg-active",
   field:
-    "h-7 justify-start gap-2 rounded-md border-input bg-surface-2 pr-1.5 pl-2 text-13 font-normal text-faint hover:bg-surface-2 hover:text-muted-foreground",
+    "h-7 justify-start gap-2 rounded-md pr-1.5 pl-2 text-13 font-normal text-faint shadow-field hover:text-muted-foreground",
   bare: "h-auto rounded-none p-0 font-normal hover:bg-transparent",
 };
 

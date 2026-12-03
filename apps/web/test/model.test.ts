@@ -121,7 +121,7 @@ describe("stats", () => {
     expect(estimate([5]).half).toBeNull();
     const e = estimate([1, 2, 3, 4, 5]);
     expect(e.mean).toBe(3);
-    expect(e.half).toBeCloseTo((2.776 * Math.sqrt(2.5)) / Math.sqrt(5), 6);
+    expect(e.half).toBeCloseTo((2.7764451051977987 * Math.sqrt(2.5)) / Math.sqrt(5), 6);
   });
 
   it("pairs replications and refuses unequal counts", () => {

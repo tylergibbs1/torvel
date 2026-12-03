@@ -27,27 +27,31 @@ import { useDoc, useModel, useModelStore } from "../state/model-store.ts";
 import { useBlockLive } from "../state/run-store.ts";
 import { useUi } from "../state/ui-store.ts";
 import { BlockIcon } from "./BlockIcon.tsx";
-import { PanelHandle, RegisteredPanel } from "./PanelSplit.tsx";
+import { PanelCard, PanelHandle, RegisteredPanel } from "./PanelSplit.tsx";
 import { COLUMN_STEP } from "./process/geometry.ts";
 
 export function LeftRail() {
   return (
-    <aside aria-label={t("rail.label")} className="h-full bg-surface-1">
+    <aside aria-label={t("rail.label")} className="h-full">
       <ResizablePanelGroup orientation="vertical">
         <ResizablePanel id="tree" minSize={120}>
-          <Panel title={t("rail.projects")} className="h-full" bodyClassName="min-h-0">
-            <ScrollArea className="h-full">
-              <ProjectTree />
-            </ScrollArea>
-          </Panel>
+          <PanelCard>
+            <Panel title={t("rail.projects")} className="h-full" bodyClassName="min-h-0">
+              <ScrollArea className="h-full">
+                <ProjectTree />
+              </ScrollArea>
+            </Panel>
+          </PanelCard>
         </ResizablePanel>
         <PanelHandle panel="palette" label={t("rail.resizePalette")} />
         <RegisteredPanel id="palette">
-          <Panel title={t("rail.palette")} className="h-full" bodyClassName="min-h-0">
-            <ScrollArea className="h-full">
-              <Palette />
-            </ScrollArea>
-          </Panel>
+          <PanelCard>
+            <Panel title={t("rail.palette")} className="h-full" bodyClassName="min-h-0">
+              <ScrollArea className="h-full">
+                <Palette />
+              </ScrollArea>
+            </Panel>
+          </PanelCard>
         </RegisteredPanel>
       </ResizablePanelGroup>
     </aside>
@@ -151,7 +155,7 @@ function ProjectTree() {
           label: s.name,
           meta:
             s.id === scenario ? (
-              <span className="text-brand-text">{t("rail.active")}</span>
+              <span className="text-accent-ink">{t("rail.active")}</span>
             ) : (
               <span>
                 {s.overrides.length
@@ -278,7 +282,7 @@ function Palette() {
                   >
                     <BlockIcon
                       kind={kind}
-                      className="size-4 shrink-0 text-faint transition-colors group-hover:text-brand"
+                      className="size-4 shrink-0 text-faint transition-colors group-hover:text-accent"
                     />
                     <span className="truncate">{BLOCK_LABEL[kind]}</span>
                   </Pressable>

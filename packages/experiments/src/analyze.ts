@@ -20,7 +20,7 @@ export const ASSUMPTIONS: ExperimentResult["assumptions"] = {
   quantiles:
     "Quantiles are taken over the per-replication values of a metric (one value per replication, not per entity) with Hyndman & Fan type 7: sort the n values and interpolate linearly at position (n - 1)p, the R and NumPy default.",
   ranking:
-    "Ranking orders arms by feasibility, then by objective means. The top arm is the best observed, not a proven global optimum.",
+    "Ranking orders arms by feasibility, then by objective means; the order names no winner. A candidate is the best observed on the first objective only when its paired difference against the baseline favours the objective with a 95% interval that excludes zero and no other such candidate is indistinguishable from it. A best observed candidate is not a proven global optimum.",
 };
 
 /** Builds the serializable result from the plan and the records indexed [arm][replication]. */

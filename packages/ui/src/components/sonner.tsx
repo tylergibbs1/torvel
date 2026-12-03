@@ -29,7 +29,7 @@ const Toaster = ({ theme = "system", ...props }: ToasterProps) => {
       }
       toastOptions={{
         classNames: {
-          toast: "cn-toast",
+          toast: "cn-toast border-0! shadow-popover!",
         },
       }}
       {...props}

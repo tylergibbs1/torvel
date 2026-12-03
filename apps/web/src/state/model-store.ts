@@ -43,6 +43,10 @@ export interface ModelState {
   moveDiagramTransient(positions: Readonly<Record<string, XY>>): void;
   moveFootprintTransient(id: string, at: XY): void;
   endGesture(label: string): void;
+  /** Moves footprints to final floor positions in one undo step (end of a drag). */
+  moveFootprints(moves: Readonly<Record<string, XY>>, label: string): void;
+  /** Adds a block and puts its footprint at `floorAt`, in one undo step. */
+  placeBlock(kind: BlockKind, floorAt: XY): ObjectId;
   undo(): void;
   redo(): void;
   markSaved(revision: number): void;
@@ -108,6 +112,22 @@ export function createModelStore(init: {
       },
       endGesture(label) {
         set({ history: endGesture(get().history, label) });
+      },
+      moveFootprints(moves, label) {
+        apply(label, (d) =>
+          Object.entries(moves).reduce((acc, [id, at]) => ops.moveFootprint(acc, id, at), d),
+        );
+      },
+      placeBlock(kind, floorAt) {
+        const before = get().history.present;
+        const diagramAt = {
+          x: Math.max(0, ...Object.values(before.diagram).map((p) => p.x)) + 224,
+          y: Math.min(...Object.values(before.diagram).map((p) => p.y), 160),
+        };
+        const added = ops.addBlock(before, kind, diagramAt);
+        const doc = ops.moveFootprint(added.doc, added.id, floorAt);
+        set({ history: commit(get().history, doc, `Add ${kind}`) });
+        return added.id;
       },
       undo() {
         set({ history: undo(get().history) });

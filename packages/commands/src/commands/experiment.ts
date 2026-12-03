@@ -19,7 +19,7 @@ export const experimentRun = defineCommand({
   title: "Run experiment",
   use: "Use to compare a baseline with one or more alternatives statistically (several replications, confidence intervals, ranking) rather than a single run.",
   description:
-    "Runs a baseline against candidate scenarios (and optional grid search) with common random numbers, then reports 95% intervals, paired differences, constraint feasibility and a ranking of the best observed arm (never a proven optimum). Returns a job id and the experimentId the result is stored under at once; wait: true returns after it finishes. Results via experiment.status or results.get with experimentId; saved projects keep them in runs/.",
+    "Runs a baseline against candidate scenarios (and optional grid search) with common random numbers, then reports 95% intervals, paired differences, constraint feasibility and a ranking whose verdict names a best observed arm only when its paired 95% interval against the baseline excludes zero (never a proven optimum; otherwise a tie or no difference). Returns a job id and the experimentId the result is stored under at once; wait: true returns after it finishes. Results via experiment.status or results.get with experimentId; saved projects keep them in runs/.",
   scope: "run",
   ui: { label: "Run Experiment", icon: "flask-conical", toolbar: { group: "run", order: 5 } },
   enabled: needsProject,

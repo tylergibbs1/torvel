@@ -4,7 +4,8 @@
  *  - hex colours: use tokens (cssVar / Tailwind theme classes)
  *  - arbitrary px values in class names (e.g. w-[13px]): use the spacing scale or kit sizes
  *  - user-facing literals in JSX text or label-like attributes: use t() and en.json
- *  - state or brand fills used as text colour: use text-success / -warning / -danger / -brand-text
+ *  - state or accent fills used as text colour: use text-success / -warning / -danger / -accent-ink
+ *  - retired tokens (the orange `brand` family): an unknown colour class renders nothing, silently
  *    (state colours are tuned for 6 px glyphs, not for text; icons sized with size-* are fine)
  * Usage: node apps/web/scripts/check-ui-discipline.ts [root]
  */
@@ -38,7 +39,11 @@ const RULES: readonly { rule: string; re: RegExp }[] = [
   },
   {
     rule: "fill-as-text",
-    re: /^(?!.*\bsize-).*?(?<![\w-])(text-(?:busy|idle|blocked|starved|down|setup|off-shift|brand))(?![\w-])/g,
+    re: /^(?!.*\bsize-).*?(?<![\w-])(text-(?:busy|idle|blocked|starved|down|setup|off-shift|accent))(?![\w-])/g,
+  },
+  {
+    rule: "retired-token",
+    re: /(?<![\w-])(?:[a-z-]+-)?brand(?:-(?:fg|soft|text))?(?![\w-])|var\(--brand[a-z-]*\)|\.brand\b/g,
   },
   {
     rule: "attr-literal",

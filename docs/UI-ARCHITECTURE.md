@@ -66,3 +66,31 @@ Patterns adopted from pascalorg/editor's code (React + R3F). Pascal renders with
 - **Shortcut HUD:** a compact context-aware shortcut card (toggle with `?`), keys highlight while pressed.
 - **Agent edits:** when a `revision.changed` from an agent lands, changed objects animate into place (short drop/glide) and briefly glow; optional "follow agent" camera eases to each change.
 - **Performance:** instancing/BatchedMesh for machines and entity tokens; release an object to its own mesh while hovered/selected; BVH raycasting; throttle raycasts during camera drags.
+
+### 10.1 Analysis colour in 3D and Layout (user, 2026-12-03)
+
+Clay is the neutral baseline, not a rule: colour is used whenever it carries analysis. A **"Colour by"** control in the canvas dock (shared by 3D and Layout, persisted per view) picks one encoding at a time, always with a legend in a floating surface:
+
+- **None** — matte clay (presentation/screenshots).
+- **State** (default while a run plays) — machines tinted by live state (busy/idle/blocked/starved/down/setup/off-shift), plus the state glyph on the indicator, so colour is never alone.
+- **Utilization** — sequential heat ramp on machines (0 → 100 %), from the current run window or a selected Results run.
+- **Queue length / WIP** — queues and buffers tinted and heightened (bar/stack height) by current or mean occupancy.
+- **Blocked / starved share** — diverging ramp showing where flow is constrained (bottleneck finding).
+- **Flow** — paths/conveyors coloured and thickened by throughput; entity tokens coloured by entity type or by age (time in system).
+- **Scenario diff** — when comparing runs, machines tinted by paired difference vs baseline (diverging ramp, neutral = no significant difference; non-significant differences stay neutral).
+
+Ramps are perceptually uniform, CVD-safe, and distinct from accent and state colours where they co-occur; tokens + tests live in packages/ui. Values shown on hover/callout with units. Colour mode never changes simulation results.
+
+### 10.2 Colour carries data, everywhere (user, 2026-12-03)
+
+Beyond 3D/Layout, add colour wherever it encodes information; never as decoration. The chrome stays graphite + violet accent.
+
+- **Process flowchart:** the same "Colour by" encodings as §10.1 (one shared module) apply to block cards (left edge bar or fill tint) and connectors (colour/thickness by flow), so the bottleneck is visible in the editor AnyLogic users live in.
+- **Results:** heat-coloured comparison cells (diverging, neutral when not significant), state-stacked utilization bars, scenario series colours, histogram/WIP charts with the same ramps.
+- **Experiments:** grid-search results as a heatmap over the two swept parameters; infeasible cells hatched.
+- **Run dock / KPI cells:** sparkline of each KPI over sim time; small trend colour only when it crosses a configured constraint.
+- **Problems / validation:** severity colour + icon (error/warning/info).
+- **Agent activity:** scope chips (read/write/run/export) colour-coded; diff gutters green/red for added/removed.
+- **Assumptions:** status chips measured/imported/estimated/unknown colour-coded (already), and a "confidence" view tinting model objects by weakest assumption status.
+
+All colour roles are tokens with contrast/CVD tests; legends whenever an encoding is on; numbers available on hover.

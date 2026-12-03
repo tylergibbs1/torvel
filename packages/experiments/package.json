@@ -6,7 +6,9 @@
   "license": "Apache-2.0",
   "exports": {
     ".": "./src/index.ts",
-    "./thread-executor": "./src/thread/executor.ts"
+    "./thread-executor": "./src/thread/executor.ts",
+    "./verdict": "./src/verdict.ts",
+    "./student-t": "./src/stats/student-t.ts"
   },
   "dependencies": {
     "@unbuilt/contracts": "workspace:*",

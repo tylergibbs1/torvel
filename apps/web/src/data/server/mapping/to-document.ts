@@ -1,7 +1,11 @@
 import type * as C from "@unbuilt/contracts";
-import { METRES_PER_LENGTH_UNIT, METRES_PER_SECOND_PER_SPEED_UNIT } from "@unbuilt/contracts";
+import {
+  Distribution as DistributionSchema,
+  METRES_PER_LENGTH_UNIT,
+  METRES_PER_SECOND_PER_SPEED_UNIT,
+} from "@unbuilt/contracts";
 import { COLUMN_STEP, NODE_H } from "../../../workspace/process/geometry.ts";
-import type { Distribution } from "../../distribution.ts";
+import { type Distribution, formatDistribution } from "../../distribution.ts";
 import {
   type AssumptionStatus,
   type Block,
@@ -341,15 +345,30 @@ const lengthOf = (points: readonly C.Point[]) =>
     return a ? sum + Math.hypot(q.x - a.x, q.y - a.y) : sum;
   }, 0);
 
+/**
+ * A parameter of a model object as scenario tables show it (`"3"`, `"triangular(2, 3, 5) min"`),
+ * or null when the object or path does not exist. `path` is dotted, as scenario patches name it.
+ */
+export function parameterText(project: C.Project, object: string, path: string): string | null {
+  let cur: unknown = project.model.objects.find((o) => o.id === object);
+  for (const key of path.split(".")) {
+    if (typeof cur !== "object" || cur === null) return null;
+    cur = (cur as Record<string, unknown>)[key];
+  }
+  return cur === undefined ? null : show(cur);
+}
+
+/**
+ * Distributions go through the editor's one formatter, so arguments read in parameter order
+ * (min, mode, max) and never in whatever key order the file happens to have.
+ */
 function show(value: unknown): string {
   if (value === undefined) return "";
   if (typeof value === "number" || typeof value === "string") return String(value);
-  if (typeof value === "object" && value !== null && "kind" in value) {
-    const d = value as Record<string, unknown>;
-    const args = Object.entries(d)
-      .filter(([k]) => k !== "kind" && k !== "unit")
-      .map(([, v]) => (Array.isArray(v) ? v.join(", ") : String(v)));
-    return `${String(d.kind)}(${args.join(", ")})${d.unit ? ` ${String(d.unit)}` : ""}`;
+  const parsed = DistributionSchema.safeParse(value);
+  if (parsed.success) {
+    const d = dist(parsed.data);
+    return `${formatDistribution(d)} ${d.unit}`;
   }
   return JSON.stringify(value);
 }

@@ -1,7 +1,9 @@
 import {
   type Estimate,
   type ExperimentResult,
+  metricKey,
   OBJECT_KIND_LABELS,
+  type ObjectiveVerdict,
   type Project,
 } from "@unbuilt/contracts";
 import { formatDistribution, hashModel } from "@unbuilt/model";
@@ -23,6 +25,30 @@ export function formatEstimate(e: Estimate): string {
       return `${num(e.mean)} (n=1, no interval)`;
     case "interval":
       return `${num(e.mean)} ± ${num(e.ci.halfWidth)} (95% CI, n=${e.n})`;
+  }
+}
+
+/** One sentence on the first objective; only a `best` verdict names a winner. */
+export function verdictSentence(objective: string, v: ObjectiveVerdict): string {
+  switch (v.kind) {
+    case "best":
+      return `Best observed on ${objective}: ${v.best.arm}, ${formatEstimate(v.best.difference)} vs baseline (paired). Not a proven optimum.`;
+    case "tie":
+      return `Tie on ${objective}: ${v.tied.map((x) => x.arm).join(", ")} each improved on the baseline, and their paired differences from each other include zero.`;
+    case "no-difference":
+      switch (v.reason) {
+        case "unchanged":
+          return `${objective} did not change in any scenario: every paired difference is exactly zero. The metric may be limited by an input the scenarios leave alone, such as arrivals.`;
+        case "within-noise":
+          return `No scenario differed from the baseline on ${objective} (paired 95% CI includes 0).`;
+        case "worse":
+          return `No scenario improved on the baseline on ${objective}; some are worse (paired 95% CI excludes 0).`;
+        case "too-few-replications":
+          return `No scenario improved on ${objective} with a paired 95% interval; some differences rest on one replication, which gives no interval.`;
+      }
+      break;
+    case "no-candidate":
+      return `No candidate was compared on ${objective}: every one is infeasible, failed or has no paired data.`;
   }
 }
 
@@ -165,7 +191,7 @@ ${inputsSection(project)}
 <h2>Results and uncertainty</h2>${table(["Arm", "Role", "Metric", "Mean ± 95% CI", "Paired difference vs baseline", "Feasibility"], arms)}
 ${
   result.ranking
-    ? `<h3>Ranking</h3><p>${esc(result.ranking.statement)}</p>${table(
+    ? `<h3>Ranking</h3><p>${esc(verdictSentence(result.ranking.objectives.map((o) => metricKey(o.metric))[0] ?? "", result.ranking.verdict))}</p><p>${esc(result.ranking.statement)}</p>${table(
         ["Rank", "Arm", "Feasibility"],
         result.ranking.entries.map((e) => [String(e.rank), e.arm, e.feasibility]),
       )}`

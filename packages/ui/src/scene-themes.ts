@@ -1,0 +1,111 @@
+import type { ThemeName } from "./tokens.ts";
+
+/**
+ * Scene themes for the Layout and 3D canvases, as data (structure and values adapted from
+ * Pascal editor's `scene-themes.ts`, MIT). A theme sets the backdrop, a hemisphere sky/ground
+ * light, a shadow-casting key light and a soft fill, the exposure used with ACES tone mapping,
+ * and one matte clay tint per surface role. Colour that carries meaning (block state, selection)
+ * is never a clay tint: it lives on indicator lights, entity tokens and outlines.
+ */
+export type SurfaceRole = "machine" | "machineShade" | "conveyor" | "floor" | "area" | "operator";
+
+export interface SceneLight {
+  readonly position: readonly [number, number, number];
+  readonly color: string;
+  readonly intensity: number;
+}
+
+export interface SceneTheme {
+  readonly appearance: ThemeName;
+  /** Backdrop behind the floor; also the fog colour. */
+  readonly background: string;
+  /** Ground plane outside the floor. */
+  readonly ground: string;
+  readonly hemi: { readonly sky: string; readonly ground: string; readonly intensity: number };
+  readonly key: SceneLight;
+  readonly fill: SceneLight;
+  /** Tone-mapping exposure (ACES filmic). */
+  readonly exposure: number;
+  /** Matte clay albedo per role; every tint stays at or below 0.83 so nothing glows white. */
+  readonly clay: Readonly<Record<SurfaceRole, string>>;
+  readonly grid: { readonly minor: string; readonly major: string; readonly cursor: string };
+  /** Selection: visible edge, occluded edge; hover: cyan, pulsing. */
+  readonly outline: {
+    readonly selected: string;
+    readonly occluded: string;
+    readonly hover: string;
+  };
+  readonly entity: { readonly normal: string; readonly rework: string };
+}
+
+export const SCENE_THEMES: Readonly<Record<ThemeName, SceneTheme>> = {
+  dark: {
+    appearance: "dark",
+    background: "#16161a",
+    ground: "#1b1b1f",
+    hemi: { sky: "#c9cde0", ground: "#232328", intensity: 0.75 },
+    key: { position: [-14, 26, 12], color: "#f3f1eb", intensity: 2.4 },
+    fill: { position: [16, 10, -12], color: "#9aa3c7", intensity: 0.45 },
+    exposure: 0.9,
+    clay: {
+      machine: "#bdbbb5",
+      machineShade: "#8f8d88",
+      conveyor: "#5a5a61",
+      floor: "#222226",
+      area: "#2b2b31",
+      operator: "#a9a7a2",
+    },
+    grid: { minor: "#2c2c32", major: "#41414a", cursor: "#8b8b96" },
+    outline: { selected: "#ffffff", occluded: "#facc15", hover: "#22d3ee" },
+    entity: { normal: "#a78bfa", rework: "#f5b83d" },
+  },
+  light: {
+    appearance: "light",
+    background: "#f1f1ef",
+    ground: "#e7e6e2",
+    hemi: { sky: "#ffffff", ground: "#aaa49a", intensity: 0.5 },
+    key: { position: [10, 18, 10], color: "#ffffff", intensity: 3.2 },
+    fill: { position: [-10, 10, -10], color: "#ffffff", intensity: 0.6 },
+    exposure: 0.9,
+    clay: {
+      machine: "#d3d0c9",
+      machineShade: "#b1aea7",
+      conveyor: "#7b7b81",
+      floor: "#d3d2cd",
+      area: "#c9c7c1",
+      operator: "#c7c4bd",
+    },
+    grid: { minor: "#d8d7d1", major: "#bfbdb6", cursor: "#7d7b75" },
+    outline: { selected: "#18181b", occluded: "#ca8a04", hover: "#0891b2" },
+    entity: { normal: "#7c3aed", rework: "#a16207" },
+  },
+};
+
+/** Relative luminance (0–1) of a `#rrggbb` colour. */
+export function luma(hex: string): number {
+  const h = hex.replace("#", "");
+  const c = (i: number) => Number.parseInt(h.slice(i, i + 2), 16) / 255;
+  return 0.2126 * c(0) + 0.7152 * c(2) + 0.0722 * c(4);
+}
+
+/**
+ * Ink-edge colour from the backdrop's luminance: near-black lines on light scenes; on dark
+ * scenes the backdrop's own hue lifted toward white, so lines read native rather than glowing.
+ */
+export function inkColorFor(background: string): string {
+  if (luma(background) > 0.5) return "#1a1d24";
+  const h = background.replace("#", "");
+  let out = "#";
+  for (let i = 0; i < 3; i++) {
+    const c = Number.parseInt(h.slice(i * 2, i * 2 + 2), 16) / 255;
+    out += Math.round((c + (1 - c) * 0.42) * 255)
+      .toString(16)
+      .padStart(2, "0");
+  }
+  return out;
+}
+
+/** Dark scenes run the ink partly transparent; full-strength lines read as a glowing wireframe. */
+export function inkOpacityFor(background: string): number {
+  return luma(background) > 0.5 ? 0.55 : 0.4;
+}

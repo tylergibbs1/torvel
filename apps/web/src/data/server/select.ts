@@ -65,6 +65,7 @@ export function withFallback(
     subscribeExperiment: (l) => subscribe((s) => s.subscribeExperiment(l)),
     subscribeResults: (l) => subscribe((s) => s.subscribeResults(l)),
     modelHash: (d) => active.modelHash(d),
+    parameterValue: (d, o, p) => active.parameterValue(d, o, p),
     getAgentActivity: () => active.getAgentActivity(),
     get collaboration() {
       return active.collaboration;

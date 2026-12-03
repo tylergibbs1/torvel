@@ -10,7 +10,7 @@ import {
 import { MousePointerClick } from "lucide-react";
 import { useState } from "react";
 import { travelSeconds } from "../../data/geometry.ts";
-import { parameterValue } from "../../data/parameter-value.ts";
+import { source } from "../../data/source.ts";
 import {
   type AssumptionStatus,
   BLOCK_LABEL,
@@ -91,7 +91,7 @@ function BlockProperties({ block, doc }: { block: Block; doc: ModelDocument }) {
   return (
     <div className="flex flex-col">
       <div className="flex items-start gap-2.5 px-3 pt-3 pb-3 hairline-b">
-        <span className="grid size-8 shrink-0 place-items-center rounded-control bg-surface-3 text-brand">
+        <span className="grid size-8 shrink-0 place-items-center rounded-control bg-accent-soft text-accent-ink">
           <BlockIcon kind={block.kind} className="size-4.5" />
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -316,10 +316,10 @@ function ModelProperties({ doc }: { doc: ModelDocument }) {
                 </span>
                 <span className="tnum">
                   <span className="text-faint">
-                    {parameterValue(doc, o.object, o.parameter) ?? "—"}
+                    {source.parameterValue(doc, o.object, o.parameter) ?? "—"}
                   </span>{" "}
                   <span className="text-faint">→</span>{" "}
-                  <span className="text-brand-text">{o.value}</span>
+                  <span className="text-accent-ink">{o.value}</span>
                 </span>
               </li>
             ))}

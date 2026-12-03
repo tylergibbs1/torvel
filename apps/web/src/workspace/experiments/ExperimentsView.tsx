@@ -31,6 +31,12 @@ import { parameterRows } from "./parameter-rows.ts";
 
 const definitionPromise = source.getExperiment();
 
+/**
+ * The parameter column stays in view while the scenario columns scroll sideways inside the card;
+ * its own background and edge keep scrolled values from showing through.
+ */
+const STICKY_COLUMN = "sticky left-0 z-10 bg-surface-1 hairline-r";
+
 /** The way each objective is usually optimized: more output, less waiting and stock. */
 const NATURAL_DIRECTION: Readonly<Record<ObjectiveKey, Direction>> = {
   throughput: "maximize",
@@ -65,7 +71,7 @@ export function ExperimentsView() {
     .filter((s): s is Scenario => s !== undefined);
   const running = p.status === "running";
 
-  const rows = parameterRows(scenarios, doc);
+  const rows = parameterRows(scenarios, (o, p) => source.parameterValue(doc, o, p));
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6 px-8 py-6">
@@ -101,7 +107,7 @@ export function ExperimentsView() {
 
       <section
         aria-labelledby="exp-settings"
-        className="grid grid-cols-2 gap-x-10 gap-y-2 rounded-panel bg-surface-1 p-4 edge"
+        className="grid grid-cols-2 gap-x-10 gap-y-2 surface-card p-4"
       >
         <h3 id="exp-settings" className="col-span-2 mb-1 text-13 font-medium">
           {t("experiments.settings")}
@@ -186,15 +192,20 @@ export function ExperimentsView() {
         <h3 id="exp-diff" className="text-13 font-medium">
           {t("experiments.diffTitle")}
         </h3>
-        <div className="overflow-hidden rounded-panel bg-surface-1 edge">
+        <div className="overflow-hidden surface-card">
           <Table className="w-full text-13">
             <TableHeader>
               <TableRow className="h-8 text-left text-12 text-muted-foreground hover:bg-transparent">
-                <TableHead className="h-8 px-3 font-normal text-muted-foreground">
+                <TableHead
+                  className={cx(STICKY_COLUMN, "h-8 px-3 font-normal text-muted-foreground")}
+                >
                   {t("experiments.parameter")}
                 </TableHead>
                 {scenarios.map((s) => (
-                  <TableHead key={s.id} className="h-8 px-3 font-normal text-muted-foreground">
+                  <TableHead
+                    key={s.id}
+                    className="h-8 min-w-28 px-3 py-1.5 font-normal whitespace-normal text-muted-foreground"
+                  >
                     {s.name}
                   </TableHead>
                 ))}
@@ -213,16 +224,25 @@ export function ExperimentsView() {
               )}
               {rows.map((row) => (
                 <TableRow key={row.key} className="h-8 hairline-b last:shadow-none">
-                  <TableCell className="px-3 text-muted-foreground">
+                  <TableCell
+                    className={cx(
+                      STICKY_COLUMN,
+                      "min-w-36 px-3 py-1.5 whitespace-normal text-muted-foreground",
+                    )}
+                  >
                     {doc.blocks[row.object]?.name ?? row.object}
+                    <wbr />
                     <span className="text-faint">.{row.parameter}</span>
                   </TableCell>
                   {scenarios.map((s, i) => {
                     const value = row.values[i];
                     return (
-                      <TableCell key={s.id} className="px-3 font-mono text-12 tnum">
+                      <TableCell
+                        key={s.id}
+                        className="min-w-28 px-3 py-1.5 font-mono text-12 whitespace-normal tnum"
+                      >
                         {value != null ? (
-                          <span className="rounded-chip bg-accent-soft px-1.5 py-0.5 text-accent-ink">
+                          <span className="rounded-chip bg-accent-soft box-decoration-clone px-1.5 py-0.5 text-accent-ink">
                             {value}
                           </span>
                         ) : (
@@ -245,7 +265,7 @@ export function ExperimentsView() {
           </h3>
           <span className="font-mono text-11 text-faint tnum">{t("experiments.workers")}</span>
         </div>
-        <div className="flex flex-col gap-3 rounded-panel bg-surface-1 p-4 edge">
+        <div className="flex flex-col gap-3 surface-card p-4">
           {scenarios.map((s) => {
             const reps = p.replications.filter((r) => r.scenario === s.id);
             const done = reps.filter((r) => r.status === "done").length;
@@ -276,7 +296,7 @@ export function ExperimentsView() {
                         <span
                           className={cx(
                             "absolute inset-y-0 left-0 transition-[width] duration-150 ease-out",
-                            r?.status === "done" ? "bg-busy" : "bg-brand",
+                            r?.status === "done" ? "bg-busy" : "bg-accent",
                           )}
                           style={{ width: `${Math.round((r?.progress ?? 0) * 100)}%` }}
                         />

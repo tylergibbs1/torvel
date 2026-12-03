@@ -1,5 +1,7 @@
 import {
   ContextMenu,
+  floatingPill,
+  floatingSurface,
   IconButton,
   type MenuEntry,
   Pressable,
@@ -259,7 +261,7 @@ function Canvas() {
           }}
           isValidConnection={(c) => c.source !== c.target}
           connectionLineType={ConnectionLineType.SmoothStep}
-          connectionLineStyle={{ stroke: "var(--brand)", strokeWidth: 1 }}
+          connectionLineStyle={{ stroke: "var(--accent)", strokeWidth: 1 }}
           deleteKeyCode={null}
           selectionKeyCode="Shift"
           multiSelectionKeyCode={["Meta", "Control"]}
@@ -279,15 +281,17 @@ function Canvas() {
             zoomable
             ariaLabel={t("canvas.minimap")}
             nodeColor={() => "var(--surface-3)"}
-            nodeStrokeColor={(n) => (n.selected ? "var(--brand)" : "var(--line-strong)")}
+            nodeStrokeColor={(n) => (n.selected ? "var(--accent)" : "var(--line-strong)")}
             nodeBorderRadius={3}
+            className={`overflow-hidden rounded-xl ${floatingSurface}`}
+            maskColor="var(--scrim)"
             style={{ width: 168, height: 104 }}
           />
           <ZoomControls fitToView={fitToView} userMoved={userMoved} />
         </ReactFlow>
         {runActive && (
           <div
-            className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-control bg-surface-2 px-2.5 py-1 text-12 text-muted-foreground edge-out"
+            className={`pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 text-muted-foreground ${floatingPill}`}
             data-handle="canvas:snapshot-banner"
           >
             {t("canvas.snapshot")}
@@ -356,7 +360,9 @@ function ZoomControls({
     userMoved.current = true;
   };
   return (
-    <div className="absolute bottom-3 left-3 z-10 flex items-center gap-0.5 rounded-panel bg-surface-2 p-0.5 edge-out-strong">
+    <div
+      className={`absolute bottom-3 left-3 z-10 flex items-center gap-0.5 rounded-full p-1 [&_button]:rounded-full ${floatingSurface}`}
+    >
       <Tooltip content={t("canvas.zoomOut")}>
         <IconButton
           size="sm"

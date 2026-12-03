@@ -60,7 +60,7 @@ function ViewHeader({ actions }: { actions: number }) {
 
 function TableBones({ rows }: { rows: number }) {
   return (
-    <div className="overflow-hidden rounded-panel bg-surface-1 edge">
+    <div className="overflow-hidden surface-card">
       <div className="flex h-8 items-center px-3 hairline-b">
         <Bone className="h-3 w-32" />
       </div>
@@ -81,7 +81,7 @@ export function ExperimentsSkeleton() {
   return (
     <Busy className="mx-auto flex max-w-5xl flex-col gap-6 px-8 py-6">
       <ViewHeader actions={2} />
-      <div className="grid grid-cols-2 gap-x-10 gap-y-3 rounded-panel bg-surface-1 p-4 edge">
+      <div className="grid grid-cols-2 gap-x-10 gap-y-3 surface-card p-4">
         <Bone className="col-span-2 h-4 w-32" />
         {Array.from({ length: 6 }, (_, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: positional placeholders

@@ -124,18 +124,29 @@ describe("constraints", () => {
 });
 
 describe("rank", () => {
+  type Id = "baseline" | "a" | "b" | "c";
+  const KEY = "system.throughputPerHour";
+  /** An arm whose throughput replications are `values`, in seed order. */
   const arm = (
-    id: "baseline" | "a" | "b" | "c",
-    mean: number,
-    status: "feasible" | "infeasible",
+    id: Id,
+    values: readonly number[],
+    status: "feasible" | "infeasible" | "inconclusive" = "feasible",
   ) => ({
     id: id as never,
+    role: id === "baseline" ? ("baseline" as const) : ("candidate" as const),
     status: "completed" as const,
+    replications: values.map((v, i) => ({
+      status: "completed" as const,
+      replication: i,
+      seed: i + 1,
+      eventCount: 0,
+      values: { [KEY]: v },
+    })),
     summaries: [
       {
-        metric: "system.throughputPerHour",
+        metric: KEY,
         missing: 0,
-        estimate: interval(mean - 1, mean + 1),
+        estimate: estimate(values),
         quantiles: null,
         difference: null,
       },
@@ -145,24 +156,73 @@ describe("rank", () => {
   const maximize = [
     { metric: { scope: "system", metric: "throughputPerHour" }, direction: "maximize" },
   ] as const;
+  const minimize = [{ ...maximize[0], direction: "minimize" }] as const;
+  const base = [10, 11, 12, 13, 14];
+  const plus = (d: number, jitter = 0) => base.map((v, i) => v + d + (i % 2 ? jitter : -jitter));
 
-  it("puts feasible arms first and calls the top one best observed, never optimal", () => {
+  it("names a best observed candidate only when its paired interval clears zero the objective's way", () => {
     const r = rank(
       [...maximize],
-      [arm("baseline", 5, "feasible"), arm("a", 9, "infeasible"), arm("b", 7, "feasible")],
+      [arm("baseline", base), arm("a", plus(0.5, 0.4)), arm("b", plus(3, 0.1))],
     );
-    expect(r?.entries.map((e) => e.arm)).toEqual(["b", "baseline", "a"]);
-    expect(r?.bestObserved).toBe("b");
-    expect(r?.statement).toMatch(/best observed/);
-    expect(r?.statement).toMatch(/not a proven global optimum/);
+    expect(r?.entries.map((e) => e.arm)).toEqual(["b", "a", "baseline"]);
+    if (r?.verdict.kind !== "best") throw new Error(`expected best, got ${r?.verdict.kind}`);
+    expect(r.verdict.best.arm).toBe("b");
+    expect(r.verdict.best.difference.ci.lower).toBeGreaterThan(0);
+    expect(r.statement).toMatch(/not a proven global optimum/);
     expect(JSON.stringify(r)).not.toMatch(/"optimal"|"optimum"\s*:/);
   });
 
-  it("names no best when every arm is infeasible, and skips failed arms", () => {
-    const failed = { ...arm("c", 100, "feasible"), status: "failed" as const };
-    const r = rank([...maximize], [arm("a", 9, "infeasible"), failed]);
-    expect(r?.bestObserved).toBeNull();
+  it("says the metric did not change when every candidate equals the baseline in every replication", () => {
+    const r = rank([...maximize], [arm("baseline", base), arm("a", base), arm("b", base)]);
+    expect(r?.verdict).toEqual({
+      kind: "no-difference",
+      reason: "unchanged",
+      compared: ["a", "b"],
+    });
+  });
+
+  it("names no best when the leading difference's interval includes zero", () => {
+    const r = rank([...maximize], [arm("baseline", base), arm("a", plus(0.3, 0.7))]);
+    expect(r?.entries[0]?.arm).toBe("a");
+    expect(r?.verdict).toEqual({ kind: "no-difference", reason: "within-noise", compared: ["a"] });
+  });
+
+  it("does not call a clear move the wrong way an improvement", () => {
+    const r = rank([...minimize], [arm("baseline", base), arm("a", plus(2, 0.1))]);
+    expect(r?.verdict).toEqual({ kind: "no-difference", reason: "worse", compared: ["a"] });
+    const up = rank([...maximize], [arm("baseline", base), arm("a", plus(2, 0.1))]);
+    expect(up?.verdict.kind).toBe("best");
+  });
+
+  it("reports a tie when two improvements cannot be told apart", () => {
+    const r = rank(
+      [...maximize],
+      [arm("baseline", base), arm("a", plus(3, 0.1)), arm("b", plus(3.05, 0.3))],
+    );
+    if (r?.verdict.kind !== "tie") throw new Error(`expected tie, got ${r?.verdict.kind}`);
+    expect(r.verdict.tied.map((t) => t.arm).sort()).toEqual(["a", "b"]);
+  });
+
+  it("never compares infeasible or failed candidates, and skips failed arms in the order", () => {
+    const failed = { ...arm("c", plus(50, 0.1)), status: "failed" as const };
+    const r = rank(
+      [...maximize],
+      [arm("baseline", base), arm("a", plus(9, 0.1), "infeasible"), arm("b", base), failed],
+    );
+    expect(r?.verdict).toEqual({ kind: "no-difference", reason: "unchanged", compared: ["b"] });
     expect(r?.unranked).toEqual(["c"]);
-    expect(rank([], [arm("a", 1, "feasible")])).toBeNull();
+    const none = rank([...maximize], [arm("baseline", base), arm("a", plus(9, 0.1), "infeasible")]);
+    expect(none?.verdict).toEqual({ kind: "no-candidate" });
+    expect(rank([], [arm("a", base)])).toBeNull();
+  });
+
+  it("cannot judge a single replication", () => {
+    const r = rank([...maximize], [arm("baseline", [10]), arm("a", [20])]);
+    expect(r?.verdict).toEqual({
+      kind: "no-difference",
+      reason: "too-few-replications",
+      compared: ["a"],
+    });
   });
 });

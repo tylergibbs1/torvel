@@ -3,7 +3,7 @@ import { cx } from "./cx.ts";
 export type MeterTone = "accent" | "busy" | "blocked" | "starved" | "down" | "neutral";
 
 const fill: Record<MeterTone, string> = {
-  accent: "bg-brand",
+  accent: "bg-accent",
   busy: "bg-busy",
   blocked: "bg-blocked",
   starved: "bg-starved",

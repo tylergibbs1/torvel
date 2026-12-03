@@ -25,6 +25,16 @@ export const COMMAND_IDS = [
   "view.commandPalette",
   "view.shortcuts",
   "view.theme",
+  "view.split",
+  "view.labels",
+  "view.quality",
+  "camera.topView",
+  "camera.orbitLeft",
+  "camera.orbitRight",
+  "camera.fitScene",
+  "camera.frameSelection",
+  "camera.projection",
+  "camera.followAgent",
 ] as const;
 export type CommandId = (typeof COMMAND_IDS)[number];
 

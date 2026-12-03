@@ -18,13 +18,12 @@ import {
   Tooltip,
   useToast,
 } from "@unbuilt/ui";
-import { Download, FileText, History, Info, Sparkles } from "lucide-react";
+import { Download, FileText, History, Info } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { source } from "../../data/source.ts";
 import {
   type ExperimentResults,
   type KpiDefinition,
-  type ObjectiveKpi,
   type ScenarioResult,
   UTIL_STATES,
   type UtilState,
@@ -34,6 +33,7 @@ import {
   type Comparison,
   compare,
   estimate,
+  objectiveReading,
   pairedDifference,
   type Verdict,
 } from "../../lib/stats.ts";
@@ -41,6 +41,7 @@ import { t } from "../../locales/t.ts";
 import { useDoc, useModel } from "../../state/model-store.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { type ChartOption, EChart } from "./EChart.tsx";
+import { ObjectiveVerdictNote } from "./ObjectiveVerdictNote.tsx";
 import { useExperimentResults } from "./results-store.ts";
 import { seriesStyle } from "./series.ts";
 
@@ -103,7 +104,7 @@ function ResultsBody({ results }: { results: ExperimentResults }) {
   const histogram = useMemo(() => histogramOption(results.scenarios, name), [results, theme]);
   if (!base || !utilization) return null;
   const shown = focused ?? base;
-  const best = bestObserved(results);
+  const reading = objectiveReading(results);
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6 px-8 py-6" data-theme-key={theme}>
@@ -177,7 +178,7 @@ function ResultsBody({ results }: { results: ExperimentResults }) {
             }))}
           />
         </div>
-        <div className="grid auto-cols-fr grid-flow-col rounded-panel bg-surface-1 edge">
+        <div className="grid auto-cols-fr grid-flow-col surface-card">
           {results.kpis.map((k, i) => (
             <KpiStat
               key={k.key}
@@ -190,31 +191,15 @@ function ResultsBody({ results }: { results: ExperimentResults }) {
         </div>
       </section>
 
-      {best && (
-        <div className="flex items-start gap-3 rounded-panel bg-surface-1 p-4 edge" role="note">
-          <Sparkles className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden />
-          <div className="flex flex-col gap-0.5 text-13">
-            <span>
-              {t("results.bestObserved", {
-                kpi: best.kpi.label,
-                name: name(best.scenario),
-                delta: fmtSigned(best.diff.mean, best.kpi.decimals),
-                unit: best.kpi.unit,
-                half: fmt(best.diff.half ?? 0, best.kpi.decimals),
-              })}
-            </span>
-            <span className="text-12 text-muted-foreground">
-              {t("results.notOptimum", { n: results.scenarios.length })}
-            </span>
-          </div>
-        </div>
+      {reading && (
+        <ObjectiveVerdictNote reading={reading} name={name} evaluated={results.scenarios.length} />
       )}
 
       <section aria-labelledby="kpi-table" className="flex flex-col gap-2">
         <h3 id="kpi-table" className="text-13 font-medium">
           {t("results.kpiTitle")}
         </h3>
-        <div className="overflow-hidden rounded-panel bg-surface-1 edge">
+        <div className="overflow-hidden surface-card">
           <Table className="w-full text-13">
             <TableHeader>
               <TableRow className="h-8 text-left text-12 text-muted-foreground hover:bg-transparent">
@@ -447,7 +432,7 @@ function ChartCard({
   className?: string;
 }) {
   return (
-    <section className={cx("flex flex-col gap-2 rounded-panel bg-surface-1 p-4 edge", className)}>
+    <section className={cx("flex flex-col gap-2 surface-card p-4", className)}>
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-13 font-medium">{title}</h3>
         {aside}
@@ -659,20 +644,6 @@ function histogramOption(
 }
 
 /* ---------------- helpers ---------------- */
-
-/** The candidate that moved the first declared objective furthest its way; none without an objective. */
-function bestObserved(results: ExperimentResults) {
-  const base = results.scenarios[0];
-  const kpi = results.kpis.find((k): k is ObjectiveKpi => k.objective !== null);
-  if (!base || !kpi) return null;
-  const sign = kpi.objective === "maximize" ? 1 : -1;
-  const diffs = results.scenarios.slice(1).map((s) => ({
-    kpi,
-    scenario: s.scenario,
-    diff: pairedDifference(s.values[kpi.key], base.values[kpi.key]),
-  }));
-  return diffs.sort((a, b) => sign * (b.diff.mean - a.diff.mean))[0] ?? null;
-}
 
 function toCsv(results: ExperimentResults, name: (id: string) => string): string {
   const rows = [`scenario,replication,seed,${results.kpis.map((k) => k.key).join(",")}`];

@@ -38,7 +38,7 @@ export function Popover({
         side={side}
         align={align}
         sideOffset={6}
-        className={cn("w-auto p-3 text-13 shadow-float", className)}
+        className={cn("w-auto rounded-lg p-3 text-13", className)}
       >
         {children}
       </PopoverContent>

@@ -174,7 +174,7 @@ export interface ScenarioOverride {
   parameter: string;
   /**
    * The scenario's value. The baseline is not copied here: it is read from the current
-   * document (`parameterValue`), so it can never show what the model held at load time.
+   * document (`WorkspaceSource.parameterValue`), so it can never show what the model held at load time.
    */
   value: string;
 }

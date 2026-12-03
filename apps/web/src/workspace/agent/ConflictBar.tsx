@@ -32,7 +32,7 @@ export function ConflictBar() {
   return (
     <Alert
       role="status"
-      className="rounded-none border-x-0 border-t-0"
+      className="mx-1.5 mb-1.5 w-auto *:[svg]:text-accent-ink"
       data-handle="collab:conflict"
     >
       <GitMerge aria-hidden />

@@ -79,7 +79,7 @@ function NewToken({ agents }: { agents: AgentAccess }) {
   };
   if (issued !== null) {
     return (
-      <div className="flex flex-col gap-2 rounded-control bg-surface-2 p-2 edge">
+      <div className="flex flex-col gap-2 rounded-control bg-surface-2 p-2 shadow-elevation-0">
         <p className="text-12">{t("agent.issued")}</p>
         <code className="break-all font-mono text-11 select-all" data-handle="agent:command">
           {issued}

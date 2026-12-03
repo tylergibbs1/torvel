@@ -7,6 +7,7 @@ import {
   sampleExperiment,
   sampleProject,
 } from "./mock/sample-line.ts";
+import { parameterValue as editorParameterValue } from "./parameter-value.ts";
 import { preferServer } from "./server/select.ts";
 import { RunFrameStream } from "./share-frame.ts";
 import type {
@@ -93,6 +94,11 @@ export interface WorkspaceSource {
    * Null when it cannot be known (edits the server has not seen yet), which never matches.
    */
   modelHash(document: ModelDocument): string | null;
+  /**
+   * The value `parameter` of `object` has in `document` (the model as edited now), formatted like
+   * a scenario override's value. Null when the document has no such object or parameter.
+   */
+  parameterValue(document: ModelDocument, object: string, parameter: string): string | null;
 
   getAgentActivity(): Promise<readonly AgentActivity[]>;
   /** Live model sharing with agents and other tools; null when working offline. */
@@ -326,6 +332,7 @@ export function createMockSource(): WorkspaceSource {
     subscribeResults: (l) => results.subscribe(l),
     location: () => null,
     modelHash: mockModelHash,
+    parameterValue: editorParameterValue,
 
     async getAgentActivity() {
       return sampleAgentActivity;

@@ -252,6 +252,18 @@ export const ConfidenceInterval = z
   .strict();
 export type ConfidenceInterval = z.infer<typeof ConfidenceInterval>;
 
+/** A mean with a 95% interval, from two or more observations. */
+export const IntervalEstimate = z
+  .object({
+    kind: z.literal("interval"),
+    n: z.number().int().min(2),
+    mean: finite,
+    stdDev: finite.nonnegative(),
+    ci: ConfidenceInterval,
+  })
+  .strict();
+export type IntervalEstimate = z.infer<typeof IntervalEstimate>;
+
 /** A mean with its uncertainty; an interval exists only from two observations on. */
 export const Estimate = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("empty"), n: z.literal(0) }).strict(),
@@ -263,15 +275,7 @@ export const Estimate = z.discriminatedUnion("kind", [
       reason: z.string(),
     })
     .strict(),
-  z
-    .object({
-      kind: z.literal("interval"),
-      n: z.number().int().min(2),
-      mean: finite,
-      stdDev: finite.nonnegative(),
-      ci: ConfidenceInterval,
-    })
-    .strict(),
+  IntervalEstimate,
 ]);
 export type Estimate = z.infer<typeof Estimate>;
 
@@ -400,11 +404,42 @@ export const RankingEntry = z
   .strict();
 export type RankingEntry = z.infer<typeof RankingEntry>;
 
+/** A candidate whose paired difference against the baseline favours the objective, interval clear of zero. */
+export const Improvement = z.object({ arm: ScenarioRef, difference: IntervalEstimate }).strict();
+export type Improvement = z.infer<typeof Improvement>;
+
+/**
+ * What the experiment says about its first objective. Only `best` names a winner, and it can only be
+ * built from an improvement whose paired 95% interval excludes zero. Infeasible and failed arms are
+ * never compared.
+ */
+export const ObjectiveVerdict = z.discriminatedUnion("kind", [
+  /** One candidate improved on the baseline and no other improvement is indistinguishable from it. */
+  z.object({ kind: z.literal("best"), best: Improvement }).strict(),
+  /** Several candidates improved on the baseline and the leader's lead over the others is within noise. */
+  z.object({ kind: z.literal("tie"), tied: z.array(Improvement).min(2) }).strict(),
+  /**
+   * No compared candidate improved on the baseline. `unchanged`: every paired difference is exactly
+   * zero; `within-noise`: every interval includes zero; `worse`: some are clearly worse, none better;
+   * `too-few-replications`: some differences have no interval and none of the rest improved.
+   */
+  z
+    .object({
+      kind: z.literal("no-difference"),
+      reason: z.enum(["unchanged", "within-noise", "worse", "too-few-replications"]),
+      compared: z.array(ScenarioRef).min(1),
+    })
+    .strict(),
+  /** Every candidate was infeasible, failed or had no paired data, so nothing was compared. */
+  z.object({ kind: z.literal("no-candidate") }).strict(),
+]);
+export type ObjectiveVerdict = z.infer<typeof ObjectiveVerdict>;
+
 export const Ranking = z
   .object({
     objectives: z.array(Objective).min(1),
-    /** Top arm if it is feasible or inconclusive; otherwise null. */
-    bestObserved: ScenarioRef.nullable(),
+    /** The verdict on the first objective, from paired differences against the baseline. */
+    verdict: ObjectiveVerdict,
     entries: z.array(RankingEntry),
     /** Failed arms, and arms with no mean for some objective. */
     unranked: z.array(ScenarioRef),

@@ -73,7 +73,7 @@ describe("experiment definition", () => {
   it("is published as JSON Schema", () => {
     const schemas = generateJsonSchemas();
     expect(JSON.stringify(schemas.experimentDefinition)).toContain("maxCandidates");
-    expect(JSON.stringify(schemas.experimentResult)).toContain("bestObserved");
+    expect(JSON.stringify(schemas.experimentResult)).toContain("verdict");
   });
 });
 

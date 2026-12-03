@@ -1,4 +1,5 @@
 import type { ValidationIssue } from "@unbuilt/contracts";
+import { parameterValue as editorParameterValue } from "../parameter-value.ts";
 import { RunFrameStream } from "../share-frame.ts";
 import type {
   Collaboration,
@@ -35,7 +36,7 @@ import {
   toServerDefinition,
 } from "./experiments.ts";
 import { embeddedQueues, objectsById, type ServerFiles, uiField } from "./mapping/shared.ts";
-import { filesToDocument, projectSummary } from "./mapping/to-document.ts";
+import { filesToDocument, parameterText, projectSummary } from "./mapping/to-document.ts";
 import { diffToOps } from "./mapping/to-ops.ts";
 import { documentToFiles, type MappingProblem } from "./mapping/to-project.ts";
 import type { CommandInputs, CommandOutput } from "./protocol.ts";
@@ -368,6 +369,20 @@ export class ServerWorkspaceSource implements WorkspaceSource {
 
   modelHash(document: ModelDocument): string | null {
     return this.files !== null && this.localOps(document).length === 0 ? this.filesHash : null;
+  }
+
+  /** Mapped back to model files, so a parameter reads exactly as the model holds it now. */
+  private readonly mapped = new WeakMap<ModelDocument, ServerFiles | null>();
+
+  parameterValue(document: ModelDocument, object: string, parameter: string): string | null {
+    const files = this.files;
+    if (files === null) return editorParameterValue(document, object, parameter);
+    if (!this.mapped.has(document)) {
+      const result = documentToFiles(document, files);
+      this.mapped.set(document, result.ok ? result.files : null);
+    }
+    const mapped = this.mapped.get(document);
+    return mapped ? parameterText(mapped.project, object, parameter) : null;
   }
 
   /** `model.apply` ops that carry the editor's own edits (relative to its base) to the server. */

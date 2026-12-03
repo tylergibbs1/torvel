@@ -62,6 +62,18 @@ describe("startExperiment (in-process)", () => {
     expect(ExperimentResult.parse(JSON.parse(JSON.stringify(result)))).toEqual(result);
   });
 
+  it("names no best on the arrival-limited line, where no candidate moves throughput", async () => {
+    const result = await run(
+      lineDefinition({ replications: 10, constraints: [] }),
+      createInProcessExecutor(),
+    );
+    expect(result.ranking?.verdict).toEqual({
+      kind: "no-difference",
+      reason: "within-noise",
+      compared: ["assembly_three_stations", "faster_repair", "faster_inspection"],
+    });
+  });
+
   it("matches a rerun of a project scenario from its recorded manifest", async () => {
     const result = await run(lineDefinition({ replications: 3 }), createInProcessExecutor());
     const arm = result.arms[2];

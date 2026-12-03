@@ -9,7 +9,10 @@ export interface SegmentOption<T extends string> {
   ariaLabel?: string;
 }
 
-/** Mutually exclusive modes: shadcn ToggleGroup in single-select mode, never empty. */
+/**
+ * Mutually exclusive modes: shadcn ToggleGroup in single-select mode, never empty. Graphite look:
+ * the chosen segment is a `selected` surface lifted (shadow-selected) off a `raised` track.
+ */
 export function SegmentedControl<T extends string>({
   value,
   onValueChange,
@@ -37,7 +40,7 @@ export function SegmentedControl<T extends string>({
         if (picked !== undefined) onValueChange(picked);
       }}
       spacing={0}
-      className={cn("gap-px rounded-md bg-surface-2 p-0.5 edge", className)}
+      className={cn("gap-0.5 rounded-md bg-raised p-0.5", className)}
     >
       {options.map((option) => (
         <ToggleGroupItem
@@ -46,7 +49,7 @@ export function SegmentedControl<T extends string>({
           data-handle={`segment:${option.value}`}
           {...(option.ariaLabel ? { "aria-label": option.ariaLabel } : {})}
           className={cn(
-            "min-w-0 rounded-sm font-medium tnum text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-surface-3 aria-pressed:text-foreground aria-pressed:edge-out-strong data-pressed:bg-surface-3 data-pressed:text-foreground",
+            "min-w-0 rounded-sm font-medium tnum text-muted-foreground transition-[color,background-color,box-shadow] duration-200 ease-out hover:bg-transparent hover:text-foreground aria-pressed:bg-selected aria-pressed:text-foreground aria-pressed:shadow-selected aria-pressed:hover:bg-selected",
             "[&_svg:not([class*='size-'])]:size-3.5",
             size === "sm" ? "h-5 px-1.5 text-11" : "h-6 px-2 text-12",
           )}

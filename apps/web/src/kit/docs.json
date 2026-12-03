@@ -97,6 +97,13 @@
     "do": "Give it a label that says what is measured.",
     "dont": "Don't use it for progress over time; use a progress bar."
   },
+  "slider": {
+    "name": "Slider",
+    "what": "A continuous value dragged along a raised track: monochrome fill, round thumb, accent focus ring.",
+    "usage": "Settings where the exact number matters less than the feel (opacity, zoom). Show the value beside it.",
+    "do": "Pair it with a numeric readout or a NumberInput when the value must be exact.",
+    "dont": "Don't use a slider for model parameters; those are typed into NumberInput or a distribution field."
+  },
   "stat": {
     "name": "Stat",
     "what": "A large KPI value with unit and supporting detail.",
@@ -138,5 +145,19 @@
     "usage": "Small editors and details that belong to one control.",
     "do": "Keep the content short and dismissible with Escape.",
     "dont": "Don't nest popovers."
+  },
+  "elevation": {
+    "name": "Elevation",
+    "what": "Pascal's 0–6 shadow scale: in light an ambient ring plus doubling diffusion layers, in dark an inset top highlight, a rim and a grounding drop.",
+    "usage": "Cards and panels 1–2 (or shadow-card), popovers and menus 4–5 (shadow-popover), dialogs 6.",
+    "do": "Let height say what floats: a higher step for anything that covers other content.",
+    "dont": "Don't stack shadows by hand or add borders to a card; use surface-card or a shadow-elevation step."
+  },
+  "colorRoles": {
+    "name": "Colour roles",
+    "what": "The colours that carry meaning: the violet accent (focus, selection), the block states and the chart series.",
+    "usage": "Accent for selection and focus only; states as glyphs with their shape; series for scenarios in charts.",
+    "do": "Pair every state colour with its StatusDot shape and every series with its own dash.",
+    "dont": "Don't use the accent or a state colour as text; use accent-ink or the text roles."
   }
 }

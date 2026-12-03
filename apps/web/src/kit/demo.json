@@ -53,5 +53,11 @@
   "what": "What",
   "usage": "Usage",
   "do": "Do",
-  "dont": "Don't"
+  "dont": "Don't",
+  "roleAccent": "Accent",
+  "roleStarved": "Starved",
+  "roleDown": "Down",
+  "roleSetup": "Setup",
+  "roleSeries2": "Series 2",
+  "roleSeries3": "Series 3"
 }

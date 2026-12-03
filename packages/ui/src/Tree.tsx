@@ -163,10 +163,10 @@ export function Tree({
             onClick={(e) => onClick(e, row)}
             onDoubleClick={() => onActivate?.(node.id)}
             className={cx(
-              "group relative mx-1 flex h-7 cursor-default items-center gap-1.5 rounded-[4px] pr-2 text-13 outline-none select-none",
-              "focus-visible:ring-1 focus-visible:ring-brand focus-visible:ring-inset",
+              "group relative mx-1.5 flex h-7 cursor-default items-center gap-1.5 rounded-sm pr-2 text-13 outline-none select-none transition-colors duration-150",
+              "focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset",
               selected
-                ? "bg-brand-soft text-fg"
+                ? "bg-accent-soft text-fg"
                 : "text-muted-foreground hover:bg-hover hover:text-fg",
             )}
             style={{ paddingLeft: 4 + depth * 12 }}
@@ -200,7 +200,7 @@ export function Tree({
               <span
                 className={cx(
                   "flex shrink-0 [&_svg]:size-4",
-                  selected ? "text-brand" : "text-faint group-hover:text-muted-foreground",
+                  selected ? "text-accent-ink" : "text-faint group-hover:text-muted-foreground",
                 )}
               >
                 {node.icon}

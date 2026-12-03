@@ -1,5 +1,11 @@
 {
   "_provenance": "Unbuilt default profile. Matches common AnyLogic and Eclipse bindings where sensible (docs/DESIGN.md).",
+  "camera.fitScene": "Home",
+  "camera.frameSelection": "F",
+  "camera.orbitLeft": "Q",
+  "camera.orbitRight": "E",
+  "camera.projection": "P",
+  "camera.topView": "T",
   "edit.delete": ["Delete", "Backspace"],
   "edit.deselect": "Escape",
   "edit.duplicate": "Mod+D",
@@ -14,10 +20,12 @@
   "view.3d": "Mod+3",
   "view.commandPalette": "Mod+K",
   "view.experiments": "Mod+4",
+  "view.labels": "L",
   "view.layout": "Mod+2",
   "view.process": "Mod+1",
   "view.results": "Mod+5",
   "view.shortcuts": "?",
+  "view.split": "Mod+\\",
   "view.toggleDock": "Mod+J",
   "view.toggleProjects": "Mod+B"
 }
