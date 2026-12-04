@@ -1,7 +1,7 @@
 import { Button, Field, Icon, ScrollArea, Section, Select } from "@torvel/ui";
 import type { AbmModel, AgentType } from "../../data/dynamics.ts";
 import { t } from "../../locales/t.ts";
-import { NumberField, TextField, useApply } from "./fields.tsx";
+import { ConditionField, NumberField, TextField, useApply } from "./fields.tsx";
 import { stateNodeId, type Trigger, transitionId } from "./graph.ts";
 import { defaultTrigger, removeState, removeTransition, setPopulation, setTrigger } from "./ops.ts";
 import { useDynamics } from "./store.ts";
@@ -43,7 +43,6 @@ function TransitionForm({ agentType, index }: { agentType: AgentType; index: num
   if (transition === undefined) return null;
   const trigger = transition.trigger;
   const save = (next: Trigger) => void apply(setTrigger(agentType, index, next));
-  const kinds = KINDS.filter((k) => k === trigger.kind || defaultTrigger(k, agentType) !== null);
   return (
     <Section
       title={t("dynamics.transition", {
@@ -56,10 +55,9 @@ function TransitionForm({ agentType, index }: { agentType: AgentType; index: num
         <Select
           aria-label={t("dynamics.field.trigger")}
           value={trigger.kind}
-          items={kinds.map((k) => ({ value: k, label: KIND_LABEL[k]() }))}
+          items={KINDS.map((k) => ({ value: k, label: KIND_LABEL[k]() }))}
           onValueChange={(kind) => {
-            const next = defaultTrigger(kind, agentType);
-            if (next !== null && kind !== trigger.kind) save(next);
+            if (kind !== trigger.kind) save(defaultTrigger(kind, agentType));
           }}
         />
       </Field>
@@ -87,8 +85,26 @@ function TransitionForm({ agentType, index }: { agentType: AgentType; index: num
           onCommit={(message) => save({ ...trigger, message })}
         />
       )}
-      {trigger.kind === "condition" && (
-        <p className="text-12 text-muted-foreground">{t("dynamics.conditionHelp")}</p>
+      {trigger.kind === "condition" ? (
+        <ConditionField
+          label={t("dynamics.field.condition")}
+          hint={t("dynamics.conditionHint")}
+          agentType={agentType}
+          value={trigger.when}
+          onCommit={(when) => when.length > 0 && save({ ...trigger, when: [...when] })}
+        />
+      ) : (
+        <ConditionField
+          label={t("dynamics.field.guard")}
+          hint={t("dynamics.guardHint")}
+          agentType={agentType}
+          value={trigger.guard ?? []}
+          optional
+          onCommit={(guard) => {
+            const { guard: _, ...rest } = trigger;
+            save(guard.length === 0 ? rest : { ...rest, guard: [...guard] });
+          }}
+        />
       )}
       <Button
         variant="ghost"

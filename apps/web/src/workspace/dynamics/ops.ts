@@ -237,7 +237,7 @@ export function removeState(agentType: AgentType, state: string): Ops | null {
 }
 
 /** The trigger a kind starts with when the user switches to it. */
-export function defaultTrigger(kind: Trigger["kind"], agentType: AgentType): Trigger | null {
+export function defaultTrigger(kind: Trigger["kind"], agentType: AgentType): Trigger {
   switch (kind) {
     case "timeout":
       return { kind, after: 1 };
@@ -247,9 +247,11 @@ export function defaultTrigger(kind: Trigger["kind"], agentType: AgentType): Tri
       return { kind, message: "go" };
     case "condition": {
       const variable = Object.keys(agentType.variables)[0];
-      return variable === undefined
-        ? null
-        : { kind, when: [{ quantity: { kind: "variable", name: variable }, op: ">", value: 0 }] };
+      const quantity =
+        variable === undefined
+          ? ({ kind: "neighbors", measure: "count" } as const)
+          : ({ kind: "variable", name: variable } as const);
+      return { kind, when: [{ quantity, op: ">", value: 0 }] };
     }
   }
 }
