@@ -28,6 +28,7 @@ export const STORAGE_DURATIONS: FamilyDurations<"storage"> = {
     ...extraTime("setupTime", o.setupTime),
   ],
   crane: () => [computed("travel")],
+  jib: () => [computed("travel")],
   lift: (o) => [computed("travel"), ...extraTime("doorTime", o.doorTime)],
 };
 
@@ -140,6 +141,7 @@ function storageIssues(model: Model, { graph, layout }: FamilyCheckInput): Valid
         break;
       }
       case "crane":
+      case "jib":
       case "lift": {
         if (layout === undefined) {
           issues.push(

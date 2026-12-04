@@ -98,12 +98,14 @@
     "value": 0,
     "unit": "s"
   },
+  ".model.objects/crane.support": "overhead",
   ".model.objects/crane.cranes": 1,
   ".model.objects/crane.motion": "simultaneous",
   ".model.objects/crane.clearance": {
     "value": 2,
     "unit": "m"
   },
+  ".model.objects/jib.motion": "simultaneous",
   ".model.objects/lift.cabin": 1,
   ".model.objects/lift.doorTime": {
     "value": 0,

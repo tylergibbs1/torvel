@@ -40,6 +40,7 @@ const ROLE: KindTable<ModelObject, ReplayRole> = {
   rack: () => "queue",
   pickTour: () => "station",
   crane: () => "transport",
+  jib: () => "transport",
   lift: () => "transport",
   resourcePool: () => "resource",
   fleet: () => "resource",

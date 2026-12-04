@@ -31,6 +31,7 @@ const BLOCK_ICON: Readonly<Record<BlockKind, IconName>> = {
   rack: "block-rack",
   pickTour: "block-pick-tour",
   crane: "block-crane",
+  jib: "block-jib",
   lift: "block-lift",
 };
 

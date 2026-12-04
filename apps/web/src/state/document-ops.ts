@@ -54,6 +54,7 @@ const ID_PREFIX: Record<BlockKind, string> = {
   rack: "rack",
   pickTour: "pick",
   crane: "crane",
+  jib: "jib",
   lift: "lift",
 };
 
@@ -87,6 +88,7 @@ const FOOTPRINT: Record<BlockKind, { w: number; d: number }> = {
   rack: { w: 12, d: 10 },
   pickTour: { w: 2, d: 2 },
   crane: { w: 20, d: 10 },
+  jib: { w: 12, d: 12 },
   lift: { w: 3, d: 3 },
 };
 
@@ -300,6 +302,7 @@ const DEFAULTS: { readonly [K in BlockKind]: (base: NewBlock) => BlockOfKind<K> 
   crane: (base) => ({
     ...base,
     kind: "crane",
+    support: "overhead",
     cranes: 1,
     bridge: { value: 1, unit: "m/s" },
     trolley: { value: 0.5, unit: "m/s" },
@@ -307,6 +310,15 @@ const DEFAULTS: { readonly [K in BlockKind]: (base: NewBlock) => BlockOfKind<K> 
     lift: { value: 3, unit: "m" },
     motion: "simultaneous",
     clearance: { value: 2, unit: "m" },
+  }),
+  jib: (base) => ({
+    ...base,
+    kind: "jib",
+    slew: { value: 10, unit: "deg/s" },
+    reach: { kind: "trolley", speed: { value: 0.5, unit: "m/s" } },
+    hoist: { value: 0.2, unit: "m/s" },
+    lift: { value: 2, unit: "m" },
+    motion: "simultaneous",
   }),
   lift: (base) => ({
     ...base,

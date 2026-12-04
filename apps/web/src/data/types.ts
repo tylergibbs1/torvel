@@ -307,6 +307,7 @@ export type Block =
   | (BlockBase & { kind: "rack" } & ContractFields<"rack">)
   | (BlockBase & { kind: "pickTour" } & ContractFields<"pickTour">)
   | (BlockBase & { kind: "crane" } & ContractFields<"crane">)
+  | (BlockBase & { kind: "jib" } & ContractFields<"jib">)
   | (BlockBase & { kind: "lift" } & ContractFields<"lift">);
 
 /** A kind the editor keeps exactly as the contract writes it (the storage family). */

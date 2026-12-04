@@ -279,6 +279,9 @@ export const ICONS = {
     fill: `${dot(3, 7, 1)}${dot(8, 10, 1)}${dot(13, 5, 1)}`,
   },
   // A bridge across two rails, with a hook hanging from its trolley.
+  "block-jib": {
+    stroke: "M4.5 14.5v-13M2.5 14.5h4M4.5 2.5h10M4.5 5.5l3-3M12.5 2.5v5M11 7.5h3v2h-3z",
+  },
   "block-crane": { stroke: "M1.5 14.5v-12h13v12M1.5 4.5h13M8 4.5v5M6.5 9.5h3v2h-3z" },
   // A cabin in a shaft, with arrows up and down.
   "block-lift": { stroke: `M3.5 1.5v13M12.5 1.5v13${rect(5.5, 6, 5, 5)}M8 4.5V2.5M7 3.5l1-1 1 1` },

@@ -39,6 +39,7 @@ const FLOOR_USE: KindTable<ModelObject, FloorUse> = {
   rack: solid,
   pickTour: solid,
   crane: () => "overhead",
+  jib: () => "overhead",
   lift: solid,
 };
 
