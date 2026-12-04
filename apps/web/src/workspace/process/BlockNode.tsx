@@ -9,7 +9,7 @@ import {
 } from "@xyflow/react";
 import { memo, type ReactNode, type RefObject, useMemo, useRef, useState } from "react";
 import { byKind, type KindTable } from "../../data/block-kinds.ts";
-import { formatDistribution } from "../../data/distribution.ts";
+import { formatTiming } from "../../data/distribution.ts";
 import { conditionText } from "../../data/route-condition.ts";
 import { BLOCK_LABEL, type Block, type BlockOfKind } from "../../data/types.ts";
 import { t } from "../../locales/t.ts";
@@ -334,7 +334,7 @@ function QueueBar({ value }: { value: number }) {
 }
 
 const duration = (block: BlockOfKind<"processor" | "delay">) =>
-  t("node.dist", { dist: formatDistribution(block.duration), unit: block.duration.unit });
+  t("node.dist", { dist: formatTiming(block.duration), unit: block.duration.unit });
 const capacity = (block: BlockOfKind<"queue" | "storage">) =>
   block.capacity.kind === "unbounded"
     ? t("node.capacityInf")
@@ -345,7 +345,7 @@ const SUMMARY: KindTable<Block, string> = {
     block.arrivals.mode === "rate"
       ? t("node.perHour", { n: block.arrivals.perHour })
       : t("node.every", {
-          dist: formatDistribution(block.arrivals.time),
+          dist: formatTiming(block.arrivals.time),
           unit: block.arrivals.time.unit,
         }),
   processor: duration,

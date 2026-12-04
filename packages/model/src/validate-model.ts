@@ -1,10 +1,12 @@
 import type {
+  AttributeAssignment,
   AttributeValue,
   Layout,
   Model,
   ModelObject,
   ValidationIssue,
 } from "@torvel/contracts";
+import { expressionIssues, tableIssues } from "./expr/validate.ts";
 import { floorBox } from "./floor.ts";
 import { cycles, type FlowGraph, flowGraph, reachableFrom } from "./graph.ts";
 import { error, warning } from "./issues.ts";
@@ -37,6 +39,8 @@ export function validateModel(model: Model, layout?: Layout): ValidationIssue[] 
     ...durationIssues(model, lengths),
     ...zeroDurationCycles(graph, lengths),
     ...scheduleIssues(model),
+    ...tableIssues(model),
+    ...expressionIssues(model),
     ...FAMILY_CHECKS.flatMap((check) => check(model, { graph, layout })),
     ...(layout ? overlapIssues(model, layout) : []),
   ];
@@ -294,6 +298,10 @@ function extraOutputs(o: ModelObject): number {
   return o.kind === "queue" && o.timeout?.kind === "divert" ? 1 : 0;
 }
 
+/** The literal values an assignment can give; none for an expression. */
+const assignedValues = (v: AttributeAssignment["value"]): readonly AttributeValue[] =>
+  v.kind === "fixed" ? [v.value] : v.kind === "choice" ? v.options.map((x) => x.value) : [];
+
 function attributeIssues(model: Model): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const types = new Map(model.entityTypes.map((t) => [t.id as string, t]));
@@ -313,9 +321,8 @@ function attributeIssues(model: Model): ValidationIssue[] {
           );
           continue;
         }
-        const values =
-          a.value.kind === "fixed" ? [a.value.value] : a.value.options.map((x) => x.value);
-        if (values.some((v) => typeOf(v) !== def.type)) {
+        // Expression values are typed by the expression checks (validate/data.ts).
+        if (assignedValues(a.value).some((v) => typeOf(v) !== def.type)) {
           issues.push(
             error(
               "attribute_mismatch",
@@ -371,22 +378,14 @@ function attributeIssues(model: Model): ValidationIssue[] {
           ),
         );
     }
-    const assigned =
-      o.kind === "assign"
-        ? o.assign
-        : o.kind === "router" && o.rule.kind === "condition"
-          ? o.rule.cases.map((c) => ({
-              attribute: c.when.attribute,
-              value: { kind: "fixed" as const, value: c.when.value },
-            }))
-          : [];
+    // Router conditions are expressions, typed by the expression checks (validate/data.ts).
+    const assigned = o.kind === "assign" ? o.assign : [];
     for (const a of assigned) {
       const defs = model.entityTypes
         .map((t) => t.attributes[a.attribute])
         .filter((d) => d !== undefined);
-      const values =
-        a.value.kind === "fixed" ? [a.value.value] : a.value.options.map((x) => x.value);
-      const verb = o.kind === "assign" ? "assigns" : "compares";
+      const values = assignedValues(a.value);
+      const verb = "assigns";
       if (defs.length === 0) {
         issues.push(
           error(
@@ -403,20 +402,6 @@ function attributeIssues(model: Model): ValidationIssue[] {
             { objectId: o.id },
           ),
         );
-      }
-    }
-    if (o.kind === "router" && o.rule.kind === "condition") {
-      for (const { when } of o.rule.cases) {
-        const ordered = when.op !== "=" && when.op !== "!=";
-        if (ordered && typeof when.value !== "number") {
-          issues.push(
-            error(
-              "attribute_mismatch",
-              `${label(o)} compares "${when.attribute}" with ${when.op}, which needs a number`,
-              { objectId: o.id },
-            ),
-          );
-        }
       }
     }
     if (o.kind === "router" && o.rule.kind === "byAttribute") {
@@ -533,7 +518,7 @@ function durationIssues(model: Model, lengths: PathLengths): ValidationIssue[] {
             { objectId: o.id },
           ),
         );
-      } else if (maxTicks(ticks) === 0) {
+      } else if (ticks !== "computed" && maxTicks(ticks) === 0) {
         const fatal =
           o.kind === "source" ||
           field === "downtime.timeBetweenFailures" ||
@@ -558,7 +543,7 @@ function zeroDurationCycles(graph: FlowGraph, lengths: PathLengths): ValidationI
     nodeDurations(o, lengths)
       // Failures and timeouts do not hold up the entities that pass through.
       .filter((d) => !d.field.startsWith("downtime") && d.field !== "timeout.after")
-      .every((d) => d.ticks !== null && maxTicks(d.ticks) === 0);
+      .every((d) => d.ticks !== null && d.ticks !== "computed" && maxTicks(d.ticks) === 0);
   return cycles(graph)
     .filter((comp) =>
       comp.every((id) => {

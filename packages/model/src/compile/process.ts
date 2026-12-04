@@ -10,14 +10,24 @@ import { type CompileContext, type FamilyFlowObject, must, type NodeCompilers } 
 
 // Compiles the process family (packages/contracts/src/objects/process.ts) to engine nodes.
 
-const assignedValue = (v: AttributeAssignment["value"]): EngineAssignment["value"] =>
-  v.kind === "fixed"
-    ? v
-    : {
+const assignedValue = (
+  v: AttributeAssignment["value"],
+  where: string,
+  cx: CompileContext,
+): EngineAssignment["value"] => {
+  switch (v.kind) {
+    case "fixed":
+      return v;
+    case "choice":
+      return {
         kind: "choice",
         values: v.options.map((x) => x.value),
         cumulative: cumulativeWeights(v.options.map((x) => x.weight)),
       };
+    case "expression":
+      return { kind: "expression", field: cx.expr(v.expr, where) };
+  }
+};
 
 const discipline = (d: QueueDiscipline, cx: CompileContext): EngineQueueDiscipline =>
   typeof d === "string" ? { kind: d } : { kind: "priority", ...cx.priority(d) };
@@ -56,10 +66,8 @@ const routerRule = (o: ObjectOfKind<"router">, cx: CompileContext): EngineRouter
     case "condition":
       return {
         kind: "condition",
-        cases: r.cases.map((c) => ({
-          attributeIndexByType: cx.entityTypes.map((_, t) => cx.attrIndex(t, c.when.attribute)),
-          op: c.when.op,
-          value: c.when.value,
+        cases: r.cases.map((c, i) => ({
+          when: cx.expr(c.when, `${o.id}.rule.cases[${i}].when`),
           target: cx.node(c.to),
         })),
         defaultTarget: cx.node(r.default),
@@ -86,9 +94,9 @@ export const PROCESS_COMPILERS: NodeCompilers<FamilyFlowObject<"process">> = {
       startAt: must(durationTicks(o.startAt), `${o.id}.startAt`),
       maxArrivals: o.maxArrivals ?? null,
       whenBlocked: o.whenBlocked,
-      assign: o.assign.map((a) => ({
+      assign: o.assign.map((a, i) => ({
         attribute: must(cx.attrIndex(t, a.attribute), `${o.id} attribute ${a.attribute}`),
-        value: assignedValue(a.value),
+        value: assignedValue(a.value, `${o.id}.assign[${i}]`, cx),
       })),
     };
   },
@@ -116,7 +124,7 @@ export const PROCESS_COMPILERS: NodeCompilers<FamilyFlowObject<"process">> = {
     kind: "delay",
     id: o.id,
     next: cx.next(o),
-    duration: cx.dist(o.duration, `${o.id}.duration`),
+    duration: cx.timing(o.duration, `${o.id}.duration`),
     capacity: cx.cap(o.capacity),
   }),
   processor: (o, cx) => ({
@@ -124,7 +132,7 @@ export const PROCESS_COMPILERS: NodeCompilers<FamilyFlowObject<"process">> = {
     id: o.id,
     next: cx.next(o),
     slots: o.capacity,
-    processTime: cx.dist(o.processTime, `${o.id}.processTime`),
+    processTime: cx.timing(o.processTime, `${o.id}.processTime`),
     resources: o.resources.map((r) => ({ pool: cx.pool(r.pool), quantity: r.quantity })),
     schedule: cx.schedule(o.schedule),
     downtime: o.downtime
@@ -212,9 +220,9 @@ export const PROCESS_COMPILERS: NodeCompilers<FamilyFlowObject<"process">> = {
     kind: "assign",
     id: o.id,
     next: cx.next(o),
-    assign: o.assign.map((a) => ({
+    assign: o.assign.map((a, i) => ({
       attributeIndexByType: cx.entityTypes.map((_, t) => cx.attrIndex(t, a.attribute)),
-      value: assignedValue(a.value),
+      value: assignedValue(a.value, `${o.id}.assign[${i}]`, cx),
     })),
   }),
   measureStart: (o, cx) => ({ kind: "measureStart", id: o.id, next: cx.next(o) }),

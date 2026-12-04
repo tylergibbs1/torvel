@@ -6,6 +6,8 @@ export const ErrorCode = z.enum([
   "validation_failed",
   "unknown_scenario",
   "livelock",
+  /** An expression failed during a run (a negative duration, a value the entity lacks). */
+  "expression_failed",
   "cancelled",
   "internal",
   // Command, persistence and transport errors shared by GUI, CLI and MCP.

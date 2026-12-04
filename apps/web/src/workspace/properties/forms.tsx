@@ -34,6 +34,7 @@ import {
   poolList,
   resources,
   scheduleChoice,
+  timing,
 } from "./controls.tsx";
 import { live } from "./live-controls.tsx";
 
@@ -345,7 +346,7 @@ export const FORMS: FormRegistry = {
           id: "duration",
           label: () => t("props.delayTime"),
           assumption: "duration",
-          control: distribution(),
+          control: timing(),
           fromModel: (b) => b.duration,
           toCommand: (duration) => ({ duration }),
         }),
@@ -582,7 +583,7 @@ export const FORMS: FormRegistry = {
           id: "duration",
           label: () => t("props.delayTime"),
           assumption: "duration",
-          control: distribution(),
+          control: timing(),
           fromModel: (b) => b.duration,
           toCommand: (duration) => ({ duration }),
         }),

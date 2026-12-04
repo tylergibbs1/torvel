@@ -1,7 +1,7 @@
 import type { Model, ValidationIssue } from "@torvel/contracts";
 import type { FlowGraph } from "../graph.ts";
 import { error, warning } from "../issues.ts";
-import { distributionTicks, durationTicks } from "../ticks.ts";
+import { distributionTicks, durationTicks, timingTicks } from "../ticks.ts";
 import { type FamilyDurations, label } from "./shared.ts";
 
 // Checks of the process family (packages/contracts/src/objects/process.ts).
@@ -13,9 +13,9 @@ export const PROCESS_DURATIONS: FamilyDurations<"process"> = {
   sink: none,
   queue: (o) =>
     o.timeout ? [{ field: "timeout.after", ticks: distributionTicks(o.timeout.after) }] : [],
-  delay: (o) => [{ field: "duration", ticks: distributionTicks(o.duration) }],
+  delay: (o) => [{ field: "duration", ticks: timingTicks(o.duration) }],
   processor: (o) => [
-    { field: "processTime", ticks: distributionTicks(o.processTime) },
+    { field: "processTime", ticks: timingTicks(o.processTime) },
     ...(o.downtime
       ? [
           {

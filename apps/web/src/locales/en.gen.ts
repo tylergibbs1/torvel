@@ -616,6 +616,7 @@ export const en = {
   "experiments.warmupHint": "Statistics before this time are discarded.",
   "experiments.workers": {"one":"1 worker","other":"{count} workers"},
   "field.assumption": "Assumption: {status}. Change",
+  "field.computed": "computed for each entity",
   "field.enterToApply": "Enter to apply",
   "field.mean": "mean {value}",
   "field.proposed": "Proposed: {value}",

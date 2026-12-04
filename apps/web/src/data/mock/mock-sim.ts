@@ -1,6 +1,6 @@
 import { BLOCK_STATES } from "@torvel/ui";
 import { byKind, type KindTable } from "../block-kinds.ts";
-import { sampleSeconds } from "../distribution.ts";
+import { sampleSeconds, type Timing } from "../distribution.ts";
 import { travelSeconds } from "../geometry.ts";
 import type {
   Block,
@@ -333,7 +333,7 @@ export class MockSim {
       const ent = r.queue.shift();
       if (ent === undefined) break;
       this.seize(b);
-      r.service.push({ ent, remaining: sampleSeconds(b.duration, this.rng) });
+      r.service.push({ ent, remaining: previewSeconds(b.duration, this.rng) });
       const e = this.entities.get(ent);
       if (e) e.loc = { kind: "service", block: b.id };
       r.lastActivity = t;
@@ -563,4 +563,14 @@ export function formatDuration(seconds: number): string {
   if (seconds < 90) return `${seconds.toFixed(1)} s`;
   if (seconds < 5400) return `${(seconds / 60).toFixed(1)} min`;
   return `${(seconds / 3600).toFixed(2)} h`;
+}
+
+/**
+ * A time for the browser preview. An expression needs the engine (attributes, tables), so the
+ * preview counts one unit of its field's time for it.
+ */
+function previewSeconds(d: Timing, u01: () => number): number {
+  return d.kind === "expression"
+    ? sampleSeconds({ kind: "constant", value: 1, unit: d.unit }, u01)
+    : sampleSeconds(d, u01);
 }

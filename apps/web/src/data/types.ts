@@ -5,6 +5,7 @@ import {
   OBJECT_KINDS,
   type ObjectKind,
   type StudyRecord,
+  type Timing,
 } from "@torvel/contracts";
 import type { BlockState, Bounded } from "@torvel/ui";
 import { t } from "../locales/t.ts";
@@ -158,10 +159,10 @@ export type Block =
       /** How long an entity waits before it leaves, or moves on through the timeout port. */
       timeout: QueueTimeout | null;
     })
-  | (BlockBase & { kind: "delay"; duration: Distribution; capacity: Capacity })
+  | (BlockBase & { kind: "delay"; duration: Timing; capacity: Capacity })
   | (BlockBase & {
       kind: "processor";
-      duration: Distribution;
+      duration: Timing;
       servers: number;
       queueCapacity: Capacity;
       resources: readonly ResourceNeed[];

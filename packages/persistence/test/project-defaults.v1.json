@@ -18,6 +18,10 @@
   ".model.objects/processor.maintenance.clock": "calendar",
   ".model.objects/processor.releaseOn": "exit",
   ".model.objects/processor.resourcePriority.order": "highestFirst",
+  ".model.objects/gate.control/takt.count": 1,
+  ".model.objects/match.capacity": {
+    "kind": "unbounded"
+  },
   ".model.objects/resourcePool.movement.return": "home",
   ".model.objects/seize.resourceSets": [],
   ".model.objects/seize.capacity": {
@@ -28,15 +32,12 @@
   ".model.objects/release.release": {
     "kind": "all"
   },
-  ".model.objects/gate.control/takt.count": 1,
-  ".model.objects/match.capacity": {
-    "kind": "unbounded"
-  },
   ".model.connections": [],
   ".model.schedules": [],
   ".model.schedules.breaks": [],
   ".model.schedules.exceptions": [],
   ".model.assumptions": [],
+  ".model.tables.rows": [],
   ".scenarios": [],
   ".scenarios.patches": [],
   ".runSettings.warmup": {

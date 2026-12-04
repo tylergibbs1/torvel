@@ -1,7 +1,8 @@
 import type { AttributeValue, ObjectMetrics } from "@torvel/contracts";
 import type { SimContext } from "../../context.ts";
-import type { EngineNodeOfKind } from "../../engine-model.ts";
+import type { EngineAssignment, EngineNodeOfKind } from "../../engine-model.ts";
 import type { Entity } from "../../entity.ts";
+import { attributeValue, MISSING } from "../../expr/index.ts";
 import type { Pcg32 } from "../../rng.ts";
 import { pickIndex } from "../../sampling.ts";
 import { SampleAccumulator } from "../../stats.ts";
@@ -19,20 +20,32 @@ export class AssignNode extends PassThroughNode {
     this.rng = ctx.stream(spec.id, "assign");
   }
 
+  /** Values are computed for every entity, whether or not its type has the attribute, so streams stay aligned. */
   protected override reached(e: Entity): void {
     for (const a of this.spec.assign) {
-      const value = this.value(a.value);
+      const value = assignedValue(a.value, this.rng, e, this.ctx.now);
       const at = a.attributeIndexByType[e.type];
-      if (at !== null && at !== undefined) e.attrs[at] = value;
+      if (at !== null && at !== undefined && value !== MISSING) e.attrs[at] = value;
     }
   }
 
   protected passed(): void {}
+}
 
-  /** Sampled for every entity, whether or not its type has the attribute, so streams stay aligned. */
-  private value(v: EngineNodeOfKind<"assign">["assign"][number]["value"]): AttributeValue {
-    if (v.kind === "fixed") return v.value;
-    return v.values[pickIndex(v.cumulative, this.rng.nextOpen01())] ?? v.values[0] ?? 0;
+/** The value an assignment gives `e`: fixed, drawn from its choices, or computed (maybe missing). */
+export function assignedValue(
+  v: EngineAssignment["value"],
+  rng: Pcg32,
+  e: Entity,
+  now: number,
+): AttributeValue | typeof MISSING {
+  switch (v.kind) {
+    case "fixed":
+      return v.value;
+    case "choice":
+      return v.values[pickIndex(v.cumulative, rng.nextOpen01())] ?? v.values[0] ?? 0;
+    case "expression":
+      return attributeValue(v.field, { entity: e, now, rng });
   }
 }
 

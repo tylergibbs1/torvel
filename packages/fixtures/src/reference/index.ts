@@ -28,6 +28,7 @@ import {
   failureFinishesCurrent,
   failureWaitsForPart,
 } from "./downtime.ts";
+import { assignedDelay, lookupServiceTime } from "./expressions.ts";
 import { batchSplit, routing, transportBounded, transportDistance, transportPath } from "./flow.ts";
 import { bottleneck, deterministicLine, warmupReset } from "./lines.ts";
 import { lineSweep, machineRepairLoop, mmckSweep } from "./markov.ts";
@@ -131,6 +132,8 @@ export const REFERENCE_FIXTURES: readonly ReferenceFixture[] = [
   shiftCapacity,
   plannedMaintenance,
   setupMatrix,
+  lookupServiceTime,
+  assignedDelay,
   taktGate,
   scheduleGate,
   matchByKey,

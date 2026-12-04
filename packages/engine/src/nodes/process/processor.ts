@@ -3,6 +3,7 @@ import { type EntityView, Phase, type SimContext, type SimEvent } from "../../co
 import { Deque } from "../../deque.ts";
 import type { EngineNodeOfKind } from "../../engine-model.ts";
 import type { Entity } from "../../entity.ts";
+import { sampleTiming } from "../../expr/index.ts";
 import { rankOf } from "../../priority.ts";
 import type { Pcg32 } from "../../rng.ts";
 import { sampleTicks } from "../../sampling.ts";
@@ -147,7 +148,7 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
     const index = this.slots.findIndex((s) => s.status === "idle");
     this.markEnter(e);
     this.occupied++;
-    const total = sampleTicks(this.spec.processTime, this.processRng);
+    const total = sampleTiming(this.spec.processTime, this.processRng, e, this.ctx.now);
     const work = { entity: e, lease, total, setup: this.changeover(e.type) };
     if (lease.travel > 0) this.begin(index, work, lease.travel, "travel");
     else this.afterTravel(index, work);

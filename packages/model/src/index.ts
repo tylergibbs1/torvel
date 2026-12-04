@@ -1,4 +1,5 @@
 export { type CompileResult, compile } from "./compile.ts";
+export * from "./expr/index.ts";
 export {
   type ExprIssue,
   type ExprIssueText,

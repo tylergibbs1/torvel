@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Capacity, QueueCapacity, SlotCount } from "../capacity.ts";
+import { ConditionText, Timing } from "../data/expression.ts";
 import { Distribution } from "../distribution.ts";
 import { STATE_FRACTION_METRICS } from "../experiment-terms.ts";
 import { AttributeName, EntityTypeId, ObjectId, ScheduleId } from "../ids.ts";
@@ -93,7 +94,7 @@ const Queue = z
 
 /** Holds each entity for a sampled duration; up to `capacity` at once. */
 const Delay = z
-  .object({ ...base, kind: z.literal("delay"), duration: Distribution, capacity: Capacity })
+  .object({ ...base, kind: z.literal("delay"), duration: Timing, capacity: Capacity })
   .strict();
 
 /**
@@ -168,7 +169,7 @@ export const Processor = z
     ...base,
     kind: z.literal("processor"),
     capacity: SlotCount.default(1),
-    processTime: Distribution,
+    processTime: Timing,
     resources: z.array(ResourceRequirement).default([]),
     schedule: ScheduleId.optional(),
     downtime: Downtime.optional(),
@@ -179,31 +180,20 @@ export const Processor = z
   })
   .strict();
 
-/**
- * An entity's attribute compared with a value. `<`, `<=`, `>` and `>=` need a
- * number; an entity whose type lacks the attribute never satisfies it.
- */
-const AttributeCondition = z
-  .object({
-    attribute: AttributeName,
-    op: z.enum(["=", "!=", "<", "<=", ">", ">="]),
-    value: AttributeValue,
-  })
-  .strict();
-export type AttributeCondition = z.infer<typeof AttributeCondition>;
-
 export const RouterRule = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("condition"),
       cases: z
-        .array(z.object({ when: AttributeCondition, to: ObjectId }).strict())
+        .array(z.object({ when: ConditionText, to: ObjectId }).strict())
         .min(1)
         .max(64),
       default: ObjectId,
     })
     .strict()
-    .describe("The first case whose condition holds picks the target; none holding, `default`."),
+    .describe(
+      "The first case whose condition holds picks the target; none holding, `default`. `when` is a condition expression (docs/expressions.md) such as `weight > 10 and rush = 1`; the older { attribute, op, value } form is read as `attribute op value`.",
+    ),
   z
     .object({
       kind: z.literal("probability"),

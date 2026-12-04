@@ -5,6 +5,7 @@ import {
   type ObjectFamilyName,
   type ObjectOfFamily,
   type PriorityRule,
+  type Timing,
   TorvelError,
 } from "@torvel/contracts";
 import type {
@@ -12,6 +13,8 @@ import type {
   EngineNode,
   EngineNodeOfKind,
   EnginePriority,
+  EngineTiming,
+  FieldExpr,
   TickDistribution,
 } from "@torvel/engine";
 import type { FlowGraph } from "../graph.ts";
@@ -37,6 +40,10 @@ export interface CompileContext {
   /** Index of the one node `o` feeds. */
   next(o: ModelObject): number;
   dist(d: Parameters<typeof distributionTicks>[0], what: string): TickDistribution;
+  /** A time field: its distribution in ticks, or its expression lowered for the engine. */
+  timing(t: Timing, what: string): EngineTiming;
+  /** A validated expression field (docs/expressions.md), lowered for the engine. */
+  expr(text: string, where: string): FieldExpr;
   /** Infinity for an unbounded capacity. */
   cap(c: Capacity): number;
   type(id: string): number;

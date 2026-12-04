@@ -69,10 +69,18 @@ function ValueCell({
   );
 }
 
-const shown = (a: AttributeAssignment) =>
-  a.value.kind === "fixed"
-    ? String(a.value.value)
-    : t("props.assignOneOf", { values: a.value.options.map((o) => String(o.value)).join(", ") });
+const shown = (a: AttributeAssignment) => {
+  switch (a.value.kind) {
+    case "fixed":
+      return String(a.value.value);
+    case "choice":
+      return t("props.assignOneOf", {
+        values: a.value.options.map((o) => String(o.value)).join(", "),
+      });
+    case "expression":
+      return a.value.expr;
+  }
+};
 
 /**
  * Attributes an Assign sets: one row each, a fixed value typed in. A random choice made

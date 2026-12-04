@@ -702,8 +702,15 @@ describe("Assign, condition routing and Measure end", () => {
         { id: "c2", from: "proc", to: "exit" },
       ];
     });
-    expect(issues.filter((i) => i.objectId === "r").map((i) => i.code)).toContain(
-      "attribute_mismatch",
+    // The old { attribute, op, value } form is read as the expression `size > "big"`, which the
+    // type rules refuse (docs/expressions.md), naming the field and the offset.
+    const issue = issues.find((i) => i.objectId === "r");
+    expect(issue).toMatchObject({
+      code: "invalid_expression",
+      path: ["model", "objects", 3, "rule", "cases", 0, "when"],
+    });
+    expect(issue?.message).toContain(
+      '> does not apply to a number and text (at character 1 of "size > "big"")',
     );
   });
 

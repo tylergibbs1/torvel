@@ -2,8 +2,8 @@ import type { EntityActivity, ObjectId, ObjectState } from "@torvel/contracts";
 import { type EntityView, Phase, type SimContext, type SimEvent } from "../context.ts";
 import { Deque } from "../deque.ts";
 import type { Entity } from "../entity.ts";
+import { type EngineTiming, sampleTiming } from "../expr/index.ts";
 import type { Pcg32 } from "../rng.ts";
-import { sampleTicks, type TickDistribution } from "../sampling.ts";
 import { FlowNode, finiteOrNull } from "./flow-node.ts";
 
 /** An entity's timed stay: running toward `end`, or paused with `remaining` ticks to go. */
@@ -38,14 +38,14 @@ export class TimedBufferNode extends FlowNode {
   private readonly rng: Pcg32;
 
   private readonly timedKind: TimedKind;
-  private readonly duration: TickDistribution | null;
+  private readonly duration: EngineTiming | null;
   private readonly cap: number;
 
   constructor(
     ctx: SimContext,
     id: ObjectId,
     timedKind: TimedKind,
-    duration: TickDistribution | null,
+    duration: EngineTiming | null,
     cap: number,
   ) {
     super(ctx, id, timedKind, true);
@@ -68,7 +68,7 @@ export class TimedBufferNode extends FlowNode {
       ctx.requestDispatch(this);
       return;
     }
-    const d = sampleTicks(this.duration, this.rng);
+    const d = sampleTiming(this.duration, this.rng, e, ctx.now);
     const item: Timed = {
       entity: e,
       span: d,

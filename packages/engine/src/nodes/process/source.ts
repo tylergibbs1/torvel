@@ -1,11 +1,13 @@
-import type { AttributeValue, ObjectState } from "@torvel/contracts";
+import type { ObjectState } from "@torvel/contracts";
 import { type EntityView, Phase, type SimContext } from "../../context.ts";
 import { Deque } from "../../deque.ts";
 import type { EngineNodeOfKind } from "../../engine-model.ts";
 import type { Entity } from "../../entity.ts";
+import { MISSING } from "../../expr/index.ts";
 import type { Pcg32 } from "../../rng.ts";
-import { pickIndex, sampleTicks } from "../../sampling.ts";
+import { sampleTicks } from "../../sampling.ts";
 import { FlowNode } from "../flow-node.ts";
+import { assignedValue } from "./marks.ts";
 
 /**
  * Creates entities. Entities the downstream object refuses wait inside the
@@ -50,7 +52,10 @@ export class SourceNode extends FlowNode {
   private arrive(): number {
     const ctx = this.ctx;
     const e = ctx.createEntity(this.spec.entityType, ctx.now, this);
-    for (const a of this.spec.assign) e.attrs[a.attribute] = this.assignValue(a.value);
+    for (const a of this.spec.assign) {
+      const value = assignedValue(a.value, this.assignRng, e, ctx.now);
+      if (value !== MISSING) e.attrs[a.attribute] = value;
+    }
     this.created++;
     ctx.system.arrivals++;
     ctx.record("arrive", this.id, e);
@@ -68,11 +73,6 @@ export class SourceNode extends FlowNode {
       if (e === undefined || !this.forward(e)) return;
       this.waiting.popFront();
     }
-  }
-
-  private assignValue(v: EngineNodeOfKind<"source">["assign"][number]["value"]): AttributeValue {
-    if (v.kind === "fixed") return v.value;
-    return v.values[pickIndex(v.cumulative, this.assignRng.nextOpen01())] ?? v.values[0] ?? 0;
   }
 
   private scheduleNext(): void {

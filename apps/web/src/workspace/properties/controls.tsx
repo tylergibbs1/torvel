@@ -10,7 +10,12 @@ import {
   Tooltip,
 } from "@torvel/ui";
 import type { ReactNode } from "react";
-import { type Distribution, formatDistribution } from "../../data/distribution.ts";
+import {
+  type Distribution,
+  formatDistribution,
+  formatTiming,
+  type Timing,
+} from "../../data/distribution.ts";
 import type {
   Block,
   BlockOfKind,
@@ -27,7 +32,7 @@ import { type PlainMessageId, t } from "../../locales/t.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { BlockIcon } from "../BlockIcon.tsx";
 import { ChangeoverGrid } from "./ChangeoverGrid.tsx";
-import { DistributionField, DurationField } from "./fields.tsx";
+import { DistributionField, DurationField, TimingField } from "./fields.tsx";
 
 /**
  * A unit is a catalogue entry under `unit.`, so a field can only name a real unit ("true",
@@ -59,6 +64,16 @@ export const distribution = (): Control<Distribution> => ({
     </div>
   ),
   display: (value) => formatDistribution(value),
+});
+
+/** A Delay or Service time, which may be an expression computed per entity. */
+export const timing = (): Control<Timing> => ({
+  render: ({ value, onChange, label, handle }) => (
+    <div data-handle={handle}>
+      <TimingField label={label} value={value} onChange={onChange} />
+    </div>
+  ),
+  display: (value) => formatTiming(value),
 });
 
 export const duration = (): Control<Duration> => ({

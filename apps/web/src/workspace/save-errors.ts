@@ -31,6 +31,7 @@ const PROBLEM: Readonly<Record<ErrorCode | TransportCode, SaveProblem>> = {
   unsupported_schema: "invalid",
   unknown_scenario: "invalid",
   livelock: "other",
+  expression_failed: "other",
   cancelled: "other",
   internal: "other",
   unknown_command: "other",
