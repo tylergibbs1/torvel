@@ -76,6 +76,7 @@ export {
   type MenuEntry,
 } from "./Menu.tsx";
 export { litSegments, Meter, type MeterTone } from "./Meter.tsx";
+export { type NiceScale, niceScale } from "./nice-scale.ts";
 export { Panel, PanelHeader } from "./Panel.tsx";
 export { Popover, PopoverDescription, PopoverTitle } from "./Popover.tsx";
 export { Pressable, type PressableProps, type PressableVariant } from "./Pressable.tsx";

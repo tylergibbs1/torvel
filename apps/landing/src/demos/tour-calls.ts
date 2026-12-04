@@ -94,14 +94,15 @@ export const TOUR: readonly TourStep[] = [
   {
     id: "scenario",
     label: "Scenarios",
-    ask: "Try a third assembly station as a scenario.",
+    ask: "At peak demand, try a third assembly station and a third operator.",
     call: {
       command: "scenario.create",
       input: {
         expectedRevision: 17,
+        copyFrom: "peak_variant_b",
         scenario: {
-          id: "third_station",
-          name: "Third assembly station",
+          id: "peak_three_stations",
+          name: "Peak demand, third assembly station",
           patches: [
             { objectId: "proc_assembly", path: ["capacity"], value: 3 },
             { objectId: "pool_operators", path: ["capacity"], value: 3 },
@@ -109,18 +110,19 @@ export const TOUR: readonly TourStep[] = [
         },
       },
     },
-    done: "You accepted it. The baseline is unchanged.",
+    done: "You accepted it. Peak demand, Variant B is unchanged.",
   },
   {
     id: "experiment",
     label: "Experiments",
-    ask: "Run 50 replications of it against the baseline.",
+    ask: "Run 50 replications of it against peak demand.",
     call: {
       command: "experiment.run",
       input: {
         definition: {
-          name: "Third station vs baseline",
-          candidates: [{ id: "third_station", scenario: "third_station" }],
+          name: "Third assembly station at peak demand",
+          baseline: "peak_variant_b",
+          candidates: [{ id: "peak_three_stations", scenario: "peak_three_stations" }],
           horizon: { value: 16, unit: "h" },
           warmup: { value: 1, unit: "h" },
           replications: 50,
@@ -131,7 +133,7 @@ export const TOUR: readonly TourStep[] = [
         wait: true,
       },
     },
-    done: "Throughput +3.6 /h (95% CI ± 0.2), better after Holm's adjustment.",
+    done: "Throughput +3.6 ± 0.2 /h at peak demand, better after Holm's adjustment.",
   },
   {
     id: "report",

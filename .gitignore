@@ -9,3 +9,6 @@ dist-types/
 tools/validation/ciw/out/
 # Agent worktrees (isolated copies of this repo)
 .claude/worktrees/
+
+# Vercel CLI link for the landing project (root directory apps/landing)
+.vercel

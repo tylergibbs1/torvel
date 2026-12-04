@@ -103,35 +103,53 @@ type TabId = "process" | "layout" | "3d" | "experiments" | "results";
 
 const TABS: readonly { id: TabId; label: string; icon: IconName }[] = [
   { id: "process", label: "Process", icon: "flowchart" },
-  { id: "layout", label: "Layout", icon: "grid" },
+  { id: "layout", label: "Layout", icon: "floor-plan" },
   { id: "3d", label: "3D", icon: "cube" },
   { id: "experiments", label: "Experiments", icon: "experiment" },
-  { id: "results", label: "Results", icon: "report" },
+  { id: "results", label: "Results", icon: "chart-bars" },
 ];
 
 /** The workspace tabs; `only` keeps a subset for narrow frames. */
 export function Tabs({ only }: { only?: readonly TabId[] | undefined }) {
   return (
     <div className="fx-tabs">
-      {TABS.filter((t) => !only || only.includes(t.id)).map((t) => (
-        <span key={t.id} className="fx-tab" data-tab={t.id} data-t={`tab-${t.id}`}>
-          <Icon name={t.icon} size={12} />
-          {t.label}
-        </span>
-      ))}
+      <div className="fx-tabs-group">
+        {TABS.filter((t) => !only || only.includes(t.id)).map((t) => (
+          <span key={t.id} className="fx-tab" data-tab={t.id} data-t={`tab-${t.id}`}>
+            <Icon name={t.icon} size={12} />
+            {t.label}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
 
-/** The top toolbar: project, scenario, Run, search and the agent chip. */
-export function Toolbar({ compact = false }: { compact?: boolean }) {
+/**
+ * The top toolbar as apps/web draws it: project and scenario on the left, the run controls in
+ * the middle (Run, or Pause, step, stop and the speed while running), search, the agent chip
+ * and the overflow menu.
+ */
+export function Toolbar({
+  compact = false,
+  scenario = "Baseline",
+}: {
+  compact?: boolean;
+  scenario?: string;
+}) {
   return (
     <div className="fx-toolbar">
       <span className="fx-project">
         <Logo size={16} label="Torvel" />
         <span>Production line</span>
+        {!compact && <Icon name="chevron-down" size={12} />}
       </span>
-      {!compact && <span className="fx-scenario">Baseline</span>}
+      {!compact && (
+        <span className="fx-scenario">
+          {scenario}
+          <Icon name="caret-sort" size={12} />
+        </span>
+      )}
       <span className="fx-run-group">
         <span className="fx-run" data-t="run">
           <span className="fx-run-play">
@@ -143,72 +161,51 @@ export function Toolbar({ compact = false }: { compact?: boolean }) {
             Pause
           </span>
         </span>
-        {!compact && <span className="fx-speed">×1000</span>}
+        <span className="fx-run-more" aria-hidden>
+          <Icon name="step-forward" size={12} />
+          <Icon name="stop" size={12} />
+          <span className="fx-speed">×1000</span>
+        </span>
       </span>
       {!compact && (
         <span className="fx-search">
           <Icon name="search" size={12} />
           Search or run…
+          <span className="fx-kbd">⌘ K</span>
         </span>
       )}
       <span className="fx-agent">
-        <Icon name="shield" size={12} />
+        <Icon name="shield-check" size={12} />
         <span>my-agent</span>
         <span className="fx-waiting">
           <span className="fx-sep">· </span>1 waiting
         </span>
       </span>
+      {!compact && (
+        <span className="fx-more">
+          <Icon name="more" size={12} />
+        </span>
+      )}
     </div>
   );
 }
 
-/** The approval card an agent's proposed edit raises in the app. */
-export function ApprovalCard({ lines }: { lines: readonly string[] }) {
+/**
+ * The approval an agent's proposed edit raises, worded as the app words it: who, then the
+ * change on one line. Accepting dismisses it; the app shows no "accepted" state.
+ */
+export function ApprovalCard({ change }: { change: string }) {
   return (
     <div className="fx-approval" data-card="approval">
       <div className="fx-approval-title">my-agent wants to make a change</div>
-      <div className="fx-approval-scenario">Third assembly station</div>
-      {lines.map((l) => (
-        <div key={l} className="fx-approval-line">
-          {l}
-        </div>
-      ))}
+      <div className="fx-approval-change">{change}</div>
       <div className="fx-approval-actions">
         <span className="fx-btn fx-btn-primary" data-t="accept">
           Accept
         </span>
         <span className="fx-btn">Reject</span>
         <span className="fx-btn fx-btn-ghost">Review</span>
-        <span className="fx-accepted">
-          <Icon name="check" size={12} />
-          Accepted
-        </span>
       </div>
-    </div>
-  );
-}
-
-/** One KPI cell of the Results view: label, big value with a small unit, the judged change. */
-export function Kpi({
-  label,
-  value,
-  unit,
-  delta,
-}: {
-  label: string;
-  value: string;
-  unit: string;
-  delta: string;
-}) {
-  return (
-    <div className="fx-kpi">
-      <div className="fx-kpi-label">{label}</div>
-      <div className="fx-kpi-value">
-        <span data-roll={value}>{value}</span>
-        <span className="fx-kpi-unit">{unit}</span>
-      </div>
-      <div className="fx-kpi-delta">{delta}</div>
-      <div className="fx-kpi-family">Holm-adjusted, 1 comparison</div>
     </div>
   );
 }

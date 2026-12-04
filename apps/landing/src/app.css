@@ -4,6 +4,7 @@
 @import "@fontsource-variable/jetbrains-mono/wght.css";
 @import "./demos/demos.css";
 @import "./demos/tour.css";
+@import "./demos/results.css";
 
 /* Only the @torvel/ui components the page renders, so their utility classes are generated. */
 @source "../../../packages/ui/src/Icon.tsx";
@@ -518,12 +519,12 @@ main::before {
   object-position: 50% 45%;
 }
 
-/* Experiments: the screenshot spans the frame, cut by the rails instead of floating in a card. */
+/* Experiments: the Results view spans the frame, cut by the rails instead of floating in a card. */
 .shot {
   margin: 0 auto 40px;
-  padding-inline: 0;
+  padding: 32px var(--gutter);
   max-width: calc(var(--wrap) - 2px);
-  background: #111113;
+  background: var(--page);
   border-block: 1px solid var(--line);
 }
 @media (max-width: 1135px) {
@@ -531,10 +532,10 @@ main::before {
     margin-inline: 8px;
   }
 }
-.shot img {
-  display: block;
-  width: 100%;
-  height: auto;
+@media (max-width: 639px) {
+  .shot {
+    padding-inline: 12px;
+  }
 }
 
 /* Agents */

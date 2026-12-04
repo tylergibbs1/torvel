@@ -1,5 +1,7 @@
 import { Icon, type IconName } from "@torvel/ui";
-import { ApprovalCard, Block, Cursor, Edge, Kpi, StageFrame, Tabs, Toolbar } from "./parts.tsx";
+import { ApprovalCard, Block, Cursor, Edge, StageFrame, Tabs, Toolbar } from "./parts.tsx";
+import { ResultsPanel } from "./ResultsPanel.tsx";
+import { BASELINE } from "./results-data.ts";
 
 /**
  * The hero demo: build a line, run it, see the bottleneck, accept the agent's scenario, read the
@@ -17,16 +19,29 @@ const POSTER = {
   "data-view": "process",
 } as const;
 
+/** The palette's first rows, in the app's two-column order. */
 const PALETTE: readonly { label: string; icon: IconName }[] = [
   { label: "Source", icon: "block-source" },
-  { label: "Queue", icon: "block-queue" },
-  { label: "Service", icon: "block-processor" },
-  { label: "Delay", icon: "block-delay" },
-  { label: "Select Output", icon: "block-router" },
   { label: "Sink", icon: "block-sink" },
+  { label: "Queue", icon: "block-queue" },
+  { label: "Delay", icon: "block-delay" },
+  { label: "Service", icon: "block-processor" },
+  { label: "Select Output", icon: "block-router" },
 ];
 
-const CHANGE = ["Assembly · Capacity 2 → 3", "Operators · Capacity 2 → 3"];
+/** The project tree's flowchart rows. */
+const TREE: readonly { label: string; icon: IconName }[] = [
+  { label: "Arrivals", icon: "block-source" },
+  { label: "Raw stock", icon: "block-queue" },
+  { label: "Cutting", icon: "block-processor" },
+  { label: "Buffer", icon: "block-queue" },
+  { label: "Assembly", icon: "block-processor" },
+  { label: "Shipped", icon: "block-sink" },
+];
+
+/** The approval line exactly as the app words a scenario.create with these patches. */
+const CHANGE =
+  "+ Peak demand, third assembly station: Assembly · Servers 2 → 3, Assembly operators · Capacity 2 → 3";
 
 /** The buffer's occupancy against its capacity of 10; full is what blocks Cutting. */
 function BufferCount() {
@@ -95,34 +110,60 @@ function Callout() {
   );
 }
 
-function Verdict({ compact = false }: { compact?: boolean }) {
+/** The Results view the run lands on, cropped by the window with a fade at its foot. */
+function Results() {
   return (
     <div className="fx-results">
-      <div className="fx-verdict">
-        Best observed on Throughput: third assembly station, +3.6 /h vs baseline (95% CI ± 0.2 /h).
-      </div>
-      <div className="fx-verdict-sub">Holm-adjusted, 1 comparison · 50 replications × 2</div>
-      <div className="fx-kpis">
-        <Kpi label="Throughput" value="14.2" unit="/h" delta="+3.6 ± 0.2 /h vs baseline, better" />
-        <Kpi label="Mean WIP" value="10.4" unit="entities" delta="−27.3 ± 1.9 vs baseline" />
-        {!compact && (
-          <>
-            <Kpi label="Mean cycle time" value="41.0" unit="min" delta="−107.7 ± 6.9 min" />
-            <Kpi label="Mean station utilization" value="68.9" unit="%" delta="+5.4 ± 1.1 pp" />
-          </>
-        )}
-      </div>
+      <ResultsPanel />
     </div>
   );
 }
 
-function Progress() {
+/** The left column: the project tree above, the palette docked below it. */
+function Side() {
   return (
-    <div className="fx-progress">
-      <span>Running 50 replications × 2 scenarios</span>
-      <span className="fx-progress-track">
-        <span className="fx-progress-fill" />
-      </span>
+    <div className="fx-side">
+      <div className="fx-tree">
+        <div className="fx-panel-title">Projects</div>
+        <span className="fx-tree-row">
+          <Icon name="chevron-down" size={12} />
+          <Icon name="layers" size={12} />
+          Main
+        </span>
+        <span className="fx-tree-row fx-tree-2">
+          <Icon name="chevron-down" size={12} />
+          Flowchart
+        </span>
+        {TREE.map((r) => (
+          <span key={r.label} className="fx-tree-row fx-tree-3">
+            <Icon name={r.icon} size={12} />
+            {r.label}
+          </span>
+        ))}
+      </div>
+      <div className="fx-palette">
+        <div className="fx-panel-title">
+          Palette
+          <Icon name="chevron-down" size={12} />
+        </div>
+        <span className="fx-palette-search">
+          <Icon name="search" size={12} />
+          Search blocks
+        </span>
+        <span className="fx-palette-group">Process</span>
+        <div className="fx-palette-grid">
+          {PALETTE.map((p) => (
+            <span
+              key={p.label}
+              className="fx-palette-item"
+              data-t={p.label === "Service" ? "palette-service" : undefined}
+            >
+              <Icon name={p.icon} size={12} />
+              <span>{p.label}</span>
+            </span>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
@@ -135,22 +176,10 @@ function Wide() {
   return (
     <StageFrame w={1120} h={620} layout="wide" attrs={POSTER} className="hx">
       <div className="fx-window" style={{ width: 1120, height: 620 }}>
-        <Toolbar />
+        <Toolbar scenario={BASELINE} />
         <Tabs />
         <div className="fx-body">
-          <div className="fx-palette">
-            <div className="fx-panel-title">Palette</div>
-            {PALETTE.map((p) => (
-              <span
-                key={p.label}
-                className="fx-palette-item"
-                data-t={p.label === "Service" ? "palette-service" : undefined}
-              >
-                <Icon name={p.icon} size={12} />
-                {p.label}
-              </span>
-            ))}
-          </div>
+          <Side />
           <div className="fx-canvas" data-t="canvas">
             <Block id="arrivals" kind="source" name="Arrivals" x={xs[0] ?? 0} y={y} w={132} />
             <Block id="raw" kind="queue" name="Raw stock" x={xs[1] ?? 0} y={y} w={132} />
@@ -203,11 +232,10 @@ function Wide() {
             </div>
             <ColourBy />
             <div className="fx-dock">
-              <ApprovalCard lines={CHANGE} />
-              <Progress />
+              <ApprovalCard change={CHANGE} />
             </div>
           </div>
-          <Verdict />
+          <Results />
         </div>
         <RunStrip />
       </div>
@@ -267,11 +295,10 @@ function Compact() {
             </div>
             <ColourBy />
             <div className="fx-dock">
-              <ApprovalCard lines={CHANGE} />
-              <Progress />
+              <ApprovalCard change={CHANGE} />
             </div>
           </div>
-          <Verdict compact />
+          <Results />
         </div>
         <RunStrip />
       </div>
@@ -285,7 +312,7 @@ export function HeroStage() {
     <figure
       className="fx-demo"
       data-demo="hero"
-      aria-label="Torvel demo: a production line is built and run, Assembly shows as the bottleneck at 98% utilization, an agent proposes a third assembly station, you accept it, and Results reports throughput up 3.6 parts an hour (95% CI ± 0.2), Holm-adjusted."
+      aria-label="Torvel demo: a production line at peak demand is built and run, Assembly shows as the bottleneck at 98% utilization, an agent proposes a third assembly station, you accept it, and Results reports throughput up 3.6 an hour (95% interval ± 0.2) over 50 replications."
     >
       <Wide />
       <Compact />

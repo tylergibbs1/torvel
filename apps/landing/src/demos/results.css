@@ -1,0 +1,230 @@
+/* The faux Results view (ResultsPanel.tsx), sized like apps/web's KpiCard. */
+.rv {
+  display: grid;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--text);
+  container-type: inline-size;
+}
+.rv-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+.rv-title {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.rv-support {
+  margin-top: 4px;
+  color: var(--text-muted);
+}
+.rv-export {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--control);
+  box-shadow: var(--control-shadow);
+  font-weight: 500;
+}
+.rv-card {
+  overflow: hidden;
+  border-radius: var(--radius-panel, 12px);
+  background: var(--surface-1);
+  box-shadow: var(--card-shadow);
+}
+.rv-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px 4px;
+}
+.rv-kpi {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+.rv-kpi svg {
+  color: var(--text-faint);
+}
+.rv-card[data-lead] .rv-kpi {
+  font-size: 15px;
+}
+.rv-goal {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+.rv-line {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr) 128px 304px;
+  align-items: center;
+  height: 32px;
+  border-top: 1px solid var(--line);
+}
+.rv-card[data-lead] .rv-row {
+  height: 40px;
+}
+.rv-line > * {
+  min-width: 0;
+}
+.rv-cols {
+  border-top: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.rv-name {
+  padding-inline: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rv-ticks {
+  position: relative;
+  display: block;
+  height: 16px;
+  margin-inline: 16px;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.rv-ticks > span {
+  position: absolute;
+  top: 0;
+  translate: -50%;
+  white-space: nowrap;
+}
+.rv-ticks > [data-end="first"] {
+  translate: 0;
+}
+.rv-ticks > [data-end="last"] {
+  translate: -100%;
+}
+.rv-plot {
+  display: block;
+  width: calc(100% - 32px);
+  height: 20px;
+  margin-inline: 16px;
+  overflow: visible;
+}
+.rv-mean {
+  padding-inline: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+.rv-row .rv-mean,
+.rv-row .rv-change .fx-mono {
+  font-size: 12px;
+}
+.rv-card[data-lead] .rv-row :is(.rv-mean, .rv-change .fx-mono) {
+  font-size: 13px;
+}
+.rv-change {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 0 16px 0 12px;
+  white-space: nowrap;
+}
+.rv-cols .rv-change {
+  display: block;
+  text-align: right;
+}
+.rv-call-slot {
+  width: 128px;
+  text-align: left;
+}
+.rv-call {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.rv-call[data-side] {
+  color: var(--text);
+}
+.rv-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.rv-base {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+.rv-other {
+  margin-top: 12px;
+  font-weight: 500;
+}
+.rv-method {
+  max-width: 48rem;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-faint);
+  text-wrap: pretty;
+}
+
+/* The app widens the scenario column on wide cards (@5xl:w-72). */
+@container (min-width: 1024px) {
+  .rv-line {
+    grid-template-columns: 288px minmax(0, 1fr) 128px 304px;
+  }
+}
+
+/* Narrow frames: the name on its own line, then the chart, the mean and the change. */
+@container (max-width: 720px) {
+  .rv-head {
+    flex-direction: column;
+    gap: 12px;
+  }
+  .rv-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name name"
+      "plot plot"
+      "mean change";
+    height: auto;
+    row-gap: 4px;
+    padding-block: 8px;
+  }
+  .rv-card[data-lead] .rv-row {
+    height: auto;
+  }
+  .rv-cols {
+    grid-template-areas: "plot plot";
+    padding-block: 4px 0;
+  }
+  .rv-cols :is(.rv-name, .rv-mean, .rv-change) {
+    display: none;
+  }
+  .rv-name {
+    grid-area: name;
+  }
+  .rv-ticks,
+  .rv-plot {
+    grid-area: plot;
+  }
+  .rv-mean {
+    grid-area: mean;
+    padding-left: 16px;
+    text-align: left;
+  }
+  .rv-change {
+    grid-area: change;
+  }
+  .rv-call-slot {
+    width: auto;
+  }
+}

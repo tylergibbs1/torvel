@@ -1,4 +1,5 @@
 import { BrandLogo, type BrandName, Icon } from "@torvel/ui";
+import { ResultsPanel } from "../demos/ResultsPanel.tsx";
 import { TourStage } from "../demos/TourStage.tsx";
 import { RELEASES } from "../site.ts";
 
@@ -65,17 +66,11 @@ export function Experiments() {
           </p>
         </div>
       </div>
-      <figure className="wrap shot">
-        <img
-          src="/media/results-dark-800.webp"
-          srcSet="/media/results-dark-800.webp 800w, /media/results-dark-1400.webp 1400w"
-          sizes="(min-width: 1120px) 1120px, 100vw"
-          width={1400}
-          height={420}
-          loading="lazy"
-          decoding="async"
-          alt="Torvel's Results view: best observed on throughput is the third assembly station, +3.6 an hour against the baseline (95% CI ± 0.2), Holm-adjusted across 1 comparison, from 50 replications of 2 scenarios. Mean WIP falls by 27.3 entities."
-        />
+      <figure
+        className="wrap shot"
+        aria-label="Torvel's Results view for 50 replications of two scenarios: Peak demand, third assembly station raises throughput by 3.6 an hour against Peak demand, Variant B (95% interval ± 0.2), and lowers cycle time and WIP."
+      >
+        <ResultsPanel />
       </figure>
       <div className="wrap">
         <ul className="cells cells-2">

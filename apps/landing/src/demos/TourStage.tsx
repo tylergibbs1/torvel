@@ -74,9 +74,7 @@ function AppWindow({ compact }: { compact: boolean }) {
         <div className="tr-view" data-view-for="blocks scenario">
           <ProcessMini />
           <div className="tr-approval">
-            <ApprovalCard
-              lines={["Assembly · Capacity 2 → 3", "Assembly operators · Capacity 2 → 3"]}
-            />
+            <ApprovalCard change="+ Peak demand, third assembly station: Assembly · Servers 2 → 3, Assembly operators · Capacity 2 → 3" />
           </div>
         </div>
         <div className="tr-view" data-view-for="shifts">

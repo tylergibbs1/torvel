@@ -295,9 +295,9 @@
 }
 .tr-approval {
   position: absolute;
-  right: 16px;
+  right: 64px;
   bottom: 56px;
-  width: 300px;
+  width: 320px;
 }
 [data-layout="compact"] .tr-approval {
   left: 12px;
@@ -308,6 +308,10 @@
 [data-step="scenario"][data-p3] .tr-approval .fx-approval {
   opacity: 1;
   translate: 0 0;
+}
+[data-step="scenario"][data-p4] .tr-approval .fx-approval {
+  opacity: 0;
+  translate: 0 8px;
 }
 [data-step="scenario"][data-p3]:not([data-p4]) [data-block="assembly"] {
   outline: 1px dashed var(--warning);
@@ -545,28 +549,51 @@
   color: var(--text-faint);
 }
 
-/* Experiment */
+/* Experiment: the app's Experiments view while a run fills. */
 .tv-exp {
-  width: 460px;
-  padding: 16px 18px;
+  width: 560px;
+  display: grid;
+  gap: 10px;
+}
+.tv-exp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.tv-exp-title {
+  font-size: 17px;
+  font-weight: 600;
+}
+.tv-exp-settings {
+  display: flex;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--surface-1);
+  box-shadow: var(--card-shadow);
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.tv-exp-settings strong {
+  font-weight: 500;
+  color: var(--text);
+}
+.tv-exp-sub {
+  margin-top: 4px;
+  font-weight: 500;
+}
+.tv-exp-card {
+  padding: 8px 14px 10px;
   border-radius: 10px;
   background: var(--surface-1);
   box-shadow: var(--card-shadow);
 }
-.tv-exp-title {
-  font-size: 15px;
-  font-weight: 600;
-}
-.tv-exp-settings {
-  margin: 2px 0 12px;
-  font-size: 12px;
-  color: var(--text-muted);
-}
 .tv-rep {
   display: grid;
-  grid-template-columns: 150px 1fr 44px;
+  grid-template-columns: 190px 1fr 44px;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   height: 28px;
 }
 .tv-rep-name {
@@ -577,12 +604,12 @@
 .tv-rep-track {
   position: relative;
   height: 10px;
-  background: repeating-linear-gradient(90deg, var(--surface-3) 0 5px, transparent 5px 7px);
+  background: repeating-linear-gradient(90deg, var(--surface-3) 0 6px, transparent 6px 8px);
 }
 .tv-rep-fill {
   position: absolute;
   inset: 0;
-  background: repeating-linear-gradient(90deg, var(--text-muted) 0 5px, transparent 5px 7px);
+  background: repeating-linear-gradient(90deg, var(--text-faint) 0 6px, transparent 6px 8px);
   clip-path: inset(0 0 0 0);
   transition: clip-path 1800ms linear;
 }
@@ -599,24 +626,32 @@
 .tr-stage[data-step="experiment"]:not([data-p4]) .tv-rep-count {
   opacity: 0;
 }
-.tv-exp-verdict {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-  transition:
-    opacity 300ms,
-    translate 400ms var(--fx-ease);
-}
-.tr-stage[data-step="experiment"]:not([data-p4]) .tv-exp-verdict {
-  opacity: 0;
-  translate: 0 6px;
-}
-.tv-exp-headline {
-  font-weight: 500;
-}
-.tv-exp-family {
+.tv-exp-done {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
   font-size: 12px;
-  color: var(--text-faint);
+  color: var(--text-muted);
+  transition: opacity 300ms;
+}
+.tv-exp-done > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tr-stage[data-step="experiment"]:not([data-p4]) .tv-exp-done {
+  opacity: 0;
+}
+[data-layout="compact"] .tv-exp {
+  width: 320px;
+}
+[data-layout="compact"] .tv-exp-settings span,
+[data-layout="compact"] .tv-exp-head .fx-btn {
+  display: none;
+}
+[data-layout="compact"] .tv-rep {
+  grid-template-columns: 110px 1fr 40px;
 }
 
 /* Report */

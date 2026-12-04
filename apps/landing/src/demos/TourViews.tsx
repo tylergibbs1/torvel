@@ -1,5 +1,6 @@
 import { Icon } from "@torvel/ui";
 import { Block } from "./parts.tsx";
+import { BASELINE, CANDIDATE } from "./results-data.ts";
 
 /**
  * The app-side views of the feature tour. Each shows what Torvel displays when the agent's call
@@ -85,40 +86,64 @@ export function ConveyorView() {
   );
 }
 
-/** Replications filling for both scenarios, then the judged result. */
+/**
+ * The Experiments view as the app draws it while the agent's run fills: run settings, one
+ * segmented bar per scenario, then the finished line and Open results.
+ */
 export function ExperimentView() {
   return (
     <div className="tv-exp">
-      <div className="tv-exp-title">Third station vs baseline</div>
-      <div className="tv-exp-settings">50 runs × 2 scenarios · 16 h · warm-up 1 h · seeds 1–50</div>
-      {["Baseline", "Third assembly station"].map((name) => (
-        <div key={name} className="tv-rep">
-          <span className="tv-rep-name">{name}</span>
-          <span className="tv-rep-track">
-            <span className="tv-rep-fill" />
+      <div className="tv-exp-head">
+        <span className="tv-exp-title">Compare scenarios</span>
+        <span className="fx-btn fx-btn-primary">New run</span>
+      </div>
+      <div className="tv-exp-settings">
+        <strong>Run settings</strong>
+        <span>50 runs × 2 scenarios · 16 h · Seeds 1 to 50 · warm-up 1 h</span>
+      </div>
+      <div className="tv-exp-sub">Replications</div>
+      <div className="tv-exp-card">
+        {[BASELINE, CANDIDATE].map((name) => (
+          <div key={name} className="tv-rep">
+            <span className="tv-rep-name">{name}</span>
+            <span className="tv-rep-track">
+              <span className="tv-rep-fill" />
+            </span>
+            <span className="tv-rep-count fx-mono">50/50</span>
+          </div>
+        ))}
+        <div className="tv-exp-done">
+          <span>
+            <Icon name="check" size={12} />
+            Finished 100 replications in &lt; 1 s.
           </span>
-          <span className="tv-rep-count fx-mono">50/50</span>
+          <span className="fx-btn">Open results</span>
         </div>
-      ))}
-      <div className="tv-exp-verdict">
-        <div className="tv-exp-headline">
-          Throughput +3.6 /h vs baseline <span className="fx-mono">(95% CI ± 0.2)</span>, better
-        </div>
-        <div className="tv-exp-family">Holm-adjusted, 1 comparison</div>
       </div>
     </div>
   );
 }
 
-const REPORT_SECTIONS = ["Inputs", "Run configuration", "Uncertainty", "Limitations", "Provenance"];
+/** The experiment report's sections, in packages/commands/src/report.ts order. */
+const REPORT_SECTIONS = [
+  "Inputs",
+  "Run configuration",
+  "Results and uncertainty",
+  "Limitations",
+  "Provenance",
+];
 
 /** The exported HTML report, and the file it was written to. */
 export function ReportView() {
   return (
     <div className="tv-report-wrap">
       <div className="tv-report">
-        <div className="tv-report-title">Third station vs baseline</div>
-        <div className="tv-report-sub">Experiment report · 50 replications × 2 scenarios</div>
+        <div className="tv-report-title">
+          Production line: experiment Third assembly station at peak demand
+        </div>
+        <div className="tv-report-sub">
+          Experiment exp_20261203093012345_3f9a1c, status completed, 2 arm(s) × 50 replication(s)
+        </div>
         {REPORT_SECTIONS.map((s, i) => (
           <div key={s} className="tv-report-section">
             <div className="tv-report-h">{s}</div>

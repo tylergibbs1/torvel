@@ -1,0 +1,8 @@
+# The landing deploy uploads the monorepo so pnpm can resolve workspace packages; leave out what it never reads.
+node_modules
+**/node_modules
+**/dist
+**/dist-types
+**/out
+docs/media
+.git

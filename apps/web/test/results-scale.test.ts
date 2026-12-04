@@ -1,7 +1,8 @@
+import { niceScale } from "@torvel/ui";
 import { describe, expect, it } from "vitest";
 import type { KpiDefinition, ScenarioResult } from "../src/data/types.ts";
 import type { KpiRow } from "../src/workspace/results/reading.ts";
-import { kpiDecimals, kpiScale, niceScale } from "../src/workspace/results/scale.ts";
+import { kpiDecimals, kpiScale } from "../src/workspace/results/scale.ts";
 
 const kpi = {
   key: "throughput",

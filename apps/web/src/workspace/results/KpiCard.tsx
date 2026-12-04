@@ -2,6 +2,7 @@ import {
   Badge,
   cx,
   Icon,
+  type NiceScale,
   Table,
   TableBody,
   TableCell,
@@ -17,7 +18,7 @@ import type { Comparison } from "../../lib/stats.ts";
 import { t } from "../../locales/t.ts";
 import { verdictSwatch } from "./heat.ts";
 import { type Call, callOf, callText, type KpiRow, kpiRows } from "./reading.ts";
-import { kpiDecimals, kpiScale, type NiceScale } from "./scale.ts";
+import { kpiDecimals, kpiScale } from "./scale.ts";
 
 /**
  * One KPI's comparison as a card: its name and goal, then a row per scenario with an interval
