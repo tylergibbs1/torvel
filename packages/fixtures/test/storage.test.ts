@@ -237,14 +237,7 @@ describe("storage validation", () => {
     );
   });
 
-  it("needs a crane placed square and a lift on the floor plan", () => {
-    const crane = fixture("storage-crane-simultaneous");
-    const layout = crane.layout as Extract<LayoutInput, { schemaVersion: 2 }>;
-    const turned = {
-      ...layout,
-      objects: { ...layout.objects, crane: { ...layout.objects?.crane, rotation: 45 } },
-    } as LayoutInput;
-    expect(issues(crane.project, turned).map((i) => i.code)).toEqual(["invalid_storage"]);
+  it("needs a lift on the floor plan", () => {
     const lift = fixture("storage-lift");
     expect(issues(lift.project).map((i) => i.message)).toContain(
       'lift "lift" needs a floor plan: it serves placed objects',

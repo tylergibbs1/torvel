@@ -72,11 +72,6 @@ function placeIssue(id: string, kind: string, p: StorageProblem): ValidationIssu
       );
     case "unplaced":
       return storageError(id, `${name} needs "${p.object}" placed on the floor plan`);
-    case "rotation":
-      return storageError(
-        id,
-        `${name} must be placed square: its rotation ${p.rotation}° is not a multiple of 90°`,
-      );
   }
 }
 

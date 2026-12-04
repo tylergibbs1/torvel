@@ -1,4 +1,4 @@
-import type { LayoutInput, ProjectInput } from "@torvel/contracts";
+import { DetMath, type LayoutInput, type ProjectInput } from "@torvel/contracts";
 import { chain, constant, PART, project, seconds } from "../dsl.ts";
 import type { ReferenceFixture } from "../types.ts";
 
@@ -420,6 +420,31 @@ const craneSimultaneous: ReferenceFixture = craneCycle("simultaneous", [32, 72])
 const craneSequential: ReferenceFixture = craneCycle("sequential", [48, 112]);
 
 /**
+ * The simultaneous cycle with the crane turned `deg` about its centre (10, 5) and the source and
+ * exit turned with it, so in the crane's own frame the pickup is still (4, 2) and the drop
+ * (16, 8): the same 32 and 72 s. Places are turned with DetMath, so they carry the same bits on
+ * every runtime; the times are whole seconds whatever the last bit of a place.
+ */
+const craneTurned = (deg: number): ReferenceFixture => {
+  const turn = (x: number, y: number) => {
+    const c = DetMath.cosDeg(deg);
+    const s = DetMath.sinDeg(deg);
+    const [dx, dy] = [x - 10, y - 5];
+    return { x: 10 + dx * c - dy * s, y: 5 + dx * s + dy * c };
+  };
+  return {
+    ...craneCycle("simultaneous", [32, 72]),
+    id: `storage-crane-turned-${deg}`,
+    title: `A bridge crane placed at ${deg}° serves the same places in its own frame`,
+    layout: floor({
+      crane: { x: 10, y: 5, rotation: deg, size: { width: 20, depth: 10, height: 6 } },
+      src: { ...turn(4, 2), size: BOX },
+      exit: { ...turn(16, 8), size: BOX },
+    }),
+  };
+};
+
+/**
  * Two cranes on a 40 m runway (x = u), clearance 4 m, bridge 1 m/s, trolley 10 m/s, hook 1 m
  * at 1 m/s (2 s per pick or drop). Pickups A at u = 30 and B at u = 6, the drop at u = 20, all
  * at v = 5. Crane 1 starts at u = 0, crane 2 at u = 40.
@@ -552,6 +577,8 @@ export const STORAGE_FIXTURES: readonly ReferenceFixture[] = [
   tour("nearestNeighbour", 55),
   craneSimultaneous,
   craneSequential,
+  craneTurned(30),
+  craneTurned(45),
   twoCranes,
   liftCycle,
 ];

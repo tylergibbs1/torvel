@@ -1,4 +1,5 @@
 import {
+  DetMath,
   type Layout,
   type Length,
   METRES_PER_LENGTH_UNIT,
@@ -132,8 +133,7 @@ export interface LiftLevels {
 
 export type StorageProblem =
   | { readonly kind: "ends"; readonly inputs: number; readonly outputs: number }
-  | { readonly kind: "unplaced"; readonly object: ObjectId }
-  | { readonly kind: "rotation"; readonly rotation: number };
+  | { readonly kind: "unplaced"; readonly object: ObjectId };
 
 export type StoragePlaces = ReadonlyMap<
   string,
@@ -146,20 +146,20 @@ const placementOf = (layout: Layout, id: string) => layout.objects[id as ObjectI
 
 const clamp = (x: number, hi: number) => Math.min(hi, Math.max(0, x));
 
-/** `p` in the crane's own frame: along its width from the left end, across its depth. */
+/**
+ * `p` in the crane's own frame: along its width from the left end, across its depth, turned
+ * back by the placement's rotation (any angle; whole quarter turns are exact).
+ */
 function local(
   at: { x: number; y: number; rotation: number; size: { width: number; depth: number } },
   p: { x: number; y: number },
 ): { u: number; v: number } {
   const dx = p.x - at.x;
   const dy = p.y - at.y;
-  const turn = (((Math.round(at.rotation / 90) % 4) + 4) % 4) as 0 | 1 | 2 | 3;
-  const [lx, ly] = [
-    [dx, dy],
-    [dy, -dx],
-    [-dx, -dy],
-    [-dy, dx],
-  ][turn] as [number, number];
+  const c = DetMath.cosDeg(at.rotation);
+  const s = DetMath.sinDeg(at.rotation);
+  const lx = dx * c + dy * s;
+  const ly = dy * c - dx * s;
   const { width, depth } = at.size;
   return { u: clamp(lx + width / 2, width), v: clamp(ly + depth / 2, depth) };
 }
@@ -175,8 +175,6 @@ function cranePlaces(c: Crane, layout: Layout, graph: FlowGraph) {
     return { ok: false as const, problem: ends(inputs.length, outputs.length) };
   const at = placementOf(layout, c.id);
   if (at === undefined) return { ok: false as const, problem: unplaced(c.id) };
-  if (at.rotation % 90 !== 0)
-    return { ok: false as const, problem: { kind: "rotation" as const, rotation: at.rotation } };
   for (const id of [...inputs, to])
     if (placementOf(layout, id) === undefined)
       return { ok: false as const, problem: unplaced(id as ObjectId) };
