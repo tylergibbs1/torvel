@@ -83,6 +83,8 @@ interface CompiledStop {
 
 interface CompiledSource {
   readonly id: string;
+  /** Vehicles come only from `release`. */
+  readonly driven: boolean;
   readonly rng: Pcg32;
   readonly meanGapMs: number;
   readonly regular: boolean;
@@ -118,6 +120,19 @@ export interface TrafficRunOptions {
   /** Keyframe interval of the track log, ms, rounded to whole steps; 0 records none. */
   readonly trackSampleMs?: number;
   readonly trackCapacity?: number;
+  /** How a hybrid run (docs/hybrid-time.md) joins vehicles to the process model. */
+  readonly links?: TrafficLinks;
+}
+
+/**
+ * Hooks for a run that shares its clock with the process model. `onExit` only observes: it
+ * is called during `step` and must not call back into the simulation until it returns.
+ */
+export interface TrafficLinks {
+  /** Sources that make no arrivals of their own; `release` sends their vehicles. */
+  readonly drivenSources?: readonly string[];
+  /** A vehicle left the network at the end of `road`, the last road of its route. */
+  readonly onExit?: (road: string, vehicle: number) => void;
 }
 
 export interface TrafficResult {
@@ -179,6 +194,7 @@ export class TrafficSimulation implements FixedStepModel {
   private travelSumMs = 0;
   private travelMaxMs = 0;
   private readonly tmp = new Float64Array(2);
+  private readonly links: TrafficLinks;
 
   constructor(scenario: TrafficScenario, options: TrafficRunOptions = {}) {
     this.scenario = scenario;
@@ -189,12 +205,18 @@ export class TrafficSimulation implements FixedStepModel {
     const types = new Map(scenario.vehicleTypes.map((t) => [t.id, t]));
     const stopIndex = new Map(scenario.stops.map((s, i) => [s.id, i]));
     const road = (id: string) => this.net.roadIndex.get(id) as number;
+    this.links = options.links ?? {};
+    const driven = new Set(this.links.drivenSources ?? []);
+    for (const id of driven)
+      if (!scenario.sources.some((src) => src.id === id))
+        throw new RangeError(`${id} is not a source of this network`);
     this.sources = scenario.sources.map((src) => {
       const rng = substream(scenario.seed, src.id, "arrivals");
       const meanGapMs = 3_600_000 / src.perHour;
       const regular = src.headway === "regular";
       return {
         id: src.id,
+        driven: driven.has(src.id),
         rng,
         meanGapMs,
         regular,
@@ -331,36 +353,52 @@ export class TrafficSimulation implements FixedStepModel {
 
   // ---------------------------------------------------------------- sources
 
+  /**
+   * Sends one vehicle from a driven source now: it picks a route and a type as an arrival
+   * would and waits at the source until its first road has room.
+   */
+  release(source: string): void {
+    const src = this.sources.find((x) => x.id === source);
+    if (!src?.driven) throw new RangeError(`${source} is not a driven source`);
+    this.queue(src, this.nowMs);
+    src.maxWaiting = Math.max(src.maxWaiting, src.waiting.length);
+  }
+
   private arrive(): void {
     for (const src of this.sources) {
+      if (src.driven) continue;
       while (src.nextMs <= this.nowMs && src.nextMs < src.untilMs) {
-        const route = src.routes[PICK(src.routeCum, src.rng.nextOpen01())] ?? src.routes[0];
-        const type = src.types[PICK(src.typeCum, src.rng.nextOpen01())] ?? src.types[0];
-        if (route && type)
-          src.waiting.push({
-            id: this.nextId++,
-            type,
-            route: route.roads,
-            bornMs: src.nextMs,
-            stops: [...route.stops],
-            leg: 0,
-            lane: -1,
-            s: 0,
-            v: 0,
-            acc: 0,
-            latFrom: 0,
-            latAtMs: 0,
-            nextLcMs: 0,
-            committed: false,
-            halted: false,
-            dwellUntil: -1,
-          });
+        this.queue(src, src.nextMs);
         src.nextMs += src.regular
           ? Math.max(1, roundHalfEven(src.meanGapMs))
           : gapMs(src.rng, src.meanGapMs);
       }
       src.maxWaiting = Math.max(src.maxWaiting, src.waiting.length);
     }
+  }
+
+  private queue(src: CompiledSource, bornMs: number): void {
+    const route = src.routes[PICK(src.routeCum, src.rng.nextOpen01())] ?? src.routes[0];
+    const type = src.types[PICK(src.typeCum, src.rng.nextOpen01())] ?? src.types[0];
+    if (route && type)
+      src.waiting.push({
+        id: this.nextId++,
+        type,
+        route: route.roads,
+        bornMs,
+        stops: [...route.stops],
+        leg: 0,
+        lane: -1,
+        s: 0,
+        v: 0,
+        acc: 0,
+        latFrom: 0,
+        latAtMs: 0,
+        nextLcMs: 0,
+        committed: false,
+        halted: false,
+        dwellUntil: -1,
+      });
   }
 
   /** Puts waiting vehicles on their first road where the gap allows, in arrival order. */
@@ -698,6 +736,8 @@ export class TrafficSimulation implements FixedStepModel {
           this.travelSumMs += travel;
           this.travelMaxMs = Math.max(this.travelMaxMs, travel);
           v.lane = -1;
+          const last = v.route[v.route.length - 1] as number;
+          this.links.onExit?.((this.net.roads[last] as CompiledRoad).id, v.id);
           break;
         }
         v.s -= lane.length;

@@ -118,7 +118,8 @@ describe.each([
   it("refuses a capacity out of range or in the past", () => {
     const { sim } = start(pooled);
     sim.runThrough(MIN);
-    expect(() => sim.setCapacity(id(target), 0, MIN)).toThrow(/1 to 10000/);
+    if (!pooled) expect(() => sim.setCapacity(id(target), 0, MIN)).toThrow(/1 to 10000/);
+    expect(() => sim.setCapacity(id(target), 10_001, MIN)).toThrow(/to 10000/);
     expect(() => sim.setCapacity(id(target), 2, 0)).toThrow(/before/);
     expect(() => sim.setCapacity(id("buf"), 2, MIN)).toThrow(/not a processor or resource pool/);
   });
@@ -170,5 +171,38 @@ describe("changing the units of a pool whose units walk", () => {
     expect(sim.occupancy(id("crew"))).toBe(1);
     sim.advanceTo(100 * MIN);
     expect(done()).toBe(8);
+  });
+});
+
+describe("a pool with no units", () => {
+  // Staff who walk in from outside (a movement link) are a pool's units only once they arrive.
+  it("starts nothing until a unit arrives, and counts utilization over the units it had", () => {
+    const { sim, done } = start(true);
+    sim.setCapacity(id("crew"), 0, 0);
+    sim.runThrough(19 * MIN);
+    expect([done(), sim.occupancy(id("crew"))]).toEqual([0, 0]);
+    // One unit from 20 min: the six 10-minute jobs end at 30, 40, ..., 80 min.
+    sim.setCapacity(id("crew"), 1, 20 * MIN);
+    sim.runThrough(79 * MIN);
+    expect(done()).toBe(5);
+    sim.advanceTo(100 * MIN);
+    expect(done()).toBe(6);
+    const u = sim.results("completed").objects[id("crew")]?.utilization;
+    // 60 busy unit-minutes over the 80 unit-minutes from 20 to 100 min.
+    expect(u?.capacity).toBe(1);
+    expect(u?.calendar).toBeCloseTo(60 / 80, 12);
+  });
+
+  it("reports no utilization when it never had a unit", () => {
+    const { sim, done } = start(true);
+    sim.setCapacity(id("crew"), 0, 0);
+    sim.advanceTo(100 * MIN);
+    expect(done()).toBe(0);
+    expect(sim.results("completed").objects[id("crew")]?.utilization?.calendar).toBeNull();
+  });
+
+  it("is refused for a processor, which always has a slot", () => {
+    const { sim } = start(false);
+    expect(() => sim.setCapacity(id("proc"), 0, 0)).toThrow(/1 to 10000/);
   });
 });

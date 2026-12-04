@@ -12,6 +12,8 @@
     { "path": "../engine" },
     { "path": "../sd" },
     { "path": "../stepper" },
-    { "path": "../model" }
+    { "path": "../model" },
+    { "path": "../pedestrian" },
+    { "path": "../traffic" }
   ]
 }

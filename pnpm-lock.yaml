@@ -585,12 +585,18 @@ importers:
       '@torvel/engine':
         specifier: workspace:*
         version: link:../engine
+      '@torvel/pedestrian':
+        specifier: workspace:*
+        version: link:../pedestrian
       '@torvel/sd':
         specifier: workspace:*
         version: link:../sd
       '@torvel/stepper':
         specifier: workspace:*
         version: link:../stepper
+      '@torvel/traffic':
+        specifier: workspace:*
+        version: link:../traffic
       zod:
         specifier: ^4.6.7
         version: 4.6.7

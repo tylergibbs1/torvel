@@ -112,6 +112,24 @@ export interface PedRunOptions {
   /** Most track rows kept; later frames are dropped and the log says `complete: false`. */
   readonly trackCapacity?: number;
   readonly forces?: SocialForce;
+  /** How a hybrid run (docs/hybrid-time.md) joins walkers to the process model. */
+  readonly links?: PedLinks;
+}
+
+/**
+ * Hooks for a run that shares its clock with the process model. Hooks only observe: they
+ * are called during `step` and must not call back into the simulation until it returns.
+ */
+export interface PedLinks {
+  /**
+   * Service areas whose service the process model gives: a walker who reaches a server
+   * there stands at it until `finishService`, instead of for the area's service time.
+   */
+  readonly heldAreas?: readonly string[];
+  /** A walker reached a server of a held area. */
+  readonly onServe?: (area: string, walker: number) => void;
+  /** A walker left through the exit at the end of its route. */
+  readonly onExit?: (source: string, walker: number) => void;
 }
 
 export interface PedResult {
@@ -165,6 +183,8 @@ export class PedSimulation implements FixedStepModel {
   private travelMaxMs = 0;
   private readonly durationMs: number;
   private readonly dir = new Float64Array(2);
+  private readonly held: ReadonlySet<number>;
+  private readonly links: PedLinks;
   private prevX = new Float64Array(64);
   private prevY = new Float64Array(64);
 
@@ -214,6 +234,15 @@ export class PedSimulation implements FixedStepModel {
       });
     });
     const areaIndex = new Map(scenario.areas.map((a, i) => [a.id, i]));
+    this.links = options.links ?? {};
+    this.held = new Set(
+      (this.links.heldAreas ?? []).map((id) => {
+        const i = areaIndex.get(id);
+        if (i === undefined || !this.services.has(i))
+          throw new RangeError(`${id} is not a service area of this space`);
+        return i;
+      }),
+    );
     this.sources = scenario.sources.map((s) => {
       const rng = substream(seed, s.id, "arrivals");
       const meanGapMs = s.arrivals.kind === "rate" ? 3_600_000 / s.arrivals.perHour : null;
@@ -276,6 +305,17 @@ export class PedSimulation implements FixedStepModel {
     this.density.add(c, this.nowMs);
     this.leave();
     if (this.tracks?.due(this.nowMs)) this.recordFrame();
+  }
+
+  /**
+   * Ends the service of a walker standing at a server of a held area: it walks on to its
+   * next leg from the next step.
+   */
+  finishService(walker: number): void {
+    const w = this.walkers[walker];
+    if (w?.state !== WalkerState.inService || w.untilMs !== Number.POSITIVE_INFINITY)
+      throw new RangeError(`walker ${walker} is not waiting at a held server`);
+    w.untilMs = this.nowMs;
   }
 
   trackLog(fromMs = 0, toMs?: number): TrackLog | null {
@@ -446,7 +486,10 @@ export class PedSimulation implements FixedStepModel {
           const dy = sy - y;
           if (dx * dx + dy * dy < 0.3 * 0.3) {
             w.state = WalkerState.inService;
-            w.untilMs = this.nowMs + this.sample(a);
+            if (this.held.has(ai)) {
+              w.untilMs = Number.POSITIVE_INFINITY;
+              this.links.onServe?.(a.area.id, w.id);
+            } else w.untilMs = this.nowMs + this.sample(a);
             this.stand(i);
           } else this.toward(i, sx, sy, a, free);
           break;
@@ -556,6 +599,7 @@ export class PedSimulation implements FixedStepModel {
       this.travelSumMs += travel;
       this.travelMaxMs = Math.max(this.travelMaxMs, travel);
       this.walkers[w.id] = undefined;
+      this.links.onExit?.((this.sources[w.source] as CompiledSource).id, w.id);
       const moved = c.remove(i);
       if (moved !== i) this.slotOf[c.id[i] as number] = i;
     }

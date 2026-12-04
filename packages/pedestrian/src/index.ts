@@ -7,4 +7,4 @@ export {
   weidmannSpeed,
 } from "./fundamental-diagram.ts";
 export { PedScenario, type PedScenarioInput } from "./scenario.ts";
-export { type PedResult, type PedRunOptions, PedSimulation } from "./simulation.ts";
+export { type PedLinks, type PedResult, type PedRunOptions, PedSimulation } from "./simulation.ts";

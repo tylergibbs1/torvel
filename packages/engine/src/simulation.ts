@@ -626,18 +626,20 @@ class SimulationImpl
   }
 
   setCapacity(object: ObjectId, units: number, at: number): void {
-    if (!Number.isInteger(units) || units < 1 || units > MAX_UNITS)
-      throw new TorvelError(
-        "invalid_input",
-        `capacity must be a whole number from 1 to ${MAX_UNITS}`,
-      );
-    if (at < this.now)
-      throw new TorvelError("invalid_input", `cannot change capacity at ${at}, before ${this.now}`);
     const target =
       this.pools.find((p) => p.id === object) ??
       this.nodes.find((n): n is ProcessorNode => n.id === object && n instanceof ProcessorNode);
     if (target === undefined)
       throw new TorvelError("invalid_input", `${object} is not a processor or resource pool`);
+    // A pool may have no units (staff not yet arrived); a processor always has a slot.
+    const least = target instanceof ProcessorNode ? 1 : 0;
+    if (!Number.isInteger(units) || units < least || units > MAX_UNITS)
+      throw new TorvelError(
+        "invalid_input",
+        `capacity must be a whole number from ${least} to ${MAX_UNITS}`,
+      );
+    if (at < this.now)
+      throw new TorvelError("invalid_input", `cannot change capacity at ${at}, before ${this.now}`);
     this.schedule(at - this.now, Phase.Failure, target, () => target.setCapacity(units));
   }
 
