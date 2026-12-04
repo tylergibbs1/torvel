@@ -108,7 +108,7 @@ export async function createMcpServer(options: McpOptions): Promise<Server> {
             name,
             title: entry.title,
             description: toolDescription(entry, identity, rename),
-            inputSchema: toolInputSchema(entry, rename),
+            inputSchema: toolInputSchema(entry, rename, toolset),
             outputSchema: toolOutputSchema(entry),
             annotations: toolAnnotations(entry),
           })),

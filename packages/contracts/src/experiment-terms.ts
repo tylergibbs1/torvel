@@ -51,20 +51,32 @@ export const OBJECT_METRICS = [
 ] as const;
 export const ENTITY_TYPE_METRICS = ["completed", "cycleTimeMean", "unfinished"] as const;
 
+/**
+ * Names from a registry that grows with the product (metrics). JSON Schema marks
+ * them `x-registry`, so a listing that must not grow with them can point at the
+ * full schema instead of inlining the names.
+ */
+const registryNames = <const T extends readonly string[]>(names: T) =>
+  z.enum(names).meta({ "x-registry": true });
+
 /** One scalar read from each replication's result. */
 // One `$defs` entry wherever it is used: tools take metrics in several places, and inlining the
 // metric names in each would repeat them in every tool definition an agent reads.
 export const MetricRef = z
   .discriminatedUnion("scope", [
-    z.object({ scope: z.literal("system"), metric: z.enum(SYSTEM_METRICS) }).strict(),
+    z.object({ scope: z.literal("system"), metric: registryNames(SYSTEM_METRICS) }).strict(),
     z
-      .object({ scope: z.literal("object"), objectId: ObjectId, metric: z.enum(OBJECT_METRICS) })
+      .object({
+        scope: z.literal("object"),
+        objectId: ObjectId,
+        metric: registryNames(OBJECT_METRICS),
+      })
       .strict(),
     z
       .object({
         scope: z.literal("entityType"),
         entityTypeId: EntityTypeId,
-        metric: z.enum(ENTITY_TYPE_METRICS),
+        metric: registryNames(ENTITY_TYPE_METRICS),
       })
       .strict(),
   ])
