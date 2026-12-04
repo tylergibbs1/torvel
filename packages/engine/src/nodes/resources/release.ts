@@ -2,6 +2,7 @@ import type { ObjectState } from "@torvel/contracts";
 import type { Dispatchable, SimContext } from "../../context.ts";
 import type { EngineNodeOfKind } from "../../engine-model.ts";
 import type { Entity } from "../../entity.ts";
+import type { Waits } from "../../waits-for.ts";
 import { FlowNode, holdsNothing } from "../flow-node.ts";
 import type { Holding } from "../holdings.ts";
 import type { PoolRuntime } from "../pool.ts";
@@ -72,6 +73,11 @@ export class ReleaseNode extends FlowNode {
   contents(): void {}
 
   capacity(): number | null {
+    return null;
+  }
+
+  /** Offers wait at the next object, never here. */
+  waitsFor(): Waits {
     return null;
   }
 }

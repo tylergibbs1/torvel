@@ -25,6 +25,8 @@ export interface Leg {
 export class UnitUse {
   private readonly busy = new TimeWeighted(0);
   private readonly moving = new TimeWeighted(0);
+  /** Steps scheduled and not yet over: an event of the owner's own still to come. */
+  private scheduled = 0;
   private readonly ctx: SimContext;
   private readonly owner: EventOwner & { readonly id: ObjectId };
   readonly count: number;
@@ -37,6 +39,11 @@ export class UnitUse {
 
   get inUse(): number {
     return this.busy.current;
+  }
+
+  /** Whether a step of some job is still to end. */
+  get running(): boolean {
+    return this.scheduled > 0;
   }
 
   get free(): number {
@@ -64,6 +71,7 @@ export class UnitUse {
       if (leg.move)
         this.ctx.moved(this.owner.id, leg.move.unit, leg.move.from, leg.move.to, leg.ticks);
       const finish = () => {
+        if (leg.ticks > 0) this.scheduled--;
         if (leg.travel && leg.ticks > 0) this.moving.add(this.ctx.now, -1);
         leg.after?.();
         step(i + 1);
@@ -73,6 +81,7 @@ export class UnitUse {
         return;
       }
       if (leg.travel) this.moving.add(this.ctx.now, 1);
+      this.scheduled++;
       this.ctx.schedule(leg.ticks, Phase.Departure, this.owner, finish);
     };
     step(0);

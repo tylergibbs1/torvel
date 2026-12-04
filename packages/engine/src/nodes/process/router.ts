@@ -6,6 +6,7 @@ import type { Entity } from "../../entity.ts";
 import { holds } from "../../expr/index.ts";
 import type { Pcg32 } from "../../rng.ts";
 import { pickIndex } from "../../sampling.ts";
+import type { Waits } from "../../waits-for.ts";
 import { FlowNode, holdsNothing } from "../flow-node.ts";
 
 /**
@@ -152,6 +153,11 @@ export class RouterNode extends FlowNode implements Decider {
   }
 
   capacity(): number | null {
+    return null;
+  }
+
+  /** Offers wait at the router's targets, never here. */
+  waitsFor(): Waits {
     return null;
   }
 }

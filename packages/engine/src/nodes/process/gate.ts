@@ -2,6 +2,7 @@ import type { ObjectState } from "@torvel/contracts";
 import { type Dispatchable, Phase, type SimContext } from "../../context.ts";
 import type { EngineNodeOfKind } from "../../engine-model.ts";
 import type { Entity } from "../../entity.ts";
+import type { Waits } from "../../waits-for.ts";
 import { FlowNode, holdsNothing } from "../flow-node.ts";
 import type { ShiftListener } from "../schedule.ts";
 
@@ -102,5 +103,10 @@ export class GateNode extends FlowNode implements ShiftListener {
 
   capacity(): number | null {
     return null;
+  }
+
+  /** Closed, it opens again on its own (takt or schedule); open, offers wait at the next object. */
+  waitsFor(): Waits {
+    return this.passes > 0 ? [{ kind: "room", on: this.next }] : null;
   }
 }

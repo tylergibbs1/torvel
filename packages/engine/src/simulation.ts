@@ -63,6 +63,7 @@ import { ObserverRecorder, SimProbes } from "./stats-observers.ts";
 import { SystemStats } from "./system-stats.ts";
 import { TraceRecorder } from "./trace-recorder.ts";
 import { WaitList } from "./wait-list.ts";
+import { WaitGraph, type WaitsFor } from "./waits-for.ts";
 
 export const DEFAULT_MAX_EVENTS_PER_INSTANT = 100_000;
 
@@ -249,6 +250,7 @@ class SimulationImpl
   private instant = -1;
   private instantCount = 0;
   private readonly recentOwners: string[] = new Array(1024);
+  private readonly waits = new WaitGraph((stuck) => this.stillMoves(stuck));
 
   private readonly model: EngineModel;
   private readonly options: SimulationOptions;
@@ -453,12 +455,18 @@ class SimulationImpl
     if (object.historySlot !== NOT_RECORDED) this.recorder?.flag(object.historySlot);
   }
 
+  stalled(w: WaitsFor): void {
+    this.waits.stall(w);
+  }
+
   // ---------------------------------------------------------------- execution
 
   private processNext(limit: number): boolean {
     for (;;) {
       const ev = this.heap.peek();
       if (ev === undefined || ev.time >= limit) return false;
+      // The instant ends while the next event is still pending, so the graph sees it.
+      if (ev.time > this.now) this.waits.settle();
       this.heap.pop();
       if (ev.cancelled) continue;
       this.moveClock(ev.time);
@@ -471,6 +479,7 @@ class SimulationImpl
       this.recentOwners[this.eventCount & 1023] = ev.owner.id;
       this.eventCount++;
       ev.fire();
+      this.waits.moved(ev.owner);
       this.observers?.observe(this.now);
       if (ev.owner.historySlot !== NOT_RECORDED) this.recorder?.flag(ev.owner.historySlot);
       return true;
@@ -491,6 +500,9 @@ class SimulationImpl
   }
 
   private moveClock(t: number): void {
+    // Every event of the instant has run: whatever is stuck now stays stuck unless it waits
+    // for something that can still move (a no-op when processNext settled already).
+    if (t > this.now) this.waits.settle();
     if (t > this.now) this.recorder?.observe(this.now);
     this.wipSeries?.add(this.now, t, this.system.wip.current);
     const observed = this.observed;
@@ -513,6 +525,26 @@ class SimulationImpl
     }
     if (t > this.now) this.observers?.advance(t);
     this.now = t;
+  }
+
+  /**
+   * Whether a pending event, or the partner of a hybrid run, may still change any of `stuck`:
+   * a loop is a deadlock only when nothing can. The partner may resize the Services and pools
+   * it declared (`Coupling.resized`) at any time.
+   */
+  private stillMoves(stuck: ReadonlySet<WaitsFor>): boolean {
+    const resized = new Set<string>(this.coupling?.resized ?? []);
+    if (resized.size > 0) {
+      for (const w of stuck) {
+        if (w instanceof ProcessorNode && resized.has(w.id)) return true;
+        const units = w.waitsFor() ?? [];
+        if (units.some((x) => x.kind === "units" && resized.has(x.pool))) return true;
+      }
+    }
+    return this.heap.some((ev) => {
+      const moves = ev.owner.waiters();
+      return moves === null || moves.some((w) => stuck.has(w));
+    });
   }
 
   private livelock(): never {
@@ -637,6 +669,8 @@ class SimulationImpl
       this.nodes.find((n): n is ProcessorNode => n.id === object && n instanceof ProcessorNode);
     if (target === undefined)
       throw new TorvelError("invalid_input", `${object} is not a processor or resource pool`);
+    if (!this.coupling?.resized.includes(object))
+      throw new TorvelError("internal", `${object} was not declared in the coupling's resized`);
     // A pool may have no units (staff not yet arrived); a processor always has a slot.
     const least = target instanceof ProcessorNode ? 1 : 0;
     if (!Number.isInteger(units) || units < least || units > MAX_UNITS)

@@ -1,6 +1,7 @@
 import type { ObjectId, ObjectMetrics, ObjectState } from "@torvel/contracts";
 import type { EntityView, SimContext } from "../../context.ts";
 import type { Entity } from "../../entity.ts";
+import { either, type Waits } from "../../waits-for.ts";
 import { FlowNode } from "../flow-node.ts";
 import { tripTicks, UnitUse } from "./units.ts";
 
@@ -114,6 +115,11 @@ export class LiftNode extends FlowNode {
     const at = this.waiting.findIndex((w) => w.entity === e);
     if (at >= 0) this.waiting.splice(at, 1);
     else this.riding = this.riding.filter((r) => r !== e);
+  }
+
+  /** A cabin at its to-level waits for room for its first load; otherwise it can still move. */
+  waitsFor(): Waits {
+    return this.arrived ? either(this.roomFor(this.riding[0])) : null;
   }
 
   state(): ObjectState {

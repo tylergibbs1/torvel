@@ -59,11 +59,7 @@ const RECOVERY: Readonly<Record<ErrorCode, Recovery>> = {
   },
   deadlock: {
     retry: "fix_input",
-    next: "Vehicles of a fleet wait for each other's zones in the cycle the message names; make a segment one-way, add a passing place, or turn off zoneControl with model.apply, then run again.",
-  },
-  gridlock: {
-    retry: "fix_input",
-    next: "The belts named wait on each other in a full loop; give the loop an exit (a divert out, a sink) or room (a longer belt, fewer items let in), then run again.",
+    next: "The objects, vehicles or units the message names wait for each other round a loop; give the loop an exit or more room, let fewer entities in, add units or vehicles, or for zones make a segment one-way or add a passing place, with model.apply, then run again.",
   },
   expression_failed: {
     retry: "fix_input",

@@ -6,6 +6,7 @@ import type { Entity } from "../../entity.ts";
 import { MISSING } from "../../expr/index.ts";
 import type { Pcg32 } from "../../rng.ts";
 import { sampleTicks } from "../../sampling.ts";
+import { either, type Waits } from "../../waits-for.ts";
 import { FlowNode } from "../flow-node.ts";
 import { assignedValue } from "./marks.ts";
 
@@ -102,5 +103,13 @@ export class SourceNode extends FlowNode {
 
   capacity(): number | null {
     return this.spec.whenBlocked === "pauseArrivals" ? 1 : null;
+  }
+
+  /**
+   * Nothing waits for a source, but its first blocked entity waits for room: a walk of the
+   * wait-for graph may start here.
+   */
+  waitsFor(): Waits {
+    return either(this.roomFor(this.waiting.peekFront()));
   }
 }

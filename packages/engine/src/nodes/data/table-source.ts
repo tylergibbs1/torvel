@@ -6,6 +6,7 @@ import type { EngineNodeOfKind } from "../../engine-model.ts";
 import type { Entity } from "../../entity.ts";
 import type { Pcg32 } from "../../rng.ts";
 import { roundHalfEven } from "../../rounding.ts";
+import { either, type Waits } from "../../waits-for.ts";
 import { FlowNode } from "../flow-node.ts";
 import type { EngineTableArrivals } from "./index.ts";
 
@@ -123,5 +124,13 @@ export class TableSourceNode extends FlowNode {
 
   capacity(): number | null {
     return null;
+  }
+
+  /**
+   * Nothing waits for a source, but its first blocked entity waits for room: a walk of the
+   * wait-for graph may start here.
+   */
+  waitsFor(): Waits {
+    return either(this.roomFor(this.waiting.peekFront()));
   }
 }

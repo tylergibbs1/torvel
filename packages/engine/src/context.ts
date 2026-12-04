@@ -6,6 +6,7 @@ import type { HoldingLedger } from "./nodes/holdings.ts";
 import type { Resident } from "./nodes/resident.ts";
 import type { Pcg32 } from "./rng.ts";
 import type { SystemStats } from "./system-stats.ts";
+import type { Mover, WaitsFor } from "./waits-for.ts";
 
 /**
  * Event phases: at equal times, lower phases run first, then insertion order.
@@ -15,8 +16,12 @@ import type { SystemStats } from "./system-stats.ts";
 export const Phase = { Departure: 0, Failure: 1, Arrival: 2, Dispatch: 3 } as const;
 export type Phase = (typeof Phase)[keyof typeof Phase];
 
-/** An object or schedule that schedules events. */
-export interface EventOwner {
+/**
+ * An object or schedule that schedules events. As a `Mover` it names the waiters its events
+ * may move, so the wait-for graph rechecks them after each one and never calls a loop dead
+ * while one is pending.
+ */
+export interface EventOwner extends Mover {
   readonly id: string;
   /**
    * The object's slot in the history recorder, or NOT_RECORDED (history off,
@@ -95,6 +100,12 @@ export interface SimContext {
    * objects that changed; never affects the simulation.
    */
   changed(object: Observed): void;
+  /**
+   * `w` refused an offer or took an entity, in another object's event. When the instant ends the
+   * wait-for graph checks it. Only FlowNode reports this (lint/no-hand-reported-stall.grit):
+   * events report their owners' waiters on their own.
+   */
+  stalled(w: WaitsFor): void;
 }
 
 /** Anything with a state and an occupancy that history records: flow nodes and resource pools. */

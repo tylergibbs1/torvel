@@ -2,6 +2,7 @@ import type { ObjectState } from "@torvel/contracts";
 import type { EntityView, SimContext } from "../../context.ts";
 import type { EngineNodeOfKind } from "../../engine-model.ts";
 import type { Entity } from "../../entity.ts";
+import { either, type Waits } from "../../waits-for.ts";
 import { FlowNode } from "../flow-node.ts";
 
 /**
@@ -73,5 +74,10 @@ export class BatchNode extends FlowNode {
 
   capacity(): number | null {
     return this.spec.size;
+  }
+
+  /** A formed batch waits for room; members waiting for more are not stuck on anything here. */
+  waitsFor(): Waits {
+    return either(this.roomFor(this.formed ?? undefined));
   }
 }

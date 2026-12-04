@@ -1,4 +1,4 @@
-import { type ObjectId, type ObjectKind, TorvelError } from "@torvel/contracts";
+import type { ObjectId, ObjectKind } from "@torvel/contracts";
 import type { Dispatchable, SimContext } from "../../context.ts";
 import type { Entity } from "../../entity.ts";
 import { type FieldExpr, holds } from "../../expr/index.ts";
@@ -106,28 +106,6 @@ export abstract class JunctionNode extends FlowNode {
     return true;
   }
 
-  /**
-   * The output this object waits on when it cannot take an item and nothing inside it will
-   * change until that output takes its front item; null while anything here can still move.
-   */
-  abstract stuckOn(): FlowNode | null;
-
-  /**
-   * Throws a gridlock when this object is stuck on a chain of stuck conveyor objects that leads
-   * back to it: every one is full and waits on the next, so no item can ever move again.
-   */
-  protected checkGridlock(): void {
-    const loop: JunctionNode[] = [this];
-    for (let at: JunctionNode = this; ; ) {
-      const next = at.stuckOn();
-      if (!(next instanceof JunctionNode)) return;
-      if (next === this) throw gridlock(loop);
-      if (loop.includes(next)) return;
-      loop.push(next);
-      at = next;
-    }
-  }
-
   /** The output `e` takes, decided now; callers keep the answer for the item. */
   protected choose(e: Entity): FlowNode {
     const target = this.decide(e);
@@ -154,13 +132,4 @@ export abstract class JunctionNode extends FlowNode {
       }
     }
   }
-}
-
-function gridlock(loop: readonly JunctionNode[]): TorvelError {
-  const waits = loop.map((n, i) => `"${n.id}" waits for "${loop[(i + 1) % loop.length]?.id}"`);
-  return new TorvelError(
-    "gridlock",
-    `Conveyors are gridlocked: ${waits.join(", ")}, and each is full, so no item can move again. ` +
-      "Give the loop an exit or more room, or let fewer items in.",
-  );
 }

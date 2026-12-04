@@ -2,6 +2,7 @@ import type { ObjectId, ObjectMetrics, ObjectState } from "@torvel/contracts";
 import { type EntityView, Phase, type SimContext } from "../../context.ts";
 import { Deque } from "../../deque.ts";
 import type { Entity } from "../../entity.ts";
+import { either, type Waits } from "../../waits-for.ts";
 import { FlowNode } from "../flow-node.ts";
 import { type Aisles, type Routing, type Stop, tourLength } from "./tours.ts";
 import { tripTicks, UnitUse } from "./units.ts";
@@ -117,6 +118,11 @@ export class PickTourNode extends FlowNode {
   protected remove(e: Entity): void {
     if (!this.waiting.remove(e)) this.outbound.remove(e);
     this.picking.delete(e);
+  }
+
+  /** Orders leave in order, so the first refused one waits for room; tours ending free nothing. */
+  waitsFor(): Waits {
+    return either(this.roomFor(this.outbound.peekFront()));
   }
 
   state(): ObjectState {

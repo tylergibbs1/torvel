@@ -70,7 +70,11 @@ function start(pooled: boolean, walk = false) {
   const sim = createCoupledSimulation(line(pooled, walk), {
     seed: 1,
     horizon: 100 * MIN,
-    coupling: { drivenSources: [id("src")], onLeave: () => void done++ },
+    coupling: {
+      drivenSources: [id("src")],
+      resized: [id("proc"), id("crew")],
+      onLeave: () => void done++,
+    },
   });
   for (let i = 0; i < 6; i++) sim.inject(id("src"));
   return { sim, done: () => done };

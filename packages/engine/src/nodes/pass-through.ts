@@ -1,6 +1,7 @@
 import type { ObjectState } from "@torvel/contracts";
 import type { Dispatchable } from "../context.ts";
 import type { Entity } from "../entity.ts";
+import type { Waits } from "../waits-for.ts";
 import { FlowNode, holdsNothing } from "./flow-node.ts";
 
 /**
@@ -79,6 +80,11 @@ export abstract class PassThroughNode extends FlowNode {
   contents(): void {}
 
   capacity(): number | null {
+    return null;
+  }
+
+  /** Offers wait at the next object, never here. */
+  waitsFor(): Waits {
     return null;
   }
 }
