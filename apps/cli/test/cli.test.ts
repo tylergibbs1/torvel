@@ -274,6 +274,55 @@ describe("cli", () => {
   });
 });
 
+describe("datasets on the CLI", () => {
+  it("records a dataset, runs and prints it as CSV", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "torvel-cli-"));
+    const file = join(dir, "s.json");
+    await writeFile(
+      file,
+      JSON.stringify({
+        steps: [
+          { command: "sample.open", input: { name: "warehouse" } },
+          { command: "project.info", input: {} },
+          {
+            command: "results.dataset_set",
+            input: {
+              expectedRevision: { $ref: "1.revision" },
+              dataset: {
+                id: "wip",
+                name: "Work in process",
+                expr: "wip()",
+                sample: { kind: "interval", every: { value: 30, unit: "min" } },
+              },
+            },
+          },
+          {
+            command: "simulation.start",
+            input: {
+              replications: 2,
+              horizon: { value: 2, unit: "h" },
+              warmup: { value: 0, unit: "s" },
+              wait: true,
+            },
+          },
+          {
+            command: "results.series",
+            input: {
+              runId: { $ref: "3.runId" },
+              series: { kind: "dataset", datasetId: "wip" },
+              format: "csv",
+            },
+          },
+        ],
+      }),
+    );
+    const r = await cli("script", file, "--json");
+    expect(r.code).toBe(EXIT.ok);
+    expect(r.out).toContain("time_seconds,mean,ci95_lower,ci95_upper");
+    expect(r.out).toContain("1800,");
+  });
+});
+
 describe("agent skills and built-in checks on the CLI", () => {
   it("torvel skill lists skills, prints one, and refuses unknown names", async () => {
     const list = await cli("skill");

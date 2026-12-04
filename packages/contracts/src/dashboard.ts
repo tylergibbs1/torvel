@@ -14,8 +14,8 @@ const slug = (what: string) =>
       `${what} must be a lowercase slug: a letter, then letters, digits or "_" (max 64 chars)`,
     );
 
-const DashboardId = slug("Dashboard id").brand<"DashboardId">();
-type DashboardId = z.infer<typeof DashboardId>;
+export const DashboardId = slug("Dashboard id").brand<"DashboardId">();
+export type DashboardId = z.infer<typeof DashboardId>;
 
 export const MAX_DASHBOARDS = 12;
 const MAX_DASHBOARD_ITEMS = 24;
@@ -36,7 +36,6 @@ const DashboardChart = z.discriminatedUnion("kind", [
     .strict(),
   z.object({ kind: z.literal("bar"), metrics: z.array(MetricRef).min(1).max(12) }).strict(),
 ]);
-type DashboardChart = z.infer<typeof DashboardChart>;
 
 /** A tile: its chart and how many of the dashboard's three columns it spans. Order is reading order. */
 const DashboardItem = z
@@ -47,7 +46,6 @@ const DashboardItem = z
     chart: DashboardChart,
   })
   .strict();
-type DashboardItem = z.infer<typeof DashboardItem>;
 
 export const Dashboard = z
   .object({

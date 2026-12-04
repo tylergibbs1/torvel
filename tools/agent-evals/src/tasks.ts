@@ -1169,6 +1169,94 @@ export const TASKS: readonly Task[] = [
     },
   },
   {
+    id: "queue-dataset",
+    policy: FULL,
+    prompt: () =>
+      "In the open production line, record the raw-material queue's length every 15 minutes and add a statistic for its time-averaged length, then run a 24-hour day (3 replications, no warm-up) and tell me the average queue length and the longest the queue got at any sample.",
+    setup: async ({ session }) => {
+      await gui(session, "sample.open", { name: "production-line" });
+    },
+    solve: async (call) => {
+      let rev = (await call("project_info")).revision;
+      await call("results_dataset_set", {
+        expectedRevision: rev,
+        dataset: {
+          id: "raw_queue",
+          name: "Raw queue",
+          expr: 'contents("q_raw")',
+          sample: { kind: "interval", every: { value: 15, unit: "min" } },
+        },
+      });
+      rev = (await call("project_info")).revision;
+      await call("results_statistic_set", {
+        expectedRevision: rev,
+        statistic: {
+          kind: "level",
+          id: "raw_queue",
+          name: "Raw queue",
+          value: 'contents("q_raw")',
+        },
+      });
+      const run = await call("simulation_start", {
+        wait: true,
+        replications: 3,
+        seed: 1,
+        horizon: SHORT,
+        warmup: { value: 0, unit: "s" },
+      });
+      const got = await call("results_get", { runId: run.runId, responseFormat: "concise" });
+      const series = await call("results_series", {
+        runId: run.runId,
+        series: { kind: "dataset", datasetId: "raw_queue" },
+      });
+      const peak = Math.max(...series.points.map((p: { mean: number }) => p.mean));
+      return `Average raw queue length: ${got.statistics.raw_queue.mean.mean} parts. Highest sampled mean across replications: ${peak.toFixed(2)} parts.`;
+    },
+    verify: async ({ session }, answer) => {
+      const reasons: string[] = [];
+      const model = session.requireDoc().files.project.model;
+      const dataset = model.datasets?.find(
+        (d) =>
+          d.expr.replaceAll(" ", "").includes('contents("q_raw")') && d.sample.kind === "interval",
+      );
+      check(reasons, dataset !== undefined, "no interval dataset of the raw queue's contents");
+      const level = model.statistics?.find(
+        (x) => x.kind === "level" && x.value.replaceAll(" ", "").includes('contents("q_raw")'),
+      );
+      check(reasons, level !== undefined, "no level statistic of the raw queue's contents");
+      const run = session.memoryRuns().at(-1);
+      if (run === undefined || dataset === undefined || level === undefined) {
+        reasons.push("no run with the dataset and statistic");
+        return verdict(reasons);
+      }
+      // The time-weighted level of a queue's contents is the queue's own occupancy metric.
+      const occupancy = run.summary.metrics["object.q_raw.occupancyMean"] as { mean: number };
+      const recorded = run.summary.metrics[`statistic.${level.id}.mean`] as { mean: number };
+      check(
+        reasons,
+        recorded !== undefined &&
+          Math.abs(recorded.mean - occupancy.mean) <= 1e-9 * (1 + occupancy.mean),
+        "the statistic does not match the queue's occupancy",
+      );
+      check(
+        reasons,
+        mentions(answer, occupancy.mean, 0.02),
+        `answer lacks the average queue length (${occupancy.mean.toFixed(3)})`,
+      );
+      const series = await gui(session, "results.series", {
+        runId: run.runId,
+        series: { kind: "dataset", datasetId: dataset.id },
+      });
+      const peak = Math.max(...series.points.map((p: { mean: number }) => p.mean));
+      check(
+        reasons,
+        mentions(answer, peak, 0.02),
+        `answer lacks the sampled peak (${peak.toFixed(2)})`,
+      );
+      return verdict(reasons);
+    },
+  },
+  {
     id: "rack-before-conveyor",
     policy: FULL,
     prompt: () =>

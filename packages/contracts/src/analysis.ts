@@ -36,7 +36,6 @@ const DatasetSampling = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("change") }).strict(),
   z.object({ kind: z.literal("interval"), every: PositiveDuration }).strict(),
 ]);
-type DatasetSampling = z.infer<typeof DatasetSampling>;
 
 /**
  * A time series of `expr` (docs/expressions.md, state functions allowed, no attributes and no
