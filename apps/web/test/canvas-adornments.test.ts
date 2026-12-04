@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   ADORNMENT,
@@ -56,6 +56,21 @@ describe("canvas adornments stay the same size on screen at every zoom", () => {
         .map((d) => `${r.selector} { ${d} }`),
     );
     expect(fixed).toEqual([]);
+  });
+
+  // An unset size variable is not 0: `width: var(--adorn-x)` falls back to auto, and a state
+  // glyph sized that way grew over the block's name. Every one read is one the canvas writes
+  // (process-adornment-vars.test.tsx checks it writes them from the first render).
+  it("reads only adornment variables the canvas writes", () => {
+    const written = new Set(Object.keys(adornmentVars(asZoom(1))));
+    const sources = readdirSync(new URL("../src/", import.meta.url), { recursive: true })
+      .map(String)
+      .filter((f) => /\.(css|tsx?)$/.test(f))
+      .map((f) => read(`../src/${f}`))
+      .join("\n");
+    const used = new Set([...sources.matchAll(/var\((--adorn-[a-z-]+)/g)].map((m) => m[1]));
+    expect(used.size).toBeGreaterThan(0);
+    expect([...used].filter((v) => !written.has(v as string))).toEqual([]);
   });
 
   it("marks a selected block with the zoom-aware ring, not a fixed-pixel edge utility", () => {
