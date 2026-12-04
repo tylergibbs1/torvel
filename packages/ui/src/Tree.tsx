@@ -15,7 +15,10 @@ export interface TreeNode {
   icon?: ReactNode;
   /** Right-aligned secondary content that matters at a glance (count, live state). */
   meta?: ReactNode;
-  /** Right-aligned detail shown only on hover, focus or selection (kind label). */
+  /**
+   * Right-aligned detail shown only on hover or keyboard focus (kind label). At rest it takes no
+   * space, so every row's name gets the same width.
+   */
   hint?: ReactNode;
   children?: readonly TreeNode[];
   /** Group nodes toggle on click instead of selecting. */
@@ -157,6 +160,7 @@ export function Tree({
               else refs.current.delete(node.id);
             }}
             role="treeitem"
+            aria-label={node.label}
             data-handle={`tree:${node.id}`}
             aria-level={depth + 1}
             aria-expanded={expandable ? isOpen : undefined}
@@ -206,14 +210,7 @@ export function Tree({
               {node.label}
             </span>
             {node.hint && (
-              <span
-                className={cx(
-                  "shrink-0 text-11 text-faint transition-opacity duration-150",
-                  selected
-                    ? "opacity-100"
-                    : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
-                )}
-              >
+              <span className="hidden shrink-0 text-11 text-faint group-hover:inline group-focus-visible:inline">
                 {node.hint}
               </span>
             )}
