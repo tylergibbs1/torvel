@@ -1,0 +1,53 @@
+import { z } from "zod";
+import { Capacity } from "../capacity.ts";
+import { Distribution } from "../distribution.ts";
+import { PathId } from "../ids.ts";
+import { Length, Speed } from "../units.ts";
+import { base, FAMILIAR_NAME, objectFamily, TIMED } from "./common.ts";
+
+// The space family: objects that move entities across the floor or keep them there.
+
+export const Travel = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("time"), time: Distribution }).strict(),
+  z.object({ kind: z.literal("distance"), distance: Length, speed: Speed }).strict(),
+  /** Follows the layout path `path` at `speed`; its drawn length sets the distance. */
+  z.object({ kind: z.literal("path"), path: PathId, speed: Speed }).strict(),
+]);
+export type Travel = z.infer<typeof Travel>;
+
+/**
+ * Moves entities between objects. `capacity` bounds entities in transit.
+ * Distance travel takes `distance / speed`; a layout path bound to such a link is
+ * only checked against `distance`. Path travel takes the length of the layout
+ * path it names, so moving the path's points changes the travel time.
+ */
+const TransportLink = z
+  .object({ ...base, kind: z.literal("transportLink"), travel: Travel, capacity: Capacity })
+  .strict();
+
+/** Storage area: entities stay at least `dwell` (if given) and leave in order of readiness. */
+const Storage = z
+  .object({
+    ...base,
+    kind: z.literal("storage"),
+    capacity: Capacity,
+    dwell: Distribution.optional(),
+  })
+  .strict();
+
+export const SPACE_FAMILY = objectFamily({
+  objects: [TransportLink, Storage],
+  labels: {
+    transportLink: {
+      label: "Move To",
+      aliases: ["moveto", "move to", "path", "transportlink", "transport link", "transport"],
+      basis: FAMILIAR_NAME,
+    },
+    storage: {
+      label: "Storage",
+      aliases: ["storage"],
+      basis: { kind: "precedent", source: "GPSS STORAGE; SimPy Store" },
+    },
+  },
+  metrics: { transportLink: TIMED, storage: TIMED },
+});

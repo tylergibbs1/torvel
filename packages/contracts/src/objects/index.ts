@@ -1,0 +1,57 @@
+import { z } from "zod";
+import type { ObjectMetric } from "../metric-info.ts";
+import type { ObjectKindLabel } from "./common.ts";
+import { PROCESS_FAMILY } from "./process.ts";
+import { RESOURCES_FAMILY } from "./resources.ts";
+import { SPACE_FAMILY } from "./space.ts";
+
+/**
+ * Every object family, in palette order. A family is one file in this folder (its schemas,
+ * labels and metrics); adding one is a file there and a line here. The model compiler, the
+ * validator, the engine and the palette key their family folders by these names
+ * (packages/model/test/families.test.ts).
+ */
+const OBJECT_FAMILIES = {
+  process: PROCESS_FAMILY,
+  resources: RESOURCES_FAMILY,
+  space: SPACE_FAMILY,
+} as const;
+export type ObjectFamilyName = keyof typeof OBJECT_FAMILIES;
+
+type Family = (typeof OBJECT_FAMILIES)[ObjectFamilyName];
+type ObjectSchema = Family["objects"][number];
+type Intersect<U> = (U extends unknown ? (u: U) => void : never) extends (i: infer I) => void
+  ? I
+  : never;
+
+const families: readonly Family[] = Object.values(OBJECT_FAMILIES);
+
+const [firstSchema, ...otherSchemas] = families.flatMap((f): readonly ObjectSchema[] => f.objects);
+if (firstSchema === undefined) throw new Error("OBJECT_FAMILIES declares no object");
+
+export const ModelObject = z.discriminatedUnion("kind", [firstSchema, ...otherSchemas]);
+export type ModelObject = z.infer<typeof ModelObject>;
+export type ObjectKind = ModelObject["kind"];
+export type ObjectOfKind<K extends ObjectKind> = Extract<ModelObject, { kind: K }>;
+
+/** Each family's kinds, in palette order. */
+export const OBJECT_FAMILY_KINDS = (Object.keys(OBJECT_FAMILIES) as ObjectFamilyName[]).map(
+  (family) => {
+    const objects: readonly ObjectSchema[] = OBJECT_FAMILIES[family].objects;
+    return { family, kinds: objects.map((o): ObjectKind => o.shape.kind.value) };
+  },
+);
+
+/** Every object kind, family by family in palette order. */
+export const OBJECT_KINDS: readonly ObjectKind[] = OBJECT_FAMILY_KINDS.flatMap((f) => f.kinds);
+
+/** Each family's table covers its own kinds, so their union covers every kind. */
+const merged = <F extends "labels" | "metrics">(field: F) =>
+  Object.assign({}, ...families.map((f) => f[field])) as Intersect<Family[F]>;
+
+/** Display vocabulary per object kind (each family's `labels`). */
+export const OBJECT_KIND_LABELS: Readonly<Record<ObjectKind, ObjectKindLabel>> = merged("labels");
+
+/** Object metrics that mean something for each kind (each family's `metrics`). */
+export const OBJECT_METRICS_BY_KIND: Readonly<Record<ObjectKind, readonly ObjectMetric[]>> =
+  merged("metrics");
