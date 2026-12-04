@@ -767,10 +767,12 @@ describe("Walking resources", () => {
     );
   });
 
-  it("refuses preemption of walking units at a Seize, and needs the Seize placed", () => {
+  it("lets a Seize preempt walking units, and needs the Seize placed", () => {
     const issues = issuesAfter(walking("op", true), placed(["op", "proc", "grab"]));
-    expect(issues.find((i) => i.code === "moving_resource")).toMatchObject({ objectId: "grab" });
+    expect(issues.filter((i) => i.severity === "error")).toEqual([]);
     const unplaced = issuesAfter(walking("op", true), placed(["op", "proc"]));
-    expect(unplaced.filter((i) => i.code === "moving_resource")).toHaveLength(2);
+    expect(unplaced.filter((i) => i.code === "moving_resource")).toMatchObject([
+      { objectId: "op", message: expect.stringContaining('"grab"') },
+    ]);
   });
 });

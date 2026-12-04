@@ -73,6 +73,7 @@ import {
   seizeHoldsAcrossObjects,
 } from "./seize-release.ts";
 import { seizeWalkingUnits, walkAlongAisle, walkAndStay, walkToWorkAndBack } from "./walking.ts";
+import { walkingPreemptionOnArrival, walkingPreemptionWait } from "./walking-preemption.ts";
 
 /** PRD §9 reference verification suite. */
 export const REFERENCE_FIXTURES: readonly ReferenceFixture[] = [
@@ -144,6 +145,8 @@ export const REFERENCE_FIXTURES: readonly ReferenceFixture[] = [
   walkAndStay,
   walkAlongAisle,
   seizeWalkingUnits,
+  walkingPreemptionWait,
+  walkingPreemptionOnArrival,
   ...lineSweep,
   ...mmckSweep,
 ];

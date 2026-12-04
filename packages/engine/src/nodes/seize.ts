@@ -1,5 +1,5 @@
 import type { ObjectState, PreemptionPolicy } from "@torvel/contracts";
-import { type EntityView, Phase, type SimContext, type SimEvent } from "../context.ts";
+import type { EntityView, SimContext, SimEvent } from "../context.ts";
 import { Deque } from "../deque.ts";
 import type { EngineNodeOfKind } from "../engine-model.ts";
 import type { Entity } from "../entity.ts";
@@ -60,19 +60,12 @@ export class SeizeNode extends FlowNode implements SeizeOrigin {
     const since = ctx.now;
     const request = new EntityRequest(e, rank, since, this.sets, (index) => {
       this.waiting.delete(e);
-      const set = this.sets[index] ?? [];
-      ctx.holdings.take(e, set, rank, since, this);
       ctx.record("seize", this.id, e);
-      const walk = Math.max(0, ...set.map((n) => n.pool.dispatch(n.quantity, this.id)));
-      if (walk === 0) this.ready(e);
-      else
-        this.arriving.set(
-          e,
-          ctx.schedule(walk, Phase.Departure, this, () => {
-            this.arriving.delete(e);
-            this.ready(e);
-          }),
-        );
+      const arrival = ctx.holdings.seize(e, this.sets[index] ?? [], rank, since, this, () => {
+        this.arriving.delete(e);
+        this.ready(e);
+      });
+      if (arrival !== null) this.arriving.set(e, arrival);
       ctx.changed(this);
     });
     this.waiting.set(e, request);
