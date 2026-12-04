@@ -1,6 +1,8 @@
 import {
   Duration,
   HistoryWindowShape,
+  MotionLog,
+  MotionWindowShape,
   PositiveDuration,
   RunHistory,
   type RunSettings,
@@ -275,5 +277,25 @@ export const simulationHistory = defineCommand({
   handler: (input, { session }) => {
     const { jobId, ...window } = input;
     return playbackJob(session, jobId).playback.history(window);
+  },
+});
+
+export const simulationMotion = defineCommand({
+  name: "simulation.motion",
+  title: "Entity motion",
+  use: "Use to see where each entity was over model time in an interactive playback, for animation or to follow one part through the system.",
+  description:
+    "Entity stays of an interactive playback overlapping [fromMs, toMs]: for each, the entity, the object it was in, when it entered, when its timed activity there finished (-1: not yet or none) and when it left (-1: still there). Exact at event instants, so positions at any time follow deterministically. Stay ids let a reader merge windows. Covers everything simulated so far, also past the playhead after a seek back.",
+  scope: "read",
+  ui: { label: "Entity Motion", icon: "route" },
+  input: { jobId: JobId, ...MotionWindowShape },
+  output: MotionLog,
+  examples: [
+    { title: "Everything so far", input: { jobId: "job_1" } },
+    { title: "One minute", input: { jobId: "job_1", fromMs: 600_000, toMs: 660_000 } },
+  ],
+  handler: (input, { session }) => {
+    const { jobId, ...window } = input;
+    return playbackJob(session, jobId).playback.motion(window);
   },
 });

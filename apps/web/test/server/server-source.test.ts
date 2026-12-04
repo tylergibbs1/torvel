@@ -185,6 +185,36 @@ describe("ServerWorkspaceSource against a real server", () => {
     );
   });
 
+  it("a step asked for while an advance is in flight runs once that advance lands", async () => {
+    const { source, loaded, frames } = await setup();
+    const running = until<RunFrame | null>(
+      (l) => source.subscribeRun(l),
+      (f) => f?.status === "running",
+    );
+    source.setRunSpeed(1000);
+    source.startRun(loaded.document, { scenario: "baseline", horizonSeconds: 8 * 3600, seed: 7 });
+    await running;
+    // The frame loop starts once the first playback call has returned.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    frames.tick(50); // the loop's first frame only sets its clock
+    frames.tick(50); // sends an advance; it is in flight now
+    // The advance lands paused (its frame), then the step adds one more event.
+    let landed: number | null = null;
+    const stepped = until<RunFrame | null>(
+      (l) => source.subscribeRun(l),
+      (f) => {
+        if (f?.status !== "paused") return false;
+        if (landed === null) {
+          landed = f.events;
+          return false;
+        }
+        return f.events > landed;
+      },
+    );
+    source.stepRun();
+    expect((await stepped)?.status).toBe("paused");
+  });
+
   it("runs from real snapshots: frames advance with the animation clock and stop cleanly", async () => {
     const { source, loaded, frames } = await setup();
     const first = until<RunFrame | null>(

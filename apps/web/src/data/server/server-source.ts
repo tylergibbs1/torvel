@@ -1,6 +1,7 @@
 import type { RunHistory, ValidationIssue } from "@torvel/contracts";
 import { HistoryFeed, type HistoryView, type HistoryWindow } from "../history/history-feed.ts";
 import { issueText, type ModelNames, modelNames, NO_NAMES } from "../human-text.ts";
+import { mergeMotion, motionFeed, resetMotion } from "../motion-feed.ts";
 import { parameterValue as editorParameterValue } from "../parameter-value.ts";
 import { hostPresence, type Presence } from "../presence.ts";
 import { RunFrameStream } from "../share-frame.ts";
@@ -364,6 +365,7 @@ export class ServerWorkspaceSource implements WorkspaceSource {
         const files = this.files;
         if (files === null) throw new ServerError("no_project", "No project is open");
         run.projector = new RunProjector(snapshot, embeddedQueues(files));
+        resetMotion(embeddedQueues(files));
         const started = await this.client.call("simulation.start", {
           mode: "interactive",
           scenario: options.scenario,
@@ -416,7 +418,8 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     run.state = { status: "paused" };
     const jobId = run.jobId;
     if (jobId === null || run.inFlight) {
-      run.pendingStep = jobId === null;
+      // Sent once the job has started, or once the call in flight lands (see `playback`).
+      run.pendingStep = true;
       return;
     }
     run.pendingStep = false;
@@ -764,6 +767,15 @@ export class ServerWorkspaceSource implements WorkspaceSource {
       const out = await Promise.race([call, stalled]);
       // A stopped run keeps the frame it was stopped on; answers still in flight are dropped.
       if (this.run !== run || !isLive(run.state)) return;
+      // Motion up to the snapshot first, so the 3D view can place everything the frame shows.
+      if (run.jobId !== null && out.snapshot.timeMs >= motionFeed.fromMs) {
+        const log = await this.client.call("simulation.motion", {
+          jobId: run.jobId,
+          fromMs: motionFeed.fromMs,
+        });
+        if (this.run !== run || !isLive(run.state)) return;
+        mergeMotion(log);
+      }
       run.projector.accept(out.snapshot, out.epoch);
       if (out.snapshot.finished) {
         run.state = { status: "completed" };
@@ -777,6 +789,7 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     }
     const seekMs = run.pendingSeekMs;
     if (seekMs !== null && this.run === run) this.seekTo(run, seekMs);
+    else if (run.pendingStep && run.jobId !== null && this.run === run) this.stepRun();
   }
 
   private seekTo(run: ActiveRun, toMs: number): void {

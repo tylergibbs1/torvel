@@ -107,6 +107,21 @@ export function latestSample(now = performance.now()): FrameSample {
   return sampleFrames(prev?.frame ?? null, curr?.frame ?? null, factor(now));
 }
 
+/**
+ * Model time to draw at `now`, ms: blended from the previous frame's time to the latest one's
+ * like token positions, so motion read from the run's log advances smoothly and never passes
+ * the latest frame (whose motion has been read). Null without a run.
+ */
+export function playheadMs(now = performance.now()): number | null {
+  if (curr === null) return null;
+  const to = curr.frame.time * 1000;
+  if (prev === null) return Math.round(to);
+  const from = prev.frame.time * 1000;
+  // A seek back is drawn at once.
+  if (to < from) return Math.round(to);
+  return Math.round(from + (to - from) * factor(now));
+}
+
 export function pushFrame(frame: RunFrame | null): void {
   const now = performance.now();
   if (frame === null) {

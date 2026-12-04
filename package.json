@@ -25,6 +25,7 @@
     "gen:messages": "node apps/web/scripts/gen-messages.ts",
     "gen:brand": "node scripts/gen-brand-assets.ts",
     "gen:readme-media": "node scripts/gen-readme-media.ts",
+    "gen:mesh-pack": "sh -c '\"${BLENDER:-blender}\" -b --factory-startup --python-exit-code 1 --python tools/mesh-pack/convert.py -- \"$@\"' gen-mesh-pack",
     "desktop": "pnpm --filter @torvel/desktop dev",
     "check:lint-guards": "node scripts/check-lint-guards.mjs",
     "check:clean-room": "node scripts/check-clean-room.mjs",

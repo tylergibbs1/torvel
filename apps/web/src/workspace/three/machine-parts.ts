@@ -1,13 +1,15 @@
 import type { SurfaceRole } from "@torvel/ui";
 import type { Block } from "../../data/types.ts";
+import type { PackShape } from "./mesh-pack.ts";
 
 /**
  * Each machine kind as a list of primitive parts in footprint-local metres (x across the
  * footprint width, z across its depth, y up). Unit geometries (box 1 m, cylinder and sphere
  * of 1 m diameter) are scaled per part, so every part of every machine of a shape and role
- * can share one instanced mesh.
+ * can share one instanced mesh. Pack shapes are mesh-pack meshes at their real size (scale 1),
+ * drawn only once their mesh has loaded, so every machine must read whole without them.
  */
-export type Shape = "box" | "cylinder" | "sphere";
+export type Shape = "box" | "cylinder" | "sphere" | PackShape;
 
 export interface Part {
   readonly shape: Shape;
@@ -25,6 +27,15 @@ const box = (role: SurfaceRole, pos: Part["pos"], scale: Part["scale"], rotX?: n
   scale,
   ...(rotX ? { rotX } : {}),
 });
+/** A mesh-pack mesh at real size: its body in `role`, its dark trim in "conveyor". */
+const packed = (
+  name: "tote" | "carton" | "pallet",
+  role: SurfaceRole,
+  pos: Part["pos"],
+): Part[] => [
+  { shape: name, role, pos, scale: [1, 1, 1] },
+  { shape: `${name}.shade`, role: "conveyor", pos, scale: [1, 1, 1] },
+];
 const cyl = (role: SurfaceRole, pos: Part["pos"], scale: Part["scale"], rotX?: number): Part => ({
   shape: "cylinder",
   role,
@@ -33,62 +44,33 @@ const cyl = (role: SurfaceRole, pos: Part["pos"], scale: Part["scale"], rotX?: n
   ...(rotX ? { rotX } : {}),
 });
 
+/** A Move To that follows a floor path is drawn by the path (belt or aisle), not as a machine. */
+const onPath = (block: Block) => block.kind === "transportLink" && block.path !== null;
+
 export function machineParts(block: Block, w: number, d: number): Part[] {
+  if (onPath(block)) return [];
   switch (block.kind) {
     case "processor":
-      return [
-        box("machine", [0, 0.5, 0], [w * 0.82, 1, d * 0.72]),
-        box("machine", [-w * 0.12, 1.25, -d * 0.08], [w * 0.42, 0.5, d * 0.46]),
-        box("machineShade", [w * 0.3, 1.1, d * 0.3], [0.5, 0.36, 0.08], -0.5),
-        box("machineShade", [0, 0.9, d * 0.38], [w * 0.9, 0.06, d * 0.22]),
-      ];
+      return machiningCell(w, d);
     case "source":
-      return [
-        box("machine", [0, 0.15, 0], [w, 0.3, d]),
-        box("machine", [-w / 2 + 0.1, 1.3, 0], [0.2, 2.3, d]),
-        box("machineShade", [-w / 2 + 0.22, 1.3, 0], [0.04, 1.8, d * 0.7]),
-      ];
+    case "sink":
+      return dock(w, d, block.kind === "source");
     case "queue":
-    case "storage": {
-      const legs = [-1, 1].flatMap((sx) =>
-        [-1, 1].map((sz) =>
-          box("machineShade", [(sx * w) / 2.2, 0.35, (sz * d) / 2.4], [0.08, 0.7, 0.08]),
-        ),
-      );
-      const rollers = Array.from({ length: Math.max(1, Math.floor(w / 0.35)) }, (_, k) =>
-        cyl(
-          "machineShade",
-          [-w / 2 + 0.2 + k * 0.35, 0.73, 0],
-          [0.08, d * 0.86, 0.08],
-          Math.PI / 2,
-        ),
-      );
-      return [...legs, box("machine", [0, 0.68, 0], [w, 0.06, d * 0.9]), ...rollers];
-    }
+    case "storage":
+      return rollerTable(w, d);
     case "router":
       return [
-        cyl("machine", [0, 0.35, 0], [w * 0.9, 0.7, w * 0.9]),
-        box("machineShade", [0, 0.74, 0], [w * 0.8, 0.06, 0.12]),
-      ];
-    case "sink":
-      return [
-        box("machine", [0, 0.45, d / 2 - 0.05], [w, 0.9, 0.1]),
-        box("machine", [0, 0.45, -d / 2 + 0.05], [w, 0.9, 0.1]),
-        box("machine", [w / 2 - 0.05, 0.45, 0], [0.1, 0.9, d]),
-        box("machine", [-w / 2 + 0.05, 0.45, 0], [0.1, 0.9, d]),
-        box("machineShade", [0, 0.05, 0], [w, 0.1, d]),
+        cyl("machineShade", [0, 0.04, 0], [w * 0.9, 0.08, w * 0.9]),
+        cyl("machine", [0, 0.4, 0], [w * 0.7, 0.72, w * 0.7]),
+        box("machineShade", [0, 0.79, 0], [w * 0.75, 0.06, 0.12]),
       ];
     case "resourcePool": {
       const n = Math.min(6, Math.max(1, block.capacity));
       return [
         box("area", [0, 0.01, 0], [w, 0.02, Math.min(d, 1.6)]),
-        ...Array.from({ length: n }, (_, i): Part[] => {
-          const x = -w / 2 + (w / (n + 1)) * (i + 1);
-          return [
-            cyl("operator", [x, 0.55, 0], [0.36, 1.05, 0.36]),
-            { shape: "sphere", role: "operator", pos: [x, 1.2, 0], scale: [0.28, 0.28, 0.28] },
-          ];
-        }).flat(),
+        ...Array.from({ length: n }, (_, i) =>
+          operator(-w / 2 + (w / (n + 1)) * (i + 1), 0),
+        ).flat(),
       ];
     }
     default:
@@ -96,19 +78,144 @@ export function machineParts(block: Block, w: number, d: number): Part[] {
   }
 }
 
+/**
+ * A machining cell, flow along +x: an enclosure on a plinth with a recessed viewing window,
+ * a roof hood, an operator pendant, a coolant tank behind, and a loading table on the infeed
+ * side whose top (0.95 m) is where parts in process sit.
+ */
+function machiningCell(w: number, d: number): Part[] {
+  const bodyW = w * 0.58;
+  const bodyX = w * 0.17;
+  const bodyD = d * 0.72;
+  const front = bodyD / 2;
+  const tableX = -w * 0.3;
+  const tableW = w * 0.34;
+  const tableD = d * 0.62;
+  const legs = [-1, 1].flatMap((sx) =>
+    [-1, 1].map((sz) =>
+      box(
+        "machineShade",
+        [tableX + (sx * tableW) / 2.3, 0.45, (sz * tableD) / 2.3],
+        [0.07, 0.9, 0.07],
+      ),
+    ),
+  );
+  return [
+    box("machineShade", [bodyX, 0.06, 0], [bodyW + 0.2, 0.12, bodyD + 0.2]),
+    box("machine", [bodyX, 0.95, 0], [bodyW, 1.66, bodyD]),
+    box("machineShade", [bodyX, 1.82, 0], [bodyW + 0.08, 0.08, bodyD + 0.08]),
+    // Viewing window, recessed in a frame on the front face.
+    box("machineShade", [bodyX - bodyW * 0.08, 1.15, front + 0.005], [bodyW * 0.56, 0.72, 0.02]),
+    box("conveyor", [bodyX - bodyW * 0.08, 1.15, front + 0.012], [bodyW * 0.48, 0.62, 0.02]),
+    // Door handle and the chip drawer under the window.
+    box("machineShade", [bodyX + bodyW * 0.24, 1.1, front + 0.03], [0.04, 0.4, 0.04]),
+    box("machineShade", [bodyX - bodyW * 0.08, 0.42, front + 0.01], [bodyW * 0.6, 0.22, 0.03]),
+    // Operator pendant on a swing arm, tilted toward the aisle.
+    box("machineShade", [bodyX + bodyW / 2 + 0.05, 1.5, front - 0.1], [0.06, 0.06, 0.4]),
+    box("machine", [bodyX + bodyW / 2 + 0.12, 1.3, front + 0.12], [0.1, 0.46, 0.34], -0.35),
+    // Coolant tank behind.
+    cyl("machineShade", [bodyX + bodyW * 0.25, 0.35, -front - 0.18], [0.4, 0.7, 0.4]),
+    // Loading table on the infeed side.
+    box("machine", [tableX, 0.92, 0], [tableW, 0.06, tableD]),
+    ...legs,
+  ];
+}
+
+/**
+ * A loading dock: a raised plate, a back wall with a roller shutter (slats), a header box and two
+ * bumpers. Sources feed from it (+x), sinks receive into it (-x).
+ */
+function dock(w: number, d: number, source: boolean): Part[] {
+  const wallX = source ? -w / 2 + 0.1 : w / 2 - 0.1;
+  const inward = source ? 1 : -1;
+  const slats = Array.from({ length: 9 }, (_, k) =>
+    box("machineShade", [wallX + inward * 0.06, 0.45 + k * 0.22, 0], [0.03, 0.17, d * 0.8]),
+  );
+  return [
+    box("machineShade", [0, 0.14, 0], [w, 0.28, d]),
+    box("machine", [0, 0.29, 0], [w - 0.06, 0.03, d - 0.06]),
+    box("machine", [wallX, 1.4, d / 2 - 0.08], [0.2, 2.8, 0.16]),
+    box("machine", [wallX, 1.4, -d / 2 + 0.08], [0.2, 2.8, 0.16]),
+    box("machine", [wallX, 2.62, 0], [0.32, 0.36, d]),
+    ...slats,
+    box("conveyor", [-wallX * 0.98, 0.2, d / 2 - 0.35], [0.12, 0.3, 0.25]),
+    box("conveyor", [-wallX * 0.98, 0.2, -d / 2 + 0.35], [0.12, 0.3, 0.25]),
+    ...dockLoad(wallX + inward * 0.72, w, d, source),
+  ];
+}
+
+const DOCK_DECK = 0.305;
+const PALLET_HEIGHT = 0.12;
+
+/**
+ * A loaded pallet (1.0 × 1.2 m) by the door, from the mesh pack: two layers of totes for a
+ * source, two of cartons for a sink. Nothing on a dock too small to hold it.
+ */
+function dockLoad(x: number, w: number, d: number, source: boolean): Part[] {
+  if (w < 2 || d < 1.3) return [];
+  const top = DOCK_DECK + PALLET_HEIGHT;
+  const layers = [0, 1];
+  const loads = source
+    ? layers.flatMap((k) =>
+        [-0.3, -0.1, 0.1, 0.3].flatMap((dx) =>
+          [-0.45, -0.15, 0.15, 0.45].map((dz) =>
+            packed("tote", "machineShade", [x + dx, top + k * 0.145, dz]),
+          ),
+        ),
+      )
+    : layers.flatMap((k) =>
+        [-0.27, 0.27].map((dz) => packed("carton", "machineShade", [x, top + k * 0.506, dz])),
+      );
+  return [...packed("pallet", "conveyor", [x, DOCK_DECK, 0]), ...loads.flat()];
+}
+
+/** An accumulation table: rollers across the flow between side guides, on legs; top at 0.86 m. */
+function rollerTable(w: number, d: number): Part[] {
+  const legs = [-1, 1].flatMap((sx) =>
+    [-1, 1].map((sz) =>
+      box("machineShade", [(sx * w) / 2.15, 0.4, (sz * d) / 2.3], [0.07, 0.8, 0.07]),
+    ),
+  );
+  const pitch = 0.16;
+  const rollers = Array.from({ length: Math.max(1, Math.floor((w - 0.1) / pitch)) }, (_, k) =>
+    cyl("conveyor", [-w / 2 + 0.1 + k * pitch, 0.81, 0], [0.1, d * 0.9, 0.1], Math.PI / 2),
+  );
+  return [
+    ...legs,
+    box("machineShade", [0, 0.79, d * 0.47], [w, 0.12, 0.05]),
+    box("machineShade", [0, 0.79, -d * 0.47], [w, 0.12, 0.05]),
+    box("machine", [0, 0.92, d * 0.49], [w, 0.1, 0.03]),
+    box("machine", [0, 0.92, -d * 0.49], [w, 0.1, 0.03]),
+    box("machineShade", [w / 2 - 0.02, 0.95, 0], [0.04, 0.16, d * 0.9]),
+    box("machineShade", [0, 0.3, 0], [w * 0.92, 0.04, 0.05]),
+    ...rollers,
+  ];
+}
+
+/** A standing operator, 1.75 m: legs, torso, arms, head; one figure per pool unit. */
+function operator(x: number, z: number): Part[] {
+  return [
+    cyl("operator", [x - 0.09, 0.42, z], [0.13, 0.84, 0.13]),
+    cyl("operator", [x + 0.09, 0.42, z], [0.13, 0.84, 0.13]),
+    box("operator", [x, 1.14, z], [0.4, 0.62, 0.24]),
+    cyl("operator", [x - 0.25, 1.1, z], [0.09, 0.6, 0.09]),
+    cyl("operator", [x + 0.25, 1.1, z], [0.09, 0.6, 0.09]),
+    { shape: "sphere", role: "operator", pos: [x, 1.6, z], scale: [0.24, 0.27, 0.24] },
+  ];
+}
+
 /** Height of the machine's top, metres: where the state light and the callout sit. */
 export function machineHeight(block: Block): number {
   switch (block.kind) {
     case "processor":
-      return 1.5;
+      return 1.86;
     case "source":
-      return 2.4;
     case "sink":
-      return 0.9;
+      return 2.8;
     case "router":
       return 0.75;
     case "resourcePool":
-      return 1.35;
+      return 1.74;
     default:
       return 0.8;
   }
@@ -116,13 +223,13 @@ export function machineHeight(block: Block): number {
 
 /** Where the state light sits (footprint-local); resource pools have none. */
 export function lightPosition(block: Block, w: number, d: number): [number, number, number] | null {
-  if (block.kind === "resourcePool") return null;
+  if (block.kind === "resourcePool" || onPath(block)) return null;
   return [w * 0.38, machineHeight(block) + 0.66, -d * 0.32];
 }
 
 /** The pole under the state light. */
 export function lightPole(block: Block, w: number, d: number): Part | null {
-  if (block.kind === "resourcePool") return null;
+  if (block.kind === "resourcePool" || onPath(block)) return null;
   const h = machineHeight(block) + 0.6;
   return cyl("machineShade", [w * 0.38, h / 2, -d * 0.32], [0.05, h, 0.05]);
 }

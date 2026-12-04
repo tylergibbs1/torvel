@@ -21,6 +21,7 @@ import {
   tintableClay,
   withTintGlow,
 } from "./materials.ts";
+import { type LoadedPack, type PackMesh, packGeometry, useMeshPack } from "./mesh-pack.ts";
 import { useOutlineTargets } from "./PostFx.tsx";
 
 // BVH raycasting for every mesh (instances raycast through Mesh.prototype.raycast).
@@ -28,12 +29,26 @@ THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
-const GEOMETRY: Readonly<Record<Shape, THREE.BufferGeometry>> = {
+const GEOMETRY = {
   box: new THREE.BoxGeometry(1, 1, 1),
   cylinder: new THREE.CylinderGeometry(0.5, 0.5, 1, 20),
   sphere: new THREE.SphereGeometry(0.5, 20, 14),
-};
+} as const;
 for (const g of Object.values(GEOMETRY)) g.computeBoundsTree();
+
+const isPrimitive = (shape: Shape): shape is keyof typeof GEOMETRY => shape in GEOMETRY;
+
+/** A part's geometry: a unit primitive, or a pack mesh once it has loaded (else null: skip it). */
+function geometryOf(shape: Shape, pack: LoadedPack): THREE.BufferGeometry | null {
+  return isPrimitive(shape) ? GEOMETRY[shape] : packGeometry(pack, shape);
+}
+
+/** The pack meshes a set of shapes needs. */
+function packNames(shapes: Iterable<Shape>): PackMesh[] {
+  const out = new Set<PackMesh>();
+  for (const s of shapes) if (!isPrimitive(s)) out.add(s.split(".")[0] as PackMesh);
+  return [...out].sort();
+}
 
 const LIGHT_SIZE = 0.22;
 
@@ -190,6 +205,18 @@ export function Machines({
     }
     return { batches: [...byKey.values()], lights: { matrices: lightMatrices, ids: lightIds } };
   }, [doc, released]);
+  const needs = useMemo(
+    () =>
+      packNames(
+        doc.order.flatMap((id) => {
+          const fp = doc.layout.footprints[id];
+          const block = doc.blocks[id];
+          return fp && block ? partsOf(block, fp.w, fp.d).map((p) => p.shape) : [];
+        }),
+      ),
+    [doc],
+  );
+  const pack = useMeshPack(needs);
 
   // Outline targets: meshes of released machines that are selected or hovered.
   useEffect(() => {
@@ -230,9 +257,18 @@ export function Machines({
 
   return (
     <group {...handlers}>
-      {batches.map((b) => (
-        <Batched key={`${b.key}:${b.ids.length}`} batch={b} theme={theme} paint={paint} />
-      ))}
+      {batches.map((b) => {
+        const geometry = geometryOf(b.shape, pack);
+        return geometry ? (
+          <Batched
+            key={`${b.key}:${b.ids.length}`}
+            batch={b}
+            geometry={geometry}
+            theme={theme}
+            paint={paint}
+          />
+        ) : null;
+      })}
       <StateLights ids={lights.ids} matrices={lights.matrices} theme={theme} paint={paint} />
       <Stacks doc={doc} theme={theme} paint={paint} />
       {[...released].map((id) => {
@@ -247,6 +283,7 @@ export function Machines({
             theme={theme}
             register={register}
             paint={paint}
+            pack={pack}
           />
         ) : null;
       })}
@@ -256,10 +293,12 @@ export function Machines({
 
 function Batched({
   batch,
+  geometry,
   theme,
   paint,
 }: {
   batch: Batch;
+  geometry: THREE.BufferGeometry;
   theme: SceneTheme;
   paint(p: Painter): () => void;
 }) {
@@ -291,7 +330,7 @@ function Batched({
   return (
     <instancedMesh
       ref={ref}
-      args={[GEOMETRY[batch.shape], undefined, batch.matrices.length]}
+      args={[geometry, undefined, batch.matrices.length]}
       material={tinted ? tintableClay(theme, batch.role) : clay(theme, batch.role)}
       castShadow
       receiveShadow
@@ -376,6 +415,7 @@ function Released({
   theme,
   register,
   paint: onField,
+  pack,
 }: {
   id: string;
   block: Block;
@@ -383,6 +423,7 @@ function Released({
   theme: SceneTheme;
   register(id: string, g: THREE.Group | null): void;
   paint(p: Painter): () => void;
+  pack: LoadedPack;
 }) {
   const fp = layout.footprints[id];
   const group = useRef<THREE.Group>(null);
@@ -476,19 +517,22 @@ function Released({
 
   return (
     <group ref={group} userData={{ blockId: id }}>
-      {parts.map((p, i) => (
-        <mesh
-          // biome-ignore lint/suspicious/noArrayIndexKey: parts are positional
-          key={i}
-          geometry={GEOMETRY[p.shape]}
-          material={materials[p.role]}
-          position={[...p.pos]}
-          rotation-x={p.rotX ?? 0}
-          scale={[...p.scale]}
-          castShadow
-          receiveShadow
-        />
-      ))}
+      {parts.map((p, i) => {
+        const geometry = geometryOf(p.shape, pack);
+        return geometry ? (
+          <mesh
+            // biome-ignore lint/suspicious/noArrayIndexKey: parts are positional
+            key={i}
+            geometry={geometry}
+            material={materials[p.role]}
+            position={[...p.pos]}
+            rotation-x={p.rotX ?? 0}
+            scale={[...p.scale]}
+            castShadow
+            receiveShadow
+          />
+        ) : null;
+      })}
       {light && (
         <mesh
           ref={lightRef}

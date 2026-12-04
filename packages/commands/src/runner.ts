@@ -5,7 +5,7 @@ import {
   type ScenarioRef,
   TorvelError,
 } from "@torvel/contracts";
-import { createSimulation, DEFAULT_HISTORY, runReplication } from "@torvel/engine";
+import { createSimulation, DEFAULT_HISTORY, DEFAULT_MOTION, runReplication } from "@torvel/engine";
 import { type ReplicationTally, startExperiment } from "@torvel/experiments";
 import { baseModelHash, type RunPlan } from "@torvel/model";
 import { newExperimentId, newRunId } from "@torvel/persistence";
@@ -93,7 +93,7 @@ export function startBatchJob(
 
 /**
  * An interactive replication advanced by simulation.step / simulation.advance,
- * recording its history (simulation.history). Recording costs time per event,
+ * recording its history (simulation.history) and entity motion (simulation.motion). Recording costs time per event,
  * so batch runs and experiments never record.
  */
 export function startPlaybackJob(
@@ -104,7 +104,13 @@ export function startPlaybackJob(
 ): Job {
   const { horizon, warmup } = plan.settings;
   const playback = new Playback(() =>
-    createSimulation(plan.engineModel, { seed, horizon, warmup, history: DEFAULT_HISTORY }),
+    createSimulation(plan.engineModel, {
+      seed,
+      horizon,
+      warmup,
+      history: DEFAULT_HISTORY,
+      motion: DEFAULT_MOTION,
+    }),
   );
   return session.jobs.create("playback", [scenario], horizon, session.revision, playback);
 }

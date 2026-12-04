@@ -120,6 +120,7 @@ export abstract class FlowNode implements Dispatchable, Observed {
   }
 
   protected markEnter(e: Entity): void {
+    this.ctx.entered(this.id, e);
     e.enteredAt = this.ctx.now;
     e.routes = null;
     this.entered++;

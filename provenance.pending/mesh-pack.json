@@ -1,0 +1,40 @@
+{
+  "thirdParty": [
+    {
+      "path": "apps/web/src/workspace/three/assets/tote.glb",
+      "notice": "NVIDIA SimReady Assets — 3D models",
+      "source": "https://huggingface.co/datasets/nvidia/simready-assets",
+      "asset": "warehouse_klt_small_a01",
+      "revision": "f62cf2a912bab5c01111dc44f18edb72e889340f",
+      "licence": "CC-BY-4.0",
+      "how": "Converted by tools/mesh-pack/convert.py: decimated, textures and UVs removed, surfaces grouped into two roles."
+    },
+    {
+      "path": "apps/web/src/workspace/three/assets/carton.glb",
+      "notice": "NVIDIA SimReady Assets — 3D models",
+      "source": "https://huggingface.co/datasets/nvidia/simready-assets",
+      "asset": "box_cardboard_a01",
+      "revision": "f62cf2a912bab5c01111dc44f18edb72e889340f",
+      "licence": "CC-BY-4.0",
+      "how": "Converted by tools/mesh-pack/convert.py: decimated, textures and UVs removed, surfaces grouped into two roles."
+    },
+    {
+      "path": "apps/web/src/workspace/three/assets/pallet.glb",
+      "notice": "NVIDIA SimReady Assets — 3D models",
+      "source": "https://huggingface.co/datasets/nvidia/simready-assets",
+      "asset": "pallet_block_a01",
+      "revision": "f62cf2a912bab5c01111dc44f18edb72e889340f",
+      "licence": "CC-BY-4.0",
+      "how": "Converted by tools/mesh-pack/convert.py: decimated, textures and UVs removed, surfaces grouped into two roles."
+    },
+    {
+      "path": "apps/web/src/workspace/three/assets/forklift.glb",
+      "notice": "NVIDIA SimReady Assets — 3D models",
+      "source": "https://huggingface.co/datasets/nvidia/simready-assets",
+      "asset": "vehicle_forklift_orange_a01",
+      "revision": "f62cf2a912bab5c01111dc44f18edb72e889340f",
+      "licence": "CC-BY-4.0",
+      "how": "Converted by tools/mesh-pack/convert.py: decimated, textures (and their decals) and UVs removed, surfaces grouped into two roles."
+    }
+  ]
+}
