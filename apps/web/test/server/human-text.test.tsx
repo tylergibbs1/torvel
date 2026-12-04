@@ -1,6 +1,14 @@
 import { diffProjects } from "@torvel/commands";
 import { DIFF_COLLECTIONS } from "@torvel/commands/wire";
-import { Layout, Project, Table, ViewerParameter } from "@torvel/contracts";
+import {
+  Dashboard,
+  Dataset,
+  Layout,
+  Project,
+  Statistic,
+  Table,
+  ViewerParameter,
+} from "@torvel/contracts";
 import { loadSample } from "@torvel/fixtures";
 import { TooltipProvider } from "@torvel/ui";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -170,7 +178,19 @@ describe("model words on screen, never ids", () => {
     const full = {
       project: {
         ...sample.project,
-        model: { ...sample.project.model, tables: [rates] },
+        model: {
+          ...sample.project.model,
+          tables: [rates],
+          datasets: [Dataset.parse({ id: "queue", name: "Queue", expr: 'contents("q_raw")' })],
+          statistics: [Statistic.parse({ kind: "level", id: "wip", name: "WIP", value: "wip()" })],
+        },
+        dashboards: [
+          Dashboard.parse({
+            id: "main",
+            name: "Main",
+            items: [{ id: "queue", chart: { kind: "timePlot", datasets: ["queue"] } }],
+          }),
+        ],
         viewerParameters: [
           ViewerParameter.parse({
             id: "operators",

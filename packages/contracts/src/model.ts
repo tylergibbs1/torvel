@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Dataset, MAX_OBSERVERS, Statistic } from "./analysis.ts";
 import { Table } from "./data/table.ts";
 import {
   AssumptionId,
@@ -157,6 +158,10 @@ export const Model = z
     assumptions: z.array(Assumption).default([]),
     /** Typed data tables; absent rather than empty, so models without tables keep their hash. */
     tables: z.array(Table).optional(),
+    /** Time series a run records (docs/simulation-semantics.md); absent rather than empty, like tables. */
+    datasets: z.array(Dataset).max(MAX_OBSERVERS).optional(),
+    /** User tallies and time-weighted levels; absent rather than empty. */
+    statistics: z.array(Statistic).max(MAX_OBSERVERS).optional(),
   })
   .strict();
 export type Model = z.infer<typeof Model>;

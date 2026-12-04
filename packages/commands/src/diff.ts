@@ -10,8 +10,11 @@ export const DIFF_COLLECTIONS = [
   "schedules",
   "assumptions",
   "tables",
+  "datasets",
+  "statistics",
   "scenarios",
   "viewerParameters",
+  "dashboards",
   "layout",
   "dynamics",
 ] as const;
@@ -89,6 +92,7 @@ export function diffProjects(before: ProjectFiles, after: ProjectFiles): Semanti
     model: "objects",
     scenarios: "scenarios",
     viewerParameters: "viewerParameters",
+    dashboards: "dashboards",
   };
   void where;
   const projectFields = (p: typeof a) =>
@@ -120,6 +124,8 @@ export function diffProjects(before: ProjectFiles, after: ProjectFiles): Semanti
     schedules: byId(m.schedules),
     assumptions: byId(m.assumptions),
     tables: byId(m.tables ?? []),
+    datasets: byId(m.datasets ?? []),
+    statistics: byId(m.statistics ?? []),
   });
   const mb = items(b.model);
   const ma = items(a.model);
@@ -134,6 +140,7 @@ export function diffProjects(before: ProjectFiles, after: ProjectFiles): Semanti
         byId(b.viewerParameters ?? []),
         byId(a.viewerParameters ?? []),
       ),
+      ...diffKeyed("dashboards", byId(b.dashboards ?? []), byId(a.dashboards ?? [])),
       ...diffKeyed("layout", layoutItems(before), layoutItems(after)),
       ...diffKeyed("dynamics", dynamicsItems(before), dynamicsItems(after)),
     ],
@@ -209,6 +216,9 @@ const CONTENTS: Readonly<Record<DiffCollection, (record: Json0, model?: DiffMode
     isObj(r) && Array.isArray(r.rows) && Array.isArray(r.columns)
       ? [`${r.columns.length} columns`, `${r.rows.length} rows`]
       : [],
+  datasets: fieldsOf([]),
+  statistics: fieldsOf([]),
+  dashboards: (r) => (isObj(r) && Array.isArray(r.items) ? [`${r.items.length} charts`] : []),
   scenarios: (r, model) => [
     ...(isObj(r) && Array.isArray(r.patches) ? r.patches : []).flatMap(
       (p) => patchLine(p, model) ?? [],
@@ -228,8 +238,11 @@ const SINGULAR: Readonly<Record<DiffCollection, string>> = {
   schedules: "schedule",
   assumptions: "assumption",
   tables: "table",
+  datasets: "dataset",
+  statistics: "statistic",
   scenarios: "scenario",
   viewerParameters: "viewer parameter",
+  dashboards: "dashboard",
   layout: "layout",
   dynamics: "dynamics part",
 };

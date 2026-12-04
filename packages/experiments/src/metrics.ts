@@ -12,6 +12,8 @@ import {
   STATION_STATES,
   type StationState,
   type SystemMetric,
+  statisticHas,
+  statisticValue,
   type ValidationIssue,
 } from "@torvel/contracts";
 
@@ -77,6 +79,10 @@ export function readMetric(result: ReplicationResult, ref: MetricRef): number | 
       const t = result.entityTypes[ref.entityTypeId];
       return t === undefined ? null : ENTITY_TYPE[ref.metric](t);
     }
+    case "statistic": {
+      const s = result.statistics?.[ref.statisticId];
+      return s === undefined ? null : statisticValue(s, ref.metric);
+    }
   }
 }
 
@@ -112,6 +118,11 @@ export function checkMetricRefs(model: Model, refs: readonly MetricRef[]): Valid
       if (!model.entityTypes.some((t) => t.id === ref.entityTypeId)) {
         fail(`Metric refers to unknown entity type "${ref.entityTypeId}"`);
       }
+    } else if (ref.scope === "statistic") {
+      const s = model.statistics?.find((x) => x.id === ref.statisticId);
+      if (s === undefined) fail(`Metric refers to unknown statistic "${ref.statisticId}"`);
+      else if (!statisticHas(s.kind, ref.metric))
+        fail(`A ${s.kind} statistic has no "${ref.metric}" (statistic "${s.id}")`);
     }
   }
   return issues;

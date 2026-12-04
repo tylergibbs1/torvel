@@ -1,3 +1,4 @@
+import { STATISTIC_METRICS, StatisticId, type StatisticMetric } from "./analysis.ts";
 import {
   ENTITY_TYPE_METRICS,
   type MetricRef,
@@ -16,9 +17,10 @@ export type EntityTypeMetric = (typeof ENTITY_TYPE_METRICS)[number];
 /**
  * What a metric measures, which fixes its unit and display precision:
  * `count` entities counted, `level` a time-weighted number of entities,
- * `rate` entities per hour, `duration` seconds, `ratio` a 0..1 fraction.
+ * `rate` entities per hour, `duration` seconds, `ratio` a 0..1 fraction, `value` a user
+ * statistic's own number (seconds when its expression is a duration).
  */
-export type MetricQuantity = "count" | "level" | "rate" | "duration" | "ratio";
+export type MetricQuantity = "count" | "level" | "rate" | "duration" | "ratio" | "value";
 
 export interface MetricInfo {
   readonly label: string;
@@ -63,6 +65,15 @@ export const ENTITY_TYPE_METRIC_INFO = {
   unfinished: { label: "Unfinished", quantity: "count" },
 } as const satisfies Record<EntityTypeMetric, MetricInfo>;
 
+const STATISTIC_METRIC_INFO = {
+  count: { label: "Count", quantity: "count" },
+  sum: { label: "Sum", quantity: "value" },
+  mean: { label: "Mean", quantity: "value" },
+  min: { label: "Minimum", quantity: "value" },
+  max: { label: "Maximum", quantity: "value" },
+  final: { label: "Final value", quantity: "value" },
+} as const satisfies Record<StatisticMetric, MetricInfo>;
+
 export function objectMetricApplies(kind: ObjectKind, metric: ObjectMetric): boolean {
   return (OBJECT_METRICS_BY_KIND[kind] as readonly ObjectMetric[]).includes(metric);
 }
@@ -75,6 +86,8 @@ export function metricInfo(ref: MetricRef): MetricInfo {
       return OBJECT_METRIC_INFO[ref.metric];
     case "entityType":
       return ENTITY_TYPE_METRIC_INFO[ref.metric];
+    case "statistic":
+      return STATISTIC_METRIC_INFO[ref.metric];
   }
 }
 
@@ -100,6 +113,10 @@ export function parseMetricKey(key: string): MetricRef | null {
   if (scope === "entityType" && isOneOf(ENTITY_TYPE_METRICS, metric)) {
     const entityTypeId = EntityTypeId.safeParse(id);
     return entityTypeId.success ? { scope, entityTypeId: entityTypeId.data, metric } : null;
+  }
+  if (scope === "statistic" && isOneOf(STATISTIC_METRICS, metric)) {
+    const statisticId = StatisticId.safeParse(id);
+    return statisticId.success ? { scope, statisticId: statisticId.data, metric } : null;
   }
   return null;
 }

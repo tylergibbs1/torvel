@@ -38,6 +38,8 @@ export type EngineExpr =
     }
   | { readonly op: "math"; readonly fn: MathFn; readonly args: readonly EngineExpr[] }
   | { readonly op: "draw"; readonly fn: DrawFn; readonly args: readonly EngineExpr[] }
+  /** A reading of the running model (datasets and statistics only; see `Probe`). */
+  | { readonly op: "probe"; readonly probe: Probe }
   | {
       readonly op: "lookup";
       /** Value column by key; the first row with a key wins. */
@@ -45,6 +47,28 @@ export type EngineExpr =
       readonly key: EngineExpr;
       readonly fallback: EngineExpr | null;
     };
+
+/** Where a probe reads: a flow object or a resource pool, by index. */
+export type ProbeTarget =
+  | { readonly kind: "node"; readonly index: number }
+  | { readonly kind: "pool"; readonly index: number };
+
+/**
+ * A state function of an observer field: entities in the system, completions and arrivals in the
+ * observation window, an object's contents (units in use for a pool), entries and exits in the
+ * window, or its state as text.
+ */
+export type Probe =
+  | { readonly kind: "wip" | "completed" | "arrivals" }
+  | {
+      readonly kind: "contents" | "entered" | "exited" | "state";
+      readonly target: ProbeTarget;
+    };
+
+/** Reads probes from a running simulation. */
+export interface ProbeReader {
+  read(probe: Probe): number | string;
+}
 
 export const MATH_FNS = [
   "min",
@@ -77,6 +101,8 @@ export interface ExprEnv {
   readonly entity: Entity | null;
   readonly now: number;
   readonly rng: Pcg32;
+  /** The running model, for observer fields; absent elsewhere, where no probe compiles. */
+  readonly probes?: ProbeReader;
 }
 
 /** An attribute the entity's type lacks, or a lookup key the table lacks with no default. */
@@ -263,6 +289,8 @@ export function evaluate(e: EngineExpr, env: ExprEnv, where: string): ExprValue 
       }
       return e.op === "math" ? math(e.fn, args) : draw(e.fn, args, env, where);
     }
+    case "probe":
+      return env.probes === undefined ? MISSING : env.probes.read(e.probe);
     case "lookup": {
       const key = evaluate(e.key, env, where);
       if (key === MISSING) return key;

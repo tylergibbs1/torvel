@@ -30,6 +30,9 @@ export {
   MATH_FNS,
   type MathFn,
   MISSING,
+  type Probe,
+  type ProbeReader,
+  type ProbeTarget,
 } from "./expr/index.ts";
 export { EventHeap, type HeapEvent } from "./heap.ts";
 export {
@@ -72,4 +75,10 @@ export {
   type SimulationOptions,
 } from "./simulation.ts";
 export { SketchRecorder } from "./sketch-recorder.ts";
+export type {
+  EngineDataset,
+  EngineObservers,
+  EngineStatistic,
+  ObserverUnit,
+} from "./stats-observers.ts";
 export { ENGINE_VERSION } from "./version.ts";

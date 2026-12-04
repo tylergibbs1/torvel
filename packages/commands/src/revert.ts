@@ -44,10 +44,16 @@ function current(files: ProjectFiles, e: DiffEntry): unknown {
       return find(p.model.assumptions);
     case "tables":
       return find(p.model.tables ?? []);
+    case "datasets":
+      return find(p.model.datasets ?? []);
+    case "statistics":
+      return find(p.model.statistics ?? []);
     case "scenarios":
       return find(p.scenarios);
     case "viewerParameters":
       return find(p.viewerParameters ?? []);
+    case "dashboards":
+      return find(p.dashboards ?? []);
     case "layout":
       if (e.id === "editor") return files.layout.editor;
       if (markupEntryId(e.id)) return new Map(markupEntries(files.layout)).get(e.id);
@@ -91,6 +97,19 @@ function setEntry(files: ProjectFiles, e: DiffEntry, value: unknown): ProjectFil
       return model({ assumptions: put(m.assumptions, e.id, value) });
     case "tables":
       return model({ tables: put(m.tables ?? [], e.id, value) });
+    case "datasets":
+    case "statistics": {
+      const { [e.collection]: list = [], ...rest } = m;
+      const next = put<{ id: string }>(list, e.id, value);
+      // None left: the field goes, so the model hashes as it did before any were added.
+      return {
+        ...files,
+        project: {
+          ...p,
+          model: (next.length === 0 ? rest : { ...rest, [e.collection]: next }) as typeof m,
+        },
+      };
+    }
     case "scenarios":
       return { ...files, project: { ...p, scenarios: put(p.scenarios, e.id, value) } };
     case "viewerParameters": {
@@ -98,6 +117,11 @@ function setEntry(files: ProjectFiles, e: DiffEntry, value: unknown): ProjectFil
       const next = put(list, e.id, value);
       // None left: the field goes, so the saved project.json is as it was before any were set.
       return { ...files, project: next.length === 0 ? rest : { ...rest, viewerParameters: next } };
+    }
+    case "dashboards": {
+      const { dashboards: list = [], ...rest } = p;
+      const next = put(list, e.id, value);
+      return { ...files, project: next.length === 0 ? rest : { ...rest, dashboards: next } };
     }
     case "layout": {
       const l = files.layout;

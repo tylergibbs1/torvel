@@ -1,4 +1,10 @@
-import type { LayoutInput, ProjectInput, StationState, TraceKind } from "@torvel/contracts";
+import type {
+  LayoutInput,
+  ProjectInput,
+  StationState,
+  StatisticResult,
+  TraceKind,
+} from "@torvel/contracts";
 import type { Provenance, Tolerance } from "./oracle/equivalence.ts";
 
 export interface ObjectExpectation {
@@ -35,6 +41,19 @@ export interface DeterministicExpectation {
   readonly entityTypes?: Readonly<
     Record<string, { completed?: number; meanCycleSeconds?: number; unfinished?: number }>
   >;
+  /** Dataset points and final value, exactly (seconds). */
+  readonly datasets?: Readonly<
+    Record<
+      string,
+      {
+        readonly timesSeconds: readonly number[];
+        readonly values: readonly number[];
+        readonly final: number;
+      }
+    >
+  >;
+  /** User statistics over the window, each value to 1e-6. */
+  readonly statistics?: Readonly<Record<string, StatisticResult>>;
   /** Exact trace, filtered to `kinds`. Requires a bounded trace in run settings. */
   readonly trace?: { readonly kinds: readonly TraceKind[]; readonly rows: readonly TraceRow[] };
 }

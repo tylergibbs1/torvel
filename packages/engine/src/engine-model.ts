@@ -1,6 +1,7 @@
 import type { AttributeValue, EntityTypeId, ObjectId } from "@torvel/contracts";
 import type { EngineNode } from "./nodes/index.ts";
 import type { TickDistribution } from "./sampling.ts";
+import type { EngineObservers } from "./stats-observers.ts";
 
 export type { EngineNode } from "./nodes/index.ts";
 export type {
@@ -23,6 +24,8 @@ export interface EngineModel {
   readonly nodes: readonly EngineNode[];
   readonly pools: readonly EnginePool[];
   readonly schedules: readonly EngineSchedule[];
+  /** Datasets and user statistics; absent when the model defines none. */
+  readonly observers?: EngineObservers;
 }
 
 export interface EngineEntityType {

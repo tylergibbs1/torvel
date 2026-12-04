@@ -76,17 +76,29 @@ Functions (the table is closed; an unknown name is an error with the nearest kno
 | `erlang(k, mean)`                           | `k` a whole number from 1 to 1,000; `mean` number or duration; the type of `mean`                                    |
 | `lookup("table", "key", key, "value"[, d])` | table and column names written as text; `key` has the key column's type; result and `d` have the value column's type |
 
+State functions read the running model. Only datasets and statistics may use them (elsewhere they are an error), and those fields may not draw random numbers, so observing never changes a run:
+
+| Function                        | Result                                                                                                                           |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `wip()`                         | entities in the system now, a number                                                                                             |
+| `completed()`, `arrivals()`     | entities completed and arrived in the observation window, numbers                                                                |
+| `contents("id")`                | entities inside object `id` now; for a resource pool, units in use                                                               |
+| `entered("id")`, `exited("id")` | entities that entered and left flow object `id` in the observation window                                                        |
+| `state("id")`                   | the object's state as text: `"busy"`, `"idle"`, `"blocked"`, `"starved"`, `"down"`, `"offShift"`, `"setup"`, `"waitingResource"` |
+
 Table columns read as: number columns as numbers, duration columns as durations, and text, enum and object columns as text.
 
 ### Fields
 
 Each field says which types it takes and whether there is an entity (only fields evaluated for an entity may name attributes):
 
-| Field                                   | Takes                                    | Entity |
-| --------------------------------------- | ---------------------------------------- | ------ |
-| router condition case (`when`)          | condition                                | yes    |
-| Assign or source value (`expression`)   | the attribute's type                     | yes    |
-| Delay `duration`, Service `processTime` | number (in the field's unit) or duration | yes    |
+| Field                                   | Takes                                                                        | Entity |
+| --------------------------------------- | ---------------------------------------------------------------------------- | ------ |
+| router condition case (`when`)          | condition                                                                    | yes    |
+| Assign or source value (`expression`)   | the attribute's type                                                         | yes    |
+| Delay `duration`, Service `processTime` | number (in the field's unit) or duration                                     | yes    |
+| dataset `expr`, level statistic `value` | number, duration or condition; state functions, no draws                     | no     |
+| tally statistic `value` and `when`      | number, duration or condition (`when`: condition); state functions, no draws | yes    |
 
 ### Statechart conditions
 

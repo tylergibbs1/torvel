@@ -19,6 +19,7 @@ import { type Lowering, lowerExpression, lowerTiming } from "./expr/lower.ts";
 import { type FleetRoutes, resolveFleetRoutes } from "./fleet/routes.ts";
 import { flowGraph } from "./graph.ts";
 import { hashModel } from "./hash.ts";
+import { compileObservers } from "./observers.ts";
 import { applyScenario } from "./scenario.ts";
 import { sha256Hex } from "./sha256.ts";
 import {
@@ -163,8 +164,10 @@ function toEngineModel(
     }),
   };
   const nodes = flow.map((o) => compileNode(o, cx));
+  const observers = compileObservers(model, lowering, node, (id) => poolIndex.get(id));
 
   return {
+    ...(observers === undefined ? {} : { observers }),
     entityTypes,
     nodes,
     pools: pools.map((p) => ({

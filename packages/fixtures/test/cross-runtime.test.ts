@@ -394,3 +394,32 @@ it("storage and lifting reproduce their golden", () => {
     "cb65e5b0d58a2aae8cbb4ff19a338d157b0d781d9359cfaa1b6dc59ec30d2ba4",
   );
 });
+
+// Wave 4: datasets and user statistics on the expression-draws line, seed 42. Observers read
+// state after events and divide by time, so a runtime that orders or rounds differently changes
+// this hash; without them the run is the one pinned above (packages/fixtures/test/observers.test.ts).
+it("observers on the expression-draws line reproduce their golden", () => {
+  const base = Project.parse(STOCHASTIC_EXPRESSIONS);
+  const project = Project.parse({
+    ...base,
+    model: {
+      ...base.model,
+      datasets: [
+        { id: "queue", name: "Queue", expr: 'contents("q")', maxPoints: 200 },
+        {
+          id: "busy",
+          name: "Station busy",
+          expr: 'state("p") = "busy"',
+          sample: { kind: "interval", every: { value: 5, unit: "min" } },
+        },
+      ],
+      statistics: [
+        { kind: "level", id: "wip", name: "WIP", value: 'wip() + 0.5 * contents("q")' },
+        { kind: "tally", id: "heavy_w", name: "Heavy weight", at: "heavy", value: "w" },
+      ],
+    },
+  });
+  expect(goldenHash(project)).toBe(
+    "e42f1bc233e4492ed4f2308f980df2ee96dfefd223f4d35ba8b41cd608d95983",
+  );
+});

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { STATISTIC_METRICS, StatisticId } from "./analysis.ts";
 import { EntityTypeId, ObjectId, ScenarioId, ScenarioRef } from "./ids.ts";
 import type { StationState } from "./metrics.ts";
 import { ParameterPatch } from "./scenario.ts";
@@ -79,8 +80,18 @@ export const MetricRef = z
         metric: registryNames(ENTITY_TYPE_METRICS),
       })
       .strict(),
+    z
+      .object({
+        scope: z.literal("statistic"),
+        statisticId: StatisticId,
+        // A fixed list, not a registry: every statistic offers some of these six.
+        metric: z.enum(STATISTIC_METRICS),
+      })
+      .strict(),
   ])
-  .meta({ id: "MetricRef" });
+  // Its scopes grow with the product (statistics joined in Wave 4): the core MCP listing points
+  // at the full schema instead of inlining every shape (apps/mcp/src/core-schema.ts).
+  .meta({ id: "MetricRef", "x-registry": true });
 export type MetricRef = z.infer<typeof MetricRef>;
 
 /** Stable column name of a metric, e.g. `object.proc_cutting.utilizationCalendar`. */
@@ -92,6 +103,8 @@ export function metricKey(ref: MetricRef): string {
       return `object.${ref.objectId}.${ref.metric}`;
     case "entityType":
       return `entityType.${ref.entityTypeId}.${ref.metric}`;
+    case "statistic":
+      return `statistic.${ref.statisticId}.${ref.metric}`;
   }
 }
 
