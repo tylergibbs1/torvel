@@ -290,6 +290,9 @@ const LIVE_METRICS: KindTable<Block, ReactNode> = {
   bulkDrain: fluid,
   filler: fluid,
   discharger: fluid,
+  railYard: () => null,
+  train: (block) => <QueueMetrics id={block.id} />,
+  railTransport: (block) => <QueueMetrics id={block.id} />,
 };
 
 function LiveMetrics({ block }: { block: Block }) {
@@ -466,6 +469,9 @@ const SUMMARY: KindTable<Block, string> = {
       : t("node.upTo", { rate: quantityText(block.spec.rate) }),
   filler: (block) => t("node.fills", { amount: quantityText(block.spec.amount) }),
   discharger: (block) => t("node.discharges", { product: block.spec.product }),
+  railYard: (block) => t("node.tracks", { count: block.tracks.length }),
+  train: (block) => t("node.cars", { count: block.cars.reduce((n, c) => n + c.count, 0) }),
+  railTransport: (block) => (block.yard === null ? t("node.noYard") : t("node.byTrain")),
 };
 
 const quantityText = (q: { value: number; unit: string }) => `${trimmed(q.value)} ${q.unit}`;

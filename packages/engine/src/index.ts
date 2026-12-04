@@ -51,6 +51,7 @@ export {
 export { METRIC_DEFINITIONS } from "./metric-definitions.ts";
 export type { EngineFleetRoute, EngineStretch, EngineZoneSpan } from "./nodes/fleet/index.ts";
 export { asksPolicy } from "./nodes/index.ts";
+export type { EngineTrainStep } from "./nodes/rail/index.ts";
 export { type Aisles, aisleDistance, type Stop, tourLength } from "./nodes/storage/index.ts";
 export { normalQuantile } from "./normal-quantile.ts";
 export { fnv1a64, Pcg32, RNG_ALGORITHM, substream } from "./rng.ts";

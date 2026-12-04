@@ -48,6 +48,9 @@ describe("block kind tables", () => {
       bulkDrain: (_b, s) => `drain${s}`,
       filler: (b, s) => `filler ${b.spec.amount.value}${s}`,
       discharger: (b, s) => `discharger ${b.spec.amount.kind}${s}`,
+      railYard: (b, s) => `yard ${b.tracks.length}${s}`,
+      train: (b, s) => `train ${b.cars.length}${s}`,
+      railTransport: (_b, s) => `rail${s}`,
     };
     expect(blocks.map((b) => byKind(table, b, "!"))).toEqual([
       "source interarrival!",
@@ -87,6 +90,9 @@ describe("block kind tables", () => {
       "drain!",
       "filler 100!",
       "discharger fixed!",
+      "yard 2!",
+      "train 1!",
+      "rail!",
       "table source rate!",
     ]);
   });

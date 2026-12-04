@@ -1,6 +1,7 @@
 import {
   type MotionDevices,
   type MotionLog,
+  type MotionRail,
   type MotionWalks,
   type ObjectId,
   TorvelError,
@@ -89,6 +90,12 @@ export class MotionRecorder {
     fromShare: [],
     toShare: [],
     unit: [],
+  };
+
+  /** Train poses and block states, in time order (few: one per run, stop or block change). */
+  private readonly railLog: { poses: MotionRail["poses"]; blocks: MotionRail["blocks"] } = {
+    poses: [],
+    blocks: [],
   };
 
   constructor(objects: readonly ObjectId[], options: MotionOptions) {
@@ -225,6 +232,19 @@ export class MotionRecorder {
     w.toShare[id] = toShare;
   }
 
+  /** A train pose or block state, kept whole: a reader needs every one up to its window. */
+  rail<K extends keyof MotionRail>(kind: K, item: MotionRail[K][number]): void {
+    (this.railLog[kind] as MotionRail[K][number][]).push(item);
+  }
+
+  /** Rail items up to `to`: the state at the window's start follows from the earlier ones. */
+  private railUpTo(to: number): MotionRail {
+    return {
+      poses: this.railLog.poses.filter((p) => p.atMs <= to),
+      blocks: this.railLog.blocks.filter((b) => b.atMs <= to),
+    };
+  }
+
   private place(id: string): number {
     const known = this.placeIndex.get(id);
     if (known !== undefined) return known;
@@ -298,6 +318,7 @@ export class MotionRecorder {
       ...(this.places.length === 0 ? {} : { walks: this.walksIn(from, to) }),
       ...(this.spot === null ? {} : { spot: [] }),
       ...(this.devices.startMs.length === 0 ? {} : { devices: this.devicesIn(from, to) }),
+      ...(this.railLog.poses.length === 0 ? {} : { rail: this.railUpTo(to) }),
     };
     const end = this.firstStartingAtOrAfter(to + 1);
     for (let s = 0; s < end; s++) {

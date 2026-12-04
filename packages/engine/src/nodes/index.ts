@@ -4,6 +4,7 @@ import { DATA_NODES, type DataNode } from "./data/index.ts";
 import { FLEET_NODES, type FleetFamilyNode } from "./fleet/index.ts";
 import { FLUID_NODES, type FluidNode } from "./fluid/index.ts";
 import { PROCESS_NODES, type ProcessNode } from "./process/index.ts";
+import { RAIL_NODES, type RailFamilyNode } from "./rail/index.ts";
 import { RESOURCES_NODES, type ResourcesNode } from "./resources/index.ts";
 import { SPACE_NODES, type SpaceNode } from "./space/index.ts";
 import { STORAGE_NODES, type StorageNode } from "./storage/index.ts";
@@ -20,6 +21,7 @@ export type EngineNode =
   | FleetFamilyNode
   | StorageNode
   | FluidNode
+  | RailFamilyNode
   | DataNode;
 
 /** Builds each kind's runtime node; a node kind without its builder fails to compile. */
@@ -31,6 +33,7 @@ export const BUILD_NODE: NodeBuilders<EngineNode> = {
   ...FLEET_NODES,
   ...STORAGE_NODES,
   ...FLUID_NODES,
+  ...RAIL_NODES,
   ...DATA_NODES,
 };
 

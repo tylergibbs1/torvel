@@ -370,6 +370,33 @@ const TO_BLOCK: KindTable<C.ModelObject, Block, [base: BaseFields, ctx: BlockCon
   bulkDrain: fluidBlock,
   filler: fluidBlock,
   discharger: fluidBlock,
+  railYard: (o, base) => ({
+    ...base,
+    kind: "railYard",
+    nodes: o.nodes,
+    tracks: o.tracks,
+    switches: o.switches,
+  }),
+  train: (o, base) => ({
+    ...base,
+    kind: "train",
+    yard: objectId(o.yard),
+    locomotive: o.locomotive,
+    cars: o.cars,
+    start: o.start,
+    itinerary: o.itinerary,
+    repeat: o.repeat,
+  }),
+  railTransport: (o, base) => ({
+    ...base,
+    kind: "railTransport",
+    yard: objectId(o.yard),
+    loadTrack: o.loadTrack,
+    unloadTrack: o.unloadTrack,
+    capacity: o.capacity,
+    loadTime: o.loadTime ?? null,
+    unloadTime: o.unloadTime ?? null,
+  }),
 };
 
 /** An object's own fields, without the ones every block carries. */

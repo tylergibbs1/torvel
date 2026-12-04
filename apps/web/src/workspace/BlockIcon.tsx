@@ -41,6 +41,9 @@ const BLOCK_ICON: Readonly<Record<BlockKind, IconName>> = {
   bulkDrain: "block-bulk-drain",
   filler: "block-filler",
   discharger: "block-discharger",
+  railYard: "block-rail-yard",
+  train: "block-train",
+  railTransport: "block-rail-transport",
 };
 
 export function BlockIcon({

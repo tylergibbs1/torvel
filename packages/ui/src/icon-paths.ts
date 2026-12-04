@@ -295,6 +295,18 @@ export const ICONS = {
   "block-bulk-drain": { stroke: "M1.5 7.5h5M4.5 5.5l2 2-2 2M7.5 2.5h7l-2 5v6h-2v-6z" },
   "block-filler": { stroke: `M7.5 1.5v4M5.5 3.5l2 2 2-2${rect(2.5, 7.5, 10, 6)}` },
   "block-discharger": { stroke: `${rect(2.5, 2.5, 10, 6)}M7.5 8.5v5M5.5 11.5l2 2 2-2` },
+  // Two tracks and a turnout leaving the lower one for the upper.
+  "block-rail-yard": { stroke: "M1.5 12.5h13M1.5 5.5h13M4.5 12.5l6-7" },
+  // A locomotive on its rail: a long body with a cab window.
+  "block-train": {
+    stroke: `${rect(1.5, 3.5, 13, 7)}M9.5 5.5h3v2h-3zM1.5 13.5h13`,
+    fill: `${dot(4.5, 12)}${dot(11.5, 12)}`,
+  },
+  // An open wagon, and the way it carries its load.
+  "block-rail-transport": {
+    stroke: "M1.5 5.5v5h8v-5M1.5 13.5h9M10.5 5.5h4M12.5 3.5l2 2-2 2",
+    fill: `${dot(3.5, 12)}${dot(7.5, 12)}`,
+  },
   // Movement
   "move-wall": { stroke: "M2.5 13.5v-11h11M2.5 8.5h5" },
   "move-area": { stroke: rect(2.5, 3.5, 11, 9), dash: "M5.5 8h5" },

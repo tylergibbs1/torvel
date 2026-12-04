@@ -432,3 +432,85 @@ it("a fluid network reproduces its golden", () => {
     "f11496544d2a70ad5d7aab1797dfe3818b7a5e39131cfaac53261cacfa418452",
   );
 });
+
+// Wave 13: a rail shuttle with random arrivals. Two trains pass each other on a loop between two
+// switches, load where the line ends and unload at the far end, round and round, for 8 h.
+const RAIL: ProjectInput = {
+  schemaVersion: 1,
+  name: "rail shuttle",
+  model: {
+    entityTypes: [{ id: "part", name: "Part" }],
+    objects: [
+      {
+        kind: "railYard",
+        id: "yard",
+        name: "Yard",
+        nodes: [
+          { id: "dock", x: 0, y: 0 },
+          { id: "w", x: 200, y: 0 },
+          { id: "e", x: 800, y: 0 },
+          { id: "far", x: 1000, y: 0 },
+        ],
+        tracks: [
+          { id: "load", from: "dock", to: "w" },
+          { id: "north", from: "w", to: "e" },
+          { id: "south", from: "w", to: "e", length: { value: 640, unit: "m" } },
+          { id: "unload", from: "e", to: "far" },
+        ],
+        switches: [
+          { node: "w", toe: "load", normal: "north", reverse: "south" },
+          { node: "e", toe: "unload", normal: "north", reverse: "south" },
+        ],
+      },
+      ...["t1", "t2"].map((id, i): NonNullable<ProjectInput["model"]["objects"]>[number] => ({
+        kind: "train",
+        id,
+        name: id,
+        yard: "yard",
+        locomotive: {
+          speed: { value: 12, unit: "m/s" },
+          acceleration: { value: 0.4, unit: "m/s2" },
+          deceleration: { value: 0.8, unit: "m/s2" },
+        },
+        cars: [{ count: 4, capacity: 5 }],
+        start: { track: i === 0 ? "north" : "south", facing: "w" },
+        itinerary: [
+          { kind: "load", transport: "carry", until: "available" },
+          { kind: "move", track: i === 0 ? "north" : "south" },
+          { kind: "unload", transport: "carry" },
+          { kind: "move", track: i === 0 ? "north" : "south" },
+        ],
+        repeat: true,
+      })),
+      {
+        kind: "source",
+        id: "src",
+        name: "Source",
+        entityType: "part",
+        interarrival: exponential(20),
+      },
+      {
+        kind: "railTransport",
+        id: "carry",
+        name: "Carry",
+        yard: "yard",
+        loadTrack: "load",
+        unloadTrack: "unload",
+        loadTime: exponential(4),
+        unloadTime: exponential(3),
+      },
+      { kind: "sink", id: "out", name: "Out" },
+    ],
+    connections: [
+      { id: "c1", from: "src", to: "carry" },
+      { id: "c2", from: "carry", to: "out" },
+    ],
+  },
+  runSettings: { horizon: { value: 8, unit: "h" } },
+};
+
+it("a rail shuttle reproduces its golden", () => {
+  expect(goldenHash(Project.parse(RAIL))).toBe(
+    "e8633385e701cd8d3a47d1c65534e04b5d816f920e7fe2cd8d45b002598f908b",
+  );
+});

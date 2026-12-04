@@ -79,6 +79,9 @@ const DEFAULT_HEIGHT: Readonly<Record<BlockKind, number>> = {
   bulkDrain: 1,
   filler: 2.5,
   discharger: 2,
+  railYard: 0.2,
+  train: 3,
+  railTransport: 1,
 };
 
 /**
@@ -658,6 +661,41 @@ const TO_OBJECT: KindTable<Block, Json | null, [draft: ObjectDraft]> = {
   bulkDrain: fluidObject,
   filler: fluidObject,
   discharger: fluidObject,
+  railYard: (block, { out }) => {
+    out.nodes = block.nodes;
+    out.tracks = block.tracks;
+    out.switches = block.switches;
+    return out;
+  },
+  train: (block, { out, ctx }) => {
+    if (block.yard === null || block.start === null) {
+      ctx.problem(block.id, `${block.name}: choose its yard and start track before saving.`);
+      return null;
+    }
+    out.yard = block.yard;
+    out.locomotive = block.locomotive;
+    out.cars = block.cars;
+    out.start = block.start;
+    out.itinerary = block.itinerary;
+    out.repeat = block.repeat;
+    return out;
+  },
+  railTransport: (block, { out, set, ctx }) => {
+    if (block.yard === null || block.loadTrack === null || block.unloadTrack === null) {
+      ctx.problem(
+        block.id,
+        `${block.name}: choose its yard and its load and unload tracks before saving.`,
+      );
+      return null;
+    }
+    out.yard = block.yard;
+    out.loadTrack = block.loadTrack;
+    out.unloadTrack = block.unloadTrack;
+    out.capacity = block.capacity;
+    set("loadTime", block.loadTime ?? undefined);
+    set("unloadTime", block.unloadTime ?? undefined);
+    return out;
+  },
 };
 
 /** A storage block is the contract's object already: its fields go back as they are. */
