@@ -1,9 +1,9 @@
 import type { ObjectState } from "@torvel/contracts";
-import { type Dispatchable, Phase, type SimContext } from "../context.ts";
-import type { EngineNodeOfKind } from "../engine-model.ts";
-import type { Entity } from "../entity.ts";
-import { FlowNode, holdsNothing } from "./flow-node.ts";
-import type { ShiftListener } from "./schedule.ts";
+import { type Dispatchable, Phase, type SimContext } from "../../context.ts";
+import type { EngineNodeOfKind } from "../../engine-model.ts";
+import type { Entity } from "../../entity.ts";
+import { FlowNode, holdsNothing } from "../flow-node.ts";
+import type { ShiftListener } from "../schedule.ts";
 
 /**
  * Zero-time, zero-capacity barrier. While closed it refuses every offer, which

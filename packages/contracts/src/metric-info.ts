@@ -2,11 +2,12 @@ import {
   ENTITY_TYPE_METRICS,
   type MetricRef,
   OBJECT_METRICS,
-  STATE_FRACTION_METRICS,
   SYSTEM_METRICS,
 } from "./experiment.ts";
 import { EntityTypeId, ObjectId } from "./ids.ts";
-import type { ObjectKind } from "./model.ts";
+import { OBJECT_METRICS_BY_KIND, type ObjectKind } from "./objects/index.ts";
+
+export { OBJECT_METRICS_BY_KIND } from "./objects/index.ts";
 
 export type SystemMetric = (typeof SYSTEM_METRICS)[number];
 export type ObjectMetric = (typeof OBJECT_METRICS)[number];
@@ -61,48 +62,6 @@ export const ENTITY_TYPE_METRIC_INFO = {
   cycleTimeMean: { label: "Cycle time (mean)", quantity: "duration" },
   unfinished: { label: "Unfinished", quantity: "count" },
 } as const satisfies Record<EntityTypeMetric, MetricInfo>;
-
-const FLOW: readonly ObjectMetric[] = ["entered", "exited"];
-const HOLDS: readonly ObjectMetric[] = [...FLOW, "occupancyMean", "occupancyMax"];
-const TIMED: readonly ObjectMetric[] = [...HOLDS, "timeInObjectMean"];
-
-/**
- * Object metrics that mean something for each kind; the engine reports the
- * rest as null or a constant 0 (a sink's occupancy, a router's time inside).
- */
-export const OBJECT_METRICS_BY_KIND = {
-  source: ["exited"],
-  sink: ["entered"],
-  router: FLOW,
-  queue: [...TIMED, "dropped", "timedOut"],
-  processor: [
-    ...TIMED,
-    "utilizationCalendar",
-    "utilizationScheduledAvailable",
-    ...Object.values(STATE_FRACTION_METRICS),
-  ],
-  resourcePool: [
-    "occupancyMean",
-    "occupancyMax",
-    "utilizationCalendar",
-    "utilizationScheduledAvailable",
-    "travelShare",
-  ],
-  batch: HOLDS,
-  split: HOLDS,
-  delay: TIMED,
-  transportLink: TIMED,
-  storage: TIMED,
-  seize: TIMED,
-  release: FLOW,
-  gate: FLOW,
-  match: TIMED,
-  assemble: HOLDS,
-  unbatch: HOLDS,
-  assign: FLOW,
-  measureStart: FLOW,
-  measureEnd: [...FLOW, "measuredMean"],
-} as const satisfies Record<ObjectKind, readonly ObjectMetric[]>;
 
 export function objectMetricApplies(kind: ObjectKind, metric: ObjectMetric): boolean {
   return (OBJECT_METRICS_BY_KIND[kind] as readonly ObjectMetric[]).includes(metric);

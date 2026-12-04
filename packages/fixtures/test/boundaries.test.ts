@@ -19,10 +19,17 @@ const FORBIDDEN: readonly [RegExp, string][] = [
   [/Math\.random/, "use a seeded Pcg32 substream"],
   [/Date\.now|new Date\(|performance\.now/, "simulation code must not read wall-clock time"],
   [/from "node:|require\(/, "no Node-only imports"],
-  [/\bprocess\./, "no process globals"],
+  // Not a module path: the process object family lives in `<package>/src/**/process.ts`.
+  [/(?<!\/)\bprocess\./, "no process globals"],
   [/console\./, "no logging from library code"],
   [/\bTODO\b|\bFIXME\b/, "fix it or file an issue"],
 ];
+
+it("the process-globals pattern catches globals, not module paths", () => {
+  const pattern = FORBIDDEN.find(([, why]) => why === "no process globals")?.[0];
+  expect(pattern?.test("const x = process.env.HOME;")).toBe(true);
+  expect(pattern?.test('import { PROCESS_FAMILY } from "./objects/process.ts";')).toBe(false);
+});
 
 describe.each(["contracts", "engine", "model"])("@torvel/%s boundaries", (pkg) => {
   const files = sources(join(root, pkg, "src"));

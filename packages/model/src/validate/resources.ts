@@ -1,7 +1,16 @@
 import type { Layout, Model, ValidationIssue } from "@torvel/contracts";
-import { error } from "./issues.ts";
-import { travelTicks } from "./ticks.ts";
-import { takersOf, walkDistances } from "./walks.ts";
+import { error } from "../issues.ts";
+import { travelTicks } from "../ticks.ts";
+import { takersOf, walkDistances } from "../walks.ts";
+import type { FamilyDurations } from "./shared.ts";
+
+// Checks of the resources family (packages/contracts/src/objects/resources.ts).
+
+export const RESOURCES_DURATIONS: FamilyDurations<"resources"> = {
+  resourcePool: () => [],
+  seize: () => [],
+  release: () => [],
+};
 
 /**
  * Pools with movement: home exists, and home and every Service and Seize that

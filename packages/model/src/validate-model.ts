@@ -1,19 +1,20 @@
-import {
-  type AttributeValue,
-  type Layout,
-  type Model,
-  type ModelObject,
-  polylineLength,
-  unreachable,
-  type ValidationIssue,
+import type {
+  AttributeValue,
+  Layout,
+  Model,
+  ModelObject,
+  ValidationIssue,
 } from "@torvel/contracts";
-import type { TickDistribution } from "@torvel/engine";
 import { floorBox } from "./floor.ts";
 import { cycles, type FlowGraph, flowGraph, reachableFrom } from "./graph.ts";
 import { error, warning } from "./issues.ts";
-import { type PathLengths, pathLengths, resolveTravel } from "./paths.ts";
-import { distributionTicks, durationTicks, maxTicks, travelTicks } from "./ticks.ts";
-import { movementIssues } from "./validate-movement.ts";
+import { type PathLengths, pathLengths } from "./paths.ts";
+import { durationTicks, maxTicks } from "./ticks.ts";
+import { FAMILY_CHECKS, nodeDurations } from "./validate/index.ts";
+import { routerIssues, timeoutIssues } from "./validate/process.ts";
+import { movementIssues } from "./validate/resources.ts";
+import { label } from "./validate/shared.ts";
+import { pathIssues } from "./validate/space.ts";
 
 /**
  * Semantic checks on a schema-valid model. Errors make the model unrunnable;
@@ -36,7 +37,7 @@ export function validateModel(model: Model, layout?: Layout): ValidationIssue[] 
     ...durationIssues(model, lengths),
     ...zeroDurationCycles(graph, lengths),
     ...scheduleIssues(model),
-    ...(layout ? layoutIssues(model, layout) : []),
+    ...FAMILY_CHECKS.flatMap((check) => check(model, { graph, layout })),
     ...(layout ? overlapIssues(model, layout) : []),
   ];
 }
@@ -293,70 +294,6 @@ function extraOutputs(o: ModelObject): number {
   return o.kind === "queue" && o.timeout?.kind === "divert" ? 1 : 0;
 }
 
-/** A diverting queue's target must be one of its outputs, and not its only one. */
-function timeoutIssues(model: Model, graph: FlowGraph): ValidationIssue[] {
-  const issues: ValidationIssue[] = [];
-  for (const o of model.objects) {
-    if (o.kind !== "queue" || o.timeout?.kind !== "divert") continue;
-    const to = o.timeout.to;
-    const outs = graph.outputs.get(o.id) ?? [];
-    const problem = !outs.includes(to)
-      ? `${label(o)} diverts timed-out entities to "${to}", which is not one of its connected outputs`
-      : outs.length < 2
-        ? `${label(o)} diverts timed-out entities to "${to}", its only output; connect a main output too`
-        : null;
-    if (problem !== null) issues.push(error("invalid_timeout", problem, { objectId: o.id }));
-  }
-  return issues;
-}
-
-function routerIssues(model: Model, graph: FlowGraph): ValidationIssue[] {
-  const issues: ValidationIssue[] = [];
-  for (const o of model.objects) {
-    if (o.kind !== "router") continue;
-    const outs = new Set(graph.outputs.get(o.id) ?? []);
-    const r = o.rule;
-    const targets: string[] =
-      r.kind === "probability"
-        ? r.branches.map((b) => b.to)
-        : r.kind === "byAttribute" || r.kind === "condition"
-          ? [...r.cases.map((c) => c.to), r.default]
-          : r.to;
-    const many = r.kind === "byAttribute" || r.kind === "condition";
-    const unique = many ? [...new Set(targets)] : targets;
-    if (new Set(unique).size !== unique.length) {
-      issues.push(
-        error("invalid_router", `${label(o)} lists the same target more than once`, {
-          objectId: o.id,
-        }),
-      );
-    }
-    for (const t of new Set(targets)) {
-      if (!outs.has(t)) {
-        issues.push(
-          error(
-            "invalid_router",
-            `${label(o)} routes to "${t}", which is not one of its connected outputs`,
-            { objectId: o.id },
-          ),
-        );
-      }
-    }
-    for (const out of outs) {
-      if (!targets.includes(out)) {
-        issues.push(
-          warning(
-            "invalid_router",
-            `${label(o)} is connected to "${out}" but its rule never chooses it`,
-            { objectId: o.id },
-          ),
-        );
-      }
-    }
-  }
-  return issues;
-}
-
 function attributeIssues(model: Model): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const types = new Map(model.entityTypes.map((t) => [t.id as string, t]));
@@ -575,69 +512,6 @@ function entityTypeFlowIssues(model: Model, graph: FlowGraph): ValidationIssue[]
   return issues;
 }
 
-/** Converted duration of every timed parameter, for the checks below. */
-export function nodeDurations(
-  o: ModelObject,
-  lengths: PathLengths,
-): { field: string; ticks: TickDistribution | null }[] {
-  switch (o.kind) {
-    case "source":
-      return [{ field: "interarrival", ticks: distributionTicks(o.interarrival) }];
-    case "processor":
-      return [
-        { field: "processTime", ticks: distributionTicks(o.processTime) },
-        ...(o.downtime
-          ? [
-              {
-                field: "downtime.timeBetweenFailures",
-                ticks: distributionTicks(o.downtime.timeBetweenFailures),
-              },
-              { field: "downtime.timeToRepair", ticks: distributionTicks(o.downtime.timeToRepair) },
-            ]
-          : []),
-      ];
-    case "delay":
-      return [{ field: "duration", ticks: distributionTicks(o.duration) }];
-    case "transportLink": {
-      // A missing path is reported by pathIssues.
-      const travel = resolveTravel(o.travel, lengths);
-      return travel ? [{ field: "travel", ticks: travelTicks(travel) }] : [];
-    }
-    case "storage":
-      return o.dwell ? [{ field: "dwell", ticks: distributionTicks(o.dwell) }] : [];
-    case "queue":
-      return o.timeout
-        ? [{ field: "timeout.after", ticks: distributionTicks(o.timeout.after) }]
-        : [];
-    case "gate": {
-      if (o.control.kind === "schedule") return [];
-      const ticks = durationTicks(o.control.interval);
-      return [
-        {
-          field: "control.interval",
-          ticks: ticks === null ? null : { kind: "constant", ticks },
-        },
-      ];
-    }
-    case "sink":
-    case "resourcePool":
-    case "router":
-    case "batch":
-    case "split":
-    case "seize":
-    case "release":
-    case "match":
-    case "assemble":
-    case "unbatch":
-    case "assign":
-    case "measureStart":
-    case "measureEnd":
-      return [];
-    default:
-      return unreachable(o);
-  }
-}
-
 function durationIssues(model: Model, lengths: PathLengths): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   for (const o of model.objects) {
@@ -753,74 +627,6 @@ function scheduleIssues(model: Model): ValidationIssue[] {
   return issues;
 }
 
-/** Every path a Move To follows exists in the layout and is drawn for that link. */
-function pathIssues(model: Model, layout: Layout | undefined): ValidationIssue[] {
-  const issues: ValidationIssue[] = [];
-  for (const o of model.objects) {
-    if (o.kind !== "transportLink" || o.travel.kind !== "path") continue;
-    const id = o.travel.path;
-    const path = layout?.paths.find((p) => p.id === id);
-    if (!path) {
-      issues.push(
-        error(
-          "missing_path",
-          layout
-            ? `${label(o)} follows path "${id}", which is not in the layout`
-            : `${label(o)} follows path "${id}" but no layout was given`,
-          { objectId: o.id },
-        ),
-      );
-    } else if (path.transportLink !== o.id) {
-      issues.push(
-        error(
-          "missing_path",
-          `${label(o)} follows path "${id}", which is drawn for "${path.transportLink}"`,
-          { objectId: o.id },
-        ),
-      );
-    }
-  }
-  return issues;
-}
-
-function layoutIssues(model: Model, layout: Layout): ValidationIssue[] {
-  const issues: ValidationIssue[] = [];
-  const byId = new Map(model.objects.map((o) => [o.id as string, o]));
-  for (const id of Object.keys(layout.objects)) {
-    if (!byId.has(id))
-      issues.push(
-        warning("layout_mismatch", `Layout places unknown object "${id}"`, { objectId: id }),
-      );
-  }
-  for (const p of layout.paths) {
-    const link = byId.get(p.transportLink);
-    if (link?.kind !== "transportLink") {
-      issues.push(
-        error(
-          "unknown_reference",
-          `Layout path "${p.id}" is bound to "${p.transportLink}", which is not a transport link`,
-          { objectId: p.transportLink },
-        ),
-      );
-      continue;
-    }
-    if (link.travel.kind !== "distance") continue;
-    const modelMetres =
-      link.travel.distance.value * (link.travel.distance.unit === "mm" ? 0.001 : 1);
-    const drawn = polylineLength(p.points);
-    if (Math.abs(drawn - modelMetres) > 0.01 * modelMetres) {
-      issues.push(
-        warning(
-          "layout_mismatch",
-          `Path "${p.id}" is ${drawn.toFixed(2)} m long but ${label(link)} uses ${modelMetres.toFixed(2)} m; travel time follows the model value`,
-          { objectId: link.id },
-        ),
-      );
-    }
-  }
-  return issues;
-}
-
 /** Overlaps thinner than this (1 mm) are contact, not a clash. */
 const CONTACT_M = 0.001;
 
@@ -854,8 +660,4 @@ function overlapIssues(model: Model, layout: Layout): ValidationIssue[] {
     }
   });
   return issues;
-}
-
-function label(o: ModelObject): string {
-  return `${o.kind} "${o.id}"`;
 }

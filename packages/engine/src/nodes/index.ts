@@ -1,0 +1,17 @@
+import type { NodeBuilders } from "./build.ts";
+import { PROCESS_NODES, type ProcessNode } from "./process/index.ts";
+import { RESOURCES_NODES, type ResourcesNode } from "./resources/index.ts";
+import { SPACE_NODES, type SpaceNode } from "./space/index.ts";
+
+// The engine's node families, one folder each, named as in packages/contracts/src/objects.
+// A family adds its folder, its node type to the union and its builders to the table.
+
+/** Every flow node the engine runs. */
+export type EngineNode = ProcessNode | ResourcesNode | SpaceNode;
+
+/** Builds each kind's runtime node; a node kind without its builder fails to compile. */
+export const BUILD_NODE: NodeBuilders<EngineNode> = {
+  ...PROCESS_NODES,
+  ...RESOURCES_NODES,
+  ...SPACE_NODES,
+};

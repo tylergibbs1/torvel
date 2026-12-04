@@ -1,12 +1,12 @@
 import type { ObjectState } from "@torvel/contracts";
-import { type EntityView, Phase, type SimContext, type SimEvent } from "../context.ts";
-import { Deque } from "../deque.ts";
-import type { EngineNodeOfKind, EngineQueueDiscipline } from "../engine-model.ts";
-import type { Entity } from "../entity.ts";
-import { rankOf } from "../priority.ts";
-import type { Pcg32 } from "../rng.ts";
-import { sampleTicks } from "../sampling.ts";
-import { FlowNode, finiteOrNull } from "./flow-node.ts";
+import { type EntityView, Phase, type SimContext, type SimEvent } from "../../context.ts";
+import { Deque } from "../../deque.ts";
+import type { EngineNodeOfKind, EngineQueueDiscipline } from "../../engine-model.ts";
+import type { Entity } from "../../entity.ts";
+import { rankOf } from "../../priority.ts";
+import type { Pcg32 } from "../../rng.ts";
+import { sampleTicks } from "../../sampling.ts";
+import { FlowNode, finiteOrNull } from "../flow-node.ts";
 
 /** Waiting entities in release order: `head` is the next to leave. */
 interface Line extends Iterable<Entity> {

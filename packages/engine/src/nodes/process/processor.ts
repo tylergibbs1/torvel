@@ -1,18 +1,18 @@
 import { type ObjectMetrics, STATION_STATES, type StationState } from "@torvel/contracts";
-import { type EntityView, Phase, type SimContext, type SimEvent } from "../context.ts";
-import { Deque } from "../deque.ts";
-import type { EngineNodeOfKind } from "../engine-model.ts";
-import type { Entity } from "../entity.ts";
-import { rankOf } from "../priority.ts";
-import type { Pcg32 } from "../rng.ts";
-import { sampleTicks } from "../sampling.ts";
-import { StateClock, TimeWeighted } from "../stats.ts";
-import { type FailureHost, FailureProcess, type StopCause } from "./downtime.ts";
-import { FlowNode, MS_TO_S } from "./flow-node.ts";
-import type { PoolRuntime } from "./pool.ts";
-import type { Claimant, Lease, ResourceArbiter, ResourceClaim } from "./resource-arbiter.ts";
-import type { ShiftListener } from "./schedule.ts";
-import { UnitCapacity } from "./unit-capacity.ts";
+import { type EntityView, Phase, type SimContext, type SimEvent } from "../../context.ts";
+import { Deque } from "../../deque.ts";
+import type { EngineNodeOfKind } from "../../engine-model.ts";
+import type { Entity } from "../../entity.ts";
+import { rankOf } from "../../priority.ts";
+import type { Pcg32 } from "../../rng.ts";
+import { sampleTicks } from "../../sampling.ts";
+import { StateClock, TimeWeighted } from "../../stats.ts";
+import { type FailureHost, FailureProcess, type StopCause } from "../downtime.ts";
+import { FlowNode, MS_TO_S } from "../flow-node.ts";
+import type { PoolRuntime } from "../pool.ts";
+import type { Claimant, Lease, ResourceArbiter, ResourceClaim } from "../resource-arbiter.ts";
+import type { ShiftListener } from "../schedule.ts";
+import { UnitCapacity } from "../unit-capacity.ts";
 
 /** `setup`: changeover ticks to run once the units have arrived, before `total` of processing. */
 type Working = {
