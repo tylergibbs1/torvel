@@ -98,6 +98,8 @@ export interface FormField<K extends BlockKind> {
 /** A feature switched on and off from the section header (Downtime). */
 export interface SectionToggleSpec<K extends BlockKind> {
   fromModel(block: BlockOfKind<K>): boolean;
+  /** What the section says while off, so it reads like every other section when opened. */
+  off(): string;
   toCommand(on: boolean, block: BlockOfKind<K>): BlockPatch<K>;
 }
 
@@ -311,10 +313,11 @@ export const FORMS: FormRegistry = {
         processor({
           id: "queueCapacity",
           label: () => t("props.queueCapacity"),
+          // 0 is the one value whose meaning is not obvious from the number.
           hint: (b) =>
             b.queueCapacity.kind === "finite" && b.queueCapacity.value === 0
               ? t("props.noWaitingRoom")
-              : t("props.queueCapacityHint"),
+              : undefined,
           control: bounded({ unit: "unit.entities", min: 0 }),
           fromModel: (b) => b.queueCapacity,
           toCommand: (queueCapacity) => ({ queueCapacity }),
@@ -351,6 +354,7 @@ export const FORMS: FormRegistry = {
       title: () => t("props.downtime"),
       toggle: {
         fromModel: (b) => b.downtime !== null,
+        off: () => t("props.downtimeOff"),
         toCommand: (on) => ({ downtime: on ? { mtbf: DEFAULT_MTBF, mttr: DEFAULT_MTTR } : null }),
       },
       fields: [

@@ -1,6 +1,5 @@
 import { useFrame, useThree } from "@react-three/fiber";
-import { cx, FloatingCard, IconButton, StatusDot, Tooltip } from "@torvel/ui";
-import { Copy, Focus, Trash2, Workflow } from "lucide-react";
+import { cx, FloatingCard, Icon, IconButton, StatusDot, Tooltip } from "@torvel/ui";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
 import { BLOCK_LABEL, type ModelDocument } from "../../data/types.ts";
@@ -300,18 +299,22 @@ function PopoverBody({
       <div className="mt-2 flex items-center gap-0.5 border-t border-line pt-1.5">
         <PopoverButton
           label={t("cmd.camera.frameSelection")}
-          icon={<Focus />}
+          icon={<Icon name="focus" />}
           onClick={() => cameraCommands.emit({ type: "frame-ids", ids: [id] })}
         />
         <PopoverButton
           label={t("spatial.showProcess")}
-          icon={<Workflow />}
+          icon={<Icon name="flowchart" />}
           onClick={() => useUi.getState().setTab("process")}
         />
-        <PopoverButton label={duplicate.label} icon={<Copy />} onClick={duplicate.run} />
+        <PopoverButton
+          label={duplicate.label}
+          icon={<Icon name="copy" />}
+          onClick={duplicate.run}
+        />
         <PopoverButton
           label={remove.label}
-          icon={<Trash2 />}
+          icon={<Icon name="trash" />}
           className="ml-auto hover:text-danger"
           onClick={remove.run}
         />

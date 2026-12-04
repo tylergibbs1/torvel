@@ -1,19 +1,4 @@
-import {
-  Box,
-  Columns2,
-  Crosshair,
-  Focus,
-  Gauge,
-  type LucideIcon,
-  Map as MapIcon,
-  RotateCcw,
-  RotateCw,
-  ScanEye,
-  SquareDashedMousePointer,
-  Tags,
-  ZoomIn,
-  ZoomOut,
-} from "lucide-react";
+import type { IconName } from "@torvel/ui";
 import { t } from "../../locales/t.ts";
 import { useViewLayout, visiblePanes } from "../../state/view-layout.ts";
 import type { CommandId } from "../keymap.ts";
@@ -25,7 +10,7 @@ type Enabled = { ok: true } | { ok: false; reason: string };
 export interface SpatialCommand {
   id: CommandId;
   label: string;
-  icon: LucideIcon;
+  icon: IconName;
   scope: "ui";
   enabled: Enabled;
   checked?: boolean;
@@ -68,7 +53,7 @@ export function spatialCommands(ctx: SpatialContext): SpatialCommand[] {
     {
       id: "camera.topView",
       label: t("cmd.camera.topView"),
-      icon: ScanEye,
+      icon: "top-view",
       scope: "ui",
       enabled: scene,
       run: () => cameraCommands.emit({ type: "top-view" }),
@@ -76,7 +61,7 @@ export function spatialCommands(ctx: SpatialContext): SpatialCommand[] {
     {
       id: "camera.orbitLeft",
       label: t("cmd.camera.orbitLeft"),
-      icon: RotateCcw,
+      icon: "rotate-ccw",
       scope: "ui",
       enabled: scene,
       run: () => cameraCommands.emit({ type: "orbit", direction: -1 }),
@@ -84,7 +69,7 @@ export function spatialCommands(ctx: SpatialContext): SpatialCommand[] {
     {
       id: "camera.orbitRight",
       label: t("cmd.camera.orbitRight"),
-      icon: RotateCw,
+      icon: "rotate-cw",
       scope: "ui",
       enabled: scene,
       run: () => cameraCommands.emit({ type: "orbit", direction: 1 }),
@@ -92,7 +77,7 @@ export function spatialCommands(ctx: SpatialContext): SpatialCommand[] {
     {
       id: "camera.fitScene",
       label: t("cmd.camera.fitScene"),
-      icon: Focus,
+      icon: "focus",
       scope: "ui",
       enabled: anyCanvas,
       run: () => cameraCommands.emit({ type: "fit-scene" }),
@@ -100,7 +85,7 @@ export function spatialCommands(ctx: SpatialContext): SpatialCommand[] {
     {
       id: "view.zoomIn",
       label: t("cmd.view.zoomIn"),
-      icon: ZoomIn,
+      icon: "zoom-in",
       scope: "ui",
       enabled: zoomable,
       run: () => cameraCommands.emit({ type: "zoom", direction: 1 }),
@@ -108,7 +93,7 @@ export function spatialCommands(ctx: SpatialContext): SpatialCommand[] {
     {
       id: "view.zoomOut",
       label: t("cmd.view.zoomOut"),
-      icon: ZoomOut,
+      icon: "zoom-out",
       scope: "ui",
       enabled: zoomable,
       run: () => cameraCommands.emit({ type: "zoom", direction: -1 }),
@@ -116,7 +101,7 @@ export function spatialCommands(ctx: SpatialContext): SpatialCommand[] {
     {
       id: "view.zoomReset",
       label: t("cmd.view.zoomReset"),
-      icon: Focus,
+      icon: "focus",
       scope: "ui",
       enabled: flow,
       run: () => cameraCommands.emit({ type: "zoom-reset" }),
@@ -124,7 +109,7 @@ export function spatialCommands(ctx: SpatialContext): SpatialCommand[] {
     {
       id: "view.minimap",
       label: t("cmd.view.minimap"),
-      icon: MapIcon,
+      icon: "floor-plan",
       scope: "ui",
       enabled: flow,
       checked: ctx.minimap,
@@ -133,7 +118,7 @@ export function spatialCommands(ctx: SpatialContext): SpatialCommand[] {
     {
       id: "camera.frameSelection",
       label: t("cmd.camera.frameSelection"),
-      icon: SquareDashedMousePointer,
+      icon: "frame-selection",
       scope: "ui",
       enabled: selection,
       run: () => cameraCommands.emit({ type: "frame-selection", ids: ctx.placedSelection }),
@@ -141,7 +126,7 @@ export function spatialCommands(ctx: SpatialContext): SpatialCommand[] {
     {
       id: "camera.projection",
       label: t("cmd.camera.projection"),
-      icon: Box,
+      icon: "cube",
       scope: "ui",
       enabled: scene,
       run: () => s().toggleProjection(),
@@ -149,7 +134,7 @@ export function spatialCommands(ctx: SpatialContext): SpatialCommand[] {
     {
       id: "camera.followAgent",
       label: t("cmd.camera.followAgent"),
-      icon: Crosshair,
+      icon: "locate",
       scope: "ui",
       enabled: scene,
       run: () => s().toggleFollowAgent(),
@@ -157,7 +142,7 @@ export function spatialCommands(ctx: SpatialContext): SpatialCommand[] {
     {
       id: "view.split",
       label: t("cmd.view.split"),
-      icon: Columns2,
+      icon: "split-view",
       scope: "ui",
       enabled: anySpatial,
       run: () => useViewLayout.getState().toggleSplit(),
@@ -165,7 +150,7 @@ export function spatialCommands(ctx: SpatialContext): SpatialCommand[] {
     {
       id: "view.labels",
       label: t("cmd.view.labels"),
-      icon: Tags,
+      icon: "labels",
       scope: "ui",
       enabled: anySpatial,
       run: () => s().toggleLabels(),
@@ -173,7 +158,7 @@ export function spatialCommands(ctx: SpatialContext): SpatialCommand[] {
     {
       id: "view.quality",
       label: t("cmd.view.quality"),
-      icon: Gauge,
+      icon: "gauge",
       scope: "ui",
       enabled: scene,
       run: () => s().setQuality(effectiveTier(s()) === "high" ? "low" : "high"),

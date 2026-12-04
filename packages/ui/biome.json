@@ -25,6 +25,6 @@
     }
   ],
   "files": {
-    "includes": ["**", "!src/tokens.css"]
+    "includes": ["**", "!src/tokens.css", "!assets/brand-logos"]
   }
 }

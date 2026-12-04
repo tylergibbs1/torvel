@@ -12,6 +12,7 @@ The binding rules are in `docs/UI-ARCHITECTURE.md` and the visual system in `doc
 - **No raw elements** (`<button>`, `<input>`, `<select>`, `<dialog>`, tables) outside the kit, no hex colours, no arbitrary px classes, tokens only.
 - **Shared controls** (§11). One selection (`apps/web/src/state/ui-store.ts`), one keymap, one wheel mapping (`apps/web/src/workspace/canvas/wheel.ts`), one camera bus. A control that behaves differently in one canvas is a bug.
 - **Options live in the tool**, not in Settings. Do not add a setting to hide a wrong behaviour.
+- **Icons** are the kit's own: `<Icon name="…">` from `@torvel/ui` (glyphs in `packages/ui/src/icon-paths.ts`), other products' logos `<BrandLogo>`. Icon libraries are lint-banned and `packages/ui/components.json` sets `iconLibrary: "torvel"`, so `shadcn add` leaves its `IconPlaceholder` for you to swap for `<Icon>`.
 - **Every state is designed**: empty, loading, error, disabled (with its reason), and the agent-pending outline.
 - **Text** goes through `t()`; see the `torvel-ui-text` skill.
 - Design tokens are generated: after changing `packages/ui/src/tokens.ts`, run `pnpm gen:tokens` and `pnpm gen:design-md`.

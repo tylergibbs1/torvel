@@ -30,7 +30,12 @@ export function changedObjects(
               d.change === "changed" ? [{ field: d.field, before: d.before, after: d.after }] : [],
             ),
           }
-        : { key, name: o.object, change: o.change },
+        : {
+            key,
+            name: o.object,
+            change: o.change,
+            contents: shown.flatMap((d) => (d.change === "changed" ? [] : d.contents)),
+          },
     );
   }
   return { objects, hidden: rows.length - shownRows };

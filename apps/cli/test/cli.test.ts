@@ -46,6 +46,21 @@ describe("cli", () => {
     expect(bad.json.error).toMatchObject({ code: "invalid_input" });
   });
 
+  it("prints what a change does in model names, a new scenario's patches included", async () => {
+    const r = await cli(
+      "scenario.create",
+      "--sample",
+      "production-line",
+      "--expectedRevision",
+      "1",
+      "--scenario",
+      '{"id":"peak","name":"Peak demand, third assembly station","patches":[{"objectId":"proc_assembly","path":["capacity"],"value":3}]}',
+    );
+    expect(r.code).toBe(EXIT.ok);
+    expect(r.out).toContain('+ scenario "Peak demand, third assembly station"');
+    expect(r.out).toContain("Assembly · capacity 2 → 3");
+  });
+
   it("maps errors to documented exit codes", async () => {
     expect((await cli()).code).toBe(EXIT.usage);
     expect((await cli("model.inspect")).code).toBe(EXIT.notFound);

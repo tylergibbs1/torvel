@@ -4,6 +4,7 @@ import {
   Button,
   Field,
   FieldMessagesProvider,
+  Icon,
   Input,
   Meter,
   type MeterTone,
@@ -13,7 +14,6 @@ import {
   Tooltip,
   Tree,
 } from "@torvel/ui";
-import { Check, Play, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import demo from "../demo.json";
 import { SPECIMEN_IDS, SPECIMENS, type SpecimenId } from "../specimens.tsx";
@@ -30,7 +30,7 @@ function ButtonFixture() {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button variant="run" data-handle="kit:run">
-        <Play />
+        <Icon name="play" />
         {demo.run}
       </Button>
       <Button variant="primary" data-handle="kit:primary">
@@ -55,7 +55,7 @@ function DisabledFixture() {
     <div className="flex flex-wrap items-center gap-2">
       <Tooltip content={strings.disabledReason}>
         <Button variant="run" aria-disabled data-handle="kit:run">
-          <Play />
+          <Icon name="play" />
           {demo.run}
         </Button>
       </Tooltip>
@@ -144,8 +144,8 @@ function AskBusyFixture() {
       handle="kit:ask"
       busy
       choices={[
-        { id: "accept", label: demo.accept, icon: <Check />, onChoose: () => {} },
-        { id: "reject", label: demo.reject, icon: <X />, onChoose: () => {} },
+        { id: "accept", label: demo.accept, icon: <Icon name="check" />, onChoose: () => {} },
+        { id: "reject", label: demo.reject, icon: <Icon name="close" />, onChoose: () => {} },
       ]}
     />
   );

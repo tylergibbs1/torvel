@@ -28,23 +28,29 @@ export function Panel({
 
 /**
  * The 36 px header row. `children` is the title; `heading` replaces the title element when the
- * header carries more than a name (an editable name and its kind).
+ * header carries more than a name (an editable name and its kind). `below` is status that belongs
+ * to the header (a run's live line): it sits above the one hairline between header and body.
  */
 export function PanelHeader({
   children,
   actions,
   heading,
+  below,
 }: {
   children?: ReactNode;
   actions?: ReactNode;
   heading?: ReactNode;
+  below?: ReactNode;
 }) {
   return (
-    <header className="flex h-9 shrink-0 items-center gap-2 pr-1.5 pl-3 hairline-b">
-      {heading ?? (
-        <h2 className="min-w-0 flex-1 truncate text-13 font-semibold text-fg">{children}</h2>
-      )}
-      {actions && <div className="flex items-center gap-0.5">{actions}</div>}
+    <header className="flex shrink-0 flex-col hairline-b">
+      <div className="flex h-9 items-center gap-2 pr-1.5 pl-3">
+        {heading ?? (
+          <h2 className="min-w-0 flex-1 truncate text-13 font-semibold text-fg">{children}</h2>
+        )}
+        {actions && <div className="flex items-center gap-0.5">{actions}</div>}
+      </div>
+      {below}
     </header>
   );
 }

@@ -642,7 +642,10 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     const out = await this.client.call("results.get", { experimentId: exp.experimentId });
     if (out.kind !== "experiment")
       throw new ServerError("bad_response", "Expected an experiment result");
-    const results = toExperimentResults(exp.definition, out.result, exp.project, out.revision);
+    const results = toExperimentResults(exp.definition, out.result, exp.project, {
+      revision: out.revision,
+      modelHash: out.baseModelHash,
+    });
     if (results.replications < minReplications) return false;
     this.experimentIds.set(results, exp.experimentId);
     this.results.emit(results);

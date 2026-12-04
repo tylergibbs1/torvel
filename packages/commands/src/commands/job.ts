@@ -54,7 +54,7 @@ export const jobCancel = defineCommand({
     "Cancels a job of any kind and returns once it has stopped. Completed replications are kept: a batch run is stored as a cancelled run, an experiment as a cancelled result.",
   scope: "run",
   effects: { destructive: true, idempotent: true, openWorld: false },
-  ui: { label: "Cancel Job", icon: "square" },
+  ui: { label: "Cancel Job", icon: "stop" },
   input: { jobId: JobId },
   output: JobStatus,
   examples: [{ title: "Cancel", input: { jobId: "job_1" } }],

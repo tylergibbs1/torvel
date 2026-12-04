@@ -492,6 +492,64 @@ describe("ServerWorkspaceSource against a real server", () => {
     expect(notices.map((n) => [n.outcome, n.action])).toEqual([["finished", "results"]]);
   });
 
+  it.each(["baseline", "faster_repair"])(
+    "a finished experiment on baseline %s counts every arm and is not stale",
+    async (baseline) => {
+      const { source, server } = await setup();
+      server.session.agentPolicy = policy(["read", "write", "run"]);
+      const agent = { kind: "mcp", client: "claude" } as const;
+      // The agent's flow: add a scenario, then compare it on the scenario it builds on.
+      const created = await server.session.dispatch(
+        "scenario.create",
+        {
+          expectedRevision: server.session.revision,
+          copyFrom: "faster_repair",
+          scenario: {
+            id: "repair_three",
+            name: "Faster repair, third station",
+            patches: [{ objectId: "proc_assembly", path: ["capacity"], value: 3 }],
+          },
+        },
+        agent,
+      );
+      expect(created.ok).toBe(true);
+      const done = until<ExperimentProgress>(
+        (l) => source.subscribeExperiment(l),
+        (p) => p.status === "completed",
+      );
+      const published = until<ExperimentResults | null>(
+        (l) => source.subscribeResults(l),
+        (r) => r !== null,
+      );
+      const started = await server.session.dispatch(
+        "experiment.run",
+        {
+          definition: {
+            name: "Agent's comparison",
+            baseline,
+            candidates: [{ id: "repair_three", scenario: "repair_three" }],
+            horizon: { value: 4, unit: "h" },
+            warmup: { value: 0, unit: "h" },
+            replications: 2,
+            metrics: [{ scope: "system", metric: "throughputPerHour" }],
+          },
+        },
+        agent,
+      );
+      expect(started.ok).toBe(true);
+      const end = await done;
+      if (end.status !== "completed") throw new Error(`experiment ${end.status}`);
+      expect(end.arms.map((a) => [a.scenario, a.done, a.total])).toEqual([
+        [baseline, 2, 2],
+        ["repair_three", 2, 2],
+      ]);
+      const results = await published;
+      if (results === null) throw new Error("no results");
+      const { document } = await source.loadProject();
+      expect(source.modelHash(document)).toBe(results.provenance.modelHash);
+    },
+  );
+
   it("finishes its own experiment first, then follows one an agent started meanwhile", async () => {
     const { source, server, loaded } = await setup();
     server.session.agentPolicy = policy(["run"]);

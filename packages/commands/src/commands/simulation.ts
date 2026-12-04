@@ -157,7 +157,7 @@ export const simulationCancel = defineCommand({
   effects: { destructive: true, idempotent: true, openWorld: false },
   // Agents use job.status / job.cancel, which cover every kind of job.
   actors: ["gui", "cli"],
-  ui: { label: "Stop", icon: "square", toolbar: { group: "run", order: 4 }, key: "Mod+." },
+  ui: { label: "Stop", icon: "stop", toolbar: { group: "run", order: 4 }, key: "Mod+." },
   input: { jobId: JobId },
   output: JobStatus,
   examples: [{ title: "Cancel", input: { jobId: "job_1" } }],
@@ -262,7 +262,7 @@ export const simulationHistory = defineCommand({
   description:
     'Recorded history of an interactive playback over [fromMs, toMs): per object, columnar segments of state (index into "states") and occupancy; for the system, WIP and the arrivals, completions and summed cycle time per segment. Covers everything simulated so far, also past the playhead after a seek back. maxSegments coarsens lanes for display; merged segments carry exact per-state time and mean/max occupancy.',
   scope: "read",
-  ui: { label: "Run History", icon: "chart-gantt" },
+  ui: { label: "Run History", icon: "timeline" },
   input: { jobId: JobId, ...HistoryWindowShape },
   output: RunHistory,
   examples: [

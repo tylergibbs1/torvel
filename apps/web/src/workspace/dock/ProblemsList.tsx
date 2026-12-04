@@ -1,5 +1,4 @@
-import { Button, Pressable, RunStatusGlyph } from "@torvel/ui";
-import { CircleCheck, CircleX, TriangleAlert } from "lucide-react";
+import { Button, Icon, Pressable, RunStatusGlyph } from "@torvel/ui";
 import { t } from "../../locales/t.ts";
 import { useDoc } from "../../state/model-store.ts";
 import { useProblems } from "../../state/problems-store.ts";
@@ -65,7 +64,7 @@ export function ProblemsList() {
           data-handle="problems:empty"
           data-phase={phase.kind}
         >
-          <CircleCheck className="size-4 text-faint" aria-hidden />
+          <Icon name="success" className="text-faint" />
           {problemsEmptyCopy(phase)}
         </div>
       </div>
@@ -95,14 +94,12 @@ export function ProblemsList() {
                 className="grid h-auto min-h-7 grid-cols-[--spacing(4)_minmax(0,1fr)_auto] items-start py-1 whitespace-normal"
               >
                 {p.severity === "error" ? (
-                  <CircleX
-                    className="mt-0.5 size-3.5 text-danger"
-                    aria-label={t("problems.error")}
-                  />
+                  <Icon name="error" className="mt-0.5 text-danger" label={t("problems.error")} />
                 ) : (
-                  <TriangleAlert
-                    className="mt-0.5 size-3.5 text-warning"
-                    aria-label={t("problems.warning")}
+                  <Icon
+                    name="warning"
+                    className="mt-0.5 text-warning"
+                    label={t("problems.warning")}
                   />
                 )}
                 {/* The message wraps: it is the part users need, so it is never cut. */}

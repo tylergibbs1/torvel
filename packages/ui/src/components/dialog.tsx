@@ -1,11 +1,11 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { XIcon } from "lucide-react";
 import type * as React from "react";
 
 import { Button } from "#components/button";
 import { cn } from "#lib/utils";
+import { Icon } from "../Icon.tsx";
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
@@ -61,7 +61,7 @@ function DialogContent({
             data-slot="dialog-close"
             render={<Button variant="ghost" className="absolute top-2 right-2" size="icon-sm" />}
           >
-            <XIcon />
+            <Icon name="close" />
             <span className="sr-only">Close</span>
           </DialogPrimitive.Close>
         )}

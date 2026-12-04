@@ -7,6 +7,7 @@ import {
   Popover as ShadPopover,
 } from "#components/popover";
 import { cn } from "#lib/utils";
+import { Tooltip } from "./Tooltip.tsx";
 
 export interface PopoverProps {
   trigger: ReactElement;
@@ -16,6 +17,8 @@ export interface PopoverProps {
   className?: string;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Names an icon-only trigger on hover and focus. */
+  tooltip?: ReactNode;
 }
 
 /** shadcn Popover with the trigger passed as an element. */
@@ -27,13 +30,15 @@ export function Popover({
   className,
   open,
   onOpenChange,
+  tooltip,
 }: PopoverProps) {
+  const opener = <PopoverTrigger render={trigger} />;
   return (
     <ShadPopover
       {...(open !== undefined ? { open } : {})}
       {...(onOpenChange ? { onOpenChange: (o: boolean) => onOpenChange(o) } : {})}
     >
-      <PopoverTrigger render={trigger} />
+      {tooltip ? <Tooltip content={tooltip}>{opener}</Tooltip> : opener}
       <PopoverContent
         side={side}
         align={align}

@@ -38,7 +38,7 @@ export const historyUndo = defineEdit({
   destructive: true,
   description:
     "Reverts the latest transaction (one model.apply batch, scenario change, ...) exactly. Returns the diff it applied.",
-  ui: { label: "Undo", icon: "undo-2", toolbar: { group: "history", order: 1 }, key: "Mod+Z" },
+  ui: { label: "Undo", icon: "undo", toolbar: { group: "history", order: 1 }, key: "Mod+Z" },
   enabled: canTravel("undo"),
   input: {},
   output: Travelled,
@@ -54,7 +54,7 @@ export const historyRedo = defineEdit({
   description: "Re-applies the most recently undone transaction.",
   ui: {
     label: "Redo",
-    icon: "redo-2",
+    icon: "redo",
     toolbar: { group: "history", order: 2 },
     key: "Mod+Shift+Z",
   },
@@ -72,7 +72,7 @@ export const historyRevert = defineEdit({
   destructive: true,
   description:
     "Reverts the transaction that produced `revision` as a new undoable transaction, keeping every later change. Fails with conflict when a later transaction changed one of the same items; undo that one first.",
-  ui: { label: "Revert Transaction", icon: "undo-dot" },
+  ui: { label: "Revert Transaction", icon: "undo" },
   input: { revision: z.number().int().positive().describe("Revision the transaction produced.") },
   output: Travelled,
   examples: [

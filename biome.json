@@ -11,6 +11,7 @@
       "**",
       "!packages/fixtures/samples",
       "!packages/commands/src/design.generated.ts",
+      "!**/*.gen.ts",
       "!docs/DESIGN.md",
       "!**/SKILL.md",
       "!THIRD-PARTY-DEPENDENCIES.md"
@@ -40,11 +41,33 @@
           "level": "error",
           "options": {
             "paths": {
+              "lucide-react": "Draw icons with <Icon name=\"…\"> from @torvel/ui: Torvel's own set in packages/ui/src/icon-paths.ts (add a glyph there), and other products' logos with <BrandLogo>.",
+              "@heroicons/react": "Draw icons with <Icon name=\"…\"> from @torvel/ui: Torvel's own set in packages/ui/src/icon-paths.ts (add a glyph there), and other products' logos with <BrandLogo>.",
+              "react-icons": "Draw icons with <Icon name=\"…\"> from @torvel/ui: Torvel's own set in packages/ui/src/icon-paths.ts (add a glyph there), and other products' logos with <BrandLogo>.",
+              "@tabler/icons-react": "Draw icons with <Icon name=\"…\"> from @torvel/ui: Torvel's own set in packages/ui/src/icon-paths.ts (add a glyph there), and other products' logos with <BrandLogo>.",
+              "@phosphor-icons/react": "Draw icons with <Icon name=\"…\"> from @torvel/ui: Torvel's own set in packages/ui/src/icon-paths.ts (add a glyph there), and other products' logos with <BrandLogo>.",
+              "@radix-ui/react-icons": "Draw icons with <Icon name=\"…\"> from @torvel/ui: Torvel's own set in packages/ui/src/icon-paths.ts (add a glyph there), and other products' logos with <BrandLogo>.",
+              "@mui/icons-material": "Draw icons with <Icon name=\"…\"> from @torvel/ui: Torvel's own set in packages/ui/src/icon-paths.ts (add a glyph there), and other products' logos with <BrandLogo>.",
               "@react-three/drei": {
                 "importNames": ["Html"],
                 "message": "drei <Html> mounts a separate React root per element and unmounts it synchronously during our render (\"Attempted to synchronously unmount a root\"), and app contexts do not reach it. Draw DOM labels in the canvas overlay band and position them from useFrame (see apps/web/src/workspace/three/SceneLabels.tsx)."
               }
-            }
+            },
+            "patterns": [
+              {
+                "group": [
+                  "lucide",
+                  "lucide-react/*",
+                  "lucide-static",
+                  "@heroicons/react/*",
+                  "react-icons/*",
+                  "@tabler/icons-react/*",
+                  "@phosphor-icons/react/*",
+                  "@mui/icons-material/*"
+                ],
+                "message": "Draw icons with <Icon name=\"…\"> from @torvel/ui: Torvel's own set in packages/ui/src/icon-paths.ts (add a glyph there), and other products' logos with <BrandLogo>."
+              }
+            ]
           }
         }
       }

@@ -158,6 +158,7 @@ export function collectSamples(options: CollectOptions): ElementSample[] {
         run: el.closest(options.runSelector) !== null,
         disabled: el.closest('[disabled],[aria-disabled="true"],[data-disabled]') !== null,
         brand: el.closest("[data-brand-mark]") !== null,
+        thirdPartyLogo: el.closest("[data-third-party-logo]") !== null,
         invalid: el.matches(
           '[aria-invalid="true"],:has(> [aria-invalid="true"], > * > [aria-invalid="true"])',
         ),

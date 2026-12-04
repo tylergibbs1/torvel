@@ -178,7 +178,7 @@ export class Session {
   private readonly runs = new Map<RunId, RunRecord>();
   private readonly experiments = new Map<
     ExperimentId,
-    { result: ExperimentResult; revision: number | null }
+    { result: ExperimentResult; revision: number | null; baseModelHash: string }
   >();
   /** Project folder each in-memory result was stored in. */
   private readonly storedIn = new Map<ResultId, string>();
@@ -549,6 +549,7 @@ export class Session {
     remember(this.experiments, record.experimentId, {
       result: record.result,
       revision: record.revision,
+      baseModelHash: record.baseModelHash,
     });
     return this.storeExperiment(record);
   }
@@ -566,6 +567,17 @@ export class Session {
   /** The session revision an in-memory experiment ran on; null for one read from disk. */
   experimentRevision(experimentId: ExperimentId): number | null {
     return this.experiments.get(experimentId)?.revision ?? null;
+  }
+
+  /** The base model an experiment ran on (`baseModelHash`); null for one stored before it was recorded. */
+  async experimentBaseModelHash(experimentId: ExperimentId): Promise<string | null> {
+    const cached = this.experiments.get(experimentId);
+    if (cached) return cached.baseModelHash;
+    const stored = await loadResult(this.storedDir(experimentId), experimentId, {
+      manifest: ExperimentManifest,
+      summary: StoredExperimentResult,
+    });
+    return stored.manifest.baseModelHash ?? null;
   }
 
   async getExperiment(experimentId: ExperimentId): Promise<ExperimentResult> {
@@ -599,7 +611,11 @@ export class Session {
     });
   }
 
-  private storeExperiment({ experimentId, result }: ExperimentRecord): Promise<string | null> {
+  private storeExperiment({
+    experimentId,
+    result,
+    baseModelHash,
+  }: ExperimentRecord): Promise<string | null> {
     const manifest: ExperimentManifest = {
       manifestVersion: 1,
       kind: "experiment",
@@ -607,6 +623,7 @@ export class Session {
       status: result.status,
       seeds: result.seeds,
       arms: result.arms.map((a) => ({ id: a.id, modelHash: a.manifest?.modelHash ?? null })),
+      baseModelHash,
     };
     return this.store(experimentId, manifest, result);
   }

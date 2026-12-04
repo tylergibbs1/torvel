@@ -1,4 +1,4 @@
-import { DockButton } from "@torvel/ui";
+import { DockButton, Icon } from "@torvel/ui";
 import type { CommandSpec } from "../commands.tsx";
 import type { CommandId } from "../keymap.ts";
 
@@ -14,11 +14,10 @@ export function DockCommand({
 }) {
   const c = commands.find((x) => x.id === id);
   if (!c) return null;
-  const Icon = c.icon;
   return (
     <DockButton
       label={c.label}
-      icon={<Icon />}
+      icon={<Icon name={c.icon} />}
       active={active}
       data-handle={`dock:${c.id}`}
       {...(c.keys[0] ? { shortcut: c.keys[0] } : {})}

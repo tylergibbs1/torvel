@@ -252,11 +252,6 @@ export function CameraRig({
     if (followsScene.current && size.width > 0) frame(null, 3, false);
   }, [size, frame]);
 
-  // Opening split view: the plan starts where the scene already looks, not at its own fit.
-  useEffect(() => {
-    if (sync) publishPose();
-  }, [sync, publishPose]);
-
   const onStart = useCallback(() => {
     const c = controls.current;
     if (!c || c.currentAction === ACTION.NONE) return;

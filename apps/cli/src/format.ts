@@ -1,3 +1,4 @@
+import { type DiffModel, describeDiff, SemanticDiff } from "@torvel/commands";
 import { formatCompare, formatRun } from "./metrics-format.ts";
 
 const MAX_CELL = 48;
@@ -29,14 +30,18 @@ const isRowArray = (v: unknown): v is Record<string, unknown>[] =>
   v.every((x) => typeof x === "object" && x !== null && !Array.isArray(x));
 
 /** Human rendering of a command output: scalars as `key: value`, object lists as tables. */
-export function formatHuman(output: unknown): string {
+export function formatHuman(output: unknown, model?: DiffModel): string {
   if (isScalar(output)) return String(output);
   if (isRowArray(output)) return table(output);
   if (typeof output !== "object" || output === null) return JSON.stringify(output, null, 2);
   const lines: string[] = [];
   const sections: string[] = [];
   for (const [key, v] of Object.entries(output)) {
-    if (isRowArray(v)) sections.push(`\n${key}:\n${table(v)}`);
+    const diff = key === "diff" ? SemanticDiff.safeParse(v) : null;
+    if (diff?.success) {
+      const lines = describeDiff(diff.data, model);
+      sections.push(`\n${key}:${lines.length === 0 ? " (none)" : `\n  ${lines.join("\n  ")}`}`);
+    } else if (isRowArray(v)) sections.push(`\n${key}:\n${table(v)}`);
     else if (Array.isArray(v) && v.length === 0) lines.push(`${key}: (none)`);
     else if (key === "content" && typeof v === "string") sections.push(`\n${v}`);
     else lines.push(`${key}: ${cell(v)}`);
@@ -45,12 +50,12 @@ export function formatHuman(output: unknown): string {
 }
 
 /** Human rendering of a command output; run results and comparisons get unit-aware layouts. */
-export function formatOutput(command: string, output: unknown): string {
+export function formatOutput(command: string, output: unknown, model?: DiffModel): string {
   const special =
     command === "results.get" || command === "run"
       ? formatRun(output)
       : command === "results.compare"
         ? formatCompare(output)
         : null;
-  return special ?? formatHuman(output);
+  return special ?? formatHuman(output, model);
 }

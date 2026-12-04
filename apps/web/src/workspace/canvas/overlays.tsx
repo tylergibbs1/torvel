@@ -1,5 +1,4 @@
-import { Button, cx, FloatingCard, FloatingPill, IconButton, Kbd } from "@torvel/ui";
-import { Magnet, X } from "lucide-react";
+import { Button, cx, FloatingCard, FloatingPill, Icon, IconButton, Kbd } from "@torvel/ui";
 import { useEffect, useState } from "react";
 import type { ModelDocument } from "../../data/types.ts";
 import { t } from "../../locales/t.ts";
@@ -121,7 +120,7 @@ export function GestureChip({
         className="flex items-center gap-2 whitespace-nowrap"
         data-handle={`${canvas}:snap-chip`}
       >
-        <Magnet className={cx("size-3.5", free ? "text-faint" : "text-foreground")} aria-hidden />
+        <Icon name="snap" className={free ? "text-faint" : "text-foreground"} />
         <span className="font-mono tnum">{value}</span>
         <span className="text-11 text-muted-foreground">{hint}</span>
       </FloatingPill>
@@ -266,7 +265,7 @@ export function ShortcutHud({ canvas }: { canvas: CanvasId }) {
             <IconButton
               size="sm"
               label={t("spatial.hudClose")}
-              icon={<X />}
+              icon={<Icon name="close" />}
               onClick={() => useSpatial.getState().toggleHud()}
             />
           </div>

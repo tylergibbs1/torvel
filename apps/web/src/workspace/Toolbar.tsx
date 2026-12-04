@@ -1,4 +1,5 @@
 import {
+  Icon,
   IconButton,
   Logo,
   Menu,
@@ -10,7 +11,6 @@ import {
   Shortcut,
   Tooltip,
 } from "@torvel/ui";
-import { Ellipsis, Search, ShieldCheck } from "lucide-react";
 import { type ReactElement, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { source } from "../data/source.ts";
 import type { RunSpeed } from "../data/types.ts";
@@ -53,97 +53,103 @@ export function Toolbar({ commands }: { commands: readonly CommandSpec[] }) {
   return (
     <header
       ref={ref}
-      className={`flex h-11 shrink-0 items-center gap-2 bg-canvas app-drag ${INSET_PADDING[inset]}`}
+      // Three columns, the outer two equal: Run sits at the toolbar's centre whatever the sides
+      // hold, so a longer project name or agent chip never moves it.
+      className={`grid h-11 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 bg-canvas app-drag ${INSET_PADDING[inset]}`}
       data-handle="toolbar"
       data-titlebar={inset}
     >
-      <div className="flex min-w-16 shrink items-center gap-2.5">
-        <Logo size={20} label={t("app.name")} className="text-fg" />
-        <Tooltip
-          content={t(dirty ? "toolbar.titleUnsaved" : "toolbar.titleSaved", {
-            n: project.revision,
-          })}
-          shortcut="Mod+S"
-        >
-          <h1
-            className="flex min-w-0 items-center gap-1.5 text-13 font-semibold app-no-drag"
-            data-handle="toolbar:project"
+      <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-16 shrink items-center gap-2.5">
+          <Logo size={20} label={t("app.name")} className="text-fg" />
+          <Tooltip
+            content={t(dirty ? "toolbar.titleUnsaved" : "toolbar.titleSaved", {
+              n: project.revision,
+            })}
+            shortcut="Mod+S"
           >
-            <span className="truncate">{project.name}</span>
-            {dirty && (
-              <span
-                className="size-1.5 shrink-0 rounded-full bg-warning"
-                role="img"
-                aria-label={t("toolbar.unsaved")}
-              />
-            )}
-          </h1>
-        </Tooltip>
-      </div>
-
-      <Separator orientation="vertical" className="mx-1 h-5 data-vertical:self-center" />
-
-      <Select
-        aria-label={t("toolbar.scenario")}
-        appearance="ghost"
-        value={scenario}
-        onValueChange={setScenario}
-        items={project.scenarios.map((s) => ({
-          value: s.id,
-          label: s.name,
-          hint: s.overrides.length
-            ? t("scenario.changes", { count: s.overrides.length })
-            : t("scenario.base"),
-        }))}
-        className="max-w-56 min-w-0 shrink"
-        popupClassName="w-max min-w-(--anchor-width) max-w-80"
-      />
-
-      <div className="flex min-w-0 flex-1 justify-center">
-        <RunControls commands={commands} fit={fit} />
-      </div>
-
-      {shows("search") &&
-        (shows("searchLabel") ? (
-          <Pressable
-            variant="field"
-            className="w-56 shrink-0 shadow-control"
-            onClick={palette.run}
-            data-handle="toolbar:view.commandPalette"
-          >
-            <Search className="size-3.5" aria-hidden />
-            <span className="flex-1 text-start">{t("toolbar.search")}</span>
-            {palette.keys[0] && <Shortcut keys={palette.keys[0]} />}
-          </Pressable>
-        ) : (
-          <CommandIconButton command={palette} />
-        ))}
-
-      {shows("agent") && (
-        <AgentAccess
-          trigger={
-            <Pressable
-              variant="trigger"
-              className="max-w-50 shrink-0"
-              data-handle="toolbar:agent"
-              aria-label={t("agent.chipLabel", { chip })}
+            <h1
+              className="flex min-w-0 items-center gap-1.5 text-13 font-semibold app-no-drag"
+              data-handle="toolbar:project"
             >
-              {/* Neutral (green means Run); amber while approvals wait, like every pending mark. */}
-              <ShieldCheck
-                className={waiting > 0 ? "size-3.5 shrink-0 text-warning" : "size-3.5 shrink-0"}
-                aria-hidden
-              />
-              <span className="truncate">{chip}</span>
-            </Pressable>
-          }
-        />
-      )}
-      <MoreMenu commands={commands} fit={fit} onAgent={() => setAgentOpen(true)} />
-      <FittedDialog open={agentOpen} onOpenChange={setAgentOpen} title={t("agent.title")}>
-        <div className="p-4 pt-2">
-          <AgentAccessPanel />
+              <span className="truncate">{project.name}</span>
+              {dirty && (
+                <span
+                  className="size-1.5 shrink-0 rounded-full bg-warning"
+                  role="img"
+                  aria-label={t("toolbar.unsaved")}
+                />
+              )}
+            </h1>
+          </Tooltip>
         </div>
-      </FittedDialog>
+
+        <Separator orientation="vertical" className="mx-1 h-5 data-vertical:self-center" />
+
+        <Select
+          aria-label={t("toolbar.scenario")}
+          appearance="ghost"
+          value={scenario}
+          onValueChange={setScenario}
+          items={project.scenarios.map((s) => ({
+            value: s.id,
+            label: s.name,
+            hint: s.overrides.length
+              ? t("scenario.changes", { count: s.overrides.length })
+              : t("scenario.base"),
+          }))}
+          className="max-w-56 min-w-0 shrink"
+          popupClassName="w-max min-w-(--anchor-width) max-w-80"
+        />
+      </div>
+
+      <RunControls commands={commands} fit={fit} />
+
+      <div className="flex min-w-0 items-center justify-end gap-2">
+        {shows("search") &&
+          (shows("searchLabel") ? (
+            <Pressable
+              variant="field"
+              className="w-56 shrink-0 shadow-control"
+              onClick={palette.run}
+              data-handle="toolbar:view.commandPalette"
+            >
+              <Icon name="search" />
+              <span className="flex-1 text-start">{t("toolbar.search")}</span>
+              {palette.keys[0] && <Shortcut keys={palette.keys[0]} />}
+            </Pressable>
+          ) : (
+            <CommandIconButton command={palette} />
+          ))}
+
+        {shows("agent") && (
+          <AgentAccess
+            trigger={
+              <Pressable
+                variant="trigger"
+                // A fixed width: "No agents" becoming "claude · 2 waiting" moves nothing beside it.
+                className="w-40 shrink-0"
+                data-handle="toolbar:agent"
+                aria-label={t("agent.chipLabel", { chip })}
+              >
+                {/* Neutral (green means Run); amber while approvals wait, like every pending mark. */}
+                <Icon
+                  name="shield-check"
+                  className={waiting > 0 ? "size-3.5 shrink-0 text-warning" : "size-3.5 shrink-0"}
+                  aria-hidden
+                />
+                <span className="truncate">{chip}</span>
+              </Pressable>
+            }
+          />
+        )}
+        <MoreMenu commands={commands} fit={fit} onAgent={() => setAgentOpen(true)} />
+        <FittedDialog open={agentOpen} onOpenChange={setAgentOpen} title={t("agent.title")}>
+          <div className="p-4 pt-2">
+            <AgentAccessPanel />
+          </div>
+        </FittedDialog>
+      </div>
     </header>
   );
 }
@@ -203,7 +209,7 @@ function MoreMenu({
   const rest: MenuEntry[] = [];
   if (c.has("search")) rest.push(commandEntry(findCommand(commands, "view.commandPalette")));
   if (c.has("agent"))
-    rest.push({ label: t("agent.title"), icon: <ShieldCheck />, onSelect: onAgent });
+    rest.push({ label: t("agent.title"), icon: <Icon name="shield-check" />, onSelect: onAgent });
   if (rest.length) groups.push(rest);
 
   const entries = groups.flatMap((g, i): MenuEntry[] =>
@@ -216,7 +222,7 @@ function MoreMenu({
       trigger={
         <IconButton
           label={t("toolbar.more")}
-          icon={<Ellipsis />}
+          icon={<Icon name="more" />}
           className="shrink-0"
           data-handle="toolbar:more"
         />
@@ -227,10 +233,9 @@ function MoreMenu({
 }
 
 function commandEntry(c: CommandSpec): MenuEntry {
-  const Icon = c.icon;
   return {
     label: c.label,
-    icon: <Icon />,
+    icon: <Icon name={c.icon} />,
     ...(c.keys[0] ? { shortcut: c.keys[0] } : {}),
     ...disabledEntry(c.enabled),
     onSelect: c.run,
@@ -247,7 +252,6 @@ function RunControls({ commands, fit }: { commands: readonly CommandSpec[]; fit:
   const setSpeed = useRun((s) => s.setSpeed);
   const toggle = findCommand(commands, "run.toggle");
   const runExtras = cluster.extras;
-  const ToggleIcon = toggle.icon;
 
   return (
     <div className="flex min-w-0 items-center gap-1">
@@ -258,7 +262,7 @@ function RunControls({ commands, fit }: { commands: readonly CommandSpec[]; fit:
         // would pass through white-on-grey (1.2:1), so colours change at once.
         className="w-20 shrink-0 transition-[box-shadow,translate]"
       >
-        <ToggleIcon className="fill-current" />
+        <Icon name={toggle.icon} />
         {t(`run.${cluster.toggle}`)}
       </CommandTextButton>
       {/* A finished, stopped or failed run has nothing to step or stop: Run alone starts again. */}

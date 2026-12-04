@@ -79,6 +79,8 @@ export function placeToken<P>(
   const was = token.from;
   if (now.at === "edge" && was?.at === "edge" && was.connection === now.connection)
     return place({ ...now, t: edgeT(token) });
+  if (now.at === "path" && was?.at === "path" && was.path === now.path && was.t <= now.t)
+    return place({ ...now, t: was.t + (now.t - was.t) * token.k });
   if (was === null || token.k >= 1) return place(now);
   return mix(place(was), place(now), token.k);
 }

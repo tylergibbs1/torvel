@@ -1,5 +1,12 @@
-import { DockButton, FloatingCard, Menu, rampGradient, SCENE_THEMES, StatusDot } from "@torvel/ui";
-import { Check, Palette } from "lucide-react";
+import {
+  DockButton,
+  FloatingCard,
+  Icon,
+  Menu,
+  rampGradient,
+  SCENE_THEMES,
+  StatusDot,
+} from "@torvel/ui";
 import type { ModelDocument } from "../../data/types.ts";
 import { t } from "../../locales/t.ts";
 import { useUi } from "../../state/ui-store.ts";
@@ -22,7 +29,7 @@ export function ColourByMenu({ canvas }: { canvas: ColourCanvas }) {
       trigger={
         <DockButton
           label={t("colour.byMode", { mode: t(`colour.mode.${mode}`) })}
-          icon={<Palette />}
+          icon={<Icon name="palette" />}
           active={mode !== "none"}
           data-handle={`${canvas}:colour-by`}
         />
@@ -31,7 +38,7 @@ export function ColourByMenu({ canvas }: { canvas: ColourCanvas }) {
         ...(c === "state" ? [{ kind: "separator" as const }] : []),
         {
           label: t(`colour.mode.${c}`),
-          icon: <Check className={c === choice ? "" : "invisible"} aria-hidden />,
+          icon: <Icon name="check" className={c === choice ? "" : "invisible"} />,
           onSelect: () => set(c),
         },
       ])}

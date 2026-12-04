@@ -1,5 +1,5 @@
 {
-  "description": "Cutting, assembly and inspection with rework and scrap, two shifts, and breakdowns on the cutting machine.",
+  "description": "Cutting, assembly and inspection with rework and scrap, two shifts, breakdowns on the cutting machine, and a belt and a cart aisle that carry parts between stations.",
   "model": {
     "assumptions": [
       {
@@ -38,6 +38,15 @@
         "subject": {
           "objectId": "router_quality"
         }
+      },
+      {
+        "id": "a_transport",
+        "statement": "Cut parts ride a 6-place belt from Cutting to the assembly buffer at 0.1 m/s (30 s over 3 m); reworked parts are carted back to the buffer at walking pace, 1 m/s along a 14 m aisle. The layout paths are drawn to these lengths.",
+        "status": "estimated",
+        "subject": {
+          "field": "travel",
+          "objectId": "conv_to_assembly"
+        }
       }
     ],
     "connections": [
@@ -53,7 +62,12 @@
       },
       {
         "from": "proc_cutting",
-        "id": "c_proc_cutting_q_buffer",
+        "id": "c_proc_cutting_conv_to_assembly",
+        "to": "conv_to_assembly"
+      },
+      {
+        "from": "conv_to_assembly",
+        "id": "c_conv_to_assembly_q_buffer",
         "to": "q_buffer"
       },
       {
@@ -88,7 +102,12 @@
       },
       {
         "from": "delay_rework",
-        "id": "c_delay_rework_q_buffer",
+        "id": "c_delay_rework_cart_rework_return",
+        "to": "cart_rework_return"
+      },
+      {
+        "from": "cart_rework_return",
+        "id": "c_cart_rework_return_q_buffer",
         "to": "q_buffer"
       }
     ],
@@ -157,6 +176,26 @@
         "releaseOn": "exit",
         "resources": [],
         "schedule": "two_shift"
+      },
+      {
+        "capacity": {
+          "kind": "finite",
+          "value": 6
+        },
+        "id": "conv_to_assembly",
+        "kind": "transportLink",
+        "name": "Conveyor to assembly",
+        "travel": {
+          "distance": {
+            "unit": "m",
+            "value": 3
+          },
+          "kind": "distance",
+          "speed": {
+            "unit": "m/s",
+            "value": 0.1
+          }
+        }
       },
       {
         "capacity": {
@@ -246,6 +285,25 @@
         "id": "delay_rework",
         "kind": "delay",
         "name": "Rework"
+      },
+      {
+        "capacity": {
+          "kind": "unbounded"
+        },
+        "id": "cart_rework_return",
+        "kind": "transportLink",
+        "name": "Rework return",
+        "travel": {
+          "distance": {
+            "unit": "m",
+            "value": 14
+          },
+          "kind": "distance",
+          "speed": {
+            "unit": "m/s",
+            "value": 1
+          }
+        }
       },
       {
         "disposition": "completed",

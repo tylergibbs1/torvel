@@ -1,7 +1,7 @@
-import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "#components/collapsible";
 import { cx } from "./cx.ts";
+import { Icon } from "./Icon.tsx";
 import { Pressable } from "./Pressable.tsx";
 import { RunStatusGlyph } from "./StatusDot.tsx";
 import { Working } from "./Working.tsx";
@@ -74,9 +74,9 @@ export function StepGroup({
             </span>
             {working !== undefined && <Working label={working} />}
             {opens && (
-              <ChevronRight
-                aria-hidden
-                className="size-3.5 shrink-0 text-faint transition-transform duration-150 ease-out group-data-open/steps:rotate-90"
+              <Icon
+                name="chevron-right"
+                className="shrink-0 text-faint transition-transform duration-150 ease-out group-data-open/steps:rotate-90"
               />
             )}
           </Pressable>

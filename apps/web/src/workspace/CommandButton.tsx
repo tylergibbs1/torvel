@@ -1,4 +1,4 @@
-import { Button, type ButtonProps, IconButton, Tooltip } from "@torvel/ui";
+import { Button, type ButtonProps, Icon, IconButton, Tooltip } from "@torvel/ui";
 import { type ReactNode, useId } from "react";
 import type { CommandSpec } from "./commands.tsx";
 
@@ -44,7 +44,6 @@ export function CommandIconButton({
   command: CommandSpec;
   size?: "sm" | "md";
 }) {
-  const Icon = command.icon;
   const disabled = !command.enabled.ok;
   const { describedBy, reason } = useDisabledReason(command);
   return (
@@ -56,7 +55,7 @@ export function CommandIconButton({
         <IconButton
           size={size}
           label={command.label}
-          icon={<Icon />}
+          icon={<Icon name={command.icon} />}
           aria-disabled={disabled || undefined}
           {...describedBy}
           data-handle={`toolbar:${command.id}`}

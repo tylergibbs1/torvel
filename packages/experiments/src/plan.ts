@@ -1,4 +1,5 @@
 import {
+  BASELINE_ARM,
   type ExperimentDefinition,
   type Layout,
   type MetricRef,
@@ -150,7 +151,7 @@ export function planExperiment(
 
   const arms: PlannedArm[] = [
     {
-      id: "baseline",
+      id: BASELINE_ARM,
       role: "baseline",
       label: definition.baseline === "baseline" ? "Baseline" : `Baseline (${definition.baseline})`,
       scenario: definition.baseline,

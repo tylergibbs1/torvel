@@ -2,13 +2,34 @@ import { useSyncExternalStore } from "react";
 import { type AgentToken, source } from "../data/source.ts";
 import type { AgentActivity } from "../data/types.ts";
 
-let activity: readonly AgentActivity[] = [];
+/**
+ * The feed as the UI may show it: still loading (a skeleton, never "no activity"), loaded, or
+ * failed to load (with a way to try again).
+ */
+export type AgentFeedState =
+  | { readonly kind: "loading" }
+  | { readonly kind: "ready"; readonly activity: readonly AgentActivity[] }
+  | { readonly kind: "failed" };
+
+const NONE: readonly AgentActivity[] = [];
+let feed: AgentFeedState = { kind: "loading" };
 const listeners = new Set<() => void>();
 let started = false;
 
-function publish(next: readonly AgentActivity[]) {
-  activity = next;
+function publish(next: AgentFeedState) {
+  feed = next;
   for (const l of listeners) l();
+}
+
+function load() {
+  void source.getAgentActivity().then(
+    (activity) => publish({ kind: "ready", activity }),
+    (err: unknown) => {
+      console.error("Could not load agent activity:", err);
+      // A live push that already arrived is newer than this failure.
+      if (feed.kind !== "ready") publish({ kind: "failed" });
+    },
+  );
 }
 
 /** Loads the feed once and, when agents are live, follows it. */
@@ -16,22 +37,30 @@ function start() {
   if (started) return;
   started = true;
   const agents = source.agents;
-  if (agents !== null) agents.subscribeActivity(publish);
-  void source.getAgentActivity().then(publish, (err: unknown) => {
-    console.error("Could not load agent activity:", err);
-  });
+  if (agents !== null) agents.subscribeActivity((activity) => publish({ kind: "ready", activity }));
+  load();
 }
 
-/** Agent activity, newest first, including approvals waiting for the user. */
+/** Asks for the feed again after it failed to load. */
+export function reloadAgentActivity(): void {
+  publish({ kind: "loading" });
+  load();
+}
+
+const subscribe = (l: () => void) => {
+  start();
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+
+/** The feed with its loading state, for the surface that lists it. */
+export function useAgentFeed(): AgentFeedState {
+  return useSyncExternalStore(subscribe, () => feed);
+}
+
+/** Agent activity, newest first, including approvals waiting for the user; none while loading. */
 export function useAgentActivity(): readonly AgentActivity[] {
-  return useSyncExternalStore(
-    (l) => {
-      start();
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => activity,
-  );
+  return useSyncExternalStore(subscribe, () => (feed.kind === "ready" ? feed.activity : NONE));
 }
 
 let tokens: readonly AgentToken[] = [];

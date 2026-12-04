@@ -7,7 +7,7 @@ import {
 } from "@torvel/contracts";
 import { createSimulation, DEFAULT_HISTORY, runReplication } from "@torvel/engine";
 import { type ReplicationTally, startExperiment } from "@torvel/experiments";
-import type { RunPlan } from "@torvel/model";
+import { baseModelHash, type RunPlan } from "@torvel/model";
 import { newExperimentId, newRunId } from "@torvel/persistence";
 import type { ArmExpectation, RunExpectation } from "./checks.ts";
 import { checkExperiment, checkRun, expectationAlert } from "./expect.ts";
@@ -117,6 +117,7 @@ export function startExperimentJob(
 ): Job {
   const { project, layout } = session.requireDoc().files;
   const revision = session.revision;
+  const base = baseModelHash(project);
   let job: Job | null = null;
   const started = startExperiment({
     project,
@@ -160,7 +161,7 @@ export function startExperimentJob(
   created.done = started.job.result.then(
     async (result) => {
       created.experiment = result;
-      await session.addExperiment({ experimentId, result, revision });
+      await session.addExperiment({ experimentId, result, revision, baseModelHash: base });
       const completed = result.status !== "cancelled";
       const checked =
         completed && expect.length > 0

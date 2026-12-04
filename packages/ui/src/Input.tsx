@@ -108,9 +108,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   );
 });
 
-export interface NumberInputProps {
-  value: number;
-  onChange: (value: number) => void;
+interface NumericChrome {
   /** Fixed unit: plain trailing text inside the field (e.g. "m"). */
   unit?: ReactNode;
   /** A selectable unit: a trailing segment of the field (UnitSelect). */
@@ -130,14 +128,47 @@ export interface NumberInputProps {
   className?: string;
 }
 
+export interface NumberInputProps extends NumericChrome {
+  value: number;
+  onChange: (value: number) => void;
+}
+
+/** How a numeric field reads and writes its value type V (a number, or a number or none). */
+export interface NumericCodec<V> {
+  /** The field's text for a value. */
+  format(value: V): string;
+  /** The value typed, or null when the text is not one. */
+  parse(text: string, bounds: { min: number; max: number; integer: boolean }): V | null;
+  /** ↑/↓ from a value, already clamped to the bounds. */
+  step(value: V, delta: number, bounds: { min: number; max: number; step: number }): V;
+  equal(a: V, b: V): boolean;
+  /** What assistive tech reads for a value. */
+  aria(value: V): { now?: number; text?: string };
+}
+
+const NUMBER: NumericCodec<number> = {
+  format: String,
+  parse: parseNumber,
+  step: (v, delta, b) => clamp(roundStep(v + delta, b.step), b.min, b.max),
+  equal: Object.is,
+  aria: (now) => ({ now }),
+};
+
 /**
  * Numeric field with keyboard stepping (↑/↓, Shift = ×10) that commits on Enter or blur. An
  * invalid draft is kept, never silently reverted: the row says why (from min/max/integer) until
  * the user fixes it or presses Esc to restore the model value.
  */
-export function NumberInput({
+export function NumberInput(props: NumberInputProps) {
+  return <NumericInput codec={NUMBER} {...props} />;
+}
+
+/** The numeric field for any value type its codec reads and writes (NumberInput, BoundedInput). */
+export function NumericInput<V>({
+  codec,
   value,
   onChange,
+  placeholder,
   unit,
   unitSelect,
   leading,
@@ -150,13 +181,19 @@ export function NumberInput({
   id,
   className,
   ...aria
-}: NumberInputProps) {
+}: NumericChrome & {
+  codec: NumericCodec<V>;
+  value: V;
+  onChange: (value: V) => void;
+  /** Shown while the field is empty, e.g. "Unlimited". */
+  placeholder?: string;
+}) {
   /** null: show the model value. A string: what the user typed and has not committed. */
   const [draft, setDraft] = useState<string | null>(null);
   const field = useFieldControl();
   const messages = useFieldMessages();
-  const text = draft ?? String(value);
-  const parsed = parseNumber(text, { min, max, integer });
+  const text = draft ?? codec.format(value);
+  const parsed = codec.parse(text, { min, max, integer });
   const rule = {
     integer,
     min: Number.isFinite(min) ? min : null,
@@ -166,7 +203,7 @@ export function NumberInput({
   const status: ControlStatus =
     parsed === null
       ? { kind: "invalid", message }
-      : draft !== null && parsed !== value
+      : draft !== null && !codec.equal(parsed, value)
         ? { kind: "draft" }
         : { kind: "idle" };
   const report = field?.report;
@@ -175,10 +212,11 @@ export function NumberInput({
   });
   useEffect(() => () => report?.({ kind: "idle" }), [report]);
   const locked = disabled || field?.state.kind === "disabled";
+  const ariaValue = codec.aria(value);
 
   function commit() {
     if (parsed === null) return;
-    if (parsed !== value) onChange(parsed);
+    if (!codec.equal(parsed, value)) onChange(parsed);
     setDraft(null);
   }
 
@@ -192,10 +230,13 @@ export function NumberInput({
     } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
       e.preventDefault();
       const dir = e.key === "ArrowUp" ? 1 : -1;
-      const base = parsed ?? value;
-      const next = clamp(roundStep(base + dir * step * (e.shiftKey ? 10 : 1), step), min, max);
+      const next = codec.step(parsed ?? value, dir * step * (e.shiftKey ? 10 : 1), {
+        min,
+        max,
+        step,
+      });
       setDraft(null);
-      if (next !== value) onChange(next);
+      if (!codec.equal(next, value)) onChange(next);
     }
   }
 
@@ -213,7 +254,8 @@ export function NumberInput({
           type="text"
           inputMode={integer ? "numeric" : "decimal"}
           role="spinbutton"
-          aria-valuenow={value}
+          aria-valuenow={ariaValue.now}
+          aria-valuetext={ariaValue.text}
           aria-valuemin={Number.isFinite(min) ? min : undefined}
           aria-valuemax={Number.isFinite(max) ? max : undefined}
           aria-invalid={parsed === null}
@@ -222,12 +264,13 @@ export function NumberInput({
           data-handle={aria["data-handle"]}
           disabled={locked}
           autoFocus={autoFocus}
+          placeholder={placeholder}
           value={text}
           onChange={(e) => setDraft(e.target.value)}
           onFocus={(e) => e.currentTarget.select()}
           onBlur={commit}
           onKeyDown={onKeyDown}
-          className="h-full px-2 font-mono text-12 tnum md:text-12"
+          className="h-full px-2 font-mono text-12 tnum placeholder:font-sans placeholder:text-faint md:text-12"
         />
         {unit !== undefined && (
           <InputGroupAddon
@@ -264,11 +307,11 @@ export function parseNumber(
   return n;
 }
 
-function clamp(n: number, min: number, max: number) {
+export function clamp(n: number, min: number, max: number) {
   return Math.min(max, Math.max(min, n));
 }
 
-function roundStep(n: number, step: number) {
+export function roundStep(n: number, step: number) {
   const decimals = (String(step).split(".")[1] ?? "").length;
   return Number(n.toFixed(decimals));
 }

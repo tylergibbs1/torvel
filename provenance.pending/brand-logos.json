@@ -1,0 +1,42 @@
+{
+  "original": [],
+  "thirdParty": [
+    {
+      "path": "packages/ui/assets/brand-logos/claude-code.svg",
+      "notice": "Third-party product logos",
+      "source": "https://svgl.app/library/claude-code.svg",
+      "how": "Fetched unchanged from svgl (https://github.com/pheralb/svgl) on 2026-12-03; trademark of its owner (Anthropic, PBC), nominative use only to name an MCP client Torvel sets up. Path data copied into packages/ui/src/brand-logos.ts."
+    },
+    {
+      "path": "packages/ui/assets/brand-logos/claude-ai-icon.svg",
+      "notice": "Third-party product logos",
+      "source": "https://svgl.app/library/claude-ai-icon.svg",
+      "how": "Fetched unchanged from svgl (https://github.com/pheralb/svgl) on 2026-12-03; trademark of its owner (Anthropic, PBC), nominative use only to name an MCP client Torvel sets up. Path data copied into packages/ui/src/brand-logos.ts."
+    },
+    {
+      "path": "packages/ui/assets/brand-logos/cursor_light.svg",
+      "notice": "Third-party product logos",
+      "source": "https://svgl.app/library/cursor_light.svg",
+      "how": "Fetched unchanged from svgl (https://github.com/pheralb/svgl) on 2026-12-03; trademark of its owner (Anysphere, Inc.), nominative use only to name an MCP client Torvel sets up. Path data copied into packages/ui/src/brand-logos.ts."
+    },
+    {
+      "path": "packages/ui/assets/brand-logos/cursor_dark.svg",
+      "notice": "Third-party product logos",
+      "source": "https://svgl.app/library/cursor_dark.svg",
+      "how": "Fetched unchanged from svgl (https://github.com/pheralb/svgl) on 2026-12-03; trademark of its owner (Anysphere, Inc.), nominative use only to name an MCP client Torvel sets up. Path data copied into packages/ui/src/brand-logos.ts."
+    },
+    {
+      "path": "packages/ui/assets/brand-logos/codex_light.svg",
+      "notice": "Third-party product logos",
+      "source": "https://svgl.app/library/codex_light.svg",
+      "how": "Fetched unchanged from svgl (https://github.com/pheralb/svgl) on 2026-12-03; trademark of its owner (OpenAI), nominative use only to name an MCP client Torvel sets up. Path data copied into packages/ui/src/brand-logos.ts."
+    },
+    {
+      "path": "packages/ui/assets/brand-logos/codex_dark.svg",
+      "notice": "Third-party product logos",
+      "source": "https://svgl.app/library/codex_dark.svg",
+      "how": "Fetched unchanged from svgl (https://github.com/pheralb/svgl) on 2026-12-03; trademark of its owner (OpenAI), nominative use only to name an MCP client Torvel sets up. Path data copied into packages/ui/src/brand-logos.ts."
+    }
+  ],
+  "bundled": []
+}

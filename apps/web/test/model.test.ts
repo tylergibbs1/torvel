@@ -3,7 +3,7 @@ import {
   convertDistribution,
   formatDistribution,
   meanSeconds,
-  parseDistribution,
+  readDistribution,
 } from "../src/data/distribution.ts";
 import { sampleDocument } from "../src/data/mock/sample-line.ts";
 import { estimate } from "../src/lib/stats.ts";
@@ -21,7 +21,7 @@ import {
   undo,
 } from "../src/state/history.ts";
 
-describe("parseDistribution", () => {
+describe("readDistribution", () => {
   it("parses each distribution and round-trips through formatDistribution", () => {
     for (const text of [
       "constant(5)",
@@ -32,14 +32,14 @@ describe("parseDistribution", () => {
       "erlang(3, 12)",
       "empirical(1, 2, 3)",
     ]) {
-      const r = parseDistribution(text, "min");
+      const r = readDistribution(text, "min");
       expect(r.ok, text).toBe(true);
-      if (r.ok) expect(parseDistribution(formatDistribution(r.value), "min")).toEqual(r);
+      if (r.ok) expect(readDistribution(formatDistribution(r.value), "min")).toEqual(r);
     }
   });
 
   it("treats a bare number as a constant in the field's unit", () => {
-    expect(parseDistribution("12", "s")).toEqual({
+    expect(readDistribution("12", "s")).toEqual({
       ok: true,
       value: { kind: "constant", value: 12, unit: "s" },
     });
@@ -60,28 +60,38 @@ describe("parseDistribution", () => {
       "erlang(1001, 10)",
       "erlang(2, 0)",
     ]) {
-      const r = parseDistribution(text, "s");
+      const r = readDistribution(text, "s");
       expect(r.ok, text).toBe(false);
       if (!r.ok) expect(r.error.at).toBeGreaterThanOrEqual(0);
     }
   });
 
+  it.each([
+    ["triangular(4, 5, 7)triangle(1, 2, 3)", "Unexpected text after triangular(4, 5, 7)"],
+    ["triangle(1, 2, 3)", 'Unknown distribution "triangle": did you mean triangular?'],
+    ["expo(5)", 'Unknown distribution "expo": did you mean exponential?'],
+  ])("says what is wrong with %j in the modeller's terms", (text, message) => {
+    const r = readDistribution(text, "min");
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.message).toBe(message);
+  });
+
   it("reads lognormal_log(mu, sigma) in log space and keeps it as mean and sd", () => {
-    const r = parseDistribution("lognormal_log(-1, 0.5)", "h");
+    const r = readDistribution("lognormal_log(-1, 0.5)", "h");
     if (!r.ok || r.value.kind !== "lognormal") throw new Error("parse failed");
     expect(r.value.mean).toBeCloseTo(Math.exp(-0.875), 9);
     expect(r.value.sd).toBeCloseTo(Math.exp(-0.875) * Math.sqrt(Math.exp(0.25) - 1), 9);
   });
 
   it.each(["lognormal(10, 4)", "erlang(3, 12)"])("keeps the mean of %s across units", (text) => {
-    const r = parseDistribution(text, "min");
+    const r = readDistribution(text, "min");
     if (!r.ok) throw new Error("parse failed");
     expect(meanSeconds(r.value)).toBeCloseTo(text.startsWith("erlang") ? 720 : 600, 9);
     expect(meanSeconds(convertDistribution(r.value, "h"))).toBeCloseTo(meanSeconds(r.value), 6);
   });
 
   it("keeps the mean when converting units", () => {
-    const r = parseDistribution("triangular(70, 95, 130)", "s");
+    const r = readDistribution("triangular(70, 95, 130)", "s");
     if (!r.ok) throw new Error("parse failed");
     expect(meanSeconds(convertDistribution(r.value, "min"))).toBeCloseTo(meanSeconds(r.value), 6);
   });

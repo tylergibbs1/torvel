@@ -1,6 +1,8 @@
-import { canonicalJson } from "@torvel/contracts";
+import { canonicalJson, Layout, Project } from "@torvel/contracts";
+import { loadSample } from "@torvel/fixtures";
 import { describe, expect, it } from "vitest";
-import type { SemanticDiff } from "../src/index.ts";
+import { DIFF_COLLECTIONS } from "../src/diff.ts";
+import { describeDiff, diffProjects, type SemanticDiff } from "../src/index.ts";
 import { AGENT, err, GUI, nextEvent, ok, session } from "./helpers.ts";
 
 const docText = (s: ReturnType<typeof session>) => canonicalJson(s.requireDoc().files);
@@ -147,6 +149,31 @@ describe("transactions", () => {
     await ok(s, "scenario.delete", { expectedRevision: s.revision, id: "cap3" });
     for (let i = 0; i < 3; i++) await ok(s, "history.undo", { expectedRevision: s.revision });
     expect(docText(s)).toBe(before);
+  });
+
+  it("describes every kind of added or removed item by what it holds, not just its name", () => {
+    const { project, layout } = loadSample("production-line");
+    const full = { project, layout };
+    const empty = {
+      project: Project.parse({
+        schemaVersion: 1,
+        name: "Empty",
+        model: {},
+        runSettings: project.runSettings,
+      }),
+      layout: Layout.parse({ schemaVersion: 1, units: "m" }),
+    };
+    for (const diff of [diffProjects(empty, full), diffProjects(full, empty)]) {
+      const lines = describeDiff(diff, project.model);
+      // The sample must exercise every collection, or this guard would skip one silently.
+      expect(new Set(diff.entries.map((e) => e.collection))).toEqual(new Set(DIFF_COLLECTIONS));
+      diff.entries.forEach((e, i) => {
+        if (e.change !== "changed") expect(lines[i], `${e.collection} ${e.id}`).toMatch(/: \S/);
+      });
+    }
+    const scenario = diffProjects(empty, full).entries.find((e) => e.collection === "scenarios");
+    const line = describeDiff({ entries: scenario ? [scenario] : [] }, project.model)[0];
+    expect(line).toContain("Assembly · capacity 2 → 3");
   });
 
   it("audits who did what, with the diff", async () => {
@@ -308,7 +335,7 @@ describe("editor-facing ops", () => {
       ],
     });
     const ids = s.requireDoc().files.project.model.assumptions.map((a) => a.id);
-    expect(ids).toEqual(["a_arrivals", "a_rework_rate", "a_cut"]);
+    expect(ids).toEqual(["a_arrivals", "a_rework_rate", "a_transport", "a_cut"]);
     const e = await err(s, "model.apply", {
       expectedRevision: s.revision,
       ops: [

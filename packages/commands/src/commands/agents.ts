@@ -13,7 +13,7 @@ export const agentCreateToken = defineCommand({
   scope: "write",
   effects: { destructive: false, idempotent: false, openWorld: false },
   actors: ["gui"],
-  ui: { label: "Create Agent Token", icon: "key-round" },
+  ui: { label: "Create Agent Token", icon: "key" },
   presence: {},
   input: {
     name: AgentName.describe("Agent name; requests are audited as mcp:<name>."),
@@ -48,7 +48,7 @@ export const agentListTokens = defineCommand({
     "Agent tokens issued in this session, with their scopes (never the secrets). GUI only.",
   scope: "read",
   actors: ["gui"],
-  ui: { label: "Agent Tokens", icon: "key-round" },
+  ui: { label: "Agent Tokens", icon: "key" },
   input: {},
   output: z.object({ agents: z.array(AgentTokenInfo) }).strict(),
   examples: [{ title: "List", input: {} }],
@@ -64,7 +64,7 @@ export const agentRevokeToken = defineCommand({
   scope: "write",
   effects: { destructive: true, idempotent: true, openWorld: false },
   actors: ["gui"],
-  ui: { label: "Revoke Agent Token", icon: "key-round" },
+  ui: { label: "Revoke Agent Token", icon: "key" },
   input: { name: AgentName },
   output: z.object({ revoked: z.string() }).strict(),
   examples: [{ title: "Revoke", input: { name: "claude" } }],
@@ -81,7 +81,7 @@ export const sessionWhoami = defineCommand({
   description:
     "The caller's identity as the session sees it (gui, cli or mcp:<name>) and the scopes it holds. Call it first to learn which tools will succeed without asking the user.",
   scope: "read",
-  ui: { label: "Who Am I", icon: "user-round" },
+  ui: { label: "Who Am I", icon: "user" },
   input: {},
   output: z
     .object({

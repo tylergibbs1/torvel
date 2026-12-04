@@ -272,9 +272,13 @@ export interface BlockLive {
   entered: number;
 }
 
-/** Where a token should be drawn: along a connection (t 0→1) or parked at a block. */
+/**
+ * Where a token should be drawn: along a connection (t 0→1), along a Move To's floor path
+ * (t 0→1 of its travel), or parked at a block.
+ */
 export type EntityPlacement =
   | { at: "edge"; connection: string; t: number }
+  | { at: "path"; path: string; t: number }
   | { at: "block"; block: ObjectId; slot: number };
 
 export interface EntityLive {
@@ -343,8 +347,19 @@ export type DiffSubject =
   | "project";
 
 /**
+ * One line of what an added or removed item holds: "Servers 3", or for a scenario's patch
+ * "Assembly · Servers 2 → 3" (`before` is the baseline value; null when there is none).
+ */
+export interface DiffContent {
+  readonly field: string;
+  readonly before: string | null;
+  readonly after: string;
+}
+
+/**
  * One changed field of one model item. An added or removed item is a single row with
- * `field: null` (the whole item came or went).
+ * `field: null` (the whole item came or went) and its `contents`, so a proposal never shows a
+ * bare name.
  */
 export type DiffRow = {
   /** The item's id, so rows group per object and can be shown on the canvas. */
@@ -354,7 +369,10 @@ export type DiffRow = {
   subject: DiffSubject;
   before: string;
   after: string;
-} & ({ change: "changed"; field: string } | { change: "added" | "removed"; field: null });
+} & (
+  | { change: "changed"; field: string }
+  | { change: "added" | "removed"; field: null; contents: readonly DiffContent[] }
+);
 
 /**
  * Where an agent command ended up. `proposed` waits for the user. Settled without changing
@@ -566,6 +584,9 @@ export interface ExperimentResults {
 export interface ResultsProvenance {
   /** Model revision the experiment ran on; null when unknown (results read from disk). */
   revision: number | null;
-  /** Hash of the baseline model it ran on, comparable with `WorkspaceSource.modelHash`. */
-  modelHash: string;
+  /**
+   * The project's base model it ran on (the server's `baseModelHash`), comparable with
+   * `WorkspaceSource.modelHash`; null for results stored before it was recorded.
+   */
+  modelHash: string | null;
 }

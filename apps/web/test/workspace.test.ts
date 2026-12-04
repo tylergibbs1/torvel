@@ -188,6 +188,21 @@ describe("UI discipline check", () => {
     );
   });
 
+  it("refuses a second expression parser in the editor: @torvel/model owns the language", () => {
+    const flagged = (line: string) => checkSource("data/x.ts", line).map((v) => v.rule);
+    expect(flagged("export function parseDistribution(text: string, unit: TimeUnit) {")).toEqual([
+      "own-expression-parser",
+    ]);
+    expect(flagged("const parseDurationText = (text: string) => {")).toEqual([
+      "own-expression-parser",
+    ]);
+    expect(
+      flagged('  triangular: { min: 3, max: 3, signature: "triangular(min, mode, max)" },'),
+    ).toEqual(["own-expression-parser"]);
+    expect(flagged("const r = parseDistributionExpr(text, { defaultUnit: unit });")).toEqual([]);
+    expect(flagged("export function readDistribution(text: string, unit: TimeUnit) {")).toEqual([]);
+  });
+
   it("sends every wheel handler through the shared wheel mapping (UI-ARCHITECTURE §11)", () => {
     const flagged = (file: string, source: string) => checkSource(file, source).map((v) => v.rule);
     const own = "function onWheel(e: WheelEvent) { zoom(e.deltaY); }";
@@ -207,7 +222,7 @@ describe("UI discipline check", () => {
     const flagged = (line: string) => checkSource("x.tsx", line).map((v) => v.rule);
     expect(flagged('<span className="text-down">{msg}</span>')).toEqual(["fill-as-text"]);
     expect(flagged('<span className="text-accent">{v}</span>')).toEqual(["fill-as-text"]);
-    expect(flagged('<CircleX className="size-3.5 text-down" />')).toEqual([]);
+    expect(flagged('<Icon name="error" className="text-down" />')).toEqual([]);
     expect(flagged('<span className="text-danger text-accent-ink">{v}</span>')).toEqual([]);
   });
 
@@ -217,9 +232,7 @@ describe("UI discipline check", () => {
     expect(flagged(view, 'const c = cssVar("text");')).toEqual(["analysis-dom-colour"]);
     expect(flagged(view, "const c = sampleRamp(kind, t);")).toEqual(["analysis-raw-ramp"]);
     expect(flagged(view, "const d = fmtSigned(x, 1);")).toEqual(["analysis-unitless-difference"]);
-    expect(flagged(view, 'import { Sparkles } from "lucide-react";')).toEqual([
-      "analysis-ai-glyph",
-    ]);
+    expect(flagged(view, '<Icon name="sparkle" />')).toEqual(["analysis-ai-glyph"]);
     // The one module that turns a judged comparison into a colour may sample the ramp.
     expect(flagged("apps/web/src/workspace/results/heat.ts", "sampleRamp(k, t);")).toEqual([]);
     // Other views keep their own rules.

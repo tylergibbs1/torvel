@@ -26,7 +26,7 @@ Torvel is an open-source simulation workbench for the engineers who plan factori
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/run-dark.gif">
-    <img alt="The production-line sample running on the floor plan: stations turn busy or starved as parts move through, while throughput and work in progress update live." src="docs/media/run-light.gif" width="900">
+    <img alt="A production line running in 3D at peak demand. Assembly stays busy, the assembly buffer fills with parts, cutting turns blocked and raw stock piles up, while work in progress climbs from 9 to 35 in the run strip." src="docs/media/run-light.gif" width="900">
   </picture>
 </p>
 
@@ -50,8 +50,8 @@ Your project is a plain folder you can keep in git. Details: [project format](do
 
 <table>
   <tr>
-    <td><img alt="The 3D view of a production line" src="docs/media/3d-dark.png"></td>
-    <td><img alt="Comparing scenarios with Holm-adjusted verdicts" src="docs/media/experiments-dark.png"></td>
+    <td><img alt="The 3D view of the line seven hours in: cutting is down, raw stock is piled with parts and the assembly buffer is full." src="docs/media/3d-dark.png"></td>
+    <td><img alt="An experiment's result: the third assembly station raises throughput by 3.6 parts an hour (95% CI ± 0.2), Holm-adjusted, and cuts mean work in progress by 27 parts." src="docs/media/results-dark.png"></td>
   </tr>
 </table>
 
@@ -95,6 +95,10 @@ Torvel has no built-in chatbot. Connect the agent you already use through MCP:
 ```
 
 To work on the model open in the app, create an agent token in the app and run `torvel mcp --connect <url> --token <token>`. With the token's default settings, every edit the agent proposes shows up for you to approve. `torvel catalog` lists every command.
+
+<p align="center">
+  <img alt="An agent proposes a scenario with a third assembly station. The app shows the change waiting for approval; it is accepted, the agent runs a 50-replication experiment, and the app opens the Holm-adjusted verdict: throughput up 3.6 parts an hour." src="docs/media/agent-dark.gif" width="900">
+</p>
 
 ## Contributing
 

@@ -59,6 +59,11 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
+/* FieldPair goes side by side from here: a 260 px panel less its 12 px padding each side. */
+@theme {
+  --container-field-pair: 14.75rem;
+}
+
 @theme inline {
   --color-canvas: var(--canvas);
   --color-bg: var(--bg);
@@ -180,6 +185,28 @@
     outline-offset: 1px;
   }
 
+  /* Secondary actions (a field's source, a row's remove) wait until their scope is hovered or
+     holds focus: mark the scope `data-reveal-scope` and the action `data-reveal`. The action stays
+     in the tab order, so focusing it reveals it; an open popup keeps it; touch screens always
+     show it. */
+  [data-reveal] {
+    opacity: 0;
+    transition: opacity 150ms var(--ease-out-quint);
+  }
+  [data-reveal][data-popup-open],
+  [data-reveal]:has([data-popup-open]) {
+    opacity: 1;
+  }
+  [data-reveal-scope]:hover [data-reveal],
+  [data-reveal-scope]:focus-within [data-reveal] {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    [data-reveal] {
+      opacity: 1;
+    }
+  }
+
   * {
     scrollbar-width: thin;
     scrollbar-color: var(--line-strong) transparent;
@@ -220,10 +247,16 @@
   }
 }
 
-/* An invalid field: the frame turns danger in place of line-control (the one frame a field has),
-   so the violet focus outline still draws on top of it. */
+/* An invalid field: the frame turns danger in place of line-control (the one frame a field has).
+   Focused, the invalid state owns the field: the focus outline (same width and offset, so keyboard
+   users still see where they are) takes the danger colour and the inset frame goes, one ring. */
 @utility field-invalid {
   box-shadow: inset 0 0 0 1px var(--danger);
+  &:focus-visible,
+  &:has(:focus-visible) {
+    box-shadow: none;
+    outline-color: var(--danger);
+  }
 }
 
 @utility hairline-b {

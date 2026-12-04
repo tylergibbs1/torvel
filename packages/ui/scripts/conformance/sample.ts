@@ -51,6 +51,11 @@ export interface SampleRoles {
    * "Logo"), the one brand use of the accent. Exempt from accent-role only.
    */
   readonly brand: boolean;
+  /**
+   * Inside a `BrandLogo` (`[data-third-party-logo]`): another product's logo keeps its owner's
+   * colours, which are not Torvel tokens. Exempt from colour-token only.
+   */
+  readonly thirdPartyLogo: boolean;
   /** An `aria-invalid` control, or a frame around one: its frame may be `danger`. */
   readonly invalid: boolean;
 }

@@ -22,7 +22,7 @@ export const catalogList = defineCommand({
   description:
     'Every command with its scope, effects and whether it can run right now. responseFormat "detailed" adds JSON Schemas for input and output, examples and GUI metadata (about 300 kB for all commands, so prefer name). With name, always the full entry for that command.',
   scope: "read",
-  ui: { label: "Command Catalog", icon: "book-open" },
+  ui: { label: "Command Catalog", icon: "book" },
   input: {
     name: z.string().optional().describe('Only this command, e.g. "model.apply".'),
     responseFormat: ResponseFormat,
@@ -64,7 +64,7 @@ export const auditList = defineCommand({
   description:
     "Recent commands with who issued them (gui, cli, mcp:<client>), input, outcome, revisions and diff, newest first, `limit` per page. Pass nextCursor as cursor for older entries.",
   scope: "read",
-  ui: { label: "Agent Activity", icon: "scroll-text" },
+  ui: { label: "Agent Activity", icon: "report" },
   input: {
     limit: z.number().int().min(1).max(1000).default(100),
     cursor: AuditCursor.optional().describe("nextCursor from the previous page."),
@@ -101,7 +101,7 @@ export const approvalWithdraw = defineCommand({
     "Withdraws every call this agent has waiting for approval: each fails with code cancelled and never runs, even if the user would have approved it. Touches no other caller's requests and nothing in the model. MCP calls it for you when you cancel a call that is waiting.",
   scope: "read",
   actors: ["mcp", "cli"],
-  ui: { label: "Withdraw Pending Calls", icon: "undo-2" },
+  ui: { label: "Withdraw Pending Calls", icon: "undo" },
   input: {},
   output: z.object({ withdrawn: z.array(PendingApproval) }).strict(),
   examples: [{ title: "Withdraw", input: {} }],
@@ -134,7 +134,7 @@ export const approvalReject = defineCommand({
   scope: "write",
   effects: { destructive: false, idempotent: false, openWorld: false },
   actors: ["gui"],
-  ui: { label: "Reject", icon: "x" },
+  ui: { label: "Reject", icon: "close" },
   presence: { target: (input) => input.id },
   input: { id: z.string(), reason: z.string().max(500).optional() },
   output: Decision,
@@ -194,7 +194,7 @@ export const dataImportCsv = defineCommand({
     'Reads a CSV file into a distribution you can set with model.apply set_parameter. kind "empirical": columns value[,weight]. kind "arrivals": columns time[,quantity] of an arrival schedule, turned into an empirical interarrival distribution (order and time-of-day effects are lost).',
   scope: "read",
   effects: { openWorld: true },
-  ui: { label: "Import CSV", icon: "file-spreadsheet" },
+  ui: { label: "Import CSV", icon: "table" },
   input: {
     path: z.string().min(1),
     kind: z.enum(["empirical", "arrivals"]),

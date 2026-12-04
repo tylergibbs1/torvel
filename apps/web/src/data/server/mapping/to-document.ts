@@ -5,7 +5,7 @@ import {
   METRES_PER_SECOND_PER_SPEED_UNIT,
 } from "@torvel/contracts";
 import { layeredDiagram } from "../../../workspace/process/auto-layout.ts";
-import { type Distribution, formatDistribution } from "../../distribution.ts";
+import { formatDistribution } from "../../distribution.ts";
 import {
   type Assumption,
   type Block,
@@ -134,7 +134,7 @@ function toBlock(o: C.ModelObject, ctx: BlockContext): Block {
                   3_600_000 / msOf({ value: o.interarrival.mean, unit: o.interarrival.unit }),
                 ),
               }
-            : { mode: "interarrival", time: dist(o.interarrival) },
+            : { mode: "interarrival", time: o.interarrival },
         limit:
           o.maxArrivals === undefined
             ? { kind: "unbounded" }
@@ -151,13 +151,13 @@ function toBlock(o: C.ModelObject, ctx: BlockContext): Block {
         whenFull: o.whenFull,
       };
     case "delay":
-      return { ...base, kind: "delay", duration: dist(o.duration), capacity: o.capacity };
+      return { ...base, kind: "delay", duration: o.duration, capacity: o.capacity };
     case "processor": {
       const q = ctx.embeddedQueue;
       return {
         ...base,
         kind: "processor",
-        duration: dist(o.processTime),
+        duration: o.processTime,
         servers: o.capacity,
         queueCapacity: q?.kind === "queue" ? q.capacity : { kind: "finite", value: 0 },
         resources: o.resources.map((r) => ({ pool: objectId(r.pool), quantity: r.quantity })),
@@ -195,25 +195,6 @@ function toBlock(o: C.ModelObject, ctx: BlockContext): Block {
       };
     case "storage":
       return { ...base, kind: "storage", capacity: o.capacity };
-  }
-}
-
-function dist(d: C.Distribution): Distribution {
-  switch (d.kind) {
-    case "constant":
-      return { kind: "constant", value: d.value, unit: d.unit };
-    case "uniform":
-      return { kind: "uniform", min: d.min, max: d.max, unit: d.unit };
-    case "triangular":
-      return { kind: "triangular", min: d.min, mode: d.mode, max: d.max, unit: d.unit };
-    case "exponential":
-      return { kind: "exponential", mean: d.mean, unit: d.unit };
-    case "lognormal":
-      return { kind: "lognormal", mean: d.mean, sd: d.sd, unit: d.unit };
-    case "erlang":
-      return { kind: "erlang", k: d.k, mean: d.mean, unit: d.unit };
-    case "empirical":
-      return { kind: "empirical", values: [...d.values], unit: d.unit };
   }
 }
 
@@ -383,7 +364,7 @@ function show(value: unknown): string {
   if (typeof value === "number" || typeof value === "string") return String(value);
   const parsed = DistributionSchema.safeParse(value);
   if (parsed.success) {
-    const d = dist(parsed.data);
+    const d = parsed.data;
     return `${formatDistribution(d)} ${d.unit}`;
   }
   return JSON.stringify(value);

@@ -1,6 +1,7 @@
 import {
   Badge,
   Button,
+  Icon,
   IconButton,
   Sparkline,
   Tab,
@@ -9,18 +10,6 @@ import {
   TabsList,
   Tooltip,
 } from "@torvel/ui";
-import {
-  Bot,
-  ChartGantt,
-  ChevronDown,
-  ChevronUp,
-  CircleAlert,
-  CircleX,
-  Gauge,
-  TerminalSquare,
-  TriangleAlert,
-} from "lucide-react";
-import { Suspense } from "react";
 import { fmt } from "../../lib/format.ts";
 import { t } from "../../locales/t.ts";
 import { useServerConnection } from "../../state/connection-store.ts";
@@ -35,7 +24,6 @@ import { CommandIconButton } from "../CommandButton.tsx";
 import { findCommand, useCommands } from "../commands.tsx";
 import { keyScope } from "../key-scope.ts";
 import { PanelBoundary } from "../PanelBoundary.tsx";
-import { AgentFeedSkeleton } from "../skeletons.tsx";
 import { seekEnabled } from "../timeline/commands.ts";
 import { MiniRuler } from "../timeline/MiniRuler.tsx";
 import { Timeline } from "../timeline/Timeline.tsx";
@@ -85,7 +73,7 @@ function ToggleDock() {
         size="sm"
         label={label}
         data-handle="dock:toggle"
-        icon={collapsed ? <ChevronUp /> : <ChevronDown />}
+        icon={collapsed ? <Icon name="chevron-up" /> : <Icon name="chevron-down" />}
         onClick={() => dispatch({ type: "toggle", id: "dock" })}
       />
     </Tooltip>
@@ -145,11 +133,14 @@ function DockStrip() {
             className={errors > 0 ? "text-danger" : "text-warning"}
             onClick={() => setTab("problems")}
           >
-            {errors > 0 ? <CircleX /> : <TriangleAlert />}
+            {errors > 0 ? <Icon name="error" /> : <Icon name="warning" />}
             <span className="tnum">{errors > 0 ? errors : warnings}</span>
           </Button>
         </Tooltip>
       )}
+      {/* Everything that comes and goes sits left of Console, so Console, Agent and the toggle
+          never move. */}
+      <ConnectionIndicator />
       <Button
         size="sm"
         variant="ghost"
@@ -157,47 +148,46 @@ function DockStrip() {
         className="text-muted-foreground"
         onClick={() => setTab("console")}
       >
-        <TerminalSquare />
+        <Icon name="console" />
         {t("dock.console")}
       </Button>
-      <ConnectionIndicator />
       <AgentShortcut onOpen={() => setTab("agent")} />
       <ToggleDock />
     </section>
   );
 }
 
-/** Opens Agent activity; carries how many approvals wait on the user. */
+/**
+ * Opens Agent activity; carries how many approvals wait on the user as a count over its corner,
+ * so an approval arriving changes no width in the strip.
+ */
 function AgentShortcut({ onOpen }: { onOpen: () => void }) {
   const waiting = usePendingApprovals().count;
-  if (waiting === 0)
-    return (
-      <Tooltip content={t("dock.openAgent")} side="top">
-        <IconButton
-          size="sm"
-          label={t("dock.openAgent")}
-          data-handle="dock:strip:agent"
-          icon={<Bot />}
-          onClick={onOpen}
-        />
-      </Tooltip>
-    );
-  const label = t("dock.agentWaiting", { count: waiting });
+  const label = waiting === 0 ? t("dock.openAgent") : t("dock.agentWaiting", { count: waiting });
   return (
     <Tooltip content={label} side="top">
-      <Button
+      <IconButton
         size="sm"
-        variant="ghost"
-        aria-label={label}
+        label={label}
         data-handle="dock:strip:agent"
-        data-waiting={waiting}
+        data-waiting={waiting === 0 ? undefined : waiting}
         // Pending is amber everywhere (DESIGN.md Don't): never the violet of focus and selection.
-        className="text-warning"
+        className={waiting === 0 ? "relative" : "relative text-warning"}
+        icon={
+          <>
+            <Icon name="agent" />
+            {waiting > 0 && (
+              <span
+                className="absolute -top-1 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-warning px-0.5 font-mono text-11 leading-none text-bg tnum"
+                aria-hidden
+              >
+                {waiting}
+              </span>
+            )}
+          </>
+        }
         onClick={onOpen}
-      >
-        <Bot />
-        <span className="font-mono tnum">{waiting}</span>
-      </Button>
+      />
     </Tooltip>
   );
 }
@@ -260,26 +250,26 @@ function DockTabs() {
       <div className="@container/dockhead flex h-10 min-w-0 shrink-0 items-center gap-2 pr-1.5 pl-2 hairline-b">
         <TabsList aria-label={t("dock.label")}>
           <Tab value="run">
-            <Gauge />
+            <Icon name="gauge" />
             <TabLabel>{t("dock.run")}</TabLabel>
           </Tab>
           <Tab value="timeline">
-            <ChartGantt />
+            <Icon name="timeline" />
             <TabLabel>{t("dock.timeline")}</TabLabel>
           </Tab>
           <Tab value="problems">
-            <CircleAlert />
+            <Icon name="alert" />
             <TabLabel>{t("dock.problems")}</TabLabel>
             {errors + warnings > 0 && (
               <Badge tone={errors ? "danger" : "warning"}>{errors ? errors : warnings}</Badge>
             )}
           </Tab>
           <Tab value="console">
-            <TerminalSquare />
+            <Icon name="console" />
             <TabLabel>{t("dock.console")}</TabLabel>
           </Tab>
           <Tab value="agent">
-            <Bot />
+            <Icon name="agent" />
             <TabLabel>{t("dock.agent")}</TabLabel>
           </Tab>
         </TabsList>
@@ -310,9 +300,7 @@ function DockTabs() {
       </TabPanel>
       <TabPanel value="agent" className="overflow-auto">
         <PanelBoundary name="agent">
-          <Suspense fallback={<AgentFeedSkeleton />}>
-            <AgentFeed />
-          </Suspense>
+          <AgentFeed />
         </PanelBoundary>
       </TabPanel>
     </Tabs>

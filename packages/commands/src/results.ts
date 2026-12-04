@@ -58,6 +58,8 @@ export interface ExperimentRecord {
   readonly result: ExperimentResult;
   /** Session revision it ran on; null once reloaded from disk in a later session. */
   readonly revision: number | null;
+  /** `baseModelHash` of the project when it started (project.info reports the same). */
+  readonly baseModelHash: string;
 }
 
 /** What `runs/<runId>/summary.json` holds. */
@@ -74,6 +76,8 @@ export const ExperimentManifest = z
     status: ExperimentStatus,
     seeds: z.array(Seed),
     arms: z.array(z.object({ id: ScenarioRef, modelHash: z.string().nullable() }).strict()),
+    /** The project's base model when it started; missing in manifests written before it existed. */
+    baseModelHash: z.string().optional(),
   })
   .strict();
 export type ExperimentManifest = z.infer<typeof ExperimentManifest>;

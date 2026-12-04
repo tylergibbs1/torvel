@@ -1,4 +1,13 @@
 {
+  "production-line/cart_rework_return/delete": "invalid",
+  "production-line/cart_rework_return/duplicate": "invalid",
+  "production-line/cart_rework_return/reconnect": "ok",
+  "production-line/cart_rework_return/rename": "ok",
+  "production-line/conv_to_assembly/capacity": "ok",
+  "production-line/conv_to_assembly/delete": "invalid",
+  "production-line/conv_to_assembly/duplicate": "invalid",
+  "production-line/conv_to_assembly/reconnect": "ok",
+  "production-line/conv_to_assembly/rename": "ok",
   "production-line/delay_rework/delete": "invalid",
   "production-line/delay_rework/distribution": "ok",
   "production-line/delay_rework/duplicate": "invalid",

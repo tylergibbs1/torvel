@@ -1,6 +1,7 @@
 import type { AuditEntry, PendingApproval, SemanticDiff } from "@torvel/commands/wire";
 import { OBJECT_KIND_LABELS, type ObjectKind } from "@torvel/contracts";
 import type { z } from "zod";
+import { t } from "../../locales/t.ts";
 import {
   connectionName,
   fieldLabel,
@@ -11,6 +12,7 @@ import {
   words,
 } from "../human-text.ts";
 import type { ActivityStatus, AgentActivity, DiffRow, DiffSubject } from "../types.ts";
+import { CONTENTS, patchContent, patchesOf } from "./diff-contents.ts";
 
 type Audit = z.infer<typeof AuditEntry>;
 type Approval = z.infer<typeof PendingApproval>;
@@ -67,8 +69,14 @@ export function diffRows(diff: Diff | null, names: ModelNames = NO_NAMES): reado
       object: ends !== undefined ? connectionName(ends, names) : objectName(e.id, names, own),
       subject: SUBJECT[e.collection],
     };
+    if (e.change === "changed" && e.collection === "scenarios") {
+      rows.push(
+        ...patchRows(b, a, names).map((c) => ({ ...item, change: "changed" as const, ...c })),
+      );
+    }
     if (e.change === "changed" && isRecord(b) && isRecord(a)) {
       for (const key of new Set([...Object.keys(b), ...Object.keys(a)])) {
+        if (e.collection === "scenarios" && key === "patches") continue;
         if (JSON.stringify(b[key]) !== JSON.stringify(a[key])) {
           rows.push({
             ...item,
@@ -88,10 +96,31 @@ export function diffRows(diff: Diff | null, names: ModelNames = NO_NAMES): reado
         after: valueText(a, names),
       });
     } else {
-      rows.push({ ...item, change: e.change, field: null, before: "", after: "" });
+      const contents = CONTENTS[e.collection](e.change === "added" ? a : b, names, e.id);
+      rows.push({ ...item, change: e.change, field: null, before: "", after: "", contents });
     }
   }
   return rows;
+}
+
+/** A changed scenario's patches that differ, each against what it replaced or the baseline. */
+function patchRows(before: unknown, after: unknown, names: ModelNames) {
+  const was = patchesOf(before);
+  const now = patchesOf(after);
+  return [...new Set([...was.keys(), ...now.keys()])].flatMap((key) => {
+    const b = was.get(key);
+    const a = now.get(key);
+    if (JSON.stringify(b?.value) === JSON.stringify(a?.value)) return [];
+    const patch = a ?? b;
+    if (patch === undefined) return [];
+    const base = names.baseline(patch.objectId, patch.path);
+    const c = patchContent(
+      { ...patch, value: a === undefined ? base : a.value },
+      names,
+      b === undefined ? base : b.value,
+    );
+    return [{ field: c.field, before: c.before ?? t("human.none"), after: c.after }];
+  });
 }
 
 function summary(e: Audit): string {

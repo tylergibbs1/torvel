@@ -1,0 +1,5 @@
+{
+  "activity.loadFailedBody": "The server did not send the activity feed. Nothing an agent did is lost: try again.",
+  "activity.loadFailedRetry": "Try again",
+  "activity.loadFailedTitle": "Could not load agent activity"
+}

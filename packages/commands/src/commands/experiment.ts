@@ -26,7 +26,7 @@ export const experimentRun = defineCommand({
     "Runs a baseline against candidate scenarios (and optional grid search) with common random numbers, then reports 95% intervals, paired differences, constraint feasibility and a ranking whose verdict names a best observed arm only when its paired difference against the baseline is significant after Holm's adjustment across all candidates (family-wise error ≤ 5%; never a proven optimum; otherwise a tie or no difference). Returns a job id and the experimentId the result is stored under at once; wait: true returns after it finishes. Results via job.status or results.get with experimentId; saved projects keep them in runs/.",
   scope: "run",
   effects: { destructive: false, idempotent: false, openWorld: false },
-  ui: { label: "Run Experiment", icon: "flask-conical", toolbar: { group: "run", order: 5 } },
+  ui: { label: "Run Experiment", icon: "experiment", toolbar: { group: "run", order: 5 } },
   enabled: needsProject,
   input: {
     definition: ExperimentDefinition,
@@ -156,7 +156,7 @@ export const experimentCancel = defineCommand({
   effects: { destructive: true, idempotent: true, openWorld: false },
   // Agents use job.status / job.cancel, which cover every kind of job.
   actors: ["gui", "cli"],
-  ui: { label: "Cancel Experiment", icon: "square" },
+  ui: { label: "Cancel Experiment", icon: "stop" },
   input: { jobId: JobId },
   output: JobStatus,
   examples: [{ title: "Cancel", input: { jobId: "job_2" } }],

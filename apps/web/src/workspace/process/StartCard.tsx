@@ -1,5 +1,4 @@
-import { Button, Shortcut } from "@torvel/ui";
-import { ChevronLeft, FolderOpen, Search } from "lucide-react";
+import { Button, Icon, Shortcut } from "@torvel/ui";
 import { type ReactNode, useEffect, useState } from "react";
 import { sampleDocument } from "../../data/mock/sample-line.ts";
 import { source } from "../../data/source.ts";
@@ -55,7 +54,7 @@ function StartCard() {
       <div className="flex min-w-0 flex-1 items-center self-center pr-4" aria-hidden>
         {paletteOpen && (
           <>
-            <ChevronLeft className="-mr-1.5 size-3 shrink-0 text-faint" />
+            <Icon name="chevron-left" size={12} className="-mr-1.5 shrink-0 text-faint" />
             <span className="h-px flex-1 bg-line-strong" />
           </>
         )}
@@ -67,13 +66,13 @@ function StartCard() {
         </div>
         <ul className="pointer-events-auto flex flex-col">
           <StartRow
-            icon={<BlockIcon kind="source" className="size-3.5" />}
+            icon={<BlockIcon kind="source" />}
             label={t("start.addSource")}
             handle="start:add-source"
             onClick={() => insertBlock(store, "source")}
           />
           <StartRow
-            icon={<FolderOpen className="size-3.5" />}
+            icon={<Icon name="folder-open" />}
             label={t("start.openSample")}
             handle="start:open-sample"
             onClick={() => {
@@ -82,7 +81,7 @@ function StartCard() {
             }}
           />
           <StartRow
-            icon={<Search className="size-3.5" />}
+            icon={<Icon name="search" />}
             label={t("start.search")}
             handle="start:search"
             {...(palette.keys[0] ? { keys: palette.keys[0] } : {})}

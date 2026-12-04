@@ -1,10 +1,9 @@
-import { AskCard, Badge, Button, type Step, StepGroup, useToast } from "@torvel/ui";
-import { Bot, Check, Crosshair, Undo2, X } from "lucide-react";
+import { AskCard, Badge, Button, Icon, type Step, StepGroup, useToast } from "@torvel/ui";
 import { useEffect, useMemo, useState } from "react";
 import { source } from "../../data/source.ts";
 import type { AgentActivity } from "../../data/types.ts";
 import { type PlainMessageId, t } from "../../locales/t.ts";
-import { useAgentActivity } from "../../state/agent-store.ts";
+import { reloadAgentActivity, useAgentFeed } from "../../state/agent-store.ts";
 import { useModelStore } from "../../state/model-store.ts";
 import {
   type ActivityGroup,
@@ -25,6 +24,7 @@ import { DiffList } from "../agent/DiffList.tsx";
 import { showOnCanvas } from "../agent/focus.ts";
 import { usePendingApprovals } from "../agent/pending.ts";
 import { ScopeChip } from "../agent/ScopeChip.tsx";
+import { AgentFeedSkeleton } from "../skeletons.tsx";
 
 /** Settled rows shown before the rest fold behind "N earlier". */
 const SHOWN_SETTLED = 12;
@@ -35,7 +35,18 @@ const SHOWN_SETTLED = 12;
  * dashed, with their diff open, under a bar that decides them all at once.
  */
 export function AgentFeed() {
-  const feed = useAgentActivity();
+  const feed = useAgentFeed();
+  switch (feed.kind) {
+    case "loading":
+      return <AgentFeedSkeleton />;
+    case "failed":
+      return <FailedFeed />;
+    case "ready":
+      return <FeedRows feed={feed.activity} />;
+  }
+}
+
+function FeedRows({ feed }: { feed: readonly AgentActivity[] }) {
   const groups = useMemo(() => groupActivity(feed), [feed]);
   const pending = usePendingApprovals();
   const [showAll, setShowAll] = useState(false);
@@ -67,11 +78,35 @@ export function AgentFeed() {
   );
 }
 
+function FailedFeed() {
+  return (
+    <div
+      className="flex flex-col items-start gap-2 px-3 py-4"
+      data-handle="agent:failed"
+      role="alert"
+    >
+      <p className="flex items-center gap-2 text-13 font-medium text-fg">
+        <Icon name="warning" className="text-warning" />
+        {t("activity.loadFailedTitle")}
+      </p>
+      <p className="max-w-120 text-12 text-muted-foreground">{t("activity.loadFailedBody")}</p>
+      <Button
+        size="sm"
+        variant="secondary"
+        data-handle="agent:reload"
+        onClick={reloadAgentActivity}
+      >
+        {t("activity.loadFailedRetry")}
+      </Button>
+    </div>
+  );
+}
+
 function EmptyFeed() {
   return (
     <div className="flex flex-col items-start gap-1 px-3 py-4" data-handle="agent:empty">
       <p className="flex items-center gap-2 text-13 font-medium text-fg">
-        <Bot className="size-4 text-faint" aria-hidden />
+        <Icon name="agent" className="text-faint" />
         {t("activity.emptyTitle")}
       </p>
       <p className="max-w-120 text-12 text-muted-foreground">
@@ -121,7 +156,7 @@ function PendingBar({ pending }: { pending: readonly AgentActivity[] }) {
           data-handle="agent:show-all"
           onClick={() => showOnCanvas(model, blocks)}
         >
-          <Crosshair />
+          <Icon name="locate" />
           {t("activity.showOnCanvas")}
         </Button>
       )}
@@ -206,14 +241,14 @@ function PendingRow({ group }: { group: Extract<ActivityGroup, { kind: "pending"
                 {
                   id: "accept",
                   label: t("agentFeed.accept"),
-                  icon: <Check />,
+                  icon: <Icon name="check" />,
                   handle: `agent:accept:${id}`,
                   onChoose: () => run(() => agents.accept(id), "agentFeed.acceptFailed"),
                 },
                 {
                   id: "reject",
                   label: t("agentFeed.reject"),
-                  icon: <X />,
+                  icon: <Icon name="close" />,
                   handle: `agent:reject:${id}`,
                   onChoose: () => run(() => agents.reject(id), "agentFeed.rejectFailed"),
                 },
@@ -287,7 +322,7 @@ function UndoAction({ group }: { group: Extract<ActivityGroup, { kind: "settled"
       data-handle={`agent:undo:${group.id}`}
       onClick={() => run(undo.run, "agentFeed.undoFailed")}
     >
-      <Undo2 />
+      <Icon name="undo" />
       {t("agentFeed.undo")}
     </Button>
   );

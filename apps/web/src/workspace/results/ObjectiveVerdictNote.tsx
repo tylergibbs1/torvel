@@ -1,4 +1,4 @@
-import { Diff, Equal, Trophy } from "lucide-react";
+import { Icon } from "@torvel/ui";
 import { deltaUnit, intervalDecimals, quantity, signedQuantity } from "../../lib/quantity.ts";
 import type { ObjectiveReading } from "../../lib/stats.ts";
 import { t } from "../../locales/t.ts";
@@ -114,10 +114,10 @@ export function ObjectiveVerdictNote({
       ? null
       : reading.verdict.family
     : (largest?.difference.judged.family ?? null);
-  const Icon = kind === "best" ? Trophy : kind === "largest" ? Diff : Equal;
+  const glyph = kind === "best" ? "best" : kind === "largest" ? "diff" : "equal";
   return (
     <div className="flex items-start gap-3" role="note" data-handle={`results:verdict:${kind}`}>
-      <Icon className="mt-1.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <Icon name={glyph} className="mt-1.5 text-muted-foreground" />
       <div className="flex flex-col gap-1">
         <h2 className="text-20 font-semibold text-balance">{headline}</h2>
         {family && (

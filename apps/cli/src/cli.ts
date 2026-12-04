@@ -137,7 +137,11 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
   const json = args.json || !io.terminal;
   const session = createSession({ executor: createThreadExecutor() });
   const emit = (output: unknown) =>
-    io.out(json ? JSON.stringify(output, null, 2) : formatOutput(name, output));
+    io.out(
+      json
+        ? JSON.stringify(output, null, 2)
+        : formatOutput(name, output, session.document?.files.project.model),
+    );
   try {
     if (name === "run") {
       const dir = positionals[0] ?? args.project;
@@ -187,7 +191,10 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
         json
           ? outputs
           : outputs
-              .map((o, i) => `# ${steps[i]?.command}\n${formatOutput(steps[i]?.command ?? "", o)}`)
+              .map(
+                (o, i) =>
+                  `# ${steps[i]?.command}\n${formatOutput(steps[i]?.command ?? "", o, session.document?.files.project.model)}`,
+              )
               .join("\n\n"),
       );
       return EXIT.ok;

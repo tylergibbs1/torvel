@@ -3,6 +3,7 @@ import {
   Button,
   cx,
   Field,
+  Icon,
   NumberInput,
   Select,
   Table,
@@ -13,7 +14,6 @@ import {
   TableRow,
   Tooltip,
 } from "@torvel/ui";
-import { CircleStop, Info, Lock, Play } from "lucide-react";
 import { use, useState } from "react";
 import { source } from "../../data/source.ts";
 import {
@@ -104,7 +104,7 @@ export function ExperimentsView() {
               onClick={() => source.cancelExperiment()}
               data-handle="experiments:cancel"
             >
-              <CircleStop />
+              <Icon name="stop-circle" />
               {t("experiments.cancel")}
             </Button>
           ) : !composing ? (
@@ -131,7 +131,7 @@ export function ExperimentsView() {
               }}
               data-handle="experiments:run"
             >
-              <Play className="fill-current" />
+              <Icon name="play" />
               {scenarios.length === 1
                 ? t("experiments.runOne", { replications: replicationCount(def.replications) })
                 : t("experiments.run", {
@@ -157,7 +157,7 @@ export function ExperimentsView() {
                 // biome-ignore lint/a11y/noNoninteractiveTabindex: the reason is only reachable by focus
                 tabIndex={0}
               >
-                <Lock className="size-3.5" aria-hidden />
+                <Icon name="lock" />
                 {t("experiments.locked")}
               </span>
             </Tooltip>
@@ -375,7 +375,7 @@ function Hinted({ text, hint }: { text: string; hint: string }) {
     <span className="flex min-w-0 items-center gap-1">
       <span className="truncate">{text}</span>
       <Tooltip content={<span className="max-w-xs">{hint}</span>} side="top">
-        <Info className="size-3.5 shrink-0 text-faint" aria-label={hint} tabIndex={0} />
+        <Icon name="info" className="shrink-0 text-faint" label={hint} tabIndex={0} />
       </Tooltip>
     </span>
   );

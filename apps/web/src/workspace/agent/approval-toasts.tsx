@@ -1,6 +1,6 @@
 import { showToast, type ToastAction } from "@torvel/ui";
 import type { AgentAccess, WorkspaceSource } from "../../data/source.ts";
-import type { AgentActivity, DiffRow } from "../../data/types.ts";
+import type { AgentActivity, DiffContent, DiffRow } from "../../data/types.ts";
 import { t } from "../../locales/t.ts";
 import { panelCollapsed } from "../../state/panels.ts";
 import { useUi } from "../../state/ui-store.ts";
@@ -11,7 +11,19 @@ import { pendingApprovals } from "./pending.ts";
 export const rowText = (d: DiffRow): string =>
   d.change === "changed"
     ? t("diff.inline", { object: d.object, field: d.field, before: d.before, after: d.after })
-    : `${d.change === "added" ? "+" : "−"} ${d.object}`;
+    : `${d.change === "added" ? "+" : "−"} ${d.object}${contentsText(d.contents)}`;
+
+/** ": Assembly · Servers 2 → 3, Assembly operators · Capacity 2 → 3", or nothing. */
+const contentsText = (contents: readonly DiffContent[]): string =>
+  contents.length === 0
+    ? ""
+    : `: ${contents
+        .map((c) =>
+          c.before === null
+            ? `${c.field} ${c.after}`
+            : t("diff.change", { field: c.field, before: c.before, after: c.after }),
+        )
+        .join(", ")}`;
 
 /**
  * The changes of a toast in one line, up to `limit` of them across its distinct proposals:

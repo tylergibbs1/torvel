@@ -4,11 +4,11 @@ import {
   AlertDescription,
   AlertTitle,
   Button,
+  Icon,
   Popover,
   PopoverTitle,
   useToast,
 } from "@torvel/ui";
-import { GitMerge } from "lucide-react";
 import { source } from "../../data/source.ts";
 import { t } from "../../locales/t.ts";
 import { keepMine, takeTheirs, useCollab } from "../../state/collab-store.ts";
@@ -35,7 +35,7 @@ export function ConflictBar() {
       className="mx-1.5 mb-1.5 w-auto *:[svg]:text-warning"
       data-handle="collab:conflict"
     >
-      <GitMerge aria-hidden />
+      <Icon name="merge" />
       <AlertTitle>{t("collab.title", { actors, n: conflict.length })}</AlertTitle>
       <AlertDescription>{t("collab.description")}</AlertDescription>
       <AlertAction className="flex items-center gap-1.5">

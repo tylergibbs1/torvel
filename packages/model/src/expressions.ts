@@ -1,10 +1,13 @@
 import {
+  closest,
   Distribution,
   type Distribution as DistributionValue,
   Duration,
   type Duration as DurationValue,
+  MAX_ERLANG_PHASES,
   type TimeUnit,
 } from "@torvel/contracts";
+import { type ExprIssue, exprMessage } from "./expression-issues.ts";
 
 /**
  * Text forms for durations and distributions, shared by GUI fields, CLI and MCP.
@@ -25,11 +28,20 @@ import {
  * as the equivalent mean and sd. `erlang(k, mean)`: k phases (1..1000) with total
  * mean `mean` (rate per phase k / mean).
  * Units: ms, s/sec/seconds, min/minutes, h/hr/hours.
+ *
+ * This is the only parser of the language: the editor's fields call it too (a lint rule in
+ * apps/web/scripts/check-ui-discipline.ts refuses another one there).
  */
 
 export type ExprResult<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly message: string; readonly offset: number };
+  | {
+      readonly ok: false;
+      /** What is wrong, as data; `message` is its English wording. */
+      readonly issue: ExprIssue;
+      readonly message: string;
+      readonly offset: number;
+    };
 
 const MAX_LENGTH = 4000;
 const MAX_ARGS = 1000;
@@ -65,34 +77,49 @@ export const DISTRIBUTION_FUNCTIONS = [
   "empirical",
 ] as const;
 
+/** How each function is written, for arity messages. */
+const SIGNATURE: Readonly<Record<(typeof DISTRIBUTION_FUNCTIONS)[number], string>> = {
+  constant: "constant(value)",
+  uniform: "uniform(min, max)",
+  triangular: "triangular(min, mode, max)",
+  exponential: "exponential(mean)",
+  lognormal: "lognormal(mean, sd)",
+  lognormal_log: "lognormal_log(mu, sigma)",
+  erlang: "erlang(k, mean)",
+  empirical: "empirical(v1, v2, …)",
+};
+
 type Token =
-  | { kind: "num"; value: number; at: number }
-  | { kind: "ident"; value: string; at: number }
-  | { kind: "punct"; value: "(" | ")" | "," | ":"; at: number };
+  | { kind: "num"; value: number; at: number; raw: string }
+  | { kind: "ident"; value: string; at: number; raw: string }
+  | { kind: "punct"; value: "(" | ")" | "," | ":"; at: number; raw: string };
 
 class ExprError extends Error {
+  readonly issue: ExprIssue;
   readonly offset: number;
-  constructor(message: string, offset: number) {
-    super(message);
+  constructor(issue: ExprIssue, offset: number) {
+    super(exprMessage(issue));
+    this.issue = issue;
     this.offset = offset;
   }
 }
 
 function tokenize(text: string): Token[] {
-  if (text.length > MAX_LENGTH) throw new ExprError(`Expression longer than ${MAX_LENGTH}`, 0);
+  if (text.length > MAX_LENGTH) throw new ExprError({ code: "tooLong", max: MAX_LENGTH }, 0);
   const tokens: Token[] = [];
-  const re = /\s*(?:(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|\.\d+)|([A-Za-z_][A-Za-z_]*)|([(),:]))/y;
+  const re = /\s*(?:(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|-?\.\d+)|([A-Za-z_][A-Za-z_]*)|([(),:]))/y;
   let at = 0;
   while (at < text.length) {
     if (/^\s*$/.test(text.slice(at))) break;
     re.lastIndex = at;
     const m = re.exec(text);
-    if (!m) throw new ExprError(`Unexpected character "${text.slice(at).trim()[0]}"`, at);
-    const start = at + (m[0].length - m[0].trimStart().length);
-    if (m[1] !== undefined) tokens.push({ kind: "num", value: Number(m[1]), at: start });
+    const start = at + (text.slice(at).length - text.slice(at).trimStart().length);
+    if (!m) throw new ExprError({ code: "unexpectedChar", char: text[start] ?? "" }, start);
+    const raw = m[0].trim();
+    if (m[1] !== undefined) tokens.push({ kind: "num", value: Number(m[1]), at: start, raw });
     else if (m[2] !== undefined)
-      tokens.push({ kind: "ident", value: m[2].toLowerCase(), at: start });
-    else tokens.push({ kind: "punct", value: m[3] as "(" | ")" | "," | ":", at: start });
+      tokens.push({ kind: "ident", value: m[2].toLowerCase(), at: start, raw });
+    else tokens.push({ kind: "punct", value: m[3] as "(" | ")" | "," | ":", at: start, raw });
     at = re.lastIndex;
   }
   return tokens;
@@ -101,10 +128,17 @@ function tokenize(text: string): Token[] {
 class Parser {
   private i = 0;
   private readonly tokens: readonly Token[];
+  private readonly text: string;
   private readonly end: number;
-  constructor(tokens: readonly Token[], end: number) {
+  constructor(tokens: readonly Token[], text: string) {
     this.tokens = tokens;
-    this.end = end;
+    this.text = text;
+    this.end = text.length;
+  }
+
+  /** Text after a complete expression, named by what it follows. */
+  trailing(at: number): ExprError {
+    return new ExprError({ code: "trailing", head: this.text.slice(0, at).trim() }, at);
   }
 
   peek(): Token | undefined {
@@ -118,11 +152,13 @@ class Parser {
   }
   /** Only `lognormal_log`'s mu may be negative; everywhere else a sign is an error. */
   number(signed = false): number {
-    const t = this.next();
-    if (t?.kind !== "num") throw new ExprError("Expected a number", t?.at ?? this.end);
-    if (!signed && t.value < 0) {
-      throw new ExprError('Unexpected character "-"', t.at);
+    const t = this.peek();
+    if (t === undefined || (t.kind === "punct" && t.value === "(")) {
+      throw new ExprError({ code: "missingClose" }, this.end);
     }
+    if (t.kind !== "num") throw new ExprError({ code: "notNumber", text: t.raw }, t.at);
+    this.i++;
+    if (!signed && t.value < 0) throw new ExprError({ code: "negative" }, t.at);
     return t.value;
   }
   punct(p: "(" | ")" | "," | ":"): boolean {
@@ -133,35 +169,35 @@ class Parser {
     }
     return false;
   }
-  expect(p: "(" | ")"): void {
-    if (!this.punct(p)) throw new ExprError(`Expected "${p}"`, this.offset());
-  }
   unit(defaultUnit: TimeUnit | undefined): TimeUnit {
     const t = this.peek();
     if (t === undefined) {
       if (defaultUnit) return defaultUnit;
-      throw new ExprError("Add a time unit (ms, s, min, h)", this.end);
+      throw new ExprError({ code: "needUnit" }, this.end);
     }
-    if (t.kind !== "ident") throw new ExprError("Expected a time unit", t.at);
+    if (t.kind !== "ident") throw this.trailing(t.at);
     const unit = UNIT_ALIASES[t.value];
-    if (!unit) throw new ExprError(`Unknown time unit "${t.value}" (use ms, s, min, h)`, t.at);
+    const call = this.tokens[this.i + 1];
+    if (!unit && call?.kind === "punct" && call.value === "(") throw this.trailing(t.at);
+    if (!unit) throw new ExprError({ code: "unknownUnit", unit: t.raw }, t.at);
     this.i++;
     return unit;
   }
   done(): void {
     const t = this.peek();
-    if (t) throw new ExprError("Unexpected text after the expression", t.at);
+    if (t) throw this.trailing(t.at);
   }
 }
 
 function run<T>(text: string, f: (p: Parser) => T): ExprResult<T> {
   try {
-    const p = new Parser(tokenize(text), text.length);
+    const p = new Parser(tokenize(text), text);
     const value = f(p);
     p.done();
     return { ok: true, value };
   } catch (err) {
-    if (err instanceof ExprError) return { ok: false, message: err.message, offset: err.offset };
+    if (err instanceof ExprError)
+      return { ok: false, issue: err.issue, message: err.message, offset: err.offset };
     throw err;
   }
 }
@@ -176,114 +212,205 @@ export function parseDurationExpr(
   text: string,
   options: ExprOptions = {},
 ): ExprResult<DurationValue> {
-  const r = run(text, (p) => ({ value: p.number(), unit: p.unit(options.defaultUnit) }));
-  if (!r.ok) return r;
-  const parsed = Duration.safeParse(r.value);
-  return parsed.success
-    ? { ok: true, value: parsed.data }
-    : { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid duration", offset: 0 };
+  const r = run(text, (p) => {
+    if (p.peek() === undefined) throw new ExprError({ code: "empty" }, 0);
+    return { value: p.number(), unit: p.unit(options.defaultUnit) };
+  });
+  return r.ok ? { ok: true, value: Duration.parse(r.value) } : r;
 }
+
+/**
+ * The checks the contract makes, as issues the modeller can act on, so the contract's own
+ * wording ("Too small") never reaches a field.
+ */
+function checked(d: DistributionValue | LogNormalInput, at: number): DistributionValue {
+  const fail = (issue: ExprIssue): never => {
+    throw new ExprError(issue, at);
+  };
+  switch (d.kind) {
+    case "uniform":
+      if (!(d.min < d.max)) fail({ code: "uniform" });
+      break;
+    case "triangular":
+      if (!(d.min < d.max)) fail({ code: "triMinMax" });
+      if (!(d.min <= d.mode && d.mode <= d.max)) fail({ code: "triMode" });
+      break;
+    case "exponential":
+      if (!(d.mean > 0)) fail({ code: "expMean" });
+      break;
+    case "lognormal":
+      if ("mu" in d) {
+        if (!(d.sigma > 0)) fail({ code: "lognormalLog" });
+      } else if (!(d.mean > 0 && d.sd > 0)) fail({ code: "lognormal" });
+      break;
+    case "erlang":
+      if (!(Number.isInteger(d.k) && d.k >= 1 && d.k <= MAX_ERLANG_PHASES))
+        fail({ code: "erlangK", max: MAX_ERLANG_PHASES });
+      if (!(d.mean > 0)) fail({ code: "erlangMean" });
+      break;
+    case "empirical":
+      if (d.weights?.some((w) => !(w > 0))) fail({ code: "weights" });
+      break;
+  }
+  const parsed = Distribution.safeParse(d);
+  if (!parsed.success) return fail({ code: "lognormalLog" });
+  return parsed.data;
+}
+
+type LogNormalInput = { kind: "lognormal"; mu: number; sigma: number; unit: TimeUnit };
 
 /** `"triangular(2, 3, 5) min"` → a typed, validated distribution. */
 export function parseDistributionExpr(
   text: string,
   options: ExprOptions = {},
 ): ExprResult<DistributionValue> {
-  const r = run(text, (p): unknown => {
+  return run(text, (p): DistributionValue => {
     const head = p.peek();
-    if (head?.kind === "num") {
-      return { kind: "constant", value: p.number(), unit: p.unit(options.defaultUnit) };
+    if (head === undefined) throw new ExprError({ code: "empty" }, 0);
+    if (head.kind === "num") {
+      const value = p.number();
+      return checked({ kind: "constant", value, unit: p.unit(options.defaultUnit) }, head.at);
     }
-    if (head?.kind !== "ident")
-      throw new ExprError("Expected a number or a distribution", p.offset());
+    if (head.kind !== "ident") throw new ExprError({ code: "expectForm" }, head.at);
     p.next();
     const name = head.value;
     if (!(DISTRIBUTION_FUNCTIONS as readonly string[]).includes(name)) {
+      const near = closest(name, DISTRIBUTION_FUNCTIONS);
       throw new ExprError(
-        `Unknown distribution "${name}" (use ${DISTRIBUTION_FUNCTIONS.join(", ")})`,
+        near
+          ? { code: "unknownNear", name: head.raw, near }
+          : {
+              code: "unknown",
+              name: head.raw,
+              examples: Object.values(SIGNATURE).slice(0, 4).join(", "),
+            },
         head.at,
       );
     }
-    p.expect("(");
+    const fn = name as (typeof DISTRIBUTION_FUNCTIONS)[number];
+    if (!p.punct("(")) throw new ExprError({ code: "expectParen", name: head.raw }, p.offset());
+    const argsAt = p.offset();
     const values: number[] = [];
     const weights: number[] = [];
-    do {
-      if (values.length >= MAX_ARGS) throw new ExprError(`At most ${MAX_ARGS} values`, p.offset());
-      values.push(p.number(name === "lognormal_log" && values.length === 0));
-      if (name === "empirical" && p.punct(":")) weights.push(p.number());
-    } while (p.punct(","));
-    p.expect(")");
-    const unit = p.unit(options.defaultUnit);
-    const arity = (n: number) => {
-      if (values.length !== n) {
-        throw new ExprError(`${name} takes ${n} argument${n === 1 ? "" : "s"}`, head.at);
-      }
-    };
-    switch (name) {
-      case "constant":
-        arity(1);
-        return { kind: "constant", value: values[0], unit };
-      case "uniform":
-        arity(2);
-        return { kind: "uniform", min: values[0], max: values[1], unit };
-      case "exponential":
-        arity(1);
-        return { kind: "exponential", mean: values[0], unit };
-      case "lognormal":
-        arity(2);
-        return { kind: "lognormal", mean: values[0], sd: values[1], unit };
-      case "lognormal_log":
-        arity(2);
-        return { kind: "lognormal", mu: values[0], sigma: values[1], unit };
-      case "erlang":
-        arity(2);
-        return { kind: "erlang", k: values[0], mean: values[1], unit };
-      case "triangular": {
-        arity(3);
-        const [a = 0, b = 0, c = 0] = values;
-        // Prefer (min, mode, max); fall back to AnyLogic's (min, max, mode).
-        const [min, mode, max] =
-          a <= b && b <= c ? [a, b, c] : a <= c && c <= b ? [a, c, b] : [a, b, c];
-        return { kind: "triangular", min, mode, max, unit };
-      }
-      default: {
-        if (weights.length !== 0 && weights.length !== values.length) {
-          throw new ExprError("Give a weight for every value or for none", head.at);
-        }
-        return { kind: "empirical", values, unit, ...(weights.length ? { weights } : {}) };
+    if (!p.punct(")")) {
+      do {
+        if (values.length >= MAX_ARGS)
+          throw new ExprError({ code: "tooMany", max: MAX_ARGS }, p.offset());
+        values.push(p.number(fn === "lognormal_log" && values.length === 0));
+        if (fn === "empirical" && p.punct(":")) weights.push(p.number());
+      } while (p.punct(","));
+      if (!p.punct(")")) {
+        const t = p.peek();
+        throw t === undefined
+          ? new ExprError({ code: "missingClose" }, text.length)
+          : new ExprError({ code: "notNumber", text: t.raw }, t.at);
       }
     }
+    const unit = p.unit(options.defaultUnit);
+    const arity = (n: number, atLeast = false) => {
+      if (atLeast ? values.length < n : values.length !== n) {
+        const detail = { signature: SIGNATURE[fn], count: n, got: values.length };
+        throw new ExprError(
+          atLeast ? { code: "arityAtLeast", ...detail } : { code: "arity", ...detail },
+          argsAt,
+        );
+      }
+    };
+    const [a = 0, b = 0, c = 0] = values;
+    switch (fn) {
+      case "constant":
+        arity(1);
+        return checked({ kind: "constant", value: a, unit }, argsAt);
+      case "uniform":
+        arity(2);
+        return checked({ kind: "uniform", min: a, max: b, unit }, argsAt);
+      case "exponential":
+        arity(1);
+        return checked({ kind: "exponential", mean: a, unit }, argsAt);
+      case "lognormal":
+        arity(2);
+        return checked({ kind: "lognormal", mean: a, sd: b, unit }, argsAt);
+      case "lognormal_log":
+        arity(2);
+        return checked({ kind: "lognormal", mu: a, sigma: b, unit }, argsAt);
+      case "erlang":
+        arity(2);
+        return checked({ kind: "erlang", k: a, mean: b, unit }, argsAt);
+      case "triangular": {
+        arity(3);
+        // Prefer (min, mode, max); fall back to (min, max, mode) when only that reading is valid.
+        const [min, mode, max] =
+          a <= b && b <= c ? [a, b, c] : a <= c && c <= b ? [a, c, b] : [a, b, c];
+        return checked({ kind: "triangular", min, mode, max, unit }, argsAt);
+      }
+      case "empirical":
+        arity(1, true);
+        if (weights.length !== 0 && weights.length !== values.length)
+          throw new ExprError({ code: "weights" }, argsAt);
+        return checked(
+          { kind: "empirical", values, unit, ...(weights.length ? { weights } : {}) },
+          argsAt,
+        );
+    }
   });
-  if (!r.ok) return r;
-  const parsed = Distribution.safeParse(r.value);
-  return parsed.success
-    ? { ok: true, value: parsed.data }
-    : { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid distribution", offset: 0 };
 }
 
 export function formatDuration(d: DurationValue): string {
   return `${d.value} ${d.unit}`;
 }
 
-/** Inverse of `parseDistributionExpr`: `parse(format(d))` equals `d`. */
-export function formatDistribution(d: DistributionValue): string {
+export interface FormatOptions {
+  /** Write the unit after the expression (default). A field with its own unit select omits it. */
+  readonly unit?: boolean;
+  /** Significant digits, to hide binary noise from a unit conversion. Exact when omitted. */
+  readonly precision?: number;
+}
+
+/** Inverse of `parseDistributionExpr`: `parse(format(d))` equals `d` at full precision. */
+export function formatDistribution(d: DistributionValue, options: FormatOptions = {}): string {
+  const n = (x: number) =>
+    String(options.precision === undefined ? x : Number(x.toPrecision(options.precision)));
+  const body = (() => {
+    switch (d.kind) {
+      case "constant":
+        return n(d.value);
+      case "uniform":
+        return `uniform(${n(d.min)}, ${n(d.max)})`;
+      case "triangular":
+        return `triangular(${n(d.min)}, ${n(d.mode)}, ${n(d.max)})`;
+      case "exponential":
+        return `exponential(${n(d.mean)})`;
+      case "lognormal":
+        return `lognormal(${n(d.mean)}, ${n(d.sd)})`;
+      case "erlang":
+        return `erlang(${d.k}, ${n(d.mean)})`;
+      case "empirical": {
+        const w = d.weights;
+        const args = d.values.map((v, i) => (w ? `${n(v)}:${n(w[i] ?? 1)}` : n(v)));
+        return `empirical(${args.join(", ")})`;
+      }
+    }
+  })();
+  return options.unit === false ? body : `${body} ${d.unit}`;
+}
+
+/** The distribution's mean, in its own unit (an empirical one weighted by its weights). */
+export function distributionMean(d: DistributionValue): number {
   switch (d.kind) {
     case "constant":
-      return `${d.value} ${d.unit}`;
+      return d.value;
     case "uniform":
-      return `uniform(${d.min}, ${d.max}) ${d.unit}`;
+      return (d.min + d.max) / 2;
     case "triangular":
-      return `triangular(${d.min}, ${d.mode}, ${d.max}) ${d.unit}`;
+      return (d.min + d.mode + d.max) / 3;
     case "exponential":
-      return `exponential(${d.mean}) ${d.unit}`;
     case "lognormal":
-      return `lognormal(${d.mean}, ${d.sd}) ${d.unit}`;
     case "erlang":
-      return `erlang(${d.k}, ${d.mean}) ${d.unit}`;
+      return d.mean;
     case "empirical": {
-      const w = d.weights;
-      const args = d.values.map((v, i) => (w ? `${v}:${w[i]}` : `${v}`));
-      return `empirical(${args.join(", ")}) ${d.unit}`;
+      const w = d.weights ?? d.values.map(() => 1);
+      const total = w.reduce((a, b) => a + b, 0);
+      return d.values.reduce((sum, v, i) => sum + v * (w[i] ?? 0), 0) / total;
     }
   }
 }

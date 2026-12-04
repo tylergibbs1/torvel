@@ -1,11 +1,5 @@
-import {
-  CircleCheckIcon,
-  InfoIcon,
-  Loader2Icon,
-  OctagonXIcon,
-  TriangleAlertIcon,
-} from "lucide-react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
+import { Icon } from "../Icon.tsx";
 
 const Toaster = ({ theme = "system", ...props }: ToasterProps) => {
   return (
@@ -13,11 +7,11 @@ const Toaster = ({ theme = "system", ...props }: ToasterProps) => {
       theme={theme}
       className="toaster group"
       icons={{
-        success: <CircleCheckIcon className="size-4" />,
-        info: <InfoIcon className="size-4" />,
-        warning: <TriangleAlertIcon className="size-4" />,
-        error: <OctagonXIcon className="size-4" />,
-        loading: <Loader2Icon className="size-4 animate-spin" />,
+        success: <Icon name="success" />,
+        info: <Icon name="info" />,
+        warning: <Icon name="warning" />,
+        error: <Icon name="error" />,
+        loading: <Icon name="spinner" className="animate-spin" />,
       }}
       style={
         {

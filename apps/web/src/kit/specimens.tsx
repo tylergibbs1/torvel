@@ -8,6 +8,9 @@ import {
   BLOCK_STATES,
   type Bounded,
   BoundedInput,
+  BRAND_LOGOS,
+  BrandLogo,
+  type BrandName,
   Button,
   Card,
   CardContent,
@@ -34,11 +37,14 @@ import {
   FieldHelp,
   type FieldMessages,
   FieldMessagesProvider,
+  FieldPair,
   FieldValue,
   FloatingCard,
   FloatingDock,
   FloatingPill,
   fieldFrame,
+  ICON_NAMES,
+  Icon,
   IconButton,
   Input,
   Kbd,
@@ -93,22 +99,6 @@ import {
   UnitSelect,
   Working,
 } from "@torvel/ui";
-import {
-  Check,
-  ChevronRight,
-  Copy,
-  Crosshair,
-  Grid3x3,
-  Pencil,
-  Play,
-  Plus,
-  Search,
-  Settings,
-  Square,
-  Trash2,
-  TriangleAlert,
-  X,
-} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import demo from "./demo.json";
 import docs from "./docs.json";
@@ -119,7 +109,7 @@ function ButtonSpecimen() {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button variant="run">
-        <Play />
+        <Icon name="play" />
         {demo.run}
       </Button>
       <Button variant="primary">{demo.save}</Button>
@@ -127,6 +117,24 @@ function ButtonSpecimen() {
       <Button variant="ghost">{demo.settings}</Button>
       <Button variant="danger">{demo.delete}</Button>
       <Button size="sm">{demo.save}</Button>
+    </div>
+  );
+}
+
+const ICON_SIZES = [12, 16, 20] as const;
+
+/** Every glyph in the set at each size, named, so a drawing that closes up at 12 px shows. */
+function IconSpecimen() {
+  return (
+    <div className="grid w-full grid-cols-4 gap-x-4 gap-y-2" data-handle="kit:icons">
+      {ICON_NAMES.map((name) => (
+        <div key={name} className="flex min-w-0 items-center gap-2" data-glyph-row={name}>
+          {ICON_SIZES.map((size) => (
+            <Icon key={size} name={name} size={size} />
+          ))}
+          <code className="min-w-0 truncate font-mono text-11 text-muted-foreground">{name}</code>
+        </div>
+      ))}
     </div>
   );
 }
@@ -167,12 +175,21 @@ function SwitchSpecimen() {
   const [on, setOn] = useState(true);
   return (
     <div className="w-72">
-      <Section title={demo.downtime} toggle={{ checked: on, onCheckedChange: setOn }}>
-        {on ? (
-          <Field label={demo.failures}>
-            <NumberInput aria-label={demo.failures} value={4} onChange={() => {}} />
+      <Section
+        title={demo.downtime}
+        toggle={{ checked: on, onCheckedChange: setOn, off: demo.downtimeOff }}
+      >
+        <Field label={demo.failures}>
+          <NumberInput aria-label={demo.failures} value={4} onChange={() => {}} />
+        </Field>
+        <FieldPair>
+          <Field label={demo.x}>
+            <NumberInput aria-label={demo.x} value={29} onChange={() => {}} unit={demo.metres} />
           </Field>
-        ) : null}
+          <Field label={demo.y}>
+            <NumberInput aria-label={demo.y} value={10} onChange={() => {}} unit={demo.metres} />
+          </Field>
+        </FieldPair>
       </Section>
     </div>
   );
@@ -180,14 +197,27 @@ function SwitchSpecimen() {
 
 function BoundedSpecimen() {
   const [value, setValue] = useState<Bounded>({ kind: "unbounded" });
+  const [queue, setQueue] = useState<Bounded>({ kind: "finite", value: 0 });
   return (
-    <div className="w-72">
+    <div className="flex w-72 flex-col gap-3">
       <Field label={demo.maxArrivals}>
         <BoundedInput
           aria-label={demo.maxArrivals}
           value={value}
           onChange={setValue}
-          labels={{ unlimited: demo.unlimited, limit: demo.limit }}
+          labels={{ unlimited: demo.unlimited }}
+          unit={demo.entities}
+        />
+      </Field>
+      <Field
+        label={demo.queueCapacity}
+        {...(queue.kind === "finite" && queue.value === 0 ? { hint: demo.noWaitingRoom } : {})}
+      >
+        <BoundedInput
+          aria-label={demo.queueCapacity}
+          value={queue}
+          onChange={setQueue}
+          labels={{ unlimited: demo.unlimited }}
           unit={demo.entities}
         />
       </Field>
@@ -198,9 +228,27 @@ function BoundedSpecimen() {
 function FieldStatesSpecimen() {
   const [n, setN] = useState(2);
   return (
-    <div className="flex w-72 flex-col gap-1">
-      <Field label={demo.servers}>
+    <div className="flex w-72 flex-col gap-3">
+      <Field
+        label={demo.servers}
+        action={
+          <IconButton size="sm" data-reveal label={demo.setSource} icon={<Icon name="labels" />} />
+        }
+      >
         <NumberInput aria-label={demo.servers} value={n} onChange={setN} min={1} integer />
+      </Field>
+      <Field
+        label={demo.meanTime}
+        action={
+          <Pressable variant="chip" aria-label={demo.sourceSet} className="py-0 leading-5">
+            {demo.fieldPartsNote}
+          </Pressable>
+        }
+      >
+        <NumberInput aria-label={demo.meanTime} value={1.6} onChange={() => {}} />
+      </Field>
+      <Field label={demo.delayTime}>
+        <Input mono aria-label={demo.delayTime} aria-invalid defaultValue={demo.invalidExpr} />
       </Field>
       <Field label={demo.addPool} state={{ kind: "disabled", reason: demo.seizedReason }}>
         <Select
@@ -373,7 +421,6 @@ function FieldPartsSpecimen() {
           status={{ kind: "idle" }}
           state={{ kind: "editable" }}
           derived={demo.fieldPartsDerived}
-          note={demo.fieldPartsNote}
         />
         <div className={fieldFrame}>
           <FieldValue>{demo.horizonText}</FieldValue>
@@ -387,9 +434,10 @@ function CollapsibleSpecimen() {
   return (
     <Collapsible className="group/collapsible w-72">
       <CollapsibleTrigger render={<Pressable variant="trigger" />}>
-        <ChevronRight
-          aria-hidden
-          className="size-3 transition-transform duration-150 group-data-open/collapsible:rotate-90"
+        <Icon
+          name="chevron-right"
+          size={12}
+          className="transition-transform duration-150 group-data-open/collapsible:rotate-90"
         />
         {demo.collapsibleTrigger}
       </CollapsibleTrigger>
@@ -488,8 +536,8 @@ function AskCardSpecimen() {
       handle="kit:ask"
       meta={<span className="font-mono text-11 text-faint tnum">10:42:10</span>}
       choices={[
-        { id: "accept", label: demo.accept, icon: <Check />, onChoose: () => {} },
-        { id: "reject", label: demo.reject, icon: <X />, onChoose: () => {} },
+        { id: "accept", label: demo.accept, icon: <Icon name="check" />, onChoose: () => {} },
+        { id: "reject", label: demo.reject, icon: <Icon name="close" />, onChoose: () => {} },
       ]}
     >
       <DiffSpecimen />
@@ -542,9 +590,9 @@ export const SPECIMENS: Record<SpecimenId, () => ReactNode> = {
   iconButton: () => (
     <div className="flex items-center gap-1">
       <Tooltip content={demo.settings}>
-        <IconButton label={demo.settings} icon={<Settings />} />
+        <IconButton label={demo.settings} icon={<Icon name="settings" />} />
       </Tooltip>
-      <IconButton label={demo.delete} icon={<Trash2 />} variant="danger" />
+      <IconButton label={demo.delete} icon={<Icon name="trash" />} variant="danger" />
     </div>
   ),
   pressable: () => (
@@ -558,7 +606,7 @@ export const SPECIMENS: Record<SpecimenId, () => ReactNode> = {
   input: () => (
     <div className="flex w-60 flex-col gap-2">
       <Input aria-label={demo.name} defaultValue={demo.service} />
-      <Input aria-label={demo.search} placeholder={demo.search} leading={<Search />} />
+      <Input aria-label={demo.search} placeholder={demo.search} leading={<Icon name="search" />} />
     </div>
   ),
   numberInput: NumberSpecimen,
@@ -638,12 +686,17 @@ export const SPECIMENS: Record<SpecimenId, () => ReactNode> = {
     <Menu
       trigger={<Button>{demo.menu}</Button>}
       entries={[
-        { label: demo.rename, icon: <Pencil />, shortcut: "F2", onSelect: () => {} },
-        { label: demo.duplicate, icon: <Copy />, shortcut: "Mod+D", onSelect: () => {} },
+        { label: demo.rename, icon: <Icon name="edit" />, shortcut: "F2", onSelect: () => {} },
+        {
+          label: demo.duplicate,
+          icon: <Icon name="copy" />,
+          shortcut: "Mod+D",
+          onSelect: () => {},
+        },
         { kind: "separator" },
         {
           label: demo.delete,
-          icon: <Trash2 />,
+          icon: <Icon name="trash" />,
           shortcut: "Delete",
           danger: true,
           onSelect: () => {},
@@ -690,6 +743,19 @@ export const SPECIMENS: Record<SpecimenId, () => ReactNode> = {
       <Logo kind="lockup" size={32} label={demo.productName} />
     </div>
   ),
+  icon: IconSpecimen,
+  brandLogo: () => (
+    <div className="flex flex-wrap items-center gap-6 text-12 text-muted-foreground">
+      {(Object.keys(BRAND_LOGOS) as BrandName[]).map((b) => (
+        <span key={b} className="flex items-center gap-2">
+          {ICON_SIZES.map((size) => (
+            <BrandLogo key={size} product={b} size={size} decorative={size !== 16} />
+          ))}
+          <span aria-hidden>{BRAND_LOGOS[b].name}</span>
+        </span>
+      ))}
+    </div>
+  ),
   popover: () => (
     <Popover trigger={<Button>{demo.popover}</Button>}>
       <PopoverTitle>{demo.popoverTitle}</PopoverTitle>
@@ -707,7 +773,7 @@ export const SPECIMENS: Record<SpecimenId, () => ReactNode> = {
   ),
   alert: () => (
     <Alert role="status" className="w-96">
-      <TriangleAlert aria-hidden className="text-warning" />
+      <Icon name="warning" className="text-warning" />
       <AlertTitle>{demo.alertTitle}</AlertTitle>
       <AlertDescription>{demo.alertBody}</AlertDescription>
       <AlertAction>
@@ -742,14 +808,14 @@ export const SPECIMENS: Record<SpecimenId, () => ReactNode> = {
         <CommandEmpty>{demo.commandEmpty}</CommandEmpty>
         <CommandGroup heading={demo.commandGroup}>
           <CommandItem value="run">
-            <Play />
+            <Icon name="play" />
             {demo.commandRun}
             <CommandShortcut>
               <Shortcut keys="F5" />
             </CommandShortcut>
           </CommandItem>
           <CommandItem value="add">
-            <Plus />
+            <Icon name="plus" />
             {demo.commandAdd}
           </CommandItem>
         </CommandGroup>
@@ -760,10 +826,15 @@ export const SPECIMENS: Record<SpecimenId, () => ReactNode> = {
     <ContextMenu
       className="flex h-20 w-60 items-center justify-center rounded-control text-12 text-muted-foreground edge"
       entries={[
-        { label: demo.rename, icon: <Pencil />, shortcut: "F2", onSelect: () => {} },
-        { label: demo.duplicate, icon: <Copy />, shortcut: "Mod+D", onSelect: () => {} },
+        { label: demo.rename, icon: <Icon name="edit" />, shortcut: "F2", onSelect: () => {} },
+        {
+          label: demo.duplicate,
+          icon: <Icon name="copy" />,
+          shortcut: "Mod+D",
+          onSelect: () => {},
+        },
         { kind: "separator" },
-        { label: demo.delete, icon: <Trash2 />, danger: true, onSelect: () => {} },
+        { label: demo.delete, icon: <Icon name="trash" />, danger: true, onSelect: () => {} },
       ]}
     >
       {demo.contextTarget}
@@ -805,7 +876,7 @@ export const SPECIMENS: Record<SpecimenId, () => ReactNode> = {
     <div className="flex w-72 flex-col gap-3">
       <Panel
         title={demo.panelTitle}
-        actions={<IconButton size="sm" label={demo.settings} icon={<Settings />} />}
+        actions={<IconButton size="sm" label={demo.settings} icon={<Icon name="settings" />} />}
         className="rounded-control edge"
         bodyClassName="p-3 text-12 text-muted-foreground"
       >
@@ -820,10 +891,14 @@ export const SPECIMENS: Record<SpecimenId, () => ReactNode> = {
     <div className="flex flex-col items-center gap-3 rounded-control bg-bg p-4">
       <FloatingPill>{demo.pillText}</FloatingPill>
       <FloatingDock label={demo.dockLabel}>
-        <DockButton label={demo.dockFit} icon={<Square />} shortcut="Shift+1" />
-        <DockButton label={demo.dockGrid} icon={<Grid3x3 />} active />
+        <DockButton label={demo.dockFit} icon={<Icon name="fit" />} shortcut="Shift+1" />
+        <DockButton label={demo.dockGrid} icon={<Icon name="grid" />} active />
         <DockSeparator />
-        <DockButton label={demo.dockTop} icon={<Crosshair />} disabledReason={demo.dockDisabled} />
+        <DockButton
+          label={demo.dockTop}
+          icon={<Icon name="locate" />}
+          disabledReason={demo.dockDisabled}
+        />
       </FloatingDock>
       <FloatingCard className="px-3 py-2 text-12 text-muted-foreground">
         {demo.floatingCardText}

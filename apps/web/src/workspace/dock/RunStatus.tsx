@@ -1,5 +1,4 @@
-import { Button, cx, Pressable, RunStatusGlyph, Tooltip, useToast } from "@torvel/ui";
-import { LoaderCircle, RotateCw } from "lucide-react";
+import { Button, cx, Icon, Pressable, RunStatusGlyph, Tooltip, useToast } from "@torvel/ui";
 import { type ReactNode, useEffect, useRef } from "react";
 import type { ServerConnection } from "../../data/source.ts";
 import type { RunFailureReason } from "../../data/types.ts";
@@ -128,7 +127,7 @@ export function ConnectionView({
           className="text-warning"
           label={t("dock.connection.reconnecting")}
           hint={t("dock.connection.reconnectingHint")}
-          icon={<LoaderCircle aria-hidden className="size-3.5 shrink-0 motion-safe:animate-spin" />}
+          icon={<Icon name="spinner" className="shrink-0 motion-safe:animate-spin" />}
         />
       );
     case "offline":
@@ -141,7 +140,7 @@ export function ConnectionView({
             hint={t("dock.connection.offlineHint")}
           />
           <Button size="sm" variant="ghost" data-handle="dock:connection:retry" onClick={onRetry}>
-            <RotateCw />
+            <Icon name="rotate-cw" />
             {t("dock.connection.retry")}
           </Button>
         </span>

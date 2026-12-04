@@ -1,6 +1,5 @@
 import type { RunHistory } from "@torvel/contracts";
-import { Button, cx, StateLegend } from "@torvel/ui";
-import { ChartGantt, Radio } from "lucide-react";
+import { Button, cx, Icon, StateLegend } from "@torvel/ui";
 import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
@@ -75,7 +74,7 @@ function TimelineEmpty({ phase }: { phase?: RunPhase }) {
       className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center"
       data-handle="timeline:empty"
     >
-      <ChartGantt className="size-5 text-faint" aria-hidden />
+      <Icon name="timeline" size={20} className="text-faint" />
       <p className="text-13 text-fg">{t("timeline.empty.title")}</p>
       <p className="max-w-md text-12 text-muted-foreground">{reason}</p>
       <Button
@@ -473,7 +472,7 @@ function TimelineHeader({
           if (follow.enabled.ok) followLive();
         }}
       >
-        <Radio />
+        <Icon name="live" />
         {follow.label}
       </Button>
       <span className="mx-1 h-4 w-px shrink-0 bg-line" aria-hidden />

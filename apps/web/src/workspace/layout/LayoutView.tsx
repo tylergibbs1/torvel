@@ -33,7 +33,7 @@ import { usePendingBlockIds } from "../agent/pending.ts";
 import { GESTURE, SELECTION } from "../canvas/accent.ts";
 import { useLiveStates } from "../canvas/accessible-names.ts";
 import type { Guide } from "../canvas/align-guides.ts";
-import { cameraCommands, lastSyncedView, navSync } from "../canvas/camera-bus.ts";
+import { cameraCommands, navSync } from "../canvas/camera-bus.ts";
 import { DockCommand } from "../canvas/DockCommand.tsx";
 import { EmptyView } from "../canvas/EmptyView.tsx";
 import { GuideLines } from "../canvas/GuideLines.tsx";
@@ -67,6 +67,7 @@ import {
   footprintAt,
   footprintBounds,
   footprintsIn,
+  openingPlanView,
   type PlanView,
   planCenter,
   planFromCenter,
@@ -180,13 +181,9 @@ export function LayoutView() {
       if (!entry) return;
       const { width, height } = entry.contentRect;
       setSize({ w: width, h: height });
-      setView((v) => {
-        if (v || width === 0) return v;
-        const synced = splitRef.current ? lastSyncedView() : null;
-        return synced
-          ? planFromCenter(synced.target, synced.viewWidth, { w: width, h: height })
-          : fitPlan(floorBounds(committed.layout), { w: width, h: height });
-      });
+      setView((v) =>
+        v || width === 0 ? v : openingPlanView(committed.layout, { w: width, h: height }),
+      );
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -216,6 +213,14 @@ export function LayoutView() {
       azimuth: azimuthRef.current ?? 0,
     });
   }, []);
+
+  // Split view opens with the plan framed to the floor (the 3D camera may look anywhere after an
+  // orbit); the scene follows the plan, keeping its own angle.
+  const hasView = view !== null;
+  useEffect(() => {
+    const v = viewRef.current;
+    if (split && hasView && v !== null) navigate(v);
+  }, [split, hasView, navigate]);
 
   // The scene's navigation and camera commands.
   useEffect(

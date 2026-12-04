@@ -1,5 +1,4 @@
-import { IconButton, ResizablePanel, ResizablePanelGroup, Tooltip } from "@torvel/ui";
-import { PanelRightOpen } from "lucide-react";
+import { Icon, IconButton, ResizablePanel, ResizablePanelGroup, Tooltip } from "@torvel/ui";
 import { PerfProbe } from "../lib/perf-probe.tsx";
 import { t } from "../locales/t.ts";
 import { panelCollapsed } from "../state/panels.ts";
@@ -131,7 +130,7 @@ function PropertiesRail() {
               size="sm"
               label={label}
               data-handle="properties:open"
-              icon={<PanelRightOpen />}
+              icon={<Icon name="panel-right" />}
               onClick={() =>
                 useUi
                   .getState()

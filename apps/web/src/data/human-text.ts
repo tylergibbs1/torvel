@@ -14,12 +14,15 @@ export interface ModelNames {
   kind(id: string): ObjectKind | undefined;
   /** A connection's ends, for "Rework → Assembly". */
   ends(id: string): { readonly from: string; readonly to: string } | undefined;
+  /** An object's baseline value at `path`, for a scenario's "Servers 2 → 3". */
+  baseline(id: string, path: readonly string[]): unknown;
 }
 
 export const NO_NAMES: ModelNames = {
   name: () => undefined,
   kind: () => undefined,
   ends: () => undefined,
+  baseline: () => undefined,
 };
 
 /** Builds the lookup from a model's objects and connections. */
@@ -41,6 +44,12 @@ export function modelNames(model: {
     name: (id) => objects.get(id)?.name,
     kind: (id) => objects.get(id)?.kind,
     ends: (id) => connections.get(id),
+    baseline: (id, path) =>
+      path.reduce<unknown>(
+        (v, key) =>
+          typeof v === "object" && v !== null ? (v as Record<string, unknown>)[key] : undefined,
+        objects.get(id),
+      ),
   };
 }
 

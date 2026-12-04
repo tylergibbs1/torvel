@@ -53,6 +53,7 @@ function sample(over: {
       run: false,
       disabled: false,
       brand: false,
+      thirdPartyLogo: false,
       invalid: false,
       ...over.roles,
     },
@@ -172,6 +173,15 @@ describe("rules", () => {
     expect(
       rules(sample({ ...fill, style: { fill: "rgb(255, 0, 0)" }, roles: { brand: true } })),
     ).toContain("colour-token");
+  });
+
+  it("lets another product's logo keep its owner's colours, and nothing else", () => {
+    const fill = { text: null, rest: { svgShape: true }, style: { fill: "rgb(217, 119, 87)" } };
+    expect(rules(sample(fill))).toContain("colour-token");
+    expect(rules(sample({ ...fill, roles: { thirdPartyLogo: true } }))).toEqual([]);
+    // Owner colours are not an accent pass: violet inside a logo still answers to accent-role.
+    const violet = { ...fill, style: { fill: "rgb(139, 92, 246)" } };
+    expect(rules(sample({ ...violet, roles: { thirdPartyLogo: true } }))).toContain("accent-role");
   });
 
   it("lets an invalid field's frame be danger, and nothing else", () => {

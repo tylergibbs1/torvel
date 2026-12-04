@@ -147,6 +147,8 @@ export const KIT_FIXTURES_SCANNED = [
   "colorRoles",
   "popover",
   "logo",
+  "icon",
+  "brandLogo",
   "runStatus",
   "bounded",
   "fieldStates",

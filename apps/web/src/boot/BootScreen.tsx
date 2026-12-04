@@ -1,5 +1,4 @@
-import { Button, cx, Panel } from "@torvel/ui";
-import { KeyRound, Link2Off, PlugZap, TriangleAlert } from "lucide-react";
+import { Button, cx, Icon, Panel } from "@torvel/ui";
 import type { ReactNode } from "react";
 import { t } from "../locales/t.ts";
 import { type PanelId, panelCollapsed, panelSize } from "../state/panels.ts";
@@ -185,7 +184,7 @@ export function BootFailureCard({
     case "unreachable":
       return (
         <BootCard
-          icon={<PlugZap />}
+          icon={<Icon name="plug" />}
           title={t("boot.unreachableTitle")}
           body={t("boot.unreachableBody", { address: failure.address })}
           actions={actions}
@@ -195,7 +194,7 @@ export function BootFailureCard({
     case "unauthorized":
       return (
         <BootCard
-          icon={<KeyRound />}
+          icon={<Icon name="key" />}
           title={t("boot.unauthorizedTitle")}
           body={t("boot.unauthorizedBody", { address: failure.address })}
           // Retrying sends the same refused token: only a new link can work.
@@ -206,7 +205,7 @@ export function BootFailureCard({
     case "misconfigured":
       return (
         <BootCard
-          icon={<Link2Off />}
+          icon={<Icon name="link-off" />}
           title={t(`boot.misconfigured.${failure.problem}`)}
           body={t(`boot.misconfiguredBody.${failure.problem}`, { address: failure.address })}
           actions={{ openSample: actions.openSample }}
@@ -216,7 +215,7 @@ export function BootFailureCard({
     case "server-error":
       return (
         <BootCard
-          icon={<TriangleAlert />}
+          icon={<Icon name="warning" />}
           title={t("boot.serverErrorTitle")}
           body={t("boot.serverErrorBody")}
           detail={failure.message}
@@ -227,7 +226,7 @@ export function BootFailureCard({
     case "load-failed":
       return (
         <BootCard
-          icon={<TriangleAlert />}
+          icon={<Icon name="warning" />}
           title={t("boot.loadFailedTitle")}
           body={t("boot.loadFailedBody")}
           detail={failure.message}
@@ -239,7 +238,7 @@ export function BootFailureCard({
       // The sample needs the same app code, so the only way on is a reload.
       return (
         <BootCard
-          icon={<TriangleAlert />}
+          icon={<Icon name="warning" />}
           title={t("boot.appFailedTitle")}
           body={t("boot.appFailedBody")}
           detail={failure.message}
@@ -301,30 +300,7 @@ function BootCard({
   );
 }
 
-/** 14 px, currentColor, still under reduced motion (the text beside it carries the meaning). */
+/** The kit spinner glyph, still under reduced motion (the text beside it carries the meaning). */
 function Spinner({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      aria-hidden
-      className={cx("size-3.5 shrink-0 motion-safe:animate-spin", className)}
-    >
-      <circle
-        cx="8"
-        cy="8"
-        r="6"
-        fill="none"
-        stroke="currentColor"
-        strokeOpacity="0.25"
-        strokeWidth="2"
-      />
-      <path
-        d="M14 8a6 6 0 0 0-6-6"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
+  return <Icon name="spinner" className={cx("motion-safe:animate-spin", className)} />;
 }

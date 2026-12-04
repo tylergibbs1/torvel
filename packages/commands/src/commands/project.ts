@@ -3,7 +3,7 @@ import { resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Layout, Project, TorvelError } from "@torvel/contracts";
 import { loadSample, SAMPLE_NAMES, SAMPLES_DIR } from "@torvel/fixtures";
-import { hashModel } from "@torvel/model";
+import { baseModelHash } from "@torvel/model";
 import { emptyLayout, readProjectDir, writeProjectDir } from "@torvel/persistence";
 import { z } from "zod";
 import { actorLabel } from "../actor.ts";
@@ -21,7 +21,7 @@ const ProjectInfo = z.discriminatedUnion("open", [
       description: z.string().nullable(),
       dir: z.string().nullable(),
       dirty: z.boolean(),
-      /** SHA-256 of the base model, as run manifests record it; compare it to tell whether results are current. */
+      /** SHA-256 of the base model (no scenario patches); an experiment's results.get reports the same as baseModelHash, so equal means its results are current. */
       modelHash: z.string(),
       schemaVersion: z.number().int(),
       objects: z.number().int(),
@@ -45,7 +45,7 @@ function info(session: Session): z.input<typeof ProjectInfo> {
     description: p.description ?? null,
     dir: doc.dir,
     dirty: session.isDirty(),
-    modelHash: hashModel(p.model),
+    modelHash: baseModelHash(p),
     schemaVersion: p.schemaVersion,
     objects: p.model.objects.length,
     connections: p.model.connections.length,
@@ -77,7 +77,7 @@ export const projectGet = defineCommand({
   description:
     "The complete open project (project.json content: model, scenarios, run settings) and layout, with the revision. Prefer model.inspect / model.get_object for targeted reads.",
   scope: "read",
-  ui: { label: "Project Document", icon: "file-json" },
+  ui: { label: "Project Document", icon: "code" },
   enabled: needsProject,
   input: {},
   output: z.object({ revision: z.number().int(), project: Project, layout: Layout }).strict(),
@@ -269,7 +269,7 @@ export const sampleList = defineCommand({
   use: "Use to discover bundled example projects.",
   description: "Bundled sample projects that sample.open can load.",
   scope: "read",
-  ui: { label: "Samples", icon: "library" },
+  ui: { label: "Samples", icon: "book" },
   input: {},
   output: z
     .object({
@@ -308,7 +308,7 @@ export const sampleOpen = defineCommand({
   description: "Opens a bundled sample as a new unsaved project.",
   scope: "write",
   effects: { destructive: true, idempotent: true, openWorld: false },
-  ui: { label: "Open Sample", icon: "library" },
+  ui: { label: "Open Sample", icon: "book" },
   input: { name: z.enum(SAMPLE_NAMES), discardUnsaved: DiscardUnsaved },
   output: Opened,
   examples: [{ title: "Production line", input: { name: "production-line" } }],

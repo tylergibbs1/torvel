@@ -10,6 +10,12 @@ const PROBE = "__lint_guard_probe__.test.ts";
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 const guards = [
   { rule: "lint/style/noRestrictedGlobals", source: "setTimeout(() => {}, 1);\n" },
+  // Icon libraries are banned in favour of the kit's own set (packages/ui/src/icon-paths.ts).
+  { rule: "lint/style/noRestrictedImports", source: 'export { Play } from "lucide-react";\n' },
+  {
+    rule: "lint/style/noRestrictedImports",
+    source: 'export { FaPlay } from "react-icons/fa";\n',
+  },
   {
     rule: "plugin",
     source:

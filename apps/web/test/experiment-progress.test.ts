@@ -42,10 +42,11 @@ describe("progress ticks", () => {
 });
 
 describe("experiment counts", () => {
-  // The bug: arms were filled in order from one overall count, inventing a per-arm split.
+  // The bug: arms were filled in order from one overall count, inventing a per-arm split. The
+  // server names the baseline arm "baseline" whichever scenario it runs ("base" here).
   it("takes each arm's count from the server, never from a split of the total", () => {
     const arms = [
-      { arm: "base", completed: 4, total: 10 },
+      { arm: "baseline", completed: 4, total: 10 },
       { arm: "c0", completed: 5, total: 10 },
       { arm: "c1", completed: 4, total: 10 },
     ];
@@ -70,7 +71,7 @@ describe("experiment counts", () => {
 describe("experiment timing", () => {
   const job = (base: number, c0: number) => ({
     arms: [
-      { arm: "base", completed: base, total: 10 },
+      { arm: "baseline", completed: base, total: 10 },
       { arm: "c0", completed: c0, total: 10 },
     ],
   });

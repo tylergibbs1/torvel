@@ -193,6 +193,25 @@ describe("results", () => {
     expect(html.content).not.toContain("<script");
   });
 
+  it("a report says the current model matches a scenario run made from it", async () => {
+    const s = await sample();
+    const { runId } = await ok<{ runId: string }>(s, "simulation.start", {
+      ...ONE_REPLICATION,
+      scenario: "faster_repair",
+    });
+    const matches = async () =>
+      (await ok<{ content: string }>(s, "results.export", { runId, format: "html" })).content.match(
+        /Current model matches run<\/td><td>([^<]*)/,
+      )?.[1];
+    expect(await matches()).toBe("yes");
+    const { revision } = await ok<{ revision: number }>(s, "project.info", {});
+    await ok(s, "model.apply", {
+      expectedRevision: revision,
+      ops: [{ op: "set_parameter", objectId: "proc_assembly", path: ["capacity"], value: 4 }],
+    });
+    expect(await matches()).toMatch(/^no/);
+  });
+
   it("runs an experiment through @torvel/experiments and exports it", async () => {
     const s = await sample();
     const run = await ok<{ jobId: string; experimentId: string; status: string }>(

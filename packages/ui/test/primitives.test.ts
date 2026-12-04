@@ -67,3 +67,13 @@ describe("Button disabledReason", () => {
     expect(clicked).toBe(false);
   });
 });
+
+describe("invalid field focus", () => {
+  it("draws one ring in the danger colour while an invalid field is focused, not violet around red", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+    const block = /@utility field-invalid \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
+    expect(block).toMatch(/:focus-visible[\s\S]*outline-color:\s*var\(--danger\)/);
+    expect(block).toMatch(/:focus-visible[\s\S]*box-shadow:\s*none/);
+  });
+});

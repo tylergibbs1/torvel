@@ -216,6 +216,17 @@ export function fitPlan(b: Bounds, size: { w: number; h: number }, pad = 48): Pl
   };
 }
 
+/**
+ * The plan's first view, alone or when split view opens: the floor, framed. Never the 3D
+ * camera's pose, which after an orbit or a dolly to the cursor can look far off the floor.
+ */
+export function openingPlanView(
+  layout: Pick<FloorLayout, "width" | "depth">,
+  size: { w: number; h: number },
+): PlanView {
+  return fitPlan(floorBounds(layout), size);
+}
+
 /** Zooms a plan view by `k` about a screen point, clamped to the plan's scale range. */
 export function zoomPlanAt(v: PlanView, k: number, px: number, py: number): PlanView {
   const s = Math.max(PLAN_MIN_SCALE, Math.min(PLAN_MAX_SCALE, v.s * k));

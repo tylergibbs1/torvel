@@ -1,4 +1,3 @@
-import { ChevronRight, CircleAlert, Lock } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -11,6 +10,7 @@ import {
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "#components/collapsible";
 import { Label } from "#components/label";
 import { cx } from "./cx.ts";
+import { Icon } from "./Icon.tsx";
 import { Switch } from "./Switch.tsx";
 import { Tooltip } from "./Tooltip.tsx";
 
@@ -87,8 +87,7 @@ const sameStatus = (a: ControlStatus, b: ControlStatus) =>
 
 /**
  * The helper line under a control: one 16 px line, one message, chosen by priority (error, draft
- * hint, disabled reason, derived value, field hint). `note` (assumption status) follows the
- * derived value or hint, never an error.
+ * hint, disabled reason, derived value, field hint). Nothing to say: no line.
  */
 export function FieldHelp({
   id,
@@ -96,14 +95,12 @@ export function FieldHelp({
   state,
   derived,
   hint,
-  note,
 }: {
   id?: string;
   status: ControlStatus;
   state: FieldState;
   derived?: ReactNode;
   hint?: ReactNode;
-  note?: ReactNode;
 }) {
   const messages = useFieldMessages();
   if (status.kind === "invalid") {
@@ -115,7 +112,7 @@ export function FieldHelp({
         data-tone="error"
         className="flex min-w-0 items-start gap-1 text-12 leading-4 text-danger"
       >
-        <CircleAlert aria-hidden className="mt-0.5 size-3 shrink-0" />
+        <Icon name="alert" size={12} className="mt-0.5 shrink-0" />
         <span className="line-clamp-2 min-w-0">{status.message}</span>
       </span>
     );
@@ -135,65 +132,71 @@ export function FieldHelp({
         : state.kind === "pending"
           ? (messages?.proposed(state.proposed) ?? state.proposed)
           : (status.derived ?? derived ?? hint);
-  if (!primary && !note) return null;
+  if (!primary) return null;
   return (
     <span
       id={id}
       data-slot="field-help"
       data-tone={status.kind === "draft" ? "draft" : "quiet"}
       className={cx(
-        "flex h-4 min-w-0 items-center gap-1 text-12 leading-4 whitespace-nowrap tnum",
+        "block h-4 min-w-0 truncate text-12 leading-4 whitespace-nowrap tnum",
         status.kind === "draft" ? "text-muted-foreground" : "text-faint",
       )}
+      title={typeof primary === "string" ? primary : undefined}
     >
-      {primary && (
-        <span
-          className="min-w-0 truncate"
-          title={typeof primary === "string" ? primary : undefined}
-        >
-          {primary}
-        </span>
-      )}
-      {primary && note && (
-        <span aria-hidden className="shrink-0">
-          ·
-        </span>
-      )}
-      {note && <span className="flex shrink-0 items-center">{note}</span>}
+      {primary}
     </span>
   );
 }
 
-export interface FieldProps {
-  /** Visible label, 96 px column, wraps to two lines. */
-  label: ReactNode;
-  /**
-   * The label is said by the section title (a section with one field): the row keeps it as the
-   * accessible name only, and the control takes the full width.
-   */
-  labelHidden?: boolean;
+interface FieldBaseProps {
   state?: FieldState;
   /** A value computed from the field ("mean 6.0 min"). */
   derived?: ReactNode;
   /** What the field means, when nothing more specific is shown. */
   hint?: ReactNode;
-  /** Trailing helper content, e.g. the assumption status. */
-  note?: ReactNode;
   children: ReactNode;
   "data-handle"?: string;
 }
 
+export type FieldProps = FieldBaseProps &
+  (
+    | {
+        /** Visible label, above the control; wraps. */
+        label: ReactNode;
+        labelHidden?: false;
+        /**
+         * A secondary action at the end of the label line (the value's source). Mark it
+         * `data-reveal` to show it only while the row is hovered or holds focus.
+         */
+        action?: ReactNode;
+      }
+    | {
+        label: ReactNode;
+        /**
+         * The label is said by the section title (a section with one field): the row keeps it as
+         * the accessible name only. Its action, if any, belongs in the section header.
+         */
+        labelHidden: true;
+        action?: never;
+      }
+  );
+
 /**
- * Label-left form row on the 4 px grid: 96 px label, 8 px gap, a 28 px control and one 16 px
- * helper line. The row owns the helper slot; controls report drafts and errors to it.
+ * Form row on the 4 px grid: the label line (label, then an optional action at its end), a
+ * full-width 28 px control and one 16 px helper line. The row owns the helper slot; controls
+ * report drafts and errors to it.
+ *
+ * Stacked, never label-left: at Properties' 280–320 px a 96 px label column leaves an expression
+ * like `triangular(2, 3, 5)` and its unit 150–190 px, too little, and long labels wrap anyway.
  */
 export function Field({
   label,
   labelHidden = false,
+  action,
   state = EDITABLE,
   derived,
   hint,
-  note,
   children,
   ...rest
 }: FieldProps) {
@@ -216,14 +219,7 @@ export function Field({
   );
 
   const help = (
-    <FieldHelp
-      id={helpId}
-      status={status}
-      state={state}
-      derived={derived}
-      hint={hint}
-      note={note}
-    />
+    <FieldHelp id={helpId} status={status} state={state} derived={derived} hint={hint} />
   );
 
   const control =
@@ -237,12 +233,13 @@ export function Field({
           id={controlId}
           aria-describedby={helpId}
           data-slot="field-readonly"
-          className="group/ro flex min-h-7 min-w-0 items-center gap-1.5 rounded-sm text-13 text-foreground tnum"
+          className="group/ro flex min-h-5 min-w-0 items-center gap-1.5 rounded-sm text-13 text-foreground tnum"
         >
           <span className="min-w-0 flex-1 truncate">{children}</span>
-          <Lock
-            aria-hidden
-            className="size-3 shrink-0 text-faint opacity-0 transition-opacity duration-150 group-hover/ro:opacity-100 group-focus-visible/ro:opacity-100"
+          <Icon
+            name="lock"
+            size={12}
+            className="shrink-0 text-faint opacity-0 transition-opacity duration-150 group-hover/ro:opacity-100 group-focus-visible/ro:opacity-100"
           />
           <span className="sr-only">{state.reason}</span>
         </div>
@@ -259,6 +256,20 @@ export function Field({
       </div>
     );
 
+  const labelElement = (
+    <Label
+      htmlFor={controlId}
+      data-slot="field-label"
+      className={cx(
+        labelHidden
+          ? "sr-only"
+          : "block min-w-0 flex-1 text-12 leading-4 font-normal break-words text-muted-foreground",
+      )}
+    >
+      {label}
+    </Label>
+  );
+
   return (
     <FieldContext.Provider value={ctx}>
       <div
@@ -266,28 +277,35 @@ export function Field({
         data-state={state.kind}
         data-invalid={status.kind === "invalid" || undefined}
         data-handle={rest["data-handle"]}
-        className={cx(
-          "grid items-start gap-x-2",
-          labelHidden ? "grid-cols-1" : "grid-cols-[--spacing(24)_minmax(0,1fr)]",
-        )}
+        data-reveal-scope
+        className="flex min-w-0 flex-col gap-1"
       >
-        <Label
-          htmlFor={controlId}
-          data-slot="field-label"
-          className={cx(
-            labelHidden
-              ? "sr-only"
-              : "block min-h-7 py-1.5 text-12 leading-4 font-normal break-words text-muted-foreground",
-          )}
-        >
-          {label}
-        </Label>
-        <div className="flex min-w-0 flex-col gap-1">
-          {control}
-          {help}
-        </div>
+        {labelHidden ? (
+          labelElement
+        ) : (
+          <div className="flex min-h-4 min-w-0 items-center gap-2">
+            {labelElement}
+            {action && <span className="-my-1 flex shrink-0 items-center">{action}</span>}
+          </div>
+        )}
+        {control}
+        {help}
       </div>
     </FieldContext.Provider>
+  );
+}
+
+/**
+ * Two Fields that are one value's halves (X and Y, width and depth): side by side in a panel 260 px
+ * or wider (`--container-field-pair`), stacked below that.
+ */
+export function FieldPair({ children }: { children: [ReactNode, ReactNode] }) {
+  return (
+    <div className="@container" data-slot="field-pair">
+      <div className="grid grid-cols-1 gap-3 @field-pair:grid-cols-2 @field-pair:gap-2">
+        {children}
+      </div>
+    </div>
   );
 }
 
@@ -299,86 +317,80 @@ export function FieldValue({ children }: { children: ReactNode }) {
 /** The section header's trailing switch: turns a whole feature on, labelled by the title. */
 export interface SectionToggle {
   checked: boolean;
+  /** What the section says while off, so it opens like every other section. */
+  off: string;
   onCheckedChange: (on: boolean) => void;
   "data-handle"?: string;
 }
 
 /**
- * Collapsible form section (shadcn Collapsible). A `toggle` puts a switch in the header for a
- * feature whose fields appear when on; `summary` says what a collapsed section holds.
+ * Collapsible form section (shadcn Collapsible). Every section has the same header: disclosure,
+ * title, then what it holds when collapsed (`summary`), an `action` and the `toggle` switch for a
+ * feature whose fields appear when on. Sections are separated by space, not lines.
  */
 export function Section({
   title,
   children,
-  aside,
+  action,
   toggle,
   summary,
   defaultOpen = true,
   "data-handle": handle,
 }: {
   title: string;
-  children?: ReactNode;
-  aside?: ReactNode;
+  children: ReactNode;
+  /** A secondary action for the section's one field, revealed like a row's (`data-reveal`). */
+  action?: ReactNode;
   defaultOpen?: boolean;
   "data-handle"?: string;
 } & ({ toggle: SectionToggle; summary?: never } | { toggle?: never; summary?: string })) {
   const [open, setOpen] = useState(defaultOpen);
-  const empty = children === undefined || children === null || children === false;
-  const trailing = (
-    <>
-      {summary && !open && (
-        <span className="shrink-0 truncate text-12 text-faint tnum" data-slot="section-summary">
-          {summary}
-        </span>
-      )}
-      {aside}
-      {toggle && (
-        <Switch
-          aria-label={title}
-          checked={toggle.checked}
-          onCheckedChange={(on) => {
-            if (on) setOpen(true);
-            toggle.onCheckedChange(on);
-          }}
-          {...(toggle["data-handle"] ? { "data-handle": toggle["data-handle"] } : {})}
-        />
-      )}
-    </>
-  );
-  if (empty)
-    return (
-      <section
-        aria-label={title}
-        data-slot="section"
-        data-handle={handle}
-        className="flex h-8 items-center gap-2 pr-3 pl-3 hairline-b"
-      >
-        <h3 className="flex-1 truncate ps-4 text-13 font-medium text-fg">{title}</h3>
-        {trailing}
-      </section>
-    );
   return (
     <Collapsible
       open={open}
       onOpenChange={setOpen}
       data-slot="section"
       data-handle={handle}
-      className="group/section hairline-b"
+      {...(action ? { "data-reveal-scope": true } : {})}
+      className="group/section"
     >
       <div className="flex h-8 items-center gap-2 pr-3 transition-colors duration-150 hover:bg-hover">
         <CollapsibleTrigger className="flex h-full min-w-0 flex-1 cursor-default items-center gap-1 rounded-sm pl-3 text-left text-13 font-medium text-fg select-none focus-ring-inset">
-          <ChevronRight
-            aria-hidden
-            className="size-3 shrink-0 text-faint transition-transform duration-150 ease-out group-data-open/section:rotate-90"
+          <Icon
+            name="chevron-right"
+            size={12}
+            className="shrink-0 text-faint transition-transform duration-150 ease-out group-data-open/section:rotate-90"
           />
           <span className="min-w-0 flex-1 truncate" data-slot="section-title">
             {title}
           </span>
         </CollapsibleTrigger>
-        {trailing}
+        {summary && !open && (
+          <span className="shrink-0 truncate text-12 text-faint tnum" data-slot="section-summary">
+            {summary}
+          </span>
+        )}
+        {action}
+        {toggle && (
+          <Switch
+            aria-label={title}
+            checked={toggle.checked}
+            onCheckedChange={(on) => {
+              if (on) setOpen(true);
+              toggle.onCheckedChange(on);
+            }}
+            {...(toggle["data-handle"] ? { "data-handle": toggle["data-handle"] } : {})}
+          />
+        )}
       </div>
-      <CollapsibleContent className="flex flex-col gap-1 px-3 pt-1 pb-3">
-        {children}
+      <CollapsibleContent className="flex flex-col gap-3 px-3 pt-1 pb-4">
+        {toggle && !toggle.checked ? (
+          <p className="text-12 text-faint" data-slot="section-off">
+            {toggle.off}
+          </p>
+        ) : (
+          children
+        )}
       </CollapsibleContent>
     </Collapsible>
   );

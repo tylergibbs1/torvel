@@ -35,6 +35,12 @@ export const ScenarioId = slug("Scenario id")
 export type ScenarioId = z.infer<typeof ScenarioId>;
 
 export const ScenarioRef = z.union([z.literal("baseline"), ScenarioId]);
+
+/**
+ * An experiment's baseline arm is always called "baseline", whichever scenario it runs; progress
+ * and results name it so. Read an arm's scenario from the plan, never from its id.
+ */
+export const BASELINE_ARM = "baseline";
 export type ScenarioRef = z.infer<typeof ScenarioRef>;
 
 export const AttributeName = z

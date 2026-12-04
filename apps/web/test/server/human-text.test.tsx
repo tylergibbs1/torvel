@@ -1,6 +1,12 @@
+import { diffProjects } from "@torvel/commands";
+import { DIFF_COLLECTIONS } from "@torvel/commands/wire";
+import { Layout, Project } from "@torvel/contracts";
+import { loadSample } from "@torvel/fixtures";
 import { TooltipProvider } from "@torvel/ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
+import { modelNames } from "../../src/data/human-text.ts";
+import { diffRows } from "../../src/data/server/activity.ts";
 import type { ServerClient } from "../../src/data/server/client.ts";
 import { ServerWorkspaceSource } from "../../src/data/server/server-source.ts";
 import type { AgentActivity } from "../../src/data/types.ts";
@@ -113,5 +119,78 @@ describe("model words on screen, never ids", () => {
     expect(text).toContain("triangular(2, 3, 5) min");
     expect(text).toContain("→");
     expect(leaks(text), text).toEqual([]);
+  });
+
+  it("an agent's new scenario shows what it changes, not only its name", async () => {
+    const { source, server } = await setup();
+    const agents = source.agents;
+    await agents.createToken("claude", ["read", "write"], ["write"]);
+    await source.getAgentActivity();
+    const pending = until<readonly AgentActivity[]>(
+      (l) => agents.subscribeActivity(l),
+      (a) => a.some((x) => x.status === "proposed"),
+    );
+    void server.session
+      .dispatch(
+        "scenario.create",
+        {
+          expectedRevision: server.session.revision,
+          scenario: {
+            id: "peak_third",
+            name: "Peak demand, third assembly station",
+            patches: [{ objectId: "proc_assembly", path: ["capacity"], value: 3 }],
+          },
+        },
+        { kind: "mcp", client: "claude" },
+      )
+      .catch(() => null);
+    const proposal = (await pending).find((a) => a.status === "proposed");
+    if (proposal === undefined) throw new Error("no proposal");
+    const html = renderToStaticMarkup(
+      <TooltipProvider>
+        <DiffList rows={proposal.diff} />
+      </TooltipProvider>,
+    );
+    for (const text of [visible(html), diffLine([proposal], 10)]) {
+      expect(text).toContain("Peak demand, third assembly station");
+      expect(text).toMatch(/Assembly · Servers\s*2\s*→\s*(to\s*)?3/);
+      expect(leaks(text), text).toEqual([]);
+    }
+  });
+
+  it("every kind of item an agent can add or remove shows what it holds, not just its name", () => {
+    const sample = loadSample("production-line");
+    const full = { project: sample.project, layout: sample.layout };
+    const empty = {
+      project: Project.parse({
+        schemaVersion: 1,
+        name: "Empty",
+        model: {},
+        runSettings: sample.project.runSettings,
+      }),
+      layout: Layout.parse({ schemaVersion: 1, units: "m" }),
+    };
+    const names = modelNames(sample.project.model);
+    for (const [diff, change] of [
+      [diffProjects(empty, full), "added"],
+      [diffProjects(full, empty), "removed"],
+    ] as const) {
+      const collections = new Set(diff.entries.map((e) => e.collection));
+      // The sample must exercise every collection, or this guard would skip one silently.
+      expect([...collections].sort()).toEqual([...DIFF_COLLECTIONS].sort());
+      for (const row of diffRows(diff, names)) {
+        if (row.change !== change) continue;
+        // A connection is its ends, and its name already says them: "Rework → Assembly".
+        if (row.subject === "connection") {
+          expect(row.object).toContain("→");
+          continue;
+        }
+        expect(row.contents.length, `${row.subject} ${row.object}`).toBeGreaterThan(0);
+        for (const c of row.contents) {
+          expect(c.after, `${row.subject} ${row.object} ${c.field}`).not.toBe("");
+          expect(leaks(`${c.field} ${c.after}`), `${row.subject} ${c.field}`).toEqual([]);
+        }
+      }
+    }
   });
 });

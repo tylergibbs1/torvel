@@ -127,10 +127,10 @@
   },
   "section": {
     "name": "Section and Field",
-    "what": "Collapsible property groups whose rows share one anatomy: a 96 px label that wraps, a 28 px control and one helper line.",
+    "what": "Collapsible property groups with one header (disclosure, title, summary or action, switch) and rows that share one anatomy: the label above a full-width 28 px control, an optional action at the end of the label line, and one helper line.",
     "usage": "The properties panel and settings forms. Every property row is a Field; a switch that turns a feature on sits in the Section header.",
-    "do": "Put derived values, hints and assumption status in the row's helper line.",
-    "dont": "Don't lay out a row by hand or put a switch next to an input."
+    "do": "Put derived values and hints in the helper line, and a field's source in its label-line action: revealed on hover or focus until set, then a chip.",
+    "dont": "Don't lay out a row by hand, divide sections with lines or put a switch next to an input."
   },
   "tree": {
     "name": "Tree",
@@ -176,14 +176,14 @@
   },
   "bounded": {
     "name": "Bounded input",
-    "what": "Unlimited or a limit, as one typed choice. Limit reveals one number with the last limit used.",
+    "what": "A limit as one number field: empty is unlimited (its placeholder says so), a number caps it, and ↑ from empty starts at the smallest limit.",
     "usage": "Capacities and maximum counts: queue capacity, max arrivals, storage slots.",
-    "do": "Let the word Unlimited be the whole encoding.",
-    "dont": "Don't pair a number with a switch or an infinity glyph."
+    "do": "Say what an edge value means in the helper line only where it is not obvious, such as 0: no waiting room.",
+    "dont": "Don't pair a number with a switch, a segmented Unlimited | Limit or an infinity glyph."
   },
   "fieldStates": {
     "name": "Field states",
-    "what": "Every state a form row can be in: editable, invalid with a kept draft, disabled with a reason, read-only with a reason, and an agent's pending proposal.",
+    "what": "Every state a form row can be in: editable, with a source action revealed on hover or set as a chip, invalid with a kept draft (focused, one ring in the danger colour), disabled with a reason, read-only with a reason, and an agent's pending proposal.",
     "usage": "Read-only rows show the value as text with a lock and the reason on hover; disabled rows say why in the helper line.",
     "do": "Give every read-only or disabled row a reason.",
     "dont": "Don't revert an invalid entry silently or disable a control without saying why."
@@ -194,6 +194,20 @@
     "usage": "The toolbar uses the mark at 20 px. Use the lockup where the product is introduced, such as an about or welcome surface.",
     "do": "Use the accent tone on graphite or white; use mono for single-colour output. Keep clear space of a quarter of the mark's height.",
     "dont": "Don't recolour the built modules, fill the outlined module, add effects or draw it below 16 px."
+  },
+  "icon": {
+    "name": "Icon",
+    "what": "Torvel's interface icons: one set of 1 px line glyphs on a 16 px grid with square caps, sharp corners and small solid indicators, drawn in the text colour.",
+    "usage": "Use 16 px beside 13–15 px text and in buttons, 12 px beside 11–12 px text and in dense rows, 20 px for empty states. Give it a label only when nothing beside it names the action.",
+    "do": "Pick the icon by meaning from the set, and add a glyph to icon-paths.ts when none fits.",
+    "dont": "Don't import another icon library, resize an icon with a class, or colour one with a state colour unless it carries that state."
+  },
+  "brandLogo": {
+    "name": "Brand logo",
+    "what": "Another product's logo in its owner's colours, on the icon grid, where Torvel names that product (the agent clients it sets up).",
+    "usage": "Use it beside the product's name in the agent connection setup. Mark it decorative when the name is next to it.",
+    "do": "Keep the owner's colours and the light or dark variant the theme picks.",
+    "dont": "Don't recolour, crop or restyle a logo, use one as a button by itself, or add a simulation vendor's logo."
   },
   "card": {
     "name": "Card",

@@ -50,7 +50,14 @@ export {
   type AgentTokenInfo,
   AgentTokens,
 } from "./credentials.ts";
-export { type DiffEntry, diffProjects, type SemanticDiff, summarizeDiff } from "./diff.ts";
+export {
+  type DiffEntry,
+  type DiffModel,
+  describeDiff,
+  diffProjects,
+  SemanticDiff,
+  summarizeDiff,
+} from "./diff.ts";
 export { type AgentError, agentError, type Recovery, type Retry, recoveryFor } from "./errors.ts";
 export { type SessionEvent, SessionEvent as SessionEventSchema } from "./events.ts";
 export { type JobStatus, JobStatus as JobStatusSchema } from "./jobs.ts";

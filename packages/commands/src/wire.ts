@@ -13,7 +13,7 @@ export {
   NewIssue,
   RunExpectation,
 } from "./checks.ts";
-export { DiffEntry, SemanticDiff } from "./diff.ts";
+export { DIFF_COLLECTIONS, DiffCollection, DiffEntry, SemanticDiff } from "./diff.ts";
 export { SessionEvent } from "./events.ts";
 export { JobStatus } from "./jobs.ts";
 export { EditOp } from "./ops.ts";

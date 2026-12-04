@@ -76,7 +76,7 @@ export const BlockNode = memo(function BlockNode({ data, selected }: NodeProps<B
           selected ? "text-fg" : "text-muted-foreground",
         )}
       >
-        <BlockIcon kind={block.kind} className="size-3.5" />
+        <BlockIcon kind={block.kind} size={12} />
       </span>
       <div className="min-w-0 flex-1 leading-none">
         {renaming ? (

@@ -1,5 +1,7 @@
 import {
   cx,
+  Icon,
+  IconButton,
   Input,
   NumberInput,
   Popover,
@@ -8,13 +10,12 @@ import {
   UnitSelect,
   useFieldControl,
 } from "@torvel/ui";
-import { Check, ChevronDown, CircleHelp } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   type Distribution,
   formatDistribution,
   meanSeconds,
-  parseDistribution,
+  readDistribution,
   TIME_UNITS,
 } from "../../data/distribution.ts";
 import type { Assumption, AssumptionStatus, Duration } from "../../data/types.ts";
@@ -46,7 +47,7 @@ export function DistributionField({
   const committed = formatDistribution(value);
   const [draft, setDraft] = useState<string | null>(null);
   const text = draft ?? committed;
-  const parsed = parseDistribution(text, value.unit);
+  const parsed = readDistribution(text, value.unit);
   const report = useFieldControl()?.report;
 
   useEffect(() => {
@@ -126,30 +127,25 @@ const STATUSES = [
   "unknown",
 ] as const satisfies readonly AssumptionStatus[];
 
-/** Estimated and unknown inputs are modelling risks (warning), never errors (danger). */
-const TONE: Readonly<Record<AssumptionStatus | "none", string>> = {
-  none: "text-faint",
-  measured: "text-faint",
-  imported: "text-faint",
-  estimated: "text-warning",
-  unknown: "text-warning",
-};
-
 /**
- * Where a field's value comes from, as a quiet text button in the helper line. Its popover
- * explains each status, checks the current one and keeps a free-text source note.
+ * Where a field's value comes from: provenance, so a neutral chip, never a state or pending
+ * colour (amber means pending). Unset, it is an icon button revealed while its row is hovered
+ * or holds focus; set, a chip with the status that always shows. Its popover explains each status,
+ * checks the current one and keeps a free-text source note. A row that cannot be edited shows a
+ * set status as plain text and an unset one not at all.
  */
 export function AssumptionControl({
   assumption,
   onChange,
   handle,
+  editable,
 }: {
   assumption: Assumption | undefined;
   onChange: (next: Assumption) => void;
   handle: string;
+  editable: boolean;
 }) {
   const status = assumption?.status;
-  const word = status ? t(`assumption.${status}`) : t("assumption.none");
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState(assumption?.source ?? "");
   const saveNote = () => {
@@ -157,6 +153,38 @@ export function AssumptionControl({
     if (status === undefined || source === (assumption?.source ?? "")) return;
     onChange({ status, ...(source ? { source } : {}) });
   };
+  const chip = status && (
+    <>
+      {status === "unknown" && <Icon name="help" size={12} />}
+      {t(`assumption.${status}`)}
+    </>
+  );
+  if (!editable)
+    return status ? (
+      <span className={"flex items-center gap-0.5 text-12 leading-4 text-muted-foreground"}>
+        {chip}
+      </span>
+    ) : null;
+  const trigger = status ? (
+    <Pressable
+      variant="chip"
+      data-handle={handle}
+      aria-label={t("field.assumption", { status: t(`assumption.${status}`) })}
+      {...(assumption?.source ? { title: assumption.source } : {})}
+      className="gap-0.5 py-0 leading-5"
+    >
+      {chip}
+    </Pressable>
+  ) : (
+    <IconButton
+      size="sm"
+      data-reveal
+      data-handle={handle}
+      label={t("assumption.add")}
+      icon={<Icon name="labels" />}
+      className="text-faint"
+    />
+  );
   return (
     <Popover
       open={open}
@@ -168,23 +196,8 @@ export function AssumptionControl({
       align="end"
       side="bottom"
       className="flex w-72 flex-col gap-2 p-2"
-      trigger={
-        <Pressable
-          variant="bare"
-          data-handle={handle}
-          aria-label={t("field.assumption", { status: word })}
-          {...(assumption?.source ? { title: assumption.source } : {})}
-          className={cx(
-            "h-4 gap-0.5 rounded-sm text-12 leading-4",
-            TONE[status ?? "none"],
-            "hover:text-foreground",
-          )}
-        >
-          {status === "unknown" && <CircleHelp aria-hidden className="size-3" />}
-          {word}
-          <ChevronDown aria-hidden className="size-3" />
-        </Pressable>
-      }
+      trigger={trigger}
+      {...(status ? {} : { tooltip: t("assumption.title") })}
     >
       <PopoverTitle className="px-1 text-12 font-medium text-muted-foreground">
         {t("assumption.title")}
@@ -204,19 +217,12 @@ export function AssumptionControl({
             }}
             className="h-auto items-start justify-start gap-2 rounded-md px-1 py-1 text-left hover:bg-hover"
           >
-            <Check
-              aria-hidden
+            <Icon
+              name="check"
               className={cx("mt-0.5 size-3.5 shrink-0", s === status ? "text-fg" : "invisible")}
             />
             <span className="flex min-w-0 flex-col">
-              <span
-                className={cx(
-                  "text-13",
-                  s === "estimated" || s === "unknown" ? "text-warning" : "text-fg",
-                )}
-              >
-                {t(`assumption.${s}`)}
-              </span>
+              <span className="text-13 text-fg">{t(`assumption.${s}`)}</span>
               <span className="text-12 whitespace-normal text-faint">
                 {t(`assumption.${s}.meaning`)}
               </span>

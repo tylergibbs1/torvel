@@ -1,5 +1,4 @@
 import { Command as CommandPrimitive } from "cmdk";
-import { CheckIcon, SearchIcon } from "lucide-react";
 import type * as React from "react";
 
 import {
@@ -11,6 +10,7 @@ import {
 } from "#components/dialog";
 import { InputGroup, InputGroupAddon } from "#components/input-group";
 import { cn } from "#lib/utils";
+import { Icon } from "../Icon.tsx";
 
 function Command({ className, ...props }: React.ComponentProps<typeof CommandPrimitive>) {
   return (
@@ -72,7 +72,7 @@ function CommandInput({
           {...props}
         />
         <InputGroupAddon>
-          <SearchIcon className="size-4 shrink-0 text-faint" />
+          <Icon name="search" className="shrink-0 text-faint" />
         </InputGroupAddon>
       </InputGroup>
     </div>
@@ -149,7 +149,10 @@ function CommandItem({
       {...props}
     >
       {children}
-      <CheckIcon className="ml-auto opacity-0 group-has-data-[slot=command-shortcut]/command-item:hidden group-data-[checked=true]/command-item:opacity-100" />
+      <Icon
+        name="check"
+        className="ml-auto opacity-0 group-has-data-[slot=command-shortcut]/command-item:hidden group-data-[checked=true]/command-item:opacity-100"
+      />
     </CommandPrimitive.Item>
   );
 }

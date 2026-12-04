@@ -39,20 +39,31 @@ describe("expressions", () => {
   });
 
   it.each([
-    ["uniform(2, 1) s", "min < max"],
-    ["uniform(1) s", "2 arguments"],
+    ["triangular(4, 5, 7)triangle(1, 2, 3)", "Unexpected text after triangular(4, 5, 7)"],
+    ["triangular(4, 5, 7) min extra", "Unexpected text after triangular(4, 5, 7) min"],
+    ["triangle(1, 2, 3) min", 'Unknown distribution "triangle": did you mean triangular?'],
+    ["expo(5) min", 'Unknown distribution "expo": did you mean exponential?'],
+  ])("says what is wrong with %j in the modeller's terms", (text, message) => {
+    const r = parseDistributionExpr(text, { defaultUnit: "min" });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toBe(message);
+  });
+
+  it.each([
+    ["uniform(2, 1) s", "uniform(min, max) needs min < max"],
+    ["uniform(1) s", "uniform(min, max) takes 2 arguments, got 1"],
     ["normal(1, 2) s", "Unknown distribution"],
     ["uniform(1, 2) parsecs", "Unknown time unit"],
-    ["uniform(1, 2", 'Expected ")"'],
+    ["uniform(1, 2", 'Missing closing ")"'],
     ["process.exit(1)", "Unexpected character"],
-    ["-1 s", "Unexpected character"],
+    ["-1 s", "Durations cannot be negative"],
     ["empirical(1:1, 2) s", "weight for every"],
-    ["lognormal(10) s", "2 arguments"],
-    ["lognormal(10, 0) s", "Too small"],
-    ["lognormal_log(0) s", "2 arguments"],
-    ["erlang(2.5, 10) s", "expected int"],
-    ["erlang(0, 10) s", "Too small"],
-    ["erlang(1001, 10) s", "Too big"],
+    ["lognormal(10) s", "takes 2 arguments, got 1"],
+    ["lognormal(10, 0) s", "needs mean > 0 and sd > 0"],
+    ["lognormal_log(0) s", "takes 2 arguments, got 1"],
+    ["erlang(2.5, 10) s", "whole number of phases"],
+    ["erlang(0, 10) s", "whole number of phases"],
+    ["erlang(1001, 10) s", "from 1 to 1000"],
   ])("rejects %j", (text, message) => {
     const r = parseDistributionExpr(text);
     expect(r.ok).toBe(false);

@@ -1,4 +1,5 @@
 import {
+  Icon,
   IconButton,
   Input,
   Panel,
@@ -11,18 +12,6 @@ import {
   Tree,
   type TreeNode,
 } from "@torvel/ui";
-import {
-  ChevronDown,
-  ChevronUp,
-  FlaskConical,
-  GitCompareArrows,
-  Layers,
-  Play,
-  Search,
-  SlidersHorizontal,
-  Sparkles,
-  Waypoints,
-} from "lucide-react";
 import { useMemo, useState } from "react";
 import { BLOCK_DESCRIPTION, BLOCK_LABEL, type BlockKind } from "../data/types.ts";
 import { t } from "../locales/t.ts";
@@ -99,7 +88,7 @@ function PaletteToggle({ open }: { open: boolean }) {
         size="sm"
         label={label}
         data-handle="palette:toggle"
-        icon={open ? <ChevronDown /> : <ChevronUp />}
+        icon={open ? <Icon name="chevron-down" /> : <Icon name="chevron-up" />}
         onClick={() => useUi.getState().dispatchPanels({ type: "toggle", id: "palette" })}
       />
     </Tooltip>
@@ -110,25 +99,25 @@ const EXPERIMENTS = [
   {
     id: "exp:simulation",
     label: () => t("exp.simulation"),
-    icon: <Play />,
+    icon: <Icon name="play" />,
     tab: "process" as const,
   },
   {
     id: "exp:variation",
     label: () => t("exp.variation"),
-    icon: <SlidersHorizontal />,
+    icon: <Icon name="parameters" />,
     tab: "experiments" as const,
   },
   {
     id: "exp:compare",
     label: () => t("exp.compare"),
-    icon: <GitCompareArrows />,
+    icon: <Icon name="compare" />,
     tab: "experiments" as const,
   },
   {
     id: "exp:optimization",
     label: () => t("exp.optimization"),
-    icon: <Sparkles />,
+    icon: <Icon name="sparkle" />,
     tab: "experiments" as const,
   },
 ];
@@ -170,7 +159,7 @@ function ProjectTree() {
       {
         id: "group:model",
         label: t("rail.main"),
-        icon: <Layers />,
+        icon: <Icon name="layers" />,
         selectable: false,
         children: [
           {
@@ -192,7 +181,7 @@ function ProjectTree() {
             children: doc.layout.paths.map((p) => ({
               id: `path:${p.id}`,
               label: p.name,
-              icon: <Waypoints />,
+              icon: <Icon name="network" />,
               hint: t("rail.path"),
               selectable: false,
             })),
@@ -202,7 +191,7 @@ function ProjectTree() {
       {
         id: "group:scenarios",
         label: t("rail.scenarios"),
-        icon: <GitCompareArrows />,
+        icon: <Icon name="compare" />,
         selectable: false,
         children: project.scenarios.map((s) => ({
           id: `scenario:${s.id}`,
@@ -218,7 +207,7 @@ function ProjectTree() {
       {
         id: "group:experiments",
         label: t("rail.experiments"),
-        icon: <FlaskConical />,
+        icon: <Icon name="experiment" />,
         selectable: false,
         children: EXPERIMENTS.map((e) => ({ id: e.id, label: e.label(), icon: e.icon })),
       },
@@ -270,7 +259,7 @@ function Palette() {
         aria-label={t("palette.search")}
         placeholder={t("palette.search")}
         data-handle="palette:search"
-        leading={<Search />}
+        leading={<Icon name="search" />}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
@@ -308,7 +297,7 @@ function Palette() {
                   >
                     <BlockIcon
                       kind={kind}
-                      className="size-4 shrink-0 text-faint transition-colors group-hover:text-fg"
+                      className="text-faint transition-colors group-hover:text-fg"
                     />
                     <span className="truncate">{BLOCK_LABEL[kind]}</span>
                   </Pressable>

@@ -18,6 +18,7 @@ export { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#
 export { AskCard, type AskChoice } from "./AskCard.tsx";
 export { Badge, type BadgeTone } from "./Badge.tsx";
 export { type Bounded, BoundedInput } from "./Bounded.tsx";
+export { BrandLogo, type BrandLogoProps } from "./BrandLogo.tsx";
 export {
   Button,
   type ButtonProps,
@@ -25,6 +26,7 @@ export {
   type ButtonVariant,
   IconButton,
 } from "./Button.tsx";
+export { BRAND_LOGOS, type BrandName } from "./brand-logos.ts";
 export { ChangeDiff, type ChangeDiffLabels, type ChangedObject } from "./ChangeDiff.tsx";
 export { cx } from "./cx.ts";
 export { Dialog, DialogClose } from "./Dialog.tsx";
@@ -35,6 +37,7 @@ export {
   FieldHelp,
   type FieldMessages,
   FieldMessagesProvider,
+  FieldPair,
   type FieldProps,
   type FieldState,
   FieldValue,
@@ -59,7 +62,9 @@ export {
   floatingPill,
   floatingSurface,
 } from "./floating.ts";
+export { Icon, type IconProps, type IconSize } from "./Icon.tsx";
 export { fieldFrame, Input, NumberInput, parseNumber } from "./Input.tsx";
+export { ICON_NAMES, type IconName, isIconName } from "./icon-paths.ts";
 export { Kbd, Shortcut } from "./Kbd.tsx";
 export { Logo, type LogoProps, type LogoSize } from "./Logo.tsx";
 export {

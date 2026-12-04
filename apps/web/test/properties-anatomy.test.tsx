@@ -229,7 +229,9 @@ describe("Properties anatomy", () => {
     fireEvent.blur(input);
     expect(input.value).toBe("triangle(1, 2, 3)");
     const row = input.closest('[data-slot="field-row"]') as HTMLElement;
-    expect(within(row).getByRole("alert").textContent).toBe('Unknown distribution "triangle"');
+    expect(within(row).getByRole("alert").textContent).toBe(
+      'Unknown distribution "triangle": did you mean triangular?',
+    );
   });
 
   it("renders a long name whole in the field, ellipsized by CSS, never clipped by scrolling", () => {
@@ -242,6 +244,91 @@ describe("Properties anatomy", () => {
     const name = panel.querySelector<HTMLInputElement>('[data-handle="props:processor.name"]');
     expect(name?.value).toBe(long);
     expect(name?.className).toMatch(/\btruncate\b/);
+  });
+
+  it("edits a queue capacity in one field: empty is unlimited, 0 says no waiting room", () => {
+    const { panel, store } = renderPanel([ids.processor]);
+    const id = objectId(ids.processor);
+    const queueCapacity = () => {
+      const b = store.getState().history.present.blocks[id];
+      if (b?.kind !== "processor") throw new Error("not a processor");
+      return b.queueCapacity;
+    };
+    const row = panel.querySelector<HTMLElement>(
+      '[data-handle="props:processor.queueCapacity:row"]',
+    );
+    if (!row) throw new Error("no queue capacity row");
+    // One control: no Unlimited | Limit segments, one text field.
+    expect(within(row).queryByRole("radio")).toBeNull();
+    expect(within(row).queryAllByRole("button", { pressed: true })).toEqual([]);
+    const input = within(row).getByRole("spinbutton");
+    expect(queueCapacity()).toEqual({ kind: "finite", value: 0 });
+    expect(input).toHaveProperty("value", "0");
+    expect(row.textContent).toContain(en["props.noWaitingRoom"]);
+
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.blur(input);
+    expect(queueCapacity()).toEqual({ kind: "unbounded" });
+    expect(input).toHaveProperty("value", "");
+    expect(input.getAttribute("placeholder")).toBe(en["bounded.unlimited"]);
+    expect(row.textContent).not.toContain(en["props.noWaitingRoom"]);
+    expect(row.querySelector('[data-slot="field-help"]')).toBeNull();
+
+    fireEvent.change(input, { target: { value: "12" } });
+    fireEvent.blur(input);
+    expect(queueCapacity()).toEqual({ kind: "finite", value: 12 });
+    expect(row.querySelector('[data-slot="field-help"]')).toBeNull();
+
+    fireEvent.change(input, { target: { value: "-1" } });
+    fireEvent.blur(input);
+    expect(queueCapacity()).toEqual({ kind: "finite", value: 12 });
+    expect(within(row).getByRole("alert")).toBeTruthy();
+  });
+
+  it("offers a field's source only on hover or focus until one is set, then shows it as a chip", () => {
+    const { panel } = renderPanel([ids.processor]);
+    expect(panel.textContent).not.toContain("No source");
+    const servers = panel.querySelector<HTMLElement>('[data-handle="props:processor.servers:row"]');
+    if (!servers) throw new Error("no servers row");
+    const add = within(servers).getByRole("button", { name: en["assumption.add"] });
+    // Hidden until the row is hovered or holds focus, but always in the tab order.
+    expect(add.closest("[data-reveal]")).not.toBeNull();
+    expect(add.getAttribute("tabindex")).not.toBe("-1");
+    expect(servers.closest("[data-reveal-scope]")).not.toBeNull();
+
+    fireEvent.click(add);
+    fireEvent.click(screen.getByRole("radio", { name: new RegExp(en["assumption.estimated"]) }));
+    const chip = within(servers).getByRole("button", {
+      name: en["field.assumption"].replace("{status}", en["assumption.estimated"]),
+    });
+    expect(chip.textContent).toContain(en["assumption.estimated"]);
+    expect(chip.closest("[data-reveal]")).toBeNull();
+  });
+
+  it("reveals a resource row's remove button on row hover or focus, never removing it from the tab order", () => {
+    const assembly = Object.values(doc.blocks).find(
+      (b) => b?.kind === "processor" && b.resources.length > 0,
+    );
+    if (!assembly) throw new Error("sample has no processor with resources");
+    const { panel } = renderPanel([assembly.id]);
+    const remove = within(panel).getAllByRole("button", { name: /^Remove / })[0];
+    if (!remove) throw new Error("no remove button");
+    expect(remove.closest("[data-reveal]")).not.toBeNull();
+    expect(remove.closest("[data-reveal-scope]")).not.toBeNull();
+  });
+
+  it("gives every section the same header: a disclosure, a title, then the switch", () => {
+    const fresh = renderPanel([ids.processor]).panel;
+    const downtime = fresh.querySelector<HTMLElement>('[data-handle="props:processor:downtime"]');
+    if (!downtime) throw new Error("no downtime section");
+    expect(within(downtime).getByRole("switch")).toBeTruthy();
+    const sections = fresh.querySelectorAll('[data-slot="section"]');
+    expect(sections.length).toBeGreaterThan(3);
+    for (const section of sections)
+      expect(
+        section.querySelector('[data-slot="collapsible-trigger"]'),
+        section.getAttribute("data-handle") ?? "",
+      ).not.toBeNull();
   });
 
   it("binds model properties to the project's run settings", () => {

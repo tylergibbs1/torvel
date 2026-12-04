@@ -1,6 +1,8 @@
 import {
   Field,
+  FieldPair,
   type FieldState,
+  Icon,
   IconButton,
   Input,
   NumberInput,
@@ -12,7 +14,6 @@ import {
   showToast,
   Tooltip,
 } from "@torvel/ui";
-import { X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { travelSeconds } from "../../data/geometry.ts";
 import { source } from "../../data/source.ts";
@@ -71,7 +72,7 @@ export function PropertiesPanel() {
               size="sm"
               label={t("props.close")}
               data-handle="properties:close"
-              icon={<X />}
+              icon={<Icon name="close" />}
               onClick={() => {
                 const ui = useUi.getState();
                 ui.select([]);
@@ -80,8 +81,8 @@ export function PropertiesPanel() {
             />
           </Tooltip>
         }
+        below={<LiveLine block={single ?? null} />}
       />
-      <LiveLine block={single ?? null} />
       <ScrollArea className="min-h-0 flex-1">
         {single ? (
           <div className="flex flex-col" key={single.id}>
@@ -127,7 +128,7 @@ function BlockHeading({ block }: { block: Block }) {
   };
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2">
-      <BlockIcon kind={block.kind} className="size-4 shrink-0 text-faint" />
+      <BlockIcon kind={block.kind} className="text-faint" />
       {/* The hidden copy sizes the field to the name, so the kind follows it and a long name
           truncates with an ellipsis instead of scrolling. */}
       <h2 className="grid min-w-0 items-center">
@@ -196,7 +197,7 @@ function LiveLine({ block }: { block: Block | null }) {
   const live = status === "starting" || status === "running" || status === "paused";
   return (
     <div
-      className="flex shrink-0 flex-col px-3 text-12 text-muted-foreground tnum hairline-b"
+      className="-mt-1 flex flex-col px-3 pb-1.5 text-12 text-muted-foreground tnum"
       data-handle="props:live"
       data-status={status}
     >
@@ -219,7 +220,7 @@ function LiveLine({ block }: { block: Block | null }) {
           <span>{RUN_WORD[status]()}</span>
         )}
       </div>
-      {live && <span className="-mt-1 block pb-1.5 text-faint">{t("props.live.nextRun")}</span>}
+      {live && <span className="-mt-1 block text-faint">{t("props.live.nextRun")}</span>}
     </div>
   );
 }
@@ -294,6 +295,7 @@ function FormSection<K extends BlockKind>({
     ? {
         toggle: {
           checked: toggle.fromModel(block),
+          off: toggle.off(),
           onCheckedChange: (on: boolean) => {
             const c = toggleCommand(section, on, block);
             if (c) dispatch<K>(c);
@@ -304,26 +306,58 @@ function FormSection<K extends BlockKind>({
     : section.summary
       ? { summary: section.summary(block, doc) }
       : {};
+  // A section with one field is that field: the title is its label, the header holds its action.
+  const only = fields.length === 1 ? fields[0] : undefined;
+  const sectionAction = only && sourceAction(only, block, doc, dispatch);
   return (
     <Section
       title={section.title()}
       defaultOpen={sectionOpensByDefault(section, block, doc)}
       data-handle={`props:${block.kind}:${section.id}`}
+      {...(sectionAction ? { action: sectionAction } : {})}
       {...header}
     >
-      {fields.length > 0
-        ? fields.map((f) => (
-            <PropertyRow
-              key={f.id}
-              field={f}
-              block={block}
-              doc={doc}
-              labelHidden={fields.length === 1}
-              dispatch={dispatch<K>}
-            />
-          ))
-        : null}
+      {fields.map((f) => (
+        <PropertyRow
+          key={f.id}
+          field={f}
+          block={block}
+          doc={doc}
+          labelHidden={only !== undefined}
+          dispatch={dispatch<K>}
+        />
+      ))}
     </Section>
+  );
+}
+
+/** The field's source (assumption status), or nothing for a field that has none. */
+function sourceAction<K extends BlockKind>(
+  field: FormField<K>,
+  block: BlockOfKind<K>,
+  doc: ModelDocument,
+  dispatch: (c: BlockUpdateCommand<K>) => void,
+): ReactNode {
+  const key = field.assumption;
+  if (key === undefined) return undefined;
+  const editable = field.readOnlyReason(block, doc) === null;
+  return (
+    <AssumptionControl
+      handle={`props:${block.kind}.${field.id}:assumption`}
+      assumption={block.assumptions[key] ?? block.assumptions[""]}
+      editable={editable}
+      onChange={(next: Assumption) =>
+        dispatch({
+          command: "block.update",
+          object: block.id,
+          kind: block.kind as K,
+          label: `${block.name}: ${field.label()}`,
+          patch: { assumptions: { ...block.assumptions, [key]: next } } as Parameters<
+            typeof applyPatch<K>
+          >[1],
+        })
+      }
+    />
   );
 }
 
@@ -343,36 +377,19 @@ function PropertyRow<K extends BlockKind>({
 }) {
   const reason = field.readOnlyReason(block, doc);
   const state: FieldState = reason ? { kind: "readOnly", reason } : { kind: "editable" };
-  const key = field.assumption;
-  const note =
-    key === undefined ? undefined : (
-      <AssumptionControl
-        handle={`props:${block.kind}.${field.id}:assumption`}
-        assumption={block.assumptions[key] ?? block.assumptions[""]}
-        onChange={(next: Assumption) =>
-          dispatch({
-            command: "block.update",
-            object: block.id,
-            kind: block.kind as K,
-            label: `${block.name}: ${field.label()}`,
-            patch: { assumptions: { ...block.assumptions, [key]: next } } as Parameters<
-              typeof applyPatch<K>
-            >[1],
-          })
-        }
-      />
-    );
   const derived = field.derived(block, doc);
   const hint = field.hint(block, doc);
+  const action = labelHidden ? undefined : sourceAction(field, block, doc, dispatch);
+  const label = labelHidden
+    ? ({ label: field.label(), labelHidden: true } as const)
+    : { label: field.label(), ...(action ? { action } : {}) };
   return (
     <Field
-      label={field.label()}
-      labelHidden={labelHidden}
+      {...label}
       state={state}
       data-handle={`props:${block.kind}.${field.id}:row`}
       {...(derived ? { derived } : {})}
       {...(hint ? { hint } : {})}
-      {...(note ? { note } : {})}
     >
       {reason ? field.display(block, doc) : field.render(block, doc, dispatch)}
     </Field>
@@ -396,26 +413,28 @@ function SpaceSection({ block, doc }: { block: Block; doc: ModelDocument }) {
       defaultOpen={false}
       summary={t("props.positionSummary", { x: fmt(fp.x, 1), y: fmt(fp.y, 1) })}
     >
-      <Field label={t("props.x")}>
-        <NumberInput
-          aria-label={t("props.x")}
-          data-handle={`props:${block.kind}.x`}
-          value={fp.x}
-          step={0.5}
-          unit={t("unit.m")}
-          onChange={(x) => move({ x, y: fp.y })}
-        />
-      </Field>
-      <Field label={t("props.y")}>
-        <NumberInput
-          aria-label={t("props.y")}
-          data-handle={`props:${block.kind}.y`}
-          value={fp.y}
-          step={0.5}
-          unit={t("unit.m")}
-          onChange={(y) => move({ x: fp.x, y })}
-        />
-      </Field>
+      <FieldPair>
+        <Field label={t("props.x")}>
+          <NumberInput
+            aria-label={t("props.x")}
+            data-handle={`props:${block.kind}.x`}
+            value={fp.x}
+            step={0.5}
+            unit={t("unit.m")}
+            onChange={(x) => move({ x, y: fp.y })}
+          />
+        </Field>
+        <Field label={t("props.y")}>
+          <NumberInput
+            aria-label={t("props.y")}
+            data-handle={`props:${block.kind}.y`}
+            value={fp.y}
+            step={0.5}
+            unit={t("unit.m")}
+            onChange={(y) => move({ x: fp.x, y })}
+          />
+        </Field>
+      </FieldPair>
       <Field
         label={t("props.footprint")}
         state={{ kind: "readOnly", reason: t("props.footprintReason") }}
@@ -446,7 +465,7 @@ function MultiSelection({ blocks }: { blocks: Block[] }) {
     <ul className="flex flex-col py-1">
       {blocks.map((b) => (
         <li key={b.id} className="flex h-7 items-center gap-2 px-3 text-13">
-          <BlockIcon kind={b.kind} className="size-4 shrink-0 text-faint" />
+          <BlockIcon kind={b.kind} className="text-faint" />
           <span className="min-w-0 flex-1 truncate">{b.name}</span>
           <span className="shrink-0 text-12 text-faint">{BLOCK_LABEL[b.kind]}</span>
         </li>

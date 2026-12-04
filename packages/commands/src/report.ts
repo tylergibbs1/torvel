@@ -8,7 +8,8 @@ import {
   type ObjectiveVerdict,
   type Project,
 } from "@torvel/contracts";
-import { formatDistribution, hashModel } from "@torvel/model";
+import { compile, formatDistribution } from "@torvel/model";
+import type { ProjectFiles } from "@torvel/persistence";
 import type { RunRecord } from "./results.ts";
 
 const esc = (s: string) =>
@@ -124,9 +125,13 @@ function page(title: string, body: string): string {
 }
 
 /** Self-contained HTML report (no scripts, no remote resources) for one simulation run. */
-export function runReportHtml(run: RunRecord, project: Project, generatedAt: string): string {
+export function runReportHtml(run: RunRecord, files: ProjectFiles, generatedAt: string): string {
+  const { project, layout } = files;
   const m = run.manifest;
-  const matches = hashModel(project.model) === m.modelHash;
+  // The manifest hashes the run's effective model (its scenario, path lengths resolved): compare
+  // it with the current project compiled the same way, never with the base model's hash.
+  const now = compile(project, { scenario: m.scenario, layout });
+  const matches = now.ok && now.modelHash === m.modelHash;
   const metrics = Object.entries(run.summary.metrics).map(([k, e]) => [k, formatEstimate(e)]);
   const warnings = run.summary.warnings.map((w) => `${w.code}: ${w.message}`);
   return page(

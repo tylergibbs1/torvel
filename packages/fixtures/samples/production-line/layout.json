@@ -1,5 +1,25 @@
 {
   "objects": {
+    "cart_rework_return": {
+      "rotation": 0,
+      "size": {
+        "depth": 1,
+        "height": 0.1,
+        "width": 10
+      },
+      "x": 25,
+      "y": 4
+    },
+    "conv_to_assembly": {
+      "rotation": 0,
+      "size": {
+        "depth": 1,
+        "height": 0.8,
+        "width": 3
+      },
+      "x": 17.5,
+      "y": 10
+    },
     "delay_rework": {
       "rotation": 0,
       "size": {
@@ -111,7 +131,40 @@
       "y": 10
     }
   },
-  "paths": [],
+  "paths": [
+    {
+      "id": "path_to_assembly",
+      "points": [
+        {
+          "x": 16,
+          "y": 10
+        },
+        {
+          "x": 19,
+          "y": 10
+        }
+      ],
+      "transportLink": "conv_to_assembly"
+    },
+    {
+      "id": "path_rework_return",
+      "points": [
+        {
+          "x": 30,
+          "y": 4
+        },
+        {
+          "x": 21,
+          "y": 4
+        },
+        {
+          "x": 21,
+          "y": 9
+        }
+      ],
+      "transportLink": "cart_rework_return"
+    }
+  ],
   "schemaVersion": 1,
   "units": "m"
 }

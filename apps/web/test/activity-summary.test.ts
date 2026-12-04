@@ -51,9 +51,21 @@ describe("agent activity summary", () => {
         id: "1",
         status: "proposed",
         diff: [
-          { ...field("q", "x"), change: "added", field: null },
-          { ...field("e", "x"), subject: "connection", change: "removed", field: null },
-          { ...field("f", "x"), subject: "connection", change: "removed", field: null },
+          { ...field("q", "x"), change: "added", field: null, contents: [] },
+          {
+            ...field("e", "x"),
+            subject: "connection",
+            change: "removed",
+            field: null,
+            contents: [],
+          },
+          {
+            ...field("f", "x"),
+            subject: "connection",
+            change: "removed",
+            field: null,
+            contents: [],
+          },
         ],
       }),
     ];

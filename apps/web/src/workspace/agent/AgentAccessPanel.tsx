@@ -1,5 +1,16 @@
-import { Button, cx, Input, Select, type SelectItem, Switch, Tooltip, useToast } from "@torvel/ui";
-import { Copy, KeyRound, Trash2 } from "lucide-react";
+import {
+  BrandLogo,
+  type BrandName,
+  Button,
+  cx,
+  Icon,
+  Input,
+  Select,
+  type SelectItem,
+  Switch,
+  Tooltip,
+  useToast,
+} from "@torvel/ui";
 import { useId, useState } from "react";
 import { AGENT_CLIENTS, type AgentClient } from "../../data/agent-clients.ts";
 import { type AgentAccess, source } from "../../data/source.ts";
@@ -21,9 +32,20 @@ const CLIENT_LABEL: Readonly<Record<AgentClient, string>> = {
   cursor: "Cursor",
   codex: "Codex",
 };
+/** Each client's logo; the label beside it names the product, so the logo is decorative. */
+const CLIENT_LOGO: Readonly<Record<AgentClient, BrandName>> = {
+  "claude-code": "claude-code",
+  "claude-desktop": "claude",
+  cursor: "cursor",
+  codex: "codex",
+};
 const connectTargets = (): SelectItem<ConnectTarget>[] => [
-  ...AGENT_CLIENTS.map((c) => ({ value: c, label: CLIENT_LABEL[c] })),
-  { value: "other", label: t("agent.clientOther") },
+  ...AGENT_CLIENTS.map((c) => ({
+    value: c,
+    label: CLIENT_LABEL[c],
+    icon: <BrandLogo product={CLIENT_LOGO[c]} decorative />,
+  })),
+  { value: "other", label: t("agent.clientOther"), icon: <Icon name="agent" /> },
 ];
 const commandFor = (agents: AgentAccess, token: string, target: ConnectTarget) =>
   target === "other" ? agents.connectCommand(token) : agents.connectCommand(token, target);
@@ -87,7 +109,7 @@ function TokenList({ agents }: { agents: AgentAccess }) {
         <li key={tok.name} className="flex flex-col gap-1 text-12">
           {/* Two lines, so a name, its scopes and the note never wrap into each other. */}
           <span className="flex min-w-0 items-center gap-2">
-            <KeyRound className="size-3.5 shrink-0 text-faint" aria-hidden />
+            <Icon name="key" className="shrink-0 text-faint" />
             <span className="min-w-0 truncate font-medium" title={tok.name}>
               {tok.name}
             </span>
@@ -103,7 +125,7 @@ function TokenList({ agents }: { agents: AgentAccess }) {
                 })
               }
             >
-              <Trash2 />
+              <Icon name="trash" />
               {t("agent.revoke")}
             </Button>
           </span>
@@ -183,6 +205,13 @@ export function NewToken({ agents }: { agents: AgentAccess }) {
           value={target}
           onValueChange={setTarget}
           items={connectTargets()}
+          leading={
+            target === "other" ? (
+              <Icon name="agent" />
+            ) : (
+              <BrandLogo product={CLIENT_LOGO[target]} decorative />
+            )
+          }
           data-handle="agent:client"
         />
         <code className="font-mono text-11 break-words" data-handle="agent:command">
@@ -196,7 +225,7 @@ export function NewToken({ agents }: { agents: AgentAccess }) {
             data-handle="agent:copy-command"
             onClick={() => copyCommand(issued)}
           >
-            <Copy />
+            <Icon name="copy" />
             {t("agent.copyCommand")}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setIssued(null)}>

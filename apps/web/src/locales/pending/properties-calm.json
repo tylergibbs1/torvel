@@ -1,0 +1,12 @@
+{
+  "assumption.add": "Set source",
+  "props.downtimeOff": "Off: this machine never fails",
+  "dist.trailing": "Unexpected text after {head}",
+  "dist.unknownNear": "Unknown distribution \"{name}\": did you mean {near}?",
+  "dist.tooLong": "Expression longer than {max} characters",
+  "dist.unexpectedChar": "Unexpected character \"{char}\"",
+  "dist.tooMany": "At most {max} values",
+  "dist.weights": "Give a positive weight for every value or for none",
+  "dist.needUnit": "Add a time unit (ms, s, min, h)",
+  "dist.unknownUnit": "Unknown time unit \"{unit}\" (use ms, s, min, h)"
+}

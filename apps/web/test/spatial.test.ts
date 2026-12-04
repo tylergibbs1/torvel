@@ -47,6 +47,7 @@ import {
   floorToWorld,
   footprintBounds,
   MIN_FIT_RADIUS,
+  openingPlanView,
   orbitQuarter,
   perspectiveViewWidth,
   planCenter,
@@ -377,6 +378,36 @@ describe("render loop discipline", () => {
       /set\(\s*\{\s*frameloop/.test(readFileSync(f, "utf8")),
     );
     expect(offenders).toEqual([]);
+  });
+});
+
+describe("split view opening", () => {
+  // The bug: after an orbit and a wheel step in 3D, turning split on gave the plan the scene
+  // camera's pose, which looked far off the floor, so the plan opened on empty grid.
+  it("opens the plan on every block, at any pane size", () => {
+    const { layout } = sampleDocument();
+    for (const size of [
+      { w: 300, h: 700 },
+      { w: 720, h: 800 },
+      { w: 1400, h: 500 },
+    ]) {
+      const v = openingPlanView(layout, size);
+      for (const [id, f] of Object.entries(layout.footprints)) {
+        const x = f.x * v.s + v.tx;
+        const y = f.y * v.s + v.ty;
+        expect(x >= 0 && x <= size.w && y >= 0 && y <= size.h, `${id} at ${size.w}×${size.h}`).toBe(
+          true,
+        );
+      }
+    }
+  });
+
+  it("never opens the plan on the 3D camera's pose", () => {
+    const src = join(import.meta.dirname, "../src/workspace/layout");
+    const readers = readdirSync(src).filter((f) =>
+      /lastSyncedView/.test(readFileSync(join(src, f), "utf8")),
+    );
+    expect(readers).toEqual([]);
   });
 });
 

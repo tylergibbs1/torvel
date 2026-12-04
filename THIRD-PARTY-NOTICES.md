@@ -26,13 +26,9 @@ The UI typeface, bundled from `@fontsource-variable/inter`. Source: https://gith
 
 The monospace typeface for values, bundled from `@fontsource-variable/jetbrains-mono`. Source: https://github.com/JetBrains/JetBrainsMono. Copyright 2020 The JetBrains Mono Project Authors. Licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org).
 
-## Lucide icons
+## Third-party product logos
 
-Toolbar, panel and menu icons come from `lucide-react` (flowchart block icons are our own, `apps/web/src/workspace/BlockIcon.tsx`). Source: https://github.com/lucide-icons/lucide. ISC License, Copyright (c) 2026 Lucide Icons and Contributors.
-
-Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+The agent connection setup shows the logos of the MCP clients `torvel mcp setup` configures, in `packages/ui/assets/brand-logos/` and drawn by `packages/ui/src/brand-logos.ts`. Each SVG was fetched unchanged from svgl (https://github.com/pheralb/svgl, MIT for the collection's code): https://svgl.app/library/claude-code.svg, https://svgl.app/library/claude-ai-icon.svg, https://svgl.app/library/cursor_light.svg, https://svgl.app/library/cursor_dark.svg, https://svgl.app/library/codex_light.svg and https://svgl.app/library/codex_dark.svg. The logos are not licensed by that MIT licence: each remains a trademark of its owner and appears only to name that product. Torvel's interface icons are its own (`packages/ui/src/icon-paths.ts`, Apache-2.0).
 
 ## t3code — test and lint tooling
 
@@ -64,4 +60,4 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ## Trademarks
 
-AnyLogic is a trademark of The AnyLogic Company. FlexSim is a trademark of FlexSim Software Products, Inc. Plant Simulation is a trademark of Siemens. Arena is a trademark of Rockwell Automation. Simio is a trademark of Simio LLC. AutoMod is a trademark of its owner. Eclipse is a trademark of the Eclipse Foundation. Torvel is not affiliated with, endorsed by or sponsored by any of them; the names appear only to describe familiarity or comparison.
+AnyLogic is a trademark of The AnyLogic Company. FlexSim is a trademark of FlexSim Software Products, Inc. Plant Simulation is a trademark of Siemens. Arena is a trademark of Rockwell Automation. Simio is a trademark of Simio LLC. AutoMod is a trademark of its owner. Eclipse is a trademark of the Eclipse Foundation. Claude and Claude Code are trademarks of Anthropic, PBC. Cursor is a trademark of Anysphere, Inc. Codex and OpenAI are trademarks of OpenAI. Torvel is not affiliated with, endorsed by or sponsored by any of them; the names appear only to describe familiarity or comparison.

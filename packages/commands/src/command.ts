@@ -53,7 +53,7 @@ export interface ToolbarPlacement {
 export interface CommandUi {
   /** Title Case label, e.g. "Undo". */
   readonly label: string;
-  /** lucide-react icon name in kebab case, e.g. "undo-2". */
+  /** An icon name from packages/ui/src/icon-paths.ts, e.g. "undo" (checked by command-icons.test.ts). */
   readonly icon: string;
   readonly toolbar?: ToolbarPlacement;
   /** Default shortcut, e.g. "Mod+Z". */

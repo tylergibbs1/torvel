@@ -1,38 +1,4 @@
-import { useToast } from "@torvel/ui";
-import {
-  Bot,
-  Box,
-  ChartColumn,
-  ChartGantt,
-  ClipboardPaste,
-  Copy,
-  CopyPlus,
-  FlaskConical,
-  Keyboard,
-  type LucideIcon,
-  Map as MapIcon,
-  MousePointer2,
-  PanelBottom,
-  PanelLeft,
-  PanelLeftDashed,
-  PanelRight,
-  Pause,
-  Pencil,
-  Play,
-  Plus,
-  Redo2,
-  Save,
-  Scissors,
-  Search,
-  Settings,
-  SkipForward,
-  Square,
-  SquareDashed,
-  SunMoon,
-  Trash2,
-  Undo2,
-  Workflow,
-} from "lucide-react";
+import { type IconName, useToast } from "@torvel/ui";
 import { useMemo } from "react";
 import { source } from "../data/source.ts";
 import { t } from "../locales/t.ts";
@@ -65,7 +31,7 @@ const no = (reason: string): Enabled => ({ ok: false, reason });
 export interface CommandSpec {
   id: CommandId;
   label: string;
-  icon: LucideIcon;
+  icon: IconName;
   scope: "read" | "write" | "run" | "export" | "ui";
   /** On the toolbar: `help` is the tooltip body, `help.<id>` in the catalog (what, then when). */
   toolbar?: { group: "run" | "edit" | "view"; order: number; help: string };
@@ -81,19 +47,18 @@ export interface CommandSpec {
 export const RUN_HORIZON_SECONDS = 8 * 3600;
 export const RUN_SEED = 20261202;
 
-const VIEW: readonly { id: CommandId; tab: WorkspaceTab; icon: LucideIcon; label: () => string }[] =
-  [
-    { id: "view.process", tab: "process", icon: Workflow, label: () => t("cmd.view.process") },
-    { id: "view.layout", tab: "layout", icon: MapIcon, label: () => t("cmd.view.layout") },
-    { id: "view.3d", tab: "3d", icon: Box, label: () => t("cmd.view.3d") },
-    {
-      id: "view.experiments",
-      tab: "experiments",
-      icon: FlaskConical,
-      label: () => t("cmd.view.experiments"),
-    },
-    { id: "view.results", tab: "results", icon: ChartColumn, label: () => t("cmd.view.results") },
-  ];
+const VIEW: readonly { id: CommandId; tab: WorkspaceTab; icon: IconName; label: () => string }[] = [
+  { id: "view.process", tab: "process", icon: "flowchart", label: () => t("cmd.view.process") },
+  { id: "view.layout", tab: "layout", icon: "floor-plan", label: () => t("cmd.view.layout") },
+  { id: "view.3d", tab: "3d", icon: "cube", label: () => t("cmd.view.3d") },
+  {
+    id: "view.experiments",
+    tab: "experiments",
+    icon: "experiment",
+    label: () => t("cmd.view.experiments"),
+  },
+  { id: "view.results", tab: "results", icon: "chart-bars", label: () => t("cmd.view.results") },
+];
 
 export function useCommands(): readonly CommandSpec[] {
   const store = useModelStore();
@@ -147,7 +112,7 @@ export function useCommands(): readonly CommandSpec[] {
             : status === "paused"
               ? t("cmd.run.resume")
               : t("cmd.run.toggle"),
-        icon: status === "running" ? Pause : Play,
+        icon: status === "running" ? "pause" : "play",
         scope: "run",
         toolbar: { group: "run", order: 0, help: t("help.run.toggle") },
         global: true,
@@ -167,7 +132,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "run.step",
         label: t("cmd.run.step"),
-        icon: SkipForward,
+        icon: "step-forward",
         scope: "run",
         toolbar: { group: "run", order: 1, help: t("help.run.step") },
         global: true,
@@ -188,7 +153,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "run.stop",
         label: t("cmd.run.stop"),
-        icon: Square,
+        icon: "stop",
         scope: "run",
         toolbar: { group: "run", order: 2, help: t("help.run.stop") },
         global: true,
@@ -198,7 +163,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "project.save",
         label: t("cmd.project.save"),
-        icon: Save,
+        icon: "save",
         scope: "write",
         global: true,
         enabled: dirty ? OK : no(t("save.cleanReason", { revision })),
@@ -207,7 +172,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "edit.undo",
         label: t("cmd.edit.undo"),
-        icon: Undo2,
+        icon: "undo",
         scope: "write",
         toolbar: { group: "edit", order: 0, help: t("help.edit.undo") },
         enabled: undoable ? OK : no(t("edit.nothingToUndo")),
@@ -216,7 +181,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "edit.redo",
         label: t("cmd.edit.redo"),
-        icon: Redo2,
+        icon: "redo",
         scope: "write",
         toolbar: { group: "edit", order: 1, help: t("help.edit.redo") },
         enabled: redoable ? OK : no(t("edit.nothingToRedo")),
@@ -225,7 +190,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "edit.cut",
         label: t("cmd.edit.cut"),
-        icon: Scissors,
+        icon: "cut",
         scope: "write",
         enabled: blocksSelected.length ? OK : no(t("edit.selectFirst")),
         run: () => {
@@ -239,7 +204,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "edit.copy",
         label: t("cmd.edit.copy"),
-        icon: Copy,
+        icon: "copy",
         scope: "ui",
         enabled: blocksSelected.length ? OK : no(t("edit.selectFirst")),
         run: () => {
@@ -250,7 +215,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "edit.paste",
         label: t("cmd.edit.paste"),
-        icon: ClipboardPaste,
+        icon: "paste",
         scope: "write",
         enabled: copied ? OK : no(t("edit.nothingToPaste")),
         run: () => {
@@ -260,7 +225,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "edit.duplicate",
         label: t("cmd.edit.duplicate"),
-        icon: CopyPlus,
+        icon: "duplicate",
         scope: "write",
         enabled: blocksSelected.length ? OK : no(t("edit.selectFirst")),
         run: () => ui().select(model().duplicate(blocksSelected)),
@@ -268,7 +233,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "edit.rename",
         label: t("cmd.edit.rename"),
-        icon: Pencil,
+        icon: "edit",
         scope: "write",
         enabled: blocksSelected.length === 1 ? OK : no(t("edit.selectOne")),
         run: () => {
@@ -279,7 +244,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "edit.delete",
         label: t("cmd.edit.delete"),
-        icon: Trash2,
+        icon: "trash",
         scope: "write",
         enabled: selection.length ? OK : no(t("edit.selectFirst")),
         run: () => {
@@ -290,7 +255,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "edit.insert",
         label: t("cmd.edit.insert"),
-        icon: Plus,
+        icon: "plus",
         scope: "write",
         enabled: OK,
         run: () => ui().setCommandOpen(true, "insert"),
@@ -298,7 +263,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "edit.selectAll",
         label: t("cmd.edit.selectAll"),
-        icon: MousePointer2,
+        icon: "pointer",
         scope: "ui",
         enabled: OK,
         run: () => ui().select(model().history.present.order),
@@ -306,7 +271,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "edit.deselect",
         label: t("cmd.edit.deselect"),
-        icon: SquareDashed,
+        icon: "select-area",
         scope: "ui",
         enabled: OK,
         run: () => ui().select([]),
@@ -324,7 +289,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "view.toggleProjects",
         label: t("cmd.view.toggleProjects"),
-        icon: PanelLeft,
+        icon: "panel-left",
         scope: "ui",
         global: true,
         enabled: OK,
@@ -334,7 +299,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "view.toggleDock",
         label: t("cmd.view.toggleDock"),
-        icon: PanelBottom,
+        icon: "panel-bottom",
         scope: "ui",
         global: true,
         enabled: OK,
@@ -344,7 +309,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "view.timeline",
         label: t("cmd.view.timeline"),
-        icon: ChartGantt,
+        icon: "timeline",
         scope: "ui",
         global: true,
         enabled: OK,
@@ -354,7 +319,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "view.togglePalette",
         label: t("cmd.view.togglePalette"),
-        icon: PanelLeftDashed,
+        icon: "panel-left-dashed",
         scope: "ui",
         global: true,
         enabled: OK,
@@ -367,7 +332,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "view.toggleProperties",
         label: t("cmd.view.toggleProperties"),
-        icon: PanelRight,
+        icon: "panel-right",
         scope: "ui",
         global: true,
         enabled: OK,
@@ -377,7 +342,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "view.commandPalette",
         label: t("cmd.view.commandPalette"),
-        icon: Search,
+        icon: "search",
         scope: "ui",
         toolbar: { group: "view", order: 1, help: t("help.view.commandPalette") },
         global: true,
@@ -387,7 +352,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "view.shortcuts",
         label: t("cmd.view.shortcuts"),
-        icon: Keyboard,
+        icon: "keyboard",
         scope: "ui",
         enabled: OK,
         run: () =>
@@ -398,7 +363,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "view.settings",
         label: t("cmd.view.settings"),
-        icon: Settings,
+        icon: "settings",
         scope: "ui",
         global: true,
         enabled: OK,
@@ -407,7 +372,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "view.connectAgent",
         label: t("cmd.view.connectAgent"),
-        icon: Bot,
+        icon: "agent",
         scope: "ui",
         enabled: OK,
         run: () => ui().setAgentOpen(true),
@@ -415,7 +380,7 @@ export function useCommands(): readonly CommandSpec[] {
       {
         id: "view.theme",
         label: t("cmd.view.theme"),
-        icon: SunMoon,
+        icon: "theme",
         scope: "ui",
         toolbar: { group: "view", order: 0, help: t("help.view.theme") },
         enabled: OK,

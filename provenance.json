@@ -18,7 +18,7 @@
     },
     {
       "path": "docs/media/",
-      "how": "README wordmark drawn from our own logo geometry (packages/ui/src/logo-geometry.ts); screenshots and GIFs captured from Torvel running its own production-line sample (scripts/gen-readme-media.ts).",
+      "how": "README wordmark drawn from our own logo geometry (packages/ui/src/logo-geometry.ts); screenshots and GIFs captured from Torvel running its own production-line sample, plus a peak-demand scenario and an agent's scenario the script adds through Torvel's own commands (scripts/gen-readme-media.ts).",
       "licence": "Apache-2.0"
     }
   ],
@@ -33,11 +33,6 @@
       "package": "@fontsource-variable/jetbrains-mono",
       "notice": "JetBrains Mono typeface",
       "source": "https://github.com/JetBrains/JetBrainsMono"
-    },
-    {
-      "package": "lucide-react",
-      "notice": "Lucide icons",
-      "source": "https://github.com/lucide-icons/lucide"
     }
   ]
 }

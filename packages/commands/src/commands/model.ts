@@ -43,7 +43,7 @@ export const modelInspect = defineCommand({
   description:
     'Overview of the open model: every object (id, kind, display label, name), connections, entity types, scenarios, validation counts and the current revision. Start here before editing. Filter by kind with an alias such as "Service".',
   scope: "read",
-  ui: { label: "Inspect Model", icon: "list-tree" },
+  ui: { label: "Inspect Model", icon: "tree" },
   enabled: needsProject,
   input: { kind: KindFilter.optional() },
   output: z
@@ -96,7 +96,7 @@ export const modelGetObject = defineCommand({
   description:
     "Full definition of one object (all parameters with units), its floor placement, incoming/outgoing connections and the validation issues that mention it.",
   scope: "read",
-  ui: { label: "Get Object", icon: "box" },
+  ui: { label: "Get Object", icon: "cube" },
   enabled: needsProject,
   input: { id: z.string().min(1) },
   output: z
@@ -169,7 +169,7 @@ export const modelApply = defineEdit({
   use: "Use to change the model (add, remove, connect or reconfigure objects) as one undoable step.",
   destructive: true,
   description: `Applies a batch of edits atomically as one undo step: all apply or none do. Returns the semantic diff, validation, and newIssues: the validation issues this edit introduced (with object names). When there are any, alert says so and MCP reports the call as an error with applied: true; the edit is kept, so fix forward instead of resending. Preview first with model.diff (a dry run). ${OPS_DESCRIPTION}`,
-  ui: { label: "Apply Edits", icon: "pencil" },
+  ui: { label: "Apply Edits", icon: "edit" },
   input: { ops: EditOps },
   output: z
     .object({
@@ -196,9 +196,9 @@ export const modelApply = defineEdit({
               capacity: { kind: "finite", value: 5 },
             },
           },
-          { op: "disconnect", from: "proc_cutting", to: "q_buffer" },
-          { op: "connect", from: "proc_cutting", to: "q_new" },
-          { op: "connect", from: "q_new", to: "q_buffer" },
+          { op: "disconnect", from: "proc_assembly", to: "proc_inspection" },
+          { op: "connect", from: "proc_assembly", to: "q_new" },
+          { op: "connect", from: "q_new", to: "proc_inspection" },
         ],
       },
     },
@@ -228,7 +228,7 @@ export const modelDiff = defineCommand({
   use: "Use to preview what a list of model.apply ops would change without changing anything.",
   description: `Dry run of model.apply: returns the semantic diff and the validation the edits would produce, without changing anything. ${OPS_DESCRIPTION}`,
   scope: "read",
-  ui: { label: "Preview Edits", icon: "git-compare" },
+  ui: { label: "Preview Edits", icon: "compare" },
   enabled: needsProject,
   input: { ops: EditOps },
   output: z

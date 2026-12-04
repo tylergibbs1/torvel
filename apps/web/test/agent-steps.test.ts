@@ -29,7 +29,16 @@ const row = (objectId: string, change: DiffRow["change"] = "changed"): DiffRow =
         before: "2",
         after: "3",
       }
-    : { objectId, object: objectId, subject: "block", change, field: null, before: "", after: "" };
+    : {
+        objectId,
+        object: objectId,
+        subject: "block",
+        change,
+        field: null,
+        before: "",
+        after: "",
+        contents: [],
+      };
 
 const act = (over: Partial<AgentActivity> & Pick<AgentActivity, "id">): AgentActivity => ({
   time: "10:00:00",

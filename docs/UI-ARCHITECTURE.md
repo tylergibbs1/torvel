@@ -4,7 +4,7 @@ Patterns adopted from SolidCraft's UI code (Rust/egui CAD familiar to Fusion use
 
 ## 1. Everything is a command
 
-- `@torvel/commands` `CommandSpec` carries UI metadata alongside the schema: `id`, `label` (Title Case), `icon` (lucide name), `toolbar?: { group, order }`, `key?` (default shortcut), `enabled(session) → Ok | { reason }`, `undoable`, `scope`, zod `input`/`output`.
+- `@torvel/commands` `CommandSpec` carries UI metadata alongside the schema: `id`, `label` (Title Case), `icon` (a kit icon name from `packages/ui/src/icon-paths.ts`), `toolbar?: { group, order }`, `key?` (default shortcut), `enabled(session) → Ok | { reason }`, `undoable`, `scope`, zod `input`/`output`.
 - Toolbar, ⌘K palette, context menus, shortcuts, CLI and MCP all read the same registry. A disabled control shows the `reason` as its tooltip and exposes it to assistive tech through `aria-describedby` (`CommandButton.tsx`), never tooltip-only.
 - Commands with a `presence` rule (`PRESENCE_COMMANDS`: approvals, agent tokens, widening permissions) need a human-presence proof from the desktop GUI; the registry refuses a rule on an unlisted command and a listed command without one. Failed `write` commands carry `applied: false`: handlers stage their document change and the session applies it only after the command succeeds.
 - The GUI publishes what the user sees (`workspace.publish`: view, selection, open panels, scenario, run state) so agents read it with `workspace.get` instead of scraping the window.

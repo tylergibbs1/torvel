@@ -78,7 +78,7 @@ export const scenarioCreate = defineEdit({
   destructive: false,
   description:
     'Adds an alternative scenario without touching the baseline. Patches set one object field each (path into the object, e.g. ["capacity"]). copyFrom starts from another scenario\'s patches.',
-  ui: { label: "New Scenario", icon: "layers-plus" },
+  ui: { label: "New Scenario", icon: "layers" },
   input: { scenario: Scenario, copyFrom: ScenarioId.optional() },
   output: Changed,
   examples: [
@@ -163,7 +163,7 @@ export const scenarioDelete = defineEdit({
   use: "Use to remove a scenario that is no longer needed.",
   destructive: true,
   description: "Removes a scenario. Undoable.",
-  ui: { label: "Delete Scenario", icon: "trash-2" },
+  ui: { label: "Delete Scenario", icon: "trash" },
   input: { id: ScenarioId },
   output: Changed,
   examples: [{ title: "Delete", input: { expectedRevision: 3, id: "two_assemblers" } }],

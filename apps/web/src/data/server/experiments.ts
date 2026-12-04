@@ -6,6 +6,7 @@ import type {
   Project,
 } from "@torvel/contracts";
 import {
+  BASELINE_ARM,
   metricKey,
   STATE_FRACTION_METRICS,
   STATION_STATES,
@@ -20,6 +21,7 @@ import type {
   KpiKey,
   ObjectiveKey,
   ProjectSummary,
+  ResultsProvenance,
   RunSettings,
   RunSettingsFields,
   ScenarioResult,
@@ -195,15 +197,17 @@ export function emptyCounts(def: ExperimentArms): ExperimentCounts {
 
 /**
  * Replication counts exactly as the server's job reports them: per arm, completed replications
- * only (cancelled or failed ones never count). Arms the server has not reported read 0.
+ * only (cancelled or failed ones never count). Arms the server has not reported read 0. The
+ * server names arms by arm id: the baseline arm is BASELINE_ARM whatever scenario it runs.
  */
 export function countsFromJob(
   def: ExperimentArms,
   progress: { readonly arms: readonly { arm: string; completed: number; total: number }[] },
 ): ExperimentCounts {
   const reported = new Map(progress.arms.map((a) => [a.arm, a]));
-  const arms = emptyCounts(def).arms.map((a) => {
-    const r = reported.get(a.scenario);
+  const armIds = [BASELINE_ARM, ...def.candidates];
+  const arms = emptyCounts(def).arms.map((a, i) => {
+    const r = reported.get(armIds[i] ?? a.scenario);
     return r === undefined ? a : { scenario: a.scenario, done: r.completed, total: r.total };
   });
   return {
@@ -282,7 +286,7 @@ export function toExperimentResults(
   def: ExperimentArms,
   result: ExperimentResult,
   project: Project,
-  revision: number | null,
+  provenance: ResultsProvenance,
 ): ExperimentResults {
   const stations = processors(project);
   const types = project.model.entityTypes;
@@ -355,7 +359,6 @@ export function toExperimentResults(
       feasibility: arm.feasibility.status,
     };
   });
-  const baseline = result.arms.find((a) => a.role === "baseline");
   return {
     experiment: def.id,
     kpis: kpisOf(result, project),
@@ -363,7 +366,7 @@ export function toExperimentResults(
     replications: common.length,
     seeds: common.map((i) => result.seeds[i] ?? 0),
     settings: settingsOfResult(result),
-    provenance: { revision, modelHash: baseline?.manifest?.modelHash ?? "" },
+    provenance,
     partial:
       common.length < def.replications
         ? { completed: common.length, planned: def.replications }

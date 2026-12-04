@@ -8,7 +8,7 @@
  *  - `text-muted`: shadcn's `muted` is a surface (surface-2), so the class paints text nearly
  *    invisible; the muted text colour is `text-muted-foreground`
  *  - retired tokens (the orange `brand` family): an unknown colour class renders nothing, silently
- *    (state colours are tuned for 6 px glyphs, not for text; icons sized with size-* are fine)
+ *    (state colours are tuned for 6 px glyphs, not for text; icons sized with size-* or drawn with <Icon> are fine)
  *  - hand-laid property rows in workspace/properties: a row is a kit Field (96 px label, one
  *    helper line, typed state); a switch only enables a section from its header (Section toggle)
  *  - violet, Run green or a state colour in the app chrome (toolbar, rail, ⌘K, dialogs): the
@@ -18,7 +18,9 @@
  *    judged comparison into a colour, so noise can never be coloured as signal; `fmtSigned`,
  *    which prints a difference without its unit; a difference judged on its own interval
  *    (`pairedDifference`, `ci.lower`/`ci.upper`) instead of within its Holm family; and the
- *    `Sparkles` AI glyph
+ *    `sparkle` AI glyph
+ *  - an expression parser of its own (`parse…Distribution/Duration/Expr`, a signature table):
+ *    the language and its one parser live in @torvel/model
  *  - a wheel handler (`onWheel`, `addEventListener("wheel"`) in a file that does not map the
  *    event through `wheelIntent` / `FLOW_WHEEL` from workspace/canvas/wheel.ts: every canvas pans
  *    and zooms the same way (UI-ARCHITECTURE §11, shared controls)
@@ -91,6 +93,13 @@ export const KIT_RULES: readonly Rule[] = [
 export const RULES: readonly Rule[] = [
   ...KIT_RULES,
   {
+    // Two parsers of one language drifted (they needed the same error fix twice). The editor
+    // words the model parser's issues; it never parses expressions itself.
+    rule: "own-expression-parser",
+    use: "`parseDistributionExpr` / `parseDurationExpr` from @torvel/model (packages/model/src/expressions.ts), worded through `readDistribution` in apps/web/src/data/distribution.ts",
+    re: /\b(?:function|const|let)\s+parse\w*(?:Distribution|Duration|Expr)\w*\b|"(?:triangular|uniform|exponential|lognormal|erlang|constant|empirical)\((?:min|mean|value|k|v1)\b/g,
+  },
+  {
     rule: "raw-element",
     use: "the kit component from @torvel/ui (packages/ui/src/index.ts): `<Button>`, `<Input>`, `<Select>`, `<Dialog>`, `<Table>`",
     re: /<(button|input|select|textarea|dialog|table|thead|tbody|tr|th|td)(?=[\s>]|$)/g,
@@ -118,7 +127,7 @@ export const RULES: readonly Rule[] = [
   {
     rule: "fill-as-text",
     use: "the text colours `text-success`, `text-warning`, `text-danger` or `text-accent-ink`",
-    re: /^(?!.*\bsize-).*?(?<![\w-])(text-(?:busy|idle|blocked|starved|down|setup|off-shift|accent))(?![\w-])/g,
+    re: /^(?!.*(?:\bsize-|<Icon\b)).*?(?<![\w-])(text-(?:busy|idle|blocked|starved|down|setup|off-shift|accent))(?![\w-])/g,
   },
   {
     rule: "surface-as-text",
@@ -179,8 +188,8 @@ export const ANALYSIS_RULES: readonly Rule[] = [
   },
   {
     rule: "analysis-ai-glyph",
-    use: "a lucide glyph that names the action (`Play`, `Check`, `ListChecks`)",
-    re: /\bSparkles\b/g,
+    use: "an <Icon> whose name says the action (`play`, `check`, `report`) from packages/ui/src/icon-paths.ts",
+    re: /["']sparkle["']/g,
   },
   // A difference is judged only within its Holm family (results/heat.ts `comparisons`, lib/stats
   // `objectiveReading`): one interval read on its own ignores how many scenarios were compared.

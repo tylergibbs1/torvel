@@ -1,18 +1,4 @@
-import {
-  ChevronFirst,
-  ChevronsLeft,
-  ChevronsRight,
-  type LucideIcon,
-  Pause,
-  Play,
-  Radio,
-  Rewind,
-  Scan,
-  StepBack,
-  StepForward,
-  ZoomIn,
-  ZoomOut,
-} from "lucide-react";
+import type { IconName } from "@torvel/ui";
 import type { ServerConnection } from "../../data/source.ts";
 import type { RunStatus } from "../../data/types.ts";
 import { t } from "../../locales/t.ts";
@@ -76,26 +62,26 @@ export function timelineCommands(
   const running = status === "running";
   const c = (
     id: TimelineCommandId,
-    icon: LucideIcon,
+    icon: IconName,
     enabled: Enabled,
     run: () => void,
     extra: Partial<TimelineCommand> = {},
   ): TimelineCommand => ({ id, label: t(`cmd.${id}`), icon, scope: "run", enabled, run, ...extra });
   return [
-    c("timeline.playPause", running ? Pause : Play, seek, playPause, {
+    c("timeline.playPause", running ? "pause" : "play", seek, playPause, {
       label: running ? t("cmd.run.pause") : t("cmd.timeline.playPause"),
     }),
-    c("timeline.playReverse", Rewind, seek, playReverse),
-    c("timeline.pause", Pause, seek, pause),
-    c("timeline.playForward", Play, seek, playForward),
-    c("timeline.stepBack", StepBack, seek, stepBack),
-    c("timeline.stepForward", StepForward, seek, stepForward),
-    c("timeline.toStart", ChevronFirst, seek, toStart),
-    c("timeline.panBack", ChevronsLeft, look, () => panBy(-KEY_PAN), { scope: "ui" }),
-    c("timeline.panForward", ChevronsRight, look, () => panBy(KEY_PAN), { scope: "ui" }),
-    c("timeline.zoomIn", ZoomIn, look, () => zoomBy(KEY_ZOOM), { scope: "ui" }),
-    c("timeline.zoomOut", ZoomOut, look, () => zoomBy(1 / KEY_ZOOM), { scope: "ui" }),
-    c("timeline.zoomFit", Scan, look, fitRun, { scope: "ui" }),
-    c("timeline.follow", Radio, look, followLive, { scope: "ui", checked: isFollowing(view) }),
+    c("timeline.playReverse", "rewind", seek, playReverse),
+    c("timeline.pause", "pause", seek, pause),
+    c("timeline.playForward", "play", seek, playForward),
+    c("timeline.stepBack", "step-back", seek, stepBack),
+    c("timeline.stepForward", "step-forward", seek, stepForward),
+    c("timeline.toStart", "to-start", seek, toStart),
+    c("timeline.panBack", "chevrons-left", look, () => panBy(-KEY_PAN), { scope: "ui" }),
+    c("timeline.panForward", "chevrons-right", look, () => panBy(KEY_PAN), { scope: "ui" }),
+    c("timeline.zoomIn", "zoom-in", look, () => zoomBy(KEY_ZOOM), { scope: "ui" }),
+    c("timeline.zoomOut", "zoom-out", look, () => zoomBy(1 / KEY_ZOOM), { scope: "ui" }),
+    c("timeline.zoomFit", "fit", look, fitRun, { scope: "ui" }),
+    c("timeline.follow", "live", look, followLive, { scope: "ui", checked: isFollowing(view) }),
   ];
 }

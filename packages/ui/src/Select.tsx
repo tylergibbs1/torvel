@@ -65,7 +65,7 @@ export function Select<T extends string>({
           appearance === "field"
             ? "h-7 w-full pr-1.5 pl-2 text-13 shadow-field"
             : "h-7 gap-1.5 bg-transparent px-2 text-13 shadow-none hover:bg-hover data-popup-open:bg-active",
-          "[&>svg]:size-3.5 [&>svg]:text-muted-foreground",
+          "[&>svg]:text-muted-foreground",
           className,
         )}
       >

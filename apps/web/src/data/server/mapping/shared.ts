@@ -1,6 +1,7 @@
 import type * as C from "@torvel/contracts";
 import type { Layout, ModelObject, Project } from "@torvel/contracts";
 import { MS_PER_TIME_UNIT } from "@torvel/contracts";
+import { distributionMean } from "@torvel/model";
 import type { BlockKind, Duration } from "../../types.ts";
 
 /** What the server holds for the open project: `project.json` and `layout.json`. */
@@ -13,26 +14,7 @@ export interface ServerFiles {
 export const round12 = (n: number) => Number(n.toPrecision(12));
 
 export function meanOf(d: C.Distribution): Duration {
-  const value = (() => {
-    switch (d.kind) {
-      case "constant":
-        return d.value;
-      case "uniform":
-        return (d.min + d.max) / 2;
-      case "triangular":
-        return (d.min + d.mode + d.max) / 3;
-      case "exponential":
-      case "lognormal":
-      case "erlang":
-        return d.mean;
-      case "empirical": {
-        const w = d.weights ?? d.values.map(() => 1);
-        const total = w.reduce((a, b) => a + b, 0);
-        return d.values.reduce((sum, v, i) => sum + v * (w[i] ?? 0), 0) / total;
-      }
-    }
-  })();
-  return { value: round12(value), unit: d.unit };
+  return { value: round12(distributionMean(d)), unit: d.unit };
 }
 
 export const msOf = (d: { value: number; unit: C.TimeUnit }) => d.value * MS_PER_TIME_UNIT[d.unit];

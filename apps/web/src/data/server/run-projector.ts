@@ -50,6 +50,8 @@ export class RunProjector {
   private readonly doc: ModelDocument;
   /** model object id → editor block id */
   private readonly blockOf: ReadonlyMap<string, string>;
+  /** Move To block id → the floor path its parts travel along. */
+  private readonly routeOf: ReadonlyMap<string, string>;
   private readonly stateTime = new Map<string, Record<BlockState, number>>();
   private readonly entered = new Map<string, number>();
   private readonly lastState = new Map<string, BlockState>();
@@ -70,6 +72,7 @@ export class RunProjector {
     const blockOf = new Map<string, string>(doc.order.map((id) => [id, id]));
     for (const [queue, proc] of embeddedQueues) blockOf.set(queue, proc);
     this.blockOf = blockOf;
+    this.routeOf = moveToRoutes(doc);
   }
 
   get log(): readonly LogEntry[] {
@@ -163,10 +166,14 @@ export class RunProjector {
     }
     const entities: EntityLive[] = [];
     for (const [block, list] of perBlock) {
+      const route = this.routeOf.get(block);
       list.forEach((e, slot) => {
         entities.push({
           id: e.id,
-          placement: { at: "block", block: objectId(block), slot },
+          placement:
+            route !== undefined && e.activity === "moving" && e.progress !== null
+              ? { at: "path", path: route, t: e.progress }
+              : { at: "block", block: objectId(block), slot },
           rework: false,
         });
       });
@@ -254,4 +261,22 @@ export class RunProjector {
   private push(entry: LogEntry): void {
     this.logEntries = [...this.logEntries.slice(-(LOG_LIMIT - 1)), entry];
   }
+}
+
+/**
+ * The floor path each Move To's parts follow: the one it names, else the one drawn from its
+ * feeder to its destination (a distance-travel link's drawing).
+ */
+function moveToRoutes(doc: ModelDocument): ReadonlyMap<string, string> {
+  const routes = new Map<string, string>();
+  for (const [id, block] of Object.entries(doc.blocks)) {
+    if (block.kind !== "transportLink") continue;
+    const from = doc.connections.find((c) => c.to === id)?.from;
+    const to = doc.connections.find((c) => c.from === id)?.to;
+    const path =
+      doc.layout.paths.find((p) => p.id === block.path) ??
+      doc.layout.paths.find((p) => p.from === from && p.to === to);
+    if (path !== undefined) routes.set(id, path.id);
+  }
+  return routes;
 }

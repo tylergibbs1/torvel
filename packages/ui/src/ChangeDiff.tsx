@@ -13,7 +13,20 @@ export type ChangedObject =
         readonly after: string;
       }[];
     }
-  | { readonly key: string; readonly name: string; readonly change: "added" | "removed" };
+  | {
+      readonly key: string;
+      readonly name: string;
+      readonly change: "added" | "removed";
+      /**
+       * What the item holds, so a new scenario reads "Assembly · Servers 2 → 3", not just its
+       * name. `before` is null for a plain value ("Servers 3").
+       */
+      readonly contents?: readonly {
+        readonly field: string;
+        readonly before: string | null;
+        readonly after: string;
+      }[];
+    };
 
 export interface ChangeDiffLabels {
   /** Read between before and after, where the arrow is hidden from screen readers: "to". */
@@ -82,28 +95,56 @@ export function ChangeDiff({
             key={o.key}
             data-diff={o.change}
             data-diff-object={o.key}
-            className="flex min-w-0 items-center gap-1.5"
+            className="flex min-w-0 gap-1.5"
           >
             {/* The gutter is a filled bar in the state colour, not a border: borders stay neutral. */}
             <span
               aria-hidden
               data-gutter={o.change}
               className={cx(
-                "w-0.5 self-stretch rounded-full",
+                "w-0.5 shrink-0 self-stretch rounded-full",
                 o.change === "added" ? "bg-success" : "bg-danger",
               )}
             />
-            <span
-              aria-hidden
-              className={cx("select-none", o.change === "added" ? "text-success" : "text-danger")}
-            >
-              {o.change === "added" ? "+" : "−"}
-            </span>
-            <span className="min-w-0 truncate font-medium text-fg" title={o.name}>
-              {o.name}
-            </span>
-            <span className="shrink-0 text-faint">
-              {o.change === "added" ? labels.added : labels.removed}
+            <span className="flex min-w-0 flex-col">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span
+                  aria-hidden
+                  className={cx(
+                    "select-none",
+                    o.change === "added" ? "text-success" : "text-danger",
+                  )}
+                >
+                  {o.change === "added" ? "+" : "−"}
+                </span>
+                <span className="min-w-0 truncate font-medium text-fg" title={o.name}>
+                  {o.name}
+                </span>
+                <span className="shrink-0 text-faint">
+                  {o.change === "added" ? labels.added : labels.removed}
+                </span>
+              </span>
+              {o.contents?.map((f) => (
+                <span
+                  key={f.field}
+                  className="flex min-w-0 items-baseline gap-1.5 ps-3"
+                  data-field={f.field}
+                >
+                  <span className="shrink-0 text-muted-foreground">{f.field}</span>
+                  <span className="min-w-0 truncate tnum">
+                    {f.before !== null && (
+                      <>
+                        <span className="text-muted-foreground">{f.before}</span>
+                        <span aria-hidden className="px-1 text-faint">
+                          →
+                        </span>
+                        <span className="sr-only">{labels.to}</span>
+                      </>
+                    )}
+                    <span className="text-fg">{f.after}</span>
+                  </span>
+                </span>
+              ))}
             </span>
           </li>
         ),

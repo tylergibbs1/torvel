@@ -658,8 +658,12 @@ Do:
 - Pair every state colour with its StatusDot shape and every ramp with a legend.
 - Set values in JetBrains Mono or with `tabular-nums`, and put the unit beside the number, smaller and muted.
 - Take colours, sizes, radii and shadows from tokens (`bg-surface-2`, `text-13`, `rounded-control`, `shadow-popover`).
-- Lay out every property row with the kit `Field`: a 96px label that wraps, a 28px control, one helper line (error, draft hint, derived value or hint, then the assumption status) and a typed state. Read-only and disabled rows always say why.
+- Lay out every property row with the kit `Field`: the label above a full-width 28px control (stacked, never a label column: at Properties' 280–320px a 96px label column leaves an expression and its unit too little room), one optional action at the end of the label line (the value's source), one helper line (error, draft hint, derived value or hint) and a typed state. Read-only and disabled rows always say why.
+- Give every form section the same header (disclosure, title, summary or action, then the switch) and separate sections by space; the only hairline in a panel is the one under its header.
+- Reveal a secondary action (a field's source, a row's remove) only while its row is hovered or holds focus (`data-reveal-scope` / `data-reveal`); keep it in the tab order, and show it for good once it carries a value (a set source is a neutral chip: provenance is not a state, and amber means pending).
+- Put the two halves of one value (X and Y, width and depth) side by side with `FieldPair` once the panel is 260px or wider.
 - Keep an invalid entry with its reason until it is fixed or Esc restores the model value.
+- Let an invalid field own its frame: a 1px danger frame, and while focused one 2px danger ring in place of the violet one (never violet around red). Parse errors say what is wrong in the modeller's terms ("Unexpected text after triangular(4, 5, 7)", "did you mean triangular?"), never the tokenizer's.
 
 Don't:
 
@@ -667,7 +671,7 @@ Don't:
 - Use violet for progress, links, charts, "pending" or emphasis. Pending is amber (`warning`).
 - Write hex values, arbitrary `shadow-[…]` or `tracking-[…]` in app code.
 - Put an eyebrow (a small uppercase or letter-spaced label) above a heading.
-- Pair a number with a switch or an ∞ glyph to say "no limit": use `BoundedInput` (Unlimited | Limit). Put a switch anywhere but a Section header.
+- Pair a number with a switch, a segmented Unlimited | Limit or an ∞ glyph to say "no limit": use `BoundedInput`, one number field that is unlimited when empty. Put a switch anywhere but a Section header.
 - Write a word after a number that is not a unit ("true", "parallel", "×"), or repeat a section title as its only field's label.
 - Go below 11px text, or show a panel by default that the task does not need.
 - Call a difference better, worse or best from its own interval. A verdict always comes from its Holm family, with "Holm-adjusted, k comparisons" next to it.

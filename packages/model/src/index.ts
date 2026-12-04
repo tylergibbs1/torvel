@@ -1,7 +1,13 @@
 export { type CompileResult, compile } from "./compile.ts";
 export {
+  type ExprIssue,
+  type ExprIssueText,
+  exprMessage,
+} from "./expression-issues.ts";
+export {
   completeExpression,
   DISTRIBUTION_FUNCTIONS,
+  distributionMean,
   type ExprOptions,
   type ExprResult,
   formatDistribution,
@@ -9,7 +15,7 @@ export {
   parseDistributionExpr,
   parseDurationExpr,
 } from "./expressions.ts";
-export { hashModel } from "./hash.ts";
+export { baseModelHash, hashModel } from "./hash.ts";
 export { type ParseResult, parseLayout, parseProject } from "./parse.ts";
 export { executeRun, type PlanResult, planRun, type RunOutput, type RunPlan } from "./run.ts";
 export {

@@ -5,10 +5,11 @@ import { loadSample, type SampleName } from "../src/index.ts";
 
 // Same seed ⇒ same bits, on Node (V8) and Bun (JavaScriptCore) alike. CI runs
 // the suite under both runtimes, so a golden that only one of them produces
-// fails there. Update a golden only for an intended engine change. Last update:
-// results gained `dropped` (0 here); every simulated value is unchanged.
+// fails there. Update a golden only for an intended engine or sample change. Last update: the
+// production-line sample gained a belt and a rework cart aisle (Move To objects with layout
+// paths); arrivals and completions are unchanged, WIP and queue waits move slightly.
 const GOLDEN: Record<SampleName, string> = {
-  "production-line": "065962739b8b20f8fb233a7389770c7574f3ef4d2f6a2a988f37e1b9109de911",
+  "production-line": "e2081e812c0bcb60f0ec0fe1c1b74000a2752e18c70496dda21b866e099bc2e7",
   warehouse: "b93ee98136d3632417dcab1ffa9776b1835d2e3d297cc42c4f27deea3e035704",
 };
 

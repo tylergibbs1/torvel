@@ -1,4 +1,3 @@
-import { Play } from "lucide-react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MenuItemState } from "../src/data/desktop.ts";
 import type { CommandSpec } from "../src/workspace/commands.tsx";
@@ -7,7 +6,7 @@ import { menuState, menuStateSender } from "../src/workspace/native-menu.ts";
 const spec = (id: CommandSpec["id"], ok: boolean, checked?: boolean): CommandSpec => ({
   id,
   label: `L:${id}`,
-  icon: Play,
+  icon: "play",
   scope: "ui",
   keys: ["F6"],
   enabled: ok ? { ok: true } : { ok: false, reason: "no" },

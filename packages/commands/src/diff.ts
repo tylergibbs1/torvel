@@ -106,3 +106,99 @@ export function summarizeDiff(diff: SemanticDiff): string {
   }
   return parts.length ? parts.join("; ") : "no changes";
 }
+
+/** What a diff line knows about the model: object names and baseline values. */
+export interface DiffModel {
+  readonly objects: readonly { readonly id: string; readonly name?: string | undefined }[];
+}
+
+type Json0 = Json | undefined;
+const isObj = (v: Json0): v is { [k: string]: Json } =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const short = (v: Json0): string => {
+  const text = typeof v === "string" ? v : v === undefined ? "none" : canonicalJson(v);
+  return text.length > 60 ? `${text.slice(0, 59)}…` : text;
+};
+
+/** "Assembly · capacity 2 → 3": one scenario patch against the baseline model. */
+function patchLine(p: Json, model: DiffModel | undefined): string | null {
+  if (!isObj(p) || typeof p.objectId !== "string" || !Array.isArray(p.path)) return null;
+  const object = model?.objects.find((o) => o.id === p.objectId);
+  const base = p.path.reduce<Json0>(
+    (v, k) => (isObj(v) && typeof k === "string" ? v[k] : undefined),
+    object as Json0,
+  );
+  const field = `${object?.name ?? p.objectId} · ${p.path.join(".")}`;
+  return base === undefined
+    ? `${field} → ${short(p.value)}`
+    : `${field} ${short(base)} → ${short(p.value)}`;
+}
+
+/** Each field of an item but the ones naming it. */
+const fieldsOf =
+  (skip: readonly string[]) =>
+  (record: Json0): string[] =>
+    isObj(record)
+      ? Object.entries(record)
+          .filter(([k]) => !["id", "name", "kind", ...skip].includes(k))
+          .map(([k, v]) => `${k} ${short(v)}`)
+      : [short(record)];
+
+/**
+ * What an added or removed item holds. Every collection has an entry (the Record type makes a new
+ * one fail to compile until it does), so a proposal is never described by its name alone.
+ */
+const CONTENTS: Readonly<Record<DiffCollection, (record: Json0, model?: DiffModel) => string[]>> = {
+  project: fieldsOf([]),
+  entityTypes: fieldsOf([]),
+  objects: fieldsOf([]),
+  connections: (r) => (isObj(r) ? [`${short(r.from)} → ${short(r.to)}`] : []),
+  schedules: fieldsOf([]),
+  assumptions: fieldsOf([]),
+  scenarios: (r, model) => [
+    ...(isObj(r) && Array.isArray(r.patches) ? r.patches : []).flatMap(
+      (p) => patchLine(p, model) ?? [],
+    ),
+    ...fieldsOf(["patches", "description"])(r),
+  ],
+  layout: fieldsOf([]),
+};
+
+const SINGULAR: Readonly<Record<DiffCollection, string>> = {
+  project: "project",
+  entityTypes: "entity type",
+  objects: "object",
+  connections: "connection",
+  schedules: "schedule",
+  assumptions: "assumption",
+  scenarios: "scenario",
+  layout: "layout",
+};
+
+/**
+ * One line per changed item, for people reading CLI output: `+ scenario "Peak demand":
+ * Assembly · capacity 2 → 3`. Added and removed items list what they hold; changed ones list the
+ * fields that differ. `model` (the baseline) turns object ids into names.
+ */
+export function describeDiff(diff: SemanticDiff, model?: DiffModel): string[] {
+  return diff.entries.map((e) => {
+    const record = e.change === "removed" ? e.before : e.after;
+    const label = isObj(record) && typeof record.name === "string" ? `"${record.name}"` : e.id;
+    const head = `${e.change === "added" ? "+" : e.change === "removed" ? "-" : "~"} ${SINGULAR[e.collection]} ${label}`;
+    const parts =
+      e.change === "changed" ? changedFields(e, model) : CONTENTS[e.collection](record, model);
+    return parts.length === 0 ? head : `${head}: ${parts.join(", ")}`;
+  });
+}
+
+function changedFields(e: DiffEntry, model: DiffModel | undefined): string[] {
+  const b = e.before;
+  const a = e.after;
+  if (!isObj(b) || !isObj(a)) return [`${short(b)} → ${short(a)}`];
+  return [...new Set([...Object.keys(b), ...Object.keys(a)])].flatMap((k) => {
+    if (canonicalJson(b[k] ?? null) === canonicalJson(a[k] ?? null)) return [];
+    if (e.collection === "scenarios" && k === "patches")
+      return CONTENTS.scenarios({ patches: a.patches ?? [] }, model);
+    return [`${k} ${short(b[k])} → ${short(a[k])}`];
+  });
+}

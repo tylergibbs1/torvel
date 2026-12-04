@@ -8,6 +8,7 @@ import {
   CollapsibleTrigger,
   cellTint,
   cx,
+  Icon,
   Menu,
   SegmentedControl,
   Select,
@@ -22,15 +23,6 @@ import {
   Tooltip,
   useToast,
 } from "@torvel/ui";
-import {
-  ChevronDown,
-  ChevronRight,
-  CircleSlash,
-  Download,
-  FileText,
-  History,
-  Info,
-} from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { source } from "../../data/source.ts";
 import {
@@ -137,7 +129,7 @@ function PartialNotice({ results }: { results: ExperimentResults }) {
   if (results.partial === null) return null;
   return (
     <Alert role="status" data-handle="results:partial">
-      <CircleSlash aria-hidden />
+      <Icon name="none" />
       <AlertTitle>{t("results.partial", results.partial)}</AlertTitle>
       <AlertDescription>{t("results.partialHint")}</AlertDescription>
     </Alert>
@@ -150,7 +142,7 @@ function NewerRunNotice() {
   if (!experimentInFlight(p)) return null;
   return (
     <Alert role="status" data-handle="results:newer-running">
-      <History aria-hidden />
+      <Icon name="history" />
       <AlertTitle>{resultsPendingCopy(p)}</AlertTitle>
       <AlertDescription>{t("results.newerRunningHint")}</AlertDescription>
     </Alert>
@@ -161,11 +153,12 @@ function NewerRunNotice() {
 function StaleNotice({ results }: { results: ExperimentResults }) {
   const doc = useDoc();
   const current = useMemo(() => source.modelHash(doc), [doc]);
-  if (current === results.provenance.modelHash) return null;
+  const ran = results.provenance.modelHash;
+  if (ran === null || current === ran) return null;
   const { revision } = results.provenance;
   return (
     <Alert role="status" data-handle="results:stale">
-      <History aria-hidden />
+      <Icon name="history" />
       <AlertTitle>
         {revision === null ? t("results.staleUnknown") : t("results.stale", { revision })}
       </AlertTitle>
@@ -281,8 +274,8 @@ function ResultsBody({ results }: { results: ExperimentResults }) {
         <CollapsibleTrigger
           render={
             <Button variant="ghost" size="md" className="self-start" data-handle="results:details">
-              <ChevronRight
-                aria-hidden
+              <Icon
+                name="chevron-right"
                 className="transition-transform duration-150 ease-out group-data-open/details:rotate-90"
               />
               {t("results.details")}
@@ -379,9 +372,9 @@ function ExportMenu({
       align="end"
       trigger={
         <Button size="md" variant="secondary" data-handle="results:export">
-          <Download />
+          <Icon name="download" />
           {t("results.export")}
-          <ChevronDown aria-hidden />
+          <Icon name="chevron-down" />
         </Button>
       }
       entries={[
@@ -397,7 +390,7 @@ function ExportMenu({
         { kind: "separator" },
         {
           label: t("results.exportReport"),
-          icon: <FileText />,
+          icon: <Icon name="report" />,
           // Reports are rendered by the server; offline the row stays, saying why it can't run.
           ...(reports === null ? { disabled: { reason: t("results.reportOffline") } } : {}),
           onSelect: () => {
@@ -432,7 +425,7 @@ function CiHeader({ label }: { label: string }) {
     <span className="inline-flex items-center gap-1">
       {label}
       <Tooltip content={<span className="max-w-xs">{t("results.ciNote")}</span>} side="top">
-        <Info className="size-3.5 text-faint" aria-label={t("results.ciNote")} tabIndex={0} />
+        <Icon name="info" className="text-faint" label={t("results.ciNote")} tabIndex={0} />
       </Tooltip>
     </span>
   );
@@ -487,7 +480,7 @@ function KpiRows({
             {kpi.label}
             {kpi.unit && <span className="font-normal text-faint">{kpi.unit}</span>}
             <Tooltip content={<span className="max-w-xs">{kpi.definition}</span>} side="right">
-              <Info className="size-3.5 text-faint" aria-label={kpi.definition} tabIndex={0} />
+              <Icon name="info" className="text-faint" label={kpi.definition} tabIndex={0} />
             </Tooltip>
             <span className="font-normal text-faint">
               ·{" "}

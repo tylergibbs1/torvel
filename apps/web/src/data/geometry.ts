@@ -81,6 +81,13 @@ export function entityFloorPosition(
       onEdge: true,
     };
   }
+  if (placement.at === "path") {
+    const path = layout.paths.find((p) => p.id === placement.path);
+    return {
+      ...(path ? pointAlong(pathPoints(layout, path), placement.t) : { x: 0, y: 0 }),
+      onEdge: true,
+    };
+  }
   const fp = layout.footprints[placement.block];
   if (!fp) return { x: 0, y: 0, onEdge: false };
   const pitch = 0.6;

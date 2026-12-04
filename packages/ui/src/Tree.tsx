@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { cx } from "./cx.ts";
+import { Icon } from "./Icon.tsx";
 
 export interface TreeNode {
   id: string;
@@ -174,27 +175,18 @@ export function Tree({
           >
             <span className="flex size-4 shrink-0 items-center justify-center text-faint">
               {expandable && (
-                <svg
-                  viewBox="0 0 12 12"
-                  aria-hidden
+                <Icon
+                  name="chevron-right"
+                  size={12}
                   onClick={(e) => {
                     e.stopPropagation();
                     toggle(node.id);
                   }}
                   className={cx(
-                    "size-3 transition-transform duration-150 ease-out",
+                    "transition-transform duration-150 ease-out",
                     isOpen && "rotate-90",
                   )}
-                >
-                  <path
-                    d="M4.5 3 7.5 6l-3 3"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.25"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
+                />
               )}
             </span>
             {node.icon && (

@@ -64,6 +64,7 @@ const ResultsGet = z.discriminatedUnion("kind", [
       kind: z.literal("experiment"),
       experimentId: z.string(),
       revision: z.number().int().nullable(),
+      baseModelHash: z.string().nullable(),
       result: ExperimentResult,
     })
     .strict(),

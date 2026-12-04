@@ -1,6 +1,7 @@
 import { numberBounds, PathId } from "@torvel/contracts";
 import {
   BoundedInput,
+  Icon,
   IconButton,
   NumberInput,
   Pressable,
@@ -8,7 +9,6 @@ import {
   Select,
   Tooltip,
 } from "@torvel/ui";
-import { Plus, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { type Distribution, formatDistribution } from "../../data/distribution.ts";
 import type {
@@ -80,7 +80,7 @@ export const bounded = (o: BoundedOptions = {}): Control<Capacity> => ({
       value={value}
       onChange={onChange}
       min={o.min ?? 1}
-      labels={{ unlimited: t("bounded.unlimited"), limit: t("bounded.limit") }}
+      labels={{ unlimited: t("bounded.unlimited") }}
       {...(o.unit ? { unit: t(o.unit) } : {})}
     />
   ),
@@ -235,7 +235,7 @@ export const resources = (): Control<readonly ResourceNeed[]> => ({
           if (pool) onChange([...value, { pool: pool.id, quantity: 1 }]);
         }}
         items={unused.map((p) => ({ value: p.id, label: p.name }))}
-        leading={<Plus className="size-3.5 text-faint" />}
+        leading={<Icon name="plus" className="text-faint" />}
         data-handle={`${handle}:add`}
       />
     );
@@ -245,7 +245,7 @@ export const resources = (): Control<readonly ResourceNeed[]> => ({
           const pool = doc.blocks[r.pool];
           const name = pool?.name ?? t("props.missingPool");
           return (
-            <div key={r.pool} className="flex items-center gap-1">
+            <div key={r.pool} data-reveal-scope className="flex items-center gap-1">
               {pool ? (
                 <div className="min-w-0 flex-1">
                   <Select<ObjectId>
@@ -255,13 +255,13 @@ export const resources = (): Control<readonly ResourceNeed[]> => ({
                       onChange(value.map((x, j) => (j === i ? { ...x, pool: id } : x)))
                     }
                     items={[pool, ...unused].map((p) => ({ value: p.id, label: p.name }))}
-                    leading={<BlockIcon kind="resourcePool" className="size-3.5 text-faint" />}
+                    leading={<BlockIcon kind="resourcePool" className="text-faint" />}
                     data-handle={`${handle}:${r.pool}:pool`}
                   />
                 </div>
               ) : (
                 <span className="flex h-7 min-w-0 flex-1 items-center gap-2 text-13">
-                  <BlockIcon kind="resourcePool" className="size-3.5 shrink-0 text-faint" />
+                  <BlockIcon kind="resourcePool" className="text-faint" />
                   <span className="truncate text-danger">{name}</span>
                 </span>
               )}
@@ -278,8 +278,9 @@ export const resources = (): Control<readonly ResourceNeed[]> => ({
               <Tooltip content={t("props.removeResource", { name })}>
                 <IconButton
                   size="sm"
+                  data-reveal
                   label={t("props.removeResource", { name })}
-                  icon={<Trash2 />}
+                  icon={<Icon name="trash" />}
                   onClick={() => onChange(value.filter((_, j) => j !== i))}
                 />
               </Tooltip>

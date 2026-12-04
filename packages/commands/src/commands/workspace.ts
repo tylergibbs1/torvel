@@ -9,7 +9,7 @@ export const workspaceGet = defineCommand({
   description:
     "The open GUI's current view (tab), selected object ids, open panels, active scenario and run state, and the selection with names. workspace is null when no GUI is connected. Read-only; it never changes the view.",
   scope: "read",
-  ui: { label: "Workspace State", icon: "app-window" },
+  ui: { label: "Workspace State", icon: "window" },
   input: {},
   output: WorkspaceSnapshot.extend({
     /** The selection with each object's name; null names an id the open model does not have. */
@@ -35,7 +35,7 @@ export const workspacePublish = defineCommand({
     "Replaces the workspace state agents read with workspace.get. GUI only; the GUI calls it when the view, selection, panels, scenario or run state change.",
   scope: "read",
   actors: ["gui"],
-  ui: { label: "Publish Workspace State", icon: "app-window" },
+  ui: { label: "Publish Workspace State", icon: "window" },
   input: { workspace: WorkspaceState },
   output: z.object({ updatedAt: z.string() }).strict(),
   examples: [

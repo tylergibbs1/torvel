@@ -12,17 +12,8 @@
  *     --update-baseline    write today's counts to baseline.json
  *     --write-doc          write the summary to docs/audits/conformance.md
  */
-import { type ChildProcess, spawn } from "node:child_process";
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { createServer } from "node:net";
+import type { ChildProcess } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,6 +37,7 @@ import {
   type TokenSet,
 } from "../../../../packages/ui/scripts/conformance/token-set.ts";
 import { type Browser, launchChrome, type Modifier, Page } from "./cdp.ts";
+import { type Server, startScratchServer, startVite, stop } from "./harness.ts";
 import {
   type LayoutCheck,
   SCENARIOS,
@@ -57,7 +49,6 @@ import {
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const REPO = here("../../../../");
-const WEB = here("../../");
 const BASELINE = here("./baseline.json");
 const DOC = join(REPO, "docs/audits/conformance.md");
 
@@ -86,87 +77,6 @@ const NO_MOTION =
   "*,*::before,*::after{transition-duration:0s!important;transition-delay:0s!important;animation-duration:0s!important;animation-delay:0s!important;caret-color:transparent!important}";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-async function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const srv = createServer();
-    srv.listen(0, "127.0.0.1", () => {
-      const addr = srv.address();
-      const port = typeof addr === "object" && addr ? addr.port : 0;
-      srv.close(() => resolve(port));
-    });
-    srv.on("error", reject);
-  });
-}
-
-/** Spawns `cmd` and resolves with the first stdout match of `ready`. */
-function spawnUntil(
-  cmd: string,
-  args: string[],
-  options: { cwd: string; env?: NodeJS.ProcessEnv },
-  ready: RegExp,
-) {
-  const child = spawn(cmd, args, {
-    cwd: options.cwd,
-    env: { ...process.env, ...options.env },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let buf = "";
-  const match = new Promise<RegExpExecArray>((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error(`${cmd} not ready in 60 s:\n${buf.slice(-2000)}`)),
-      60_000,
-    );
-    const onData = (d: Buffer) => {
-      buf += d.toString();
-      const m = ready.exec(buf);
-      if (m) {
-        clearTimeout(timer);
-        resolve(m);
-      }
-    };
-    child.stdout?.on("data", onData);
-    child.stderr?.on("data", onData);
-    child.on("exit", (code) => reject(new Error(`${cmd} exited (${code}):\n${buf.slice(-2000)}`)));
-  });
-  return { child, match, tail: () => buf.slice(-1500) };
-}
-
-const stop = async (child: ChildProcess | null) => {
-  if (!child || child.exitCode !== null) return;
-  child.kill("SIGTERM");
-  await new Promise((r) => child.once("exit", r));
-};
-
-interface Server {
-  readonly port: number;
-  readonly token: string;
-}
-
-async function startScratchServer(
-  origin: string,
-): Promise<{ server: Server; child: ChildProcess; dir: string }> {
-  const dir = mkdtempSync(join(tmpdir(), "torvel-conformance-server-"));
-  const project = join(dir, "production-line");
-  cpSync(join(REPO, "packages/fixtures/samples/production-line"), project, { recursive: true });
-  const { child, match } = spawnUntil(
-    process.execPath,
-    [
-      join(REPO, "apps/server/bin/torvel-server.js"),
-      "--project",
-      project,
-      "--root",
-      dir,
-      "--allow-origin",
-      origin,
-    ],
-    { cwd: dir, env: { TORVEL_DATA_DIR: join(dir, "data") } },
-    /(\{"port":\d+,"token":"[^"]+"\})/,
-  );
-  const m = await match;
-  const server = JSON.parse(m[1] ?? "{}") as Server;
-  return { server, child, dir };
-}
 
 interface Render {
   readonly scenario: Scenario;
@@ -448,24 +358,9 @@ async function main(): Promise<number> {
   try {
     let base = opt.url?.replace(/\/$/, "");
     if (!base) {
-      const port = await freePort();
-      const v = spawnUntil(
-        join(WEB, "node_modules/.bin/vite"),
-        [
-          "--config",
-          here("./vite.config.ts"),
-          "--host",
-          "127.0.0.1",
-          "--port",
-          String(port),
-          "--strictPort",
-          "--bypass-lock",
-        ],
-        { cwd: WEB },
-        /Local:\s+(http:\/\/127\.0\.0\.1:\d+)/,
-      );
+      const v = await startVite();
       vite = v.child;
-      base = (await v.match)[1] ?? `http://127.0.0.1:${port}`;
+      base = v.base;
       // A dev server that dies mid-scan would turn every later render into a 30 s timeout.
       v.child.once("exit", (code) => {
         if (stopping) return;

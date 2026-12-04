@@ -121,7 +121,7 @@ const runOnly = (t: TokenSet) =>
 const isRun = (c: Rgba, t: TokenSet) => runOnly(t).some((r) => sameRgb(c, r.rgba));
 
 const colourToken: Rule = (s, t) =>
-  paintedColours(s).flatMap(({ property, rgba, css }) => {
+  (s.roles.thirdPartyLogo ? [] : paintedColours(s)).flatMap(({ property, rgba, css }) => {
     if (!rgba)
       return [{ rule: "colour-token" as const, property, value: css, nearest: "unparsed" }];
     const m = matchColour(rgba, t);

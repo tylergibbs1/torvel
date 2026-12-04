@@ -1,4 +1,5 @@
 import type { ContextMenuEntry } from "@torvel/ui";
+import { Icon } from "@torvel/ui";
 import { type CommandSpec, disabledEntry, findCommand } from "../commands.tsx";
 import type { CommandId } from "../keymap.ts";
 
@@ -18,10 +19,9 @@ export function commandMenu(
     if (item === "-") return { kind: "separator" };
     const id = typeof item === "string" ? item : item.id;
     const c = findCommand(commands, id);
-    const Icon = c.icon;
     return {
       label: c.label,
-      icon: <Icon />,
+      icon: <Icon name={c.icon} />,
       ...(c.keys[0] ? { shortcut: c.keys[0] } : {}),
       danger: typeof item !== "string",
       ...disabledEntry(c.enabled),

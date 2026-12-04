@@ -7,6 +7,7 @@ import {
   CommandList,
   CommandShortcut,
   Dialog,
+  Icon,
   Shortcut,
 } from "@torvel/ui";
 import { type ReactNode, useMemo, useState } from "react";
@@ -69,13 +70,12 @@ function PaletteBody({
     const fromCommands: Entry[] = commands
       .filter((c) => c.id !== "view.commandPalette")
       .map((c) => {
-        const Icon = c.icon;
         return {
           id: c.id,
           group: "actions",
           label: c.label,
           enabled: c.enabled.ok,
-          icon: <Icon />,
+          icon: <Icon name={c.icon} />,
           ...(c.keys[0] ? { shortcut: c.keys[0] } : {}),
           ...(c.enabled.ok ? {} : { disabledReason: c.enabled.reason }),
           run: c.run,

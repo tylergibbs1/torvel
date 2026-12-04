@@ -9,7 +9,7 @@
     "baseColor": "neutral",
     "cssVariables": true
   },
-  "iconLibrary": "lucide",
+  "iconLibrary": "torvel",
   "aliases": {
     "components": "#components",
     "ui": "#components",

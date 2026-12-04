@@ -102,7 +102,7 @@ export const resultsList = defineCommand({
   description:
     "Runs and experiments of this session plus those stored in the project's runs/ folder (kept across reopening), newest first, `limit` per page. Each entry names its scenario (run) or experiment. Use it to find a runId or experimentId for results.get, results.compare or results.export.",
   scope: "read",
-  ui: { label: "Results", icon: "chart-column" },
+  ui: { label: "Results", icon: "chart-bars" },
   input: {
     kind: z.enum(["run", "experiment"]).optional().describe("Only runs or only experiments."),
     limit: z.number().int().min(1).max(200).default(20),
@@ -162,7 +162,7 @@ export const resultsGet = defineCommand({
   description:
     'Results of a run (per-metric mean with 95% interval, per object with its name) or of an experiment (verdict, ranking, per-arm means and paired differences against the baseline, each judged within the Holm family of its metric). responseFormat "concise" returns just those, rounded; "detailed" adds the manifest (seeds, engine version, model hash, metric definitions) and, for experiments, per-replication values and assumptions. includeReplications (runs, detailed only) adds raw per-replication metrics.',
   scope: "read",
-  ui: { label: "Get Results", icon: "chart-column" },
+  ui: { label: "Get Results", icon: "chart-bars" },
   input: {
     ...Target,
     includeReplications: z.boolean().default(false),
@@ -187,6 +187,8 @@ export const resultsGet = defineCommand({
         experimentId: z.string(),
         /** Session revision it ran on; null when read back from a saved project. */
         revision: z.number().int().nullable(),
+        /** The base model it ran on; equal to project.info's modelHash while its results are current. */
+        baseModelHash: z.string().nullable(),
         result: ExperimentResult,
       })
       .strict(),
@@ -213,6 +215,7 @@ export const resultsGet = defineCommand({
         kind: "experiment" as const,
         experimentId: t.id,
         revision: session.experimentRevision(t.id),
+        baseModelHash: await session.experimentBaseModelHash(t.id),
         result: await session.getExperiment(t.id),
       };
     }
@@ -234,7 +237,7 @@ export const resultsCompare = defineCommand({
   description:
     "Compares two runs metric by metric: candidate minus base. When both used the same seed list the difference is paired per replication (common random numbers) with a 95% Student-t interval; otherwise only the separate estimates are reported. It judges nothing: with more than one candidate, use experiment.run, whose verdicts adjust for the number of comparisons (Holm).",
   scope: "read",
-  ui: { label: "Compare Scenarios", icon: "git-compare-arrows" },
+  ui: { label: "Compare Scenarios", icon: "compare" },
   input: {
     baseRunId: RunId,
     candidateRunId: RunId,
@@ -330,7 +333,7 @@ async function exportContent(
     });
   }
   if (format === "csv") return replicationsCsv(run.replications);
-  return runReportHtml(run, project, generatedAt);
+  return runReportHtml(run, session.requireDoc().files, generatedAt);
 }
 
 export const resultsExport = defineCommand({

@@ -1,5 +1,4 @@
-import { Tab, TabPanel, Tabs, TabsList } from "@torvel/ui";
-import { Box, ChartColumn, FlaskConical, Map as MapIcon, Workflow } from "lucide-react";
+import { Icon, Tab, TabPanel, Tabs, TabsList } from "@torvel/ui";
 import { lazy, type ReactElement, Suspense } from "react";
 import { t } from "../locales/t.ts";
 import { useUi, type WorkspaceTab } from "../state/ui-store.ts";
@@ -21,16 +20,31 @@ export const TABS: readonly {
   icon: ReactElement;
   shortcut: string;
 }[] = [
-  { value: "process", label: () => t("view.process"), icon: <Workflow />, shortcut: "Mod+1" },
-  { value: "layout", label: () => t("view.layout"), icon: <MapIcon />, shortcut: "Mod+2" },
-  { value: "3d", label: () => t("view.3d"), icon: <Box />, shortcut: "Mod+3" },
+  {
+    value: "process",
+    label: () => t("view.process"),
+    icon: <Icon name="flowchart" />,
+    shortcut: "Mod+1",
+  },
+  {
+    value: "layout",
+    label: () => t("view.layout"),
+    icon: <Icon name="floor-plan" />,
+    shortcut: "Mod+2",
+  },
+  { value: "3d", label: () => t("view.3d"), icon: <Icon name="cube" />, shortcut: "Mod+3" },
   {
     value: "experiments",
     label: () => t("view.experiments"),
-    icon: <FlaskConical />,
+    icon: <Icon name="experiment" />,
     shortcut: "Mod+4",
   },
-  { value: "results", label: () => t("view.results"), icon: <ChartColumn />, shortcut: "Mod+5" },
+  {
+    value: "results",
+    label: () => t("view.results"),
+    icon: <Icon name="chart-bars" />,
+    shortcut: "Mod+5",
+  },
 ];
 
 export function Center() {

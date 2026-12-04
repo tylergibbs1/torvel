@@ -68,7 +68,6 @@
   "what": "What",
   "wipTrend": "WIP over model time, above its limit",
   "unlimited": "Unlimited",
-  "limit": "Limit",
   "maxArrivals": "Max arrivals",
   "entities": "entities",
   "horizon": "Horizon",
@@ -172,5 +171,15 @@
   "outcomeStopped": "Stopped",
   "outcomeFailed": "Failed",
   "agentWorking": "claude is working",
-  "showNotice": "Show notice"
+  "showNotice": "Show notice",
+  "downtimeOff": "Off: this machine never fails",
+  "queueCapacity": "Queue capacity",
+  "noWaitingRoom": "No waiting room",
+  "setSource": "Set source",
+  "sourceSet": "Source: Estimated. Change",
+  "invalidExpr": "triangle(1, 2, 3)",
+  "delayTime": "Delay time",
+  "x": "X",
+  "y": "Y",
+  "metres": "m"
 }
