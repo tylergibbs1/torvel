@@ -236,7 +236,7 @@ export class ServerWorkspaceSource implements WorkspaceSource {
         await this.refresh();
         return out.revision;
       }),
-    run: () => this.client.call("hybrid.run", {}),
+    run: () => this.client.call("hybrid.run", { track: true }),
   };
 
   private readonly frames = new RunFrameStream();

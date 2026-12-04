@@ -7,12 +7,23 @@ const MIN = 60_000;
 
 /**
  * A driven source → unbounded queue → processor (10 min, constant) → sink. With `pooled`
- * the processor has 10 slots and each job needs one unit of a pool `crew` instead.
+ * the processor has 10 slots and each job needs one unit of a pool `crew` instead; with
+ * `walk` the crew walks 2 min from home to the processor and back.
  */
-function line(pooled: boolean): EngineModel {
+function line(pooled: boolean, walk = false): EngineModel {
+  const movement = walk
+    ? {
+        sites: [id("crew"), id("proc")],
+        ticks: [
+          [0, 2 * MIN],
+          [2 * MIN, 0],
+        ],
+        returnHome: true,
+      }
+    : null;
   return {
     entityTypes: [{ id: "part" as never, attributes: [] }],
-    pools: pooled ? [{ id: id("crew"), capacity: 1, schedule: null, movement: null }] : [],
+    pools: pooled ? [{ id: id("crew"), capacity: 1, schedule: null, movement }] : [],
     schedules: [],
     nodes: [
       {
@@ -54,9 +65,9 @@ function line(pooled: boolean): EngineModel {
   };
 }
 
-function start(pooled: boolean) {
+function start(pooled: boolean, walk = false) {
   let done = 0;
-  const sim = createCoupledSimulation(line(pooled), {
+  const sim = createCoupledSimulation(line(pooled, walk), {
     seed: 1,
     horizon: 100 * MIN,
     coupling: { drivenSources: [id("src")], onLeave: () => void done++ },
@@ -109,6 +120,55 @@ describe.each([
     sim.runThrough(MIN);
     expect(() => sim.setCapacity(id(target), 0, MIN)).toThrow(/1 to 10000/);
     expect(() => sim.setCapacity(id(target), 2, 0)).toThrow(/before/);
-    expect(() => sim.setCapacity(id("buf"), 2, MIN)).toThrow(/not a processor or a resource pool/);
+    expect(() => sim.setCapacity(id("buf"), 2, MIN)).toThrow(/not a processor or resource pool/);
+  });
+});
+
+describe("changing the units of a pool whose units walk", () => {
+  it("hires at home, keeps units walking home in use, and retires them as they come free", () => {
+    const { sim, done } = start(true, true);
+    const crew = () => sim.occupancy(id("crew"));
+    // Two units are hired at home at once: three jobs start and their units walk out.
+    sim.setCapacity(id("crew"), 3, 0);
+    sim.runThrough(0);
+    expect(crew()).toBe(3);
+
+    // Dropped to 1 at 5 min: the three keep working (arrived at 2, done at 12).
+    sim.setCapacity(id("crew"), 1, 5 * MIN);
+    sim.runThrough(12 * MIN);
+    expect([done(), crew()]).toEqual([3, 3]);
+
+    // They walk home until 14 min; two are retired there, and the third starts the next job.
+    sim.runThrough(13 * MIN);
+    expect(crew()).toBe(3);
+    sim.runThrough(14 * MIN);
+    expect(crew()).toBe(1);
+
+    // Raised to 2 at 15 min: one more unit at home walks out to the fifth job.
+    sim.setCapacity(id("crew"), 2, 15 * MIN);
+    sim.runThrough(15 * MIN);
+    expect(crew()).toBe(2);
+
+    sim.advanceTo(100 * MIN);
+    expect(done()).toBe(6);
+    expect(sim.results("completed").objects[id("crew")]?.utilization?.capacity).toBe(3);
+  });
+
+  it("retires idle units at once, those at home first", () => {
+    const { sim, done } = start(true, true);
+    sim.setCapacity(id("crew"), 3, 0);
+    sim.runThrough(0);
+    // Two rounds of three jobs; by 28 min every unit is home and idle.
+    sim.runThrough(28 * MIN);
+    expect([done(), sim.occupancy(id("crew"))]).toEqual([6, 0]);
+    // Dropping to 1 retires two idle units at once: two new jobs run one at a time.
+    sim.setCapacity(id("crew"), 1, 30 * MIN);
+    sim.runThrough(30 * MIN);
+    sim.inject(id("src"));
+    sim.inject(id("src"));
+    sim.runThrough(30 * MIN);
+    expect(sim.occupancy(id("crew"))).toBe(1);
+    sim.advanceTo(100 * MIN);
+    expect(done()).toBe(8);
   });
 });

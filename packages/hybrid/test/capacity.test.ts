@@ -84,7 +84,7 @@ describe("an SD variable as a station's capacity", () => {
     };
     expect(
       check({ ...staffed("1"), couplings: [{ kind: "capacity", object: "q", units: "staff" }] }),
-    ).toEqual(["q is not a processor or a resource pool without movement"]);
+    ).toEqual(["q is not a processor or resource pool of the process model"]);
     const twice = staffed("1").couplings ?? [];
     expect(check({ ...staffed("1"), couplings: [...twice, ...twice] })).toEqual([
       "srv already has its capacity set",

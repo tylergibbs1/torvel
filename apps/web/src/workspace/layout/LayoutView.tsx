@@ -61,6 +61,8 @@ import { wheelIntent } from "../canvas/wheel.ts";
 import { ColourByMenu, ColourLegend } from "../colour-by/ColourBy.tsx";
 import { useColourMode } from "../colour-by/live.ts";
 import { useCommands } from "../commands.tsx";
+import { AgentPlaybackCard } from "../dynamics/AgentPlaybackCard.tsx";
+import { AgentsLayer } from "../dynamics/AgentsLayer.tsx";
 import { DRAG_MIME } from "../LeftRail.tsx";
 import { MovementMarks } from "../movement/MovementMarks.tsx";
 import { DrawHint, DrawMenu, PlaybackCard } from "../movement/MovementOverlays.tsx";
@@ -488,6 +490,7 @@ export function LayoutView() {
           <PlanScene doc={doc} theme={theme} grid={grid} />
           <Entities doc={doc} theme={theme} flat />
           <MovementScene movement={doc.movement} layout={layout} theme={theme} flat />
+          <AgentsLayer layout={layout} theme={theme} flat />
         </Canvas>
       </div>
       {view && size.w > 0 && (
@@ -631,6 +634,7 @@ export function LayoutView() {
             <ToolHint canvas="plan" />
             <DrawHint />
             <PlaybackCard commands={commands} />
+            <AgentPlaybackCard theme={theme} />
             <ShortcutHud canvas="plan" />
             {!split && (
               <div className={`transition-opacity duration-150 ${visibilityClass(policy.chrome)}`}>

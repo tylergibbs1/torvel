@@ -30,6 +30,8 @@ export class PoolRuntime implements ShiftListener, Observed {
   private readonly available = new TimeWeighted(0, 1);
   private readonly dutyUnits: TimeWeighted;
   private readonly walks: Walks | null;
+  /** With movement: units to retire as they come free, after the pool shrank. */
+  private owed = 0;
   /** Units the pool has (a hybrid run may change them); a shift may put fewer on duty. */
   private readonly units: UnitCapacity;
   private shift: { readonly on: boolean; readonly capacity: number | null } = {
@@ -51,18 +53,33 @@ export class PoolRuntime implements ShiftListener, Observed {
     this.units = new UnitCapacity(spec.capacity);
   }
 
-  /** Whether a hybrid run may change its units: not while units walk (their homes are fixed). */
-  get resizable(): boolean {
-    return this.walks === null;
-  }
-
   /**
    * Changes the number of units now. Units in use stay with their holders; past the new
    * count they are retired when released. Added units are granted to waiting claims at once.
+   * With movement, added units start at home, and a drop retires idle units at once (those
+   * at home first) and the rest as they come free: where they finish if they stay there,
+   * or once they have walked home.
    */
   setCapacity(units: number): void {
+    const was = this.units.current;
     this.units.set(this.ctx.now, units);
+    if (this.walks !== null) {
+      if (units > was) {
+        // Units not yet retired are kept before any are hired.
+        const kept = Math.min(this.owed, units - was);
+        this.owed -= kept;
+        this.walks.hire(units - was - kept);
+      } else {
+        this.owed += was - units;
+        this.retireIdle();
+      }
+    }
     this.setShift(this.shift.on, this.shift.capacity);
+  }
+
+  /** Retires idle units the pool still owes after shrinking. */
+  private retireIdle(): void {
+    if (this.walks !== null && this.owed > 0) this.owed -= this.walks.retire(this.owed);
   }
 
   get id() {
@@ -118,11 +135,13 @@ export class PoolRuntime implements ShiftListener, Observed {
     const walks = this.walks;
     const back = walks?.leave(quantity, at) ?? 0;
     if (walks === null || back === 0) {
+      this.retireIdle();
       this.release(quantity);
       return;
     }
     this.walk(at, walks.home, back, quantity, () => {
       walks.arrivedHome(quantity);
+      this.retireIdle();
       this.release(quantity);
       this.arbiter.grant();
     });

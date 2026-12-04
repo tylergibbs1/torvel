@@ -72,6 +72,19 @@ function Plots({ doc, view }: { doc: DynamicsDocument; view: HybridRunView }) {
           )}
         </Section>
       )}
+      {abm?.track !== undefined && (
+        <div className="flex items-center gap-3">
+          <p className="text-13 text-muted-foreground">{t("dynamics.agents.onFloor")}</p>
+          <Button
+            size="sm"
+            variant="secondary"
+            data-handle="dynamics:show-agents"
+            onClick={() => useUi.getState().setTab("layout")}
+          >
+            {t("dynamics.agents.show")}
+          </Button>
+        </div>
+      )}
       {abm !== null &&
         Object.entries(abm.counts).map(([type, states]) => (
           <Section key={type} title={t("dynamics.plotAgents", { type })}>

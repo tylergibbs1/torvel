@@ -1,4 +1,4 @@
-import { DetMath } from "@torvel/contracts";
+import { DetMath, type TrackLog, TrackRecorder } from "@torvel/contracts";
 import { EventHeap, type HeapEvent, type Pcg32, roundHalfEven, substream } from "@torvel/engine";
 import {
   type ContinuousComponent,
@@ -80,6 +80,22 @@ export interface AbmAgentView {
   readonly position: readonly [number, number] | null;
 }
 
+/**
+ * Where every agent was at each sample time, for playback on a floor: positions in
+ * environment units (grid cells are unit squares; agents in an environment without
+ * positions stand in a square lattice by index), lanes indexing `states`.
+ */
+export interface AbmTrack {
+  readonly log: TrackLog;
+  /** `Type.State` for each lane. */
+  readonly states: readonly string[];
+  /** The space the positions lie in, from (0, 0). */
+  readonly extent: { readonly width: number; readonly height: number };
+}
+
+/** Rows a track keeps; past this the log stops (`complete: false`). */
+const TRACK_ROWS = 2_000_000;
+
 export interface AbmResult {
   readonly seed: number;
   /** Sample times in model units, from 0 to stop. */
@@ -95,6 +111,7 @@ export interface AbmResult {
   /** FNV-1a over every transition (time, agent, from, to): equal hashes, equal runs. */
   readonly hash: string;
   readonly agents?: AbmAgentView[];
+  readonly track?: AbmTrack;
 }
 
 function compileTypes(model: AbmModel): Map<string, TypeInfo> {
@@ -134,6 +151,8 @@ export interface AbmRunOptions {
   readonly seed: number;
   /** Include every agent's final state, variables and position. */
   readonly agents?: boolean;
+  /** Record every agent's position and state at each sample time. */
+  readonly track?: boolean;
 }
 
 /** Hands an agent's `release` action to the process model of a hybrid run. */
@@ -155,13 +174,18 @@ export interface AbmInstance {
 
 /** Runs a validated model once (call `validateAbm` first). */
 export function simulateAbm(model: AbmModel, options: AbmRunOptions): AbmResult {
-  const abm = startAbm(model, options.seed, null);
+  const abm = startAbm(model, options.seed, null, options.track ?? false);
   runHybrid({ start: 0, until: abm.horizon, calendar: abm.calendar, components: [abm.sampler] });
   return abm.finish(options.agents ?? false);
 }
 
 /** Builds a validated model's agents at time 0, ready for `runHybrid`. */
-export function startAbm(model: AbmModel, seed: number, release: ReleaseHook | null): AbmInstance {
+export function startAbm(
+  model: AbmModel,
+  seed: number,
+  release: ReleaseHook | null,
+  track = false,
+): AbmInstance {
   const tpu = TICKS_PER_UNIT[model.time.units];
   const horizon = model.time.stop * tpu;
   const types = compileTypes(model);
@@ -402,7 +426,26 @@ export function startAbm(model: AbmModel, seed: number, release: ReleaseHook | n
   const step = model.time.sampleEvery * tpu;
   const times: number[] = [];
   const counts = new Map(keys.map((k) => [k, [] as number[]]));
+  const lattice = Math.max(1, Math.ceil(Math.sqrt(agents.length)));
+  const extent = trackExtent(model.environment, lattice, agents.length);
+  const lanes = new Map(keys.map((k, i) => [k, i]));
+  const recorder = track ? new TrackRecorder(step, step, TRACK_ROWS) : null;
+  const frame = (t: number) => {
+    if (recorder === null || !recorder.beginFrame(t)) return;
+    agents.forEach((agent, a) => {
+      const at = space.position(a);
+      const [x, y] =
+        at === null
+          ? [(a % lattice) + 0.5, Math.floor(a / lattice) + 0.5]
+          : model.environment.kind === "grid"
+            ? [at[0] + 0.5, at[1] + 0.5]
+            : at;
+      recorder.row(a, x, y, lanes.get(keyOf(agent)) as number);
+    });
+    recorder.endFrame();
+  };
   const sample = (t: number) => {
+    frame(t);
     times.push(t / tpu);
     const tally = new Map(keys.map((k) => [k, 0]));
     for (const agent of agents) tally.set(keyOf(agent), (tally.get(keyOf(agent)) as number) + 1);
@@ -440,9 +483,13 @@ export function startAbm(model: AbmModel, seed: number, release: ReleaseHook | n
       messages,
       hash: hash.toString(16).padStart(8, "0"),
     };
-    if (!withAgents) return result;
+    const tracked =
+      recorder === null
+        ? result
+        : { ...result, track: { log: recorder.read(), states: keys, extent } };
+    if (!withAgents) return tracked;
     return {
-      ...result,
+      ...tracked,
       agents: agents.map((agent, a) => ({
         id: agent.id,
         type: agent.type.name,
@@ -464,4 +511,19 @@ export function startAbm(model: AbmModel, seed: number, release: ReleaseHook | n
     },
     finish,
   };
+}
+
+function trackExtent(
+  e: AbmModel["environment"],
+  lattice: number,
+  agents: number,
+): { width: number; height: number } {
+  switch (e.kind) {
+    case "grid":
+      return { width: e.columns, height: e.rows };
+    case "continuous":
+      return { width: e.width, height: e.height };
+    default:
+      return { width: lattice, height: Math.max(1, Math.ceil(agents / lattice)) };
+  }
 }

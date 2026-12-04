@@ -61,6 +61,25 @@ export class Walks {
     return this.spec.sites[0] as string;
   }
 
+  /** New units (a hybrid run raised the pool's count) start idle at home. */
+  hire(quantity: number): void {
+    this.idle[0] = (this.idle[0] ?? 0) + quantity;
+  }
+
+  /**
+   * Takes up to `quantity` idle units out of the pool, those at home first, then by site
+   * order (the pool shrank). Returns how many it took.
+   */
+  retire(quantity: number): number {
+    let left = quantity;
+    for (let i = 0; i < this.idle.length && left > 0; i++) {
+      const take = Math.min(left, this.idle[i] ?? 0);
+      this.idle[i] = (this.idle[i] ?? 0) - take;
+      left -= take;
+    }
+    return quantity - left;
+  }
+
   /** Units that walked home are idle there. */
   arrivedHome(quantity: number): void {
     this.idle[0] = (this.idle[0] ?? 0) + quantity;

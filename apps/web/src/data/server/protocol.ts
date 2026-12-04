@@ -20,6 +20,7 @@ import {
   Project,
   RunHistory,
   SimSnapshot,
+  TrackLog,
   ValidationIssue,
 } from "@torvel/contracts";
 import { DynamicsDocument, type DynamicsOp, HybridIssue } from "@torvel/hybrid";
@@ -113,6 +114,14 @@ const HybridRunView = z
           .object({
             times: z.array(z.number()),
             counts: z.record(z.string(), z.record(z.string(), z.array(z.number()))),
+            track: z
+              .object({
+                log: TrackLog,
+                states: z.array(z.string()),
+                extent: z.object({ width: z.number(), height: z.number() }).strict(),
+              })
+              .strict()
+              .optional(),
           })
           .nullable(),
       })
@@ -267,7 +276,7 @@ export interface CommandInputs {
   "view.capture_reply": { requestId: string; result: ViewCaptureResult };
   "dynamics.get": Empty;
   "dynamics.apply": { ops: readonly DynamicsOpInput[]; expectedRevision: number };
-  "hybrid.run": { points?: number };
+  "hybrid.run": { points?: number; track?: boolean };
 }
 
 export type AgentScope = "read" | "write" | "run" | "export";
