@@ -487,3 +487,113 @@ export const FLEET_DEADLOCK: { project: ProjectInput; layout: LayoutInput } = {
     networks: corridor([0, 10, 20, 30, 40]),
   },
 };
+
+/**
+ * A speed limit on a network segment: P(0,0) to D(20,0) along n0(0) n1(10) n2(20), the segment
+ * n1-n2 capped at 0.5 m/s. The BRISK vehicle (1 m/s, 20 m/s² both ways) speeds up from rest for
+ * 0.05 s (0.025 m), cruises, and brakes from 1 to 0.5 m/s in 0.025 s over 0.01875 m so it enters
+ * the slow segment at its limit: 0.05 + 0.025 + (10 - 0.04375) = 10.03125 s. On the slow segment
+ * it cruises at 0.5 m/s and brakes to rest in 0.025 s over 0.00625 m: 0.025 + 9.99375 / 0.5 =
+ * 20.0125 s. Unloaded at 30.04375 s, 30044 ms; without the limit, 20.05 s.
+ */
+export const fleetSpeedLimit: ReferenceFixture = {
+  id: "fleet-speed-limit",
+  title: "A vehicle slows to a segment's speed limit and brakes in time to enter it, by hand",
+  kind: "deterministic",
+  project: carry(
+    "fleet speed limit",
+    { parking: "stay", guidance: { kind: "network", zoneControl: false } },
+    { interarrival: constant(1000), maxArrivals: 1 },
+    60,
+  ),
+  layout: {
+    ...floor({ fleet: at(0), pickup: at(0), dropoff: at(20) }),
+    networks: [
+      {
+        id: "aisle",
+        name: "Aisle",
+        nodes: [0, 10, 20].map((x, i) => ({ id: `n${i}`, x, y: 0 })),
+        segments: [
+          { id: "fast", kind: "path", from: "n0", to: "n1" },
+          {
+            id: "slow",
+            kind: "path",
+            from: "n1",
+            to: "n2",
+            speedLimit: { value: 0.5, unit: "m/s" },
+          },
+        ],
+      },
+    ],
+  },
+  expected: {
+    completions: 1,
+    trace: {
+      kinds: ["load", "unload"],
+      rows: [
+        [0, "load", "carry", 0],
+        [30044, "unload", "carry", 0],
+      ],
+    },
+  },
+};
+
+/**
+ * A lift between levels: the pickup P(0,0) on the ground, the drop-off D(10,6) on a mezzanine
+ * 4 m up. The vehicle drives 10 m to the lift (10.05 s, stopping there), rides 4 m at 0.5 m/s
+ * (8 s), and drives 6 m from the lift to D (6.05 s): unloaded at 24.1 s.
+ */
+export const fleetLift: ReferenceFixture = {
+  id: "fleet-lift",
+  title: "A network-guided vehicle stops for a lift and rides it to another level, by hand",
+  kind: "deterministic",
+  project: carry(
+    "fleet lift",
+    { parking: "stay", guidance: { kind: "network", zoneControl: false } },
+    { interarrival: constant(1000), maxArrivals: 1 },
+    60,
+  ),
+  layout: {
+    schemaVersion: 2,
+    units: "m",
+    levels: [{ id: "mezzanine", name: "Mezzanine", elevation: 4 }],
+    objects: {
+      fleet: at(0),
+      pickup: at(0),
+      dropoff: { x: 10, y: 6, level: "mezzanine", size: BOX },
+    },
+    networks: [
+      {
+        id: "floors",
+        name: "Floors",
+        nodes: [
+          { id: "a", x: 0, y: 0 },
+          { id: "lift_low", x: 10, y: 0 },
+          { id: "lift_high", x: 10, y: 0, level: "mezzanine" },
+          { id: "d", x: 10, y: 6, level: "mezzanine" },
+        ],
+        segments: [
+          { id: "aisle", kind: "path", from: "a", to: "lift_low" },
+          {
+            id: "lift",
+            kind: "lift",
+            from: "lift_low",
+            to: "lift_high",
+            speed: { value: 0.5, unit: "m/s" },
+          },
+          { id: "mezz", kind: "path", from: "lift_high", to: "d" },
+        ],
+      },
+    ],
+  },
+  expected: {
+    completions: 1,
+    trace: {
+      kinds: ["load", "unload"],
+      rows: [
+        [0, "load", "carry", 0],
+        [24100, "unload", "carry", 0],
+      ],
+    },
+  },
+};

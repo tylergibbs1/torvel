@@ -5,17 +5,35 @@ import {
   type ObjectId,
   type ObjectOfKind,
 } from "@torvel/contracts";
+import type { EngineFleetRoute, EngineStretch, EngineZoneSpan } from "@torvel/engine";
 import type { FlowGraph } from "../graph.ts";
-import { FreeSpace, type Route, Router, spotOf } from "../space/index.ts";
+import { FreeSpace, type Piece, type Route, Router, spotOf } from "../space/index.ts";
 
 // Where a fleet's vehicles drive: between its home and the pickups and drop-offs of the Fleet
 // Transports that use it, by the routing rules of docs/simulation-semantics.md "Space markup".
 
-/** One drive between two sites: its length and, under zone control, the zones it passes. */
-export interface FleetRoute {
-  readonly metres: number;
-  readonly zones: readonly { readonly zone: number; readonly at: number }[];
+/** One drive between two sites: its length, speed rules and, under zone control, its zones. */
+export type FleetRoute = EngineFleetRoute;
+
+/** A route's pieces as stretches: each run of pieces under one speed rule, empty ones dropped. */
+export function stretchesOf(pieces: readonly Piece[]): EngineStretch[] {
+  const out: EngineStretch[] = [];
+  for (const p of pieces) {
+    if (p.metres === 0) continue;
+    const s: EngineStretch =
+      p.speed.kind === "fixed"
+        ? { kind: "lift", metres: p.metres, mps: p.speed.mps }
+        : { kind: "drive", metres: p.metres, cap: p.speed.kind === "cap" ? p.speed.mps : null };
+    const last = out[out.length - 1];
+    if (last !== undefined && sameRule(last, s))
+      out[out.length - 1] = { ...last, metres: last.metres + s.metres };
+    else out.push(s);
+  }
+  return out;
 }
+
+const sameRule = (a: EngineStretch, b: EngineStretch) =>
+  a.kind === "drive" && b.kind === "drive" ? a.cap === b.cap : false;
 
 export interface FleetRouting {
   /** `sites[0]` is the fleet (home), then each transport's pickup and drop-off, once each. */
@@ -116,7 +134,7 @@ function routeFleet(
     const row: FleetRoute[] = [];
     for (const [j, b] of spots.entries()) {
       if (i === j) {
-        row.push({ metres: 0, zones: [] });
+        row.push({ metres: 0, stretches: [], zones: [] });
         continue;
       }
       const route: Route | null =
@@ -131,7 +149,11 @@ function routeFleet(
           problem: { kind: "noRoute", from: sites[i] as ObjectId, to: sites[j] as ObjectId },
         };
       const controlled = fleet.guidance.kind === "network" && fleet.guidance.zoneControl;
-      row.push({ metres: route.metres, zones: controlled ? zones.along(route) : [] });
+      row.push({
+        metres: route.metres,
+        stretches: stretchesOf(route.pieces),
+        zones: controlled ? zones.along(route) : [],
+      });
     }
     routes.push(row);
   }
@@ -152,17 +174,20 @@ class ZoneNames {
       }
   }
 
-  /** The zones of a network route's corners, with how far along the route each one is. */
-  along(route: Route): { zone: number; at: number }[] {
-    const out: { zone: number; at: number }[] = [];
+  /**
+   * The zones of a network route's corners: each is held from the corner until the vehicle
+   * reaches the next corner, the last one until the destination.
+   */
+  along(route: Route): EngineZoneSpan[] {
+    const corners: { zone: number; at: number }[] = [];
     let at = 0;
     for (let i = 1; i < route.points.length - 1; i++) {
       at += route.pieces[i - 1]?.metres ?? 0;
       const p = route.points[i];
       if (p === undefined) continue;
-      out.push({ zone: this.zone(p.level, p.x, p.y), at });
+      corners.push({ zone: this.zone(p.level, p.x, p.y), at });
     }
-    return out;
+    return corners.map((c, i) => ({ ...c, until: corners[i + 1]?.at ?? route.metres }));
   }
 
   private zone(level: string, x: number, y: number): number {

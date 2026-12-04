@@ -16,7 +16,8 @@ import { WaitList } from "../../wait-list.ts";
 import { either, type Wait, type Waits, type WaitsFor } from "../../waits-for.ts";
 import { FlowNode, holdsNothing, MS_TO_S } from "../flow-node.ts";
 import { chargeSeconds } from "./battery.ts";
-import { Profile, secondsToTicks } from "./kinematics.ts";
+import type { EngineZoneSpan } from "./index.ts";
+import { Profile, secondsToTicks, sliceStretches } from "./kinematics.ts";
 import { Zones } from "./zones.ts";
 
 /** What a Fleet Transport asks of its fleet, and is told back. */
@@ -60,6 +61,8 @@ interface Drive {
   readonly to: number;
   pos: number;
   next: number;
+  /** Zones taken on this drive and not yet freed. */
+  held: EngineZoneSpan[];
   readonly then: () => void;
 }
 
@@ -136,7 +139,7 @@ export class FleetNode extends FlowNode implements Decider {
       (_, i) => new Vehicle(spec.id, i + 1, level, this.zones),
     );
     this.emptyTicks = spec.routes.map((row) =>
-      row.map((r) => secondsToTicks(new Profile(r.metres, spec.kinematics).seconds)),
+      row.map((r) => secondsToTicks(new Profile(r.stretches, spec.kinematics).seconds)),
     );
     this.rng = ctx.stream(spec.id, "dispatch");
     this.movers = [this, ...this.vehicles];
@@ -385,7 +388,7 @@ export class FleetNode extends FlowNode implements Decider {
     const sites = this.spec.sites;
     this.ctx.walked(this.id, sites[from] as string, sites[to] as string, ticks);
     this.driving.add(this.ctx.now, 1);
-    v.drive = { from, to, pos: 0, next: 0, then };
+    v.drive = { from, to, pos: 0, next: 0, held: [], then };
     this.leg(v);
   }
 
@@ -400,26 +403,32 @@ export class FleetNode extends FlowNode implements Decider {
     if (route === undefined) return;
     const zones = route.zones;
     let reach = d.next;
-    while (reach < zones.length && this.zones.take((zones[reach] as { zone: number }).zone, v))
+    for (let z = zones[reach]; z !== undefined && this.zones.take(z.zone, v); z = zones[reach]) {
+      d.held.push(z);
       reach++;
-    if (reach === d.next && reach < zones.length) {
-      this.zones.wait((zones[reach] as { zone: number }).zone, v);
+    }
+    const blocked = zones[reach];
+    if (reach === d.next && blocked !== undefined) {
+      this.zones.wait(blocked.zone, v);
       return;
     }
-    const arrives = reach === zones.length;
-    const stop = arrives ? route.metres : (zones[reach] as { at: number }).at;
-    const profile = new Profile(stop - d.pos, this.spec.kinematics);
-    // Each zone is freed when the vehicle reaches the next one; the last at the destination.
-    for (let j = Math.max(0, d.next - 1); j < reach; j++) {
-      const zone = (zones[j] as { zone: number }).zone;
-      const exit = j + 1 < zones.length ? (zones[j + 1] as { at: number }).at : route.metres;
-      if (j + 1 === reach && !arrives) break;
-      const t = secondsToTicks(profile.secondsAt(exit - d.pos));
-      this.after(t, () => {
-        const next = this.zones.release(zone);
+    const arrives = blocked === undefined;
+    const stop = blocked === undefined ? route.metres : blocked.at;
+    const profile = new Profile(sliceStretches(route.stretches, d.pos, stop), this.spec.kinematics);
+    // A zone is freed when the vehicle reaches its end; one ending where the vehicle stops to
+    // wait stays held until it moves on.
+    const keep: EngineZoneSpan[] = [];
+    for (const z of d.held) {
+      if (!(z.until < stop || arrives)) {
+        keep.push(z);
+        continue;
+      }
+      this.after(secondsToTicks(profile.secondsAt(z.until - d.pos)), () => {
+        const next = this.zones.release(z.zone);
         if (next !== null) this.leg(next);
       });
     }
+    d.held = keep;
     this.after(secondsToTicks(profile.seconds), () => {
       d.pos = stop;
       d.next = reach;
