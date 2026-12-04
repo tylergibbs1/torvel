@@ -238,7 +238,7 @@ export const SCENE_THEMES: Readonly<Record<ThemeName, SceneTheme>> = {
       areaOpacity: 0.45,
     },
     rail: {
-      ballast: "#b9b6ae",
+      ballast: "#a29e95",
       rail: "#55585e",
       switch: "#3a3a40",
       loco: "#b45d39",

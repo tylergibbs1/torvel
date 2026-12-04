@@ -98,7 +98,7 @@ export function drawTrack(doc: ModelDocument, points: readonly Pt[], slop: numbe
   const corners = points.map((p) => {
     const at = nodeNear({ ...yard, nodes }, p, slop);
     if (at) return at.id;
-    const n = { id: freshId("n", nodeIds), x: round(p[0]), y: round(p[1]) };
+    const n = { id: freshId("node", nodeIds), x: round(p[0]), y: round(p[1]) };
     nodes.push(n);
     return n.id;
   });
@@ -110,7 +110,7 @@ export function drawTrack(doc: ModelDocument, points: readonly Pt[], slop: numbe
       (t) => (t.from === from && t.to === to) || (t.from === to && t.to === from),
     );
     if (from === to || joined) continue;
-    last = freshId("t", trackIds);
+    last = freshId("track", trackIds);
     tracks.push({ id: last, from, to });
   }
   if (last === null) return { ok: false, problem: "tooShort" };

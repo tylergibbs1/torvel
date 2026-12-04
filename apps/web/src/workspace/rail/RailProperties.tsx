@@ -61,7 +61,7 @@ function TrackForm({
           unit="m"
           min={0.01}
           step={1}
-          value={trackLength(yard, track)}
+          value={Math.round(trackLength(yard, track) * 100) / 100}
           onChange={(v) =>
             put({
               ...yard,

@@ -500,6 +500,21 @@ export function footprintOf(p: C.Placement): Footprint {
   return p.level === undefined ? fp : { ...fp, level: p.level };
 }
 
+/** `seed` grown to take in every rail yard's nodes, so the floor runs under its tracks. */
+function railExtent(
+  objects: readonly C.ModelObject[],
+  seed: { w: number; d: number },
+): { w: number; d: number } {
+  let { w, d } = seed;
+  for (const o of objects)
+    if (o.kind === "railYard")
+      for (const n of o.nodes) {
+        w = Math.max(w, n.x + 4);
+        d = Math.max(d, n.y + 4);
+      }
+  return { w, d };
+}
+
 function floorOf(
   files: ServerFiles,
   objects: readonly C.ModelObject[],
@@ -518,7 +533,7 @@ function floorOf(
       w: Math.max(acc.w, f.x + Math.max(f.w, f.d) / 2 + 2),
       d: Math.max(acc.d, f.y + Math.max(f.w, f.d) / 2 + 2),
     }),
-    movementExtent(files.layout.movement, files.layout),
+    railExtent(objects, movementExtent(files.layout.movement, files.layout)),
   );
   const paths: FloorPath[] = editor
     ? editor.routes.map((r) => ({

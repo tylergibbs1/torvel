@@ -63,16 +63,16 @@ describe("drawing track", () => {
     ]);
     const yard = yardOf(r.doc);
     expect(yard.nodes.map((n) => [n.id, n.x, n.y])).toEqual([
-      ["n1", 10, 10],
-      ["n2", 30, 10],
-      ["n3", 50, 10],
+      ["node1", 10, 10],
+      ["node2", 30, 10],
+      ["node3", 50, 10],
     ]);
     expect(yard.tracks).toEqual([
-      { id: "t1", from: "n1", to: "n2" },
-      { id: "t2", from: "n2", to: "n3" },
+      { id: "track1", from: "node1", to: "node2" },
+      { id: "track2", from: "node2", to: "node3" },
     ]);
     expect(yard.switches).toEqual([]);
-    expect(parseRailRef(r.select)).toEqual({ yard: yard.id, kind: "track", id: "t2" });
+    expect(parseRailRef(r.select)).toEqual({ yard: yard.id, kind: "track", id: "track2" });
     expect(documentToFiles(r.doc, empty).ok).toBe(true);
   });
 
@@ -88,14 +88,14 @@ describe("drawing track", () => {
     ]);
     const yard = yardOf(r.doc);
     expect(railYards(r.doc)).toHaveLength(1);
-    expect(yard.tracks.at(-1)).toEqual({ id: "t3", from: "n2", to: "n4" });
+    expect(yard.tracks.at(-1)).toEqual({ id: "track3", from: "node2", to: "node4" });
     // The toe points away from both branches; the normal route runs straight on from it.
     expect(yard.switches).toEqual([
       {
-        node: "n2",
-        toe: "t1",
-        normal: "t2",
-        reverse: "t3",
+        node: "node2",
+        toe: "track1",
+        normal: "track2",
+        reverse: "track3",
         throwTime: { value: 5, unit: "s" },
         position: "normal",
       },
@@ -139,6 +139,23 @@ describe("drawing track", () => {
   });
 });
 
+describe("a yard on the floor", () => {
+  it("sizes an opened project's floor to run under every track", () => {
+    const doc = lay(filesToDocument(empty), [
+      [10, 10],
+      [150, 60],
+    ]).doc;
+    const files = documentToFiles(doc, empty);
+    if (!files.ok) throw new Error("not saved");
+    const { width, depth } = filesToDocument({
+      ...files.files,
+      layout: { ...files.files.layout, editor: undefined },
+    }).layout;
+    expect(width).toBeGreaterThanOrEqual(150);
+    expect(depth).toBeGreaterThanOrEqual(60);
+  });
+});
+
 describe("rail geometry", () => {
   const yardWith = (doc: ModelDocument) =>
     yardOf(
@@ -154,15 +171,15 @@ describe("rail geometry", () => {
     const yard = {
       ...base,
       tracks: base.tracks.map((t) =>
-        t.id === "t1" ? { ...t, length: { value: 200, unit: "m" as const } } : t,
+        t.id === "track1" ? { ...t, length: { value: 200, unit: "m" as const } } : t,
       ),
     };
     const lines = trackLines(yard);
-    expect(pointAlong(lines, ["t1>"], 100)?.at).toEqual([50, 0]);
-    expect(pointAlong(lines, ["t1<"], 50)?.at).toEqual([75, 0]);
+    expect(pointAlong(lines, ["track1>"], 100)?.at).toEqual([50, 0]);
+    expect(pointAlong(lines, ["track1<"], 50)?.at).toEqual([75, 0]);
     // Past the first track it runs on up the second, and stops at the path's end.
-    expect(pointAlong(lines, ["t1>", "t2>"], 225)?.at).toEqual([100, 25]);
-    expect(pointAlong(lines, ["t1>", "t2>"], 999)?.at).toEqual([100, 50]);
+    expect(pointAlong(lines, ["track1>", "track2>"], 225)?.at).toEqual([100, 25]);
+    expect(pointAlong(lines, ["track1>", "track2>"], 999)?.at).toEqual([100, 50]);
     expect(pointAlong(lines, ["nope>"], 1)).toBeNull();
   });
 
@@ -176,10 +193,10 @@ describe("rail geometry", () => {
       kind: "train",
       locomotive: { length: { value: 20, unit: "m" } },
       cars: [{ count: 2, length: { value: 15, unit: "m" }, capacity: 1 }],
-      start: { track: "t1", facing: "n1" },
+      start: { track: "track1", facing: "node1" },
     } as unknown as BlockOfKind<"train">;
     const body = standingBody(yard, train);
-    expect(body?.path).toEqual(["t1<"]);
+    expect(body?.path).toEqual(["track1<"]);
     const boxes = bodyBoxes(trackLines(yard), body ?? { path: [], front: 0, vehicles: [] });
     // Locomotive first, at the n1 end (x = 0), then the cars behind it toward n2.
     expect(boxes.map((b) => [b.loco, Math.round(b.at[0] * 10) / 10])).toEqual([
@@ -197,7 +214,7 @@ describe("rail geometry", () => {
       ]).doc,
     );
     const s = signalsOf(trackLines(yard));
-    expect(s.map((x) => x.track)).toEqual(["t1", "t1"]);
+    expect(s.map((x) => x.track)).toEqual(["track1", "track1"]);
     expect(s.map((x) => x.at)).toEqual([
       [2, 1.6],
       [98, -1.6],
@@ -216,10 +233,10 @@ describe("rail geometry", () => {
     ]).doc;
     const yards = railYards(doc);
     const id = yardOf(doc).id;
-    expect(hitRail(yards, [20.3, 0.2], 1)).toEqual({ yard: id, kind: "switch", id: "n2" });
-    expect(hitRail(yards, [8, 0.4], 1)).toEqual({ yard: id, kind: "track", id: "t1" });
+    expect(hitRail(yards, [20.3, 0.2], 1)).toEqual({ yard: id, kind: "switch", id: "node2" });
+    expect(hitRail(yards, [8, 0.4], 1)).toEqual({ yard: id, kind: "track", id: "track1" });
     expect(hitRail(yards, [8, 5], 1)).toBeNull();
-    const ref = { yard: id, kind: "track", id: "t2" } as const;
+    const ref = { yard: id, kind: "track", id: "track2" } as const;
     expect(parseRailRef(railRefId(ref))).toEqual(ref);
   });
 });
