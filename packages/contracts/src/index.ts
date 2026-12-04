@@ -14,6 +14,7 @@ export * from "./metrics.ts";
 export * from "./model.ts";
 export * from "./motion.ts";
 export * from "./motion-index.ts";
+export * from "./movement.ts";
 export * from "./number-bounds.ts";
 export * from "./object-labels.ts";
 export * from "./project.ts";

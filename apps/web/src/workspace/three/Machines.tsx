@@ -325,6 +325,7 @@ function StateLights({
       m.setMatrixAt(i, mat);
     });
     m.instanceMatrix.needsUpdate = true;
+    m.computeBoundingSphere();
     m.userData.signal = true;
     const color = new THREE.Color();
     const paint = () => {
@@ -548,6 +549,7 @@ function Stacks({
       m.count = n;
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      m.computeBoundingSphere();
     });
   }, [doc, theme, paint]);
   return (

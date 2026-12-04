@@ -10,6 +10,8 @@ export const COMMAND_IDS = [
   "project.new",
   "project.sample.productionLine",
   "project.sample.warehouse",
+  "project.sample.shiftChange",
+  "project.sample.siteEntrance",
   "project.open",
   "project.save",
   "project.saveAs",
@@ -72,6 +74,18 @@ export const COMMAND_IDS = [
   "timeline.zoomFit",
   "timeline.toStart",
   "timeline.follow",
+  "movement.draw.wall",
+  "movement.draw.goal",
+  "movement.draw.wait",
+  "movement.draw.service",
+  "movement.draw.exit",
+  "movement.draw.walkers",
+  "movement.draw.counter",
+  "movement.draw.road",
+  "movement.draw.signal",
+  "movement.draw.vehicles",
+  "movement.run",
+  "movement.density",
 ] as const;
 export type CommandId = (typeof COMMAND_IDS)[number];
 
@@ -82,6 +96,8 @@ export type CommandId = (typeof COMMAND_IDS)[number];
  */
 export type KeyScope = "workspace" | "timeline";
 export type TimelineCommandId = Extract<CommandId, `timeline.${string}`>;
+
+export type MovementCommandId = Extract<CommandId, `movement.${string}`>;
 
 export const keyScopeOf = (id: CommandId): KeyScope =>
   id.startsWith("timeline.") ? "timeline" : "workspace";

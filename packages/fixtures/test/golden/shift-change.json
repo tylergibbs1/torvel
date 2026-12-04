@@ -1,0 +1,20 @@
+[
+  {
+    "seed": 7,
+    "arrivals": 684,
+    "completions": 683,
+    "scrapped": 0,
+    "throughputPerHour": 31.0455,
+    "meanWip": 5.7843,
+    "meanQueueWaitSeconds": 272.197
+  },
+  {
+    "seed": 8,
+    "arrivals": 686,
+    "completions": 679,
+    "scrapped": 0,
+    "throughputPerHour": 30.8636,
+    "meanWip": 5.35036,
+    "meanQueueWaitSeconds": 221.348
+  }
+]

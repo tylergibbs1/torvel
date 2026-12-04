@@ -121,6 +121,7 @@ export {
   inkColorFor,
   inkOpacityFor,
   luma,
+  type MovementAreaRole,
   SCENE_THEMES,
   type SceneLight,
   type SceneTheme,

@@ -160,6 +160,7 @@ export function sampleDocument(): ModelDocument {
     connections,
     diagram,
     layout,
+    movement: {},
   };
 }
 

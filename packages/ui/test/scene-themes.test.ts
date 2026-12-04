@@ -28,6 +28,14 @@ describe("scene themes", () => {
         "entity.normal": theme.entity.normal,
         "entity.rework": theme.entity.rework,
         "outline.hover": theme.outline.hover,
+        "movement.walker": theme.movement.walker,
+        "movement.vehicle": theme.movement.vehicle,
+        ...Object.fromEntries(
+          Object.entries(theme.movement.area).map(([k, hex]) => [`movement.area.${k}`, hex]),
+        ),
+        ...Object.fromEntries(
+          Object.entries(theme.movement.signal).map(([k, hex]) => [`movement.signal.${k}`, hex]),
+        ),
         ...Object.fromEntries(
           Object.entries(RAMPS).flatMap(([kind, stops]) =>
             stops.map((hex, i) => [`${kind}[${i}]`, hex] as const),

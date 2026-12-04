@@ -267,12 +267,12 @@ describe("services, determinism and the track log", () => {
   it("rejects routes that do not end at an exit, and unknown areas, at the boundary", () => {
     const bad = PedScenario.safeParse({
       ...counter,
-      sources: [{ ...counter.sources[0], route: ["desk"] }],
+      sources: [{ ...counter.sources?.[0], route: ["desk"] }],
     });
     expect(bad.success).toBe(false);
     const unknown = PedScenario.safeParse({
       ...counter,
-      sources: [{ ...counter.sources[0], route: ["nowhere", "door"] }],
+      sources: [{ ...counter.sources?.[0], route: ["nowhere", "door"] }],
     });
     expect(unknown.error?.issues[0]?.message).toBe("no area nowhere");
   });

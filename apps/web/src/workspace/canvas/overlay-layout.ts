@@ -20,7 +20,9 @@ export type OverlayId =
   | "scale-bar"
   | "hud"
   | "empty"
-  | "credits";
+  | "credits"
+  | "draw-hint"
+  | "playback";
 
 export type OverlayCanvas = "process" | "plan" | "scene" | "split";
 
@@ -55,6 +57,8 @@ const RULES: Readonly<Record<OverlayId, SlotRule>> = {
   empty: { slot: "centre", priority: 9 },
   hud: { slot: "bottom-left", priority: 10, minH: 120 },
   credits: { slot: "bottom-right", priority: 11 },
+  "draw-hint": { slot: "bottom-centre", priority: 1.5 },
+  playback: { slot: "top-right", priority: 5.5 },
 };
 
 /** The flowchart keeps its legend off the top row of blocks. */

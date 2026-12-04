@@ -6,8 +6,10 @@ import {
   Layout,
   ModelObject,
   ObjectId,
+  PedestrianSpace,
   Placement,
   Project,
+  RoadNetwork,
   RunSettings,
   resolveObjectKind,
   TorvelError,
@@ -100,6 +102,20 @@ export const EditOp = z.discriminatedUnion("op", [
     })
     .strict(),
   z.object({ op: z.literal("set_run_settings"), runSettings: RunSettings }).strict(),
+  z
+    .object({
+      op: z.literal("set_pedestrian_space"),
+      /** Walls, areas, sources and counters walkers use; null removes them. */
+      space: PedestrianSpace.nullable(),
+    })
+    .strict(),
+  z
+    .object({
+      op: z.literal("set_road_network"),
+      /** Roads, turns, signals, sources, stops and detectors; null removes them. */
+      network: RoadNetwork.nullable(),
+    })
+    .strict(),
 ]);
 export type EditOp = z.infer<typeof EditOp>;
 
@@ -249,6 +265,17 @@ export function applyEdits(files: ProjectFiles, ops: readonly EditOp[]): Project
       }
       case "set_run_settings": {
         draft.project.runSettings = op.runSettings;
+        return;
+      }
+      case "set_pedestrian_space":
+      case "set_road_network": {
+        const key = op.op === "set_pedestrian_space" ? "pedestrians" : "traffic";
+        const value = op.op === "set_pedestrian_space" ? op.space : op.network;
+        const movement = { ...((draft.layout.movement as Record<string, unknown>) ?? {}) };
+        if (value === null) delete movement[key];
+        else movement[key] = value;
+        if (Object.keys(movement).length === 0) delete draft.layout.movement;
+        else draft.layout.movement = movement;
         return;
       }
     }

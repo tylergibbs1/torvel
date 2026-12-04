@@ -1,0 +1,380 @@
+{
+  "movement": {
+    "traffic": {
+      "detectors": [
+        {
+          "at": 94,
+          "id": "east-stop-line",
+          "road": "east-in"
+        },
+        {
+          "at": 45,
+          "id": "gate-in",
+          "road": "site-in"
+        }
+      ],
+      "roads": [
+        {
+          "end": {
+            "kind": "signal",
+            "signal": "junction"
+          },
+          "id": "east-in",
+          "laneWidth": 3.5,
+          "lanes": 1,
+          "points": [
+            [
+              0,
+              48.25
+            ],
+            [
+              94,
+              48.25
+            ]
+          ],
+          "speedLimit": 13.9
+        },
+        {
+          "id": "east-out",
+          "laneWidth": 3.5,
+          "lanes": 1,
+          "points": [
+            [
+              106,
+              48.25
+            ],
+            [
+              220,
+              48.25
+            ]
+          ],
+          "speedLimit": 13.9
+        },
+        {
+          "end": {
+            "kind": "signal",
+            "signal": "junction"
+          },
+          "id": "west-in",
+          "laneWidth": 3.5,
+          "lanes": 1,
+          "points": [
+            [
+              220,
+              51.75
+            ],
+            [
+              106,
+              51.75
+            ]
+          ],
+          "speedLimit": 13.9
+        },
+        {
+          "id": "west-out",
+          "laneWidth": 3.5,
+          "lanes": 1,
+          "points": [
+            [
+              94,
+              51.75
+            ],
+            [
+              0,
+              51.75
+            ]
+          ],
+          "speedLimit": 13.9
+        },
+        {
+          "id": "site-in",
+          "laneWidth": 3.5,
+          "lanes": 1,
+          "points": [
+            [
+              98.25,
+              56
+            ],
+            [
+              98.25,
+              140
+            ]
+          ],
+          "speedLimit": 8.3
+        },
+        {
+          "end": {
+            "kind": "signal",
+            "signal": "junction"
+          },
+          "id": "site-out",
+          "laneWidth": 3.5,
+          "lanes": 1,
+          "points": [
+            [
+              101.75,
+              140
+            ],
+            [
+              101.75,
+              56
+            ]
+          ],
+          "speedLimit": 8.3
+        }
+      ],
+      "signals": [
+        {
+          "allRed": 2,
+          "amber": 3,
+          "id": "junction",
+          "offset": 0,
+          "phases": [
+            {
+              "green": 40,
+              "roads": [
+                "east-in",
+                "west-in"
+              ]
+            },
+            {
+              "green": 15,
+              "roads": [
+                "site-out"
+              ]
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "headway": "random",
+          "id": "eastbound",
+          "mix": [
+            {
+              "type": "car",
+              "weight": 1
+            }
+          ],
+          "perHour": 500,
+          "routes": [
+            {
+              "roads": [
+                "east-in",
+                "east-out"
+              ],
+              "stops": [],
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "headway": "random",
+          "id": "westbound",
+          "mix": [
+            {
+              "type": "car",
+              "weight": 1
+            }
+          ],
+          "perHour": 450,
+          "routes": [
+            {
+              "roads": [
+                "west-in",
+                "west-out"
+              ],
+              "stops": [],
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "headway": "random",
+          "id": "inbound-trucks",
+          "mix": [
+            {
+              "type": "truck",
+              "weight": 1
+            }
+          ],
+          "perHour": 5,
+          "routes": [
+            {
+              "roads": [
+                "east-in",
+                "site-in"
+              ],
+              "stops": [
+                "gatehouse",
+                "yard"
+              ],
+              "weight": 2
+            },
+            {
+              "roads": [
+                "west-in",
+                "site-in"
+              ],
+              "stops": [
+                "gatehouse",
+                "yard"
+              ],
+              "weight": 1
+            }
+          ]
+        },
+        {
+          "headway": "random",
+          "id": "outbound-trucks",
+          "mix": [
+            {
+              "type": "truck",
+              "weight": 1
+            }
+          ],
+          "perHour": 5,
+          "routes": [
+            {
+              "roads": [
+                "site-out",
+                "east-out"
+              ],
+              "stops": [],
+              "weight": 1
+            },
+            {
+              "roads": [
+                "site-out",
+                "west-out"
+              ],
+              "stops": [],
+              "weight": 2
+            }
+          ]
+        }
+      ],
+      "stops": [
+        {
+          "at": 40,
+          "capacity": 1,
+          "dwell": {
+            "kind": "triangular",
+            "max": 90,
+            "min": 30,
+            "mode": 45,
+            "unit": "s"
+          },
+          "id": "gatehouse",
+          "kind": "curb",
+          "road": "site-in"
+        },
+        {
+          "at": 80,
+          "capacity": 12,
+          "dwell": {
+            "kind": "constant",
+            "unit": "min",
+            "value": 3
+          },
+          "id": "yard",
+          "kind": "lot",
+          "road": "site-in"
+        }
+      ],
+      "turns": [
+        {
+          "from": "east-in",
+          "to": "east-out"
+        },
+        {
+          "from": "east-in",
+          "to": "site-in"
+        },
+        {
+          "from": "west-in",
+          "to": "west-out"
+        },
+        {
+          "from": "west-in",
+          "to": "site-in"
+        },
+        {
+          "from": "site-out",
+          "to": "east-out"
+        },
+        {
+          "from": "site-out",
+          "to": "west-out"
+        }
+      ],
+      "vehicleTypes": [
+        {
+          "T": 1,
+          "a": 1.5,
+          "b": 1.5,
+          "id": "car",
+          "length": 5,
+          "politeness": 0.2,
+          "s0": 2,
+          "v0": 15
+        },
+        {
+          "T": 1.5,
+          "a": 0.6,
+          "b": 1.2,
+          "id": "truck",
+          "length": 16,
+          "politeness": 0.2,
+          "s0": 3,
+          "v0": 12
+        }
+      ]
+    }
+  },
+  "objects": {
+    "proc_dock": {
+      "rotation": 0,
+      "size": {
+        "depth": 6,
+        "height": 6,
+        "width": 16
+      },
+      "x": 100,
+      "y": 165
+    },
+    "q_yard": {
+      "rotation": 0,
+      "size": {
+        "depth": 10,
+        "height": 0.2,
+        "width": 20
+      },
+      "x": 100,
+      "y": 150
+    },
+    "sink_away": {
+      "rotation": 0,
+      "size": {
+        "depth": 4,
+        "height": 1,
+        "width": 4
+      },
+      "x": 120,
+      "y": 150
+    },
+    "src_trucks": {
+      "rotation": 0,
+      "size": {
+        "depth": 4,
+        "height": 1,
+        "width": 4
+      },
+      "x": 80,
+      "y": 150
+    }
+  },
+  "paths": [],
+  "schemaVersion": 1,
+  "units": "m"
+}

@@ -77,6 +77,7 @@ export function filesToDocument(files: ServerFiles): ModelDocument {
     connections,
     diagram: diagramOf({ order, blocks, connections }, editor?.diagram ?? {}),
     layout: floorOf(files, visible, connections),
+    movement: files.layout.movement ?? {},
   };
 }
 
@@ -286,7 +287,7 @@ function floorOf(
       w: Math.max(acc.w, f.x + Math.max(f.w, f.d) / 2 + 2),
       d: Math.max(acc.d, f.y + Math.max(f.w, f.d) / 2 + 2),
     }),
-    { w: 10, d: 10 },
+    movementExtent(files.layout.movement),
   );
   const paths: FloorPath[] = editor
     ? editor.routes.map((r) => ({
@@ -372,4 +373,17 @@ function show(value: unknown): string {
     return `${formatDistribution(d)} ${d.unit}`;
   }
   return JSON.stringify(value);
+}
+
+/** The floor reaches past everything drawn for people and vehicles, 2 m clear. */
+function movementExtent(movement: C.Movement | undefined): { w: number; d: number } {
+  const points = [
+    ...(movement?.pedestrians?.walls.flat() ?? []),
+    ...(movement?.pedestrians?.areas.flatMap((a) => a.polygon) ?? []),
+    ...(movement?.traffic?.roads.flatMap((r) => r.points) ?? []),
+  ];
+  return points.reduce(
+    (acc, [x, y]) => ({ w: Math.max(acc.w, x + 2), d: Math.max(acc.d, y + 2) }),
+    { w: 10, d: 10 },
+  );
 }

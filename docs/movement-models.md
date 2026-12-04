@@ -53,11 +53,15 @@ One core, M-series laptop, Node 24: 5,000 walkers at about 2 m⁻² take about 7
 
 Both simulations implement `FixedStepModel` (`packages/contracts/src/stepping.ts`): `stepMs`, `nowMs` and `step()`, with `advanceTo(model, untilMs)`. A future `packages/stepper` that interleaves fixed-step models with the event engine needs only this interface: it calls `step()` at each multiple of `stepMs` in the stepper phase of the (time, phase, sequence) order, and events that read positions see the state after the last whole step. `TrackRecorder` and `placeTracksAt` (`packages/contracts/src/track.ts`) give the 3D view keyframes with exact linear interpolation, so seeking equals playing.
 
+## In the workspace
+
+A project draws its movement in `layout.json` under `movement` (`pedestrians`, `traffic`), edited with `model.apply` ops `set_pedestrian_space` and `set_road_network`, one undo step each. On Layout the Draw menu has a tool per item: walls and roads are clicked corner by corner, areas and walker sources are dragged rectangles, counters are dragged lines, and a signal or vehicle source is placed by clicking a road (code in `apps/web/src/workspace/movement/`). A road drawn from near the end of another joins it with a turn; a signal gives each approach at its junction a phase. Properties edits each item: area kind, servers, line direction and service time; arrival rate and route; lanes, speed limit and end control; and a signal's phase plan (green time per phase, which approaches it serves, amber, all-red, offset). `movement.run` plays back on Layout and in 3D with the same scene (`MovementScene`): instanced walkers and vehicles placed with `placeTracksAt`, signal heads lit by `signalLight`, and the time-averaged density grid on the floor. The samples `shift-change` and `site-entrance` draw both.
+
 ## Still needed
 
-- UI: drawing walls, areas, roads, turns and signals on the 2D canvas; a 3D layer that plays a `TrackLog`; a density heat map over the floor plan; signal timing editor. None of this exists yet.
 - Model links: walkers and vehicles as entities of the process model (a service block that hands an entity to a walking leg and back) wait for the stepper.
 - Data: lane-specific turn movements with conflict areas inside junctions, roundabouts, pedestrian crossings shared by both models, validation of counter-flow and crossing streams.
+- Drawing: moving or reshaping a drawn item after it is placed (today it is redrawn), stops and detectors on roads, and picking in the 3D view.
 
 ## References
 

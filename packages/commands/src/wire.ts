@@ -13,6 +13,7 @@ export {
   NewIssue,
   RunExpectation,
 } from "./checks.ts";
+export { MovementRunResult } from "./commands/movement-results.ts";
 export { DIFF_COLLECTIONS, DiffCollection, DiffEntry, SemanticDiff } from "./diff.ts";
 export { SessionEvent } from "./events.ts";
 export { JobStatus } from "./jobs.ts";

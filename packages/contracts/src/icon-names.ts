@@ -117,6 +117,18 @@ export const ICON_NAMES = [
   "block-split",
   "block-transport-link",
   "block-storage",
+  // Movement: what Layout draws for people and vehicles
+  "move-wall",
+  "move-area",
+  "move-exit",
+  "move-wait",
+  "move-service",
+  "move-walkers",
+  "move-counter",
+  "move-road",
+  "move-signal",
+  "move-vehicles",
+  "move-density",
 ] as const;
 
 export type IconName = (typeof ICON_NAMES)[number];

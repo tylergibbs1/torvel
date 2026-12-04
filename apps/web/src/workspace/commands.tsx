@@ -16,6 +16,9 @@ import { footprintCommands } from "./canvas/footprint-commands.ts";
 import { showsShortcutHud, spatialCommands } from "./canvas/spatial-commands.ts";
 import { useSpatial } from "./canvas/spatial-store.ts";
 import { type CommandId, KEYMAPS } from "./keymap.ts";
+import { movementCommands } from "./movement/commands.ts";
+import { useMovement } from "./movement/movement-store.ts";
+import { hasDrawnMovement } from "./movement/run.ts";
 import { newFromSample, newProject, startOpen, startSaveAs } from "./project-actions.ts";
 import { saveProject } from "./save.ts";
 import { timelineCommands } from "./timeline/commands.ts";
@@ -84,6 +87,10 @@ export function useCommands(): readonly CommandSpec[] {
   const copied = useClipboard((s) => s.copied);
   const problems = useProblems((s) => s.problems);
   const errors = useMemo(() => problems.filter((p) => p.severity === "error"), [problems]);
+  const drawnMovement = useModel((s) => hasDrawnMovement(s.history.present));
+  const tool = useMovement((s) => s.tool);
+  const density = useMovement((s) => s.density);
+  const movementRun = useMovement((s) => s.playback.kind);
 
   return useMemo(() => {
     const ui = () => useUi.getState();
@@ -217,6 +224,22 @@ export function useCommands(): readonly CommandSpec[] {
         scope: "write",
         enabled: projects,
         run: () => void newFromSample(store, "warehouse"),
+      },
+      {
+        id: "project.sample.shiftChange",
+        label: t("cmd.project.sample.shiftChange"),
+        icon: "book",
+        scope: "write",
+        enabled: projects,
+        run: () => void newFromSample(store, "shift-change"),
+      },
+      {
+        id: "project.sample.siteEntrance",
+        label: t("cmd.project.sample.siteEntrance"),
+        icon: "book",
+        scope: "write",
+        enabled: projects,
+        run: () => void newFromSample(store, "site-entrance"),
       },
       {
         id: "edit.undo",
@@ -448,6 +471,15 @@ export function useCommands(): readonly CommandSpec[] {
         store,
       }),
       ...timelineCommands(status, timelineView, connection, playhead),
+      ...movementCommands({
+        doc: () => model().history.present,
+        tab,
+        tool,
+        drawn: drawnMovement,
+        running: movementRun === "running",
+        density,
+        hasRun: movementRun === "ready",
+      }),
     ];
     return list.map((c) => ({
       ...c,
@@ -474,6 +506,10 @@ export function useCommands(): readonly CommandSpec[] {
     timelineView,
     playhead,
     connection,
+    drawnMovement,
+    tool,
+    density,
+    movementRun,
   ]);
 }
 

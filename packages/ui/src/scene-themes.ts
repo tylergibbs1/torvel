@@ -46,7 +46,24 @@ export interface SceneTheme {
    * accent, which means selection and focus only (scene-themes.test.ts holds them apart).
    */
   readonly entity: { readonly normal: string; readonly rework: string };
+  /**
+   * What Layout draws for people and vehicles: walls and roads in clay, each kind of pedestrian
+   * area in its own muted hue (drawn translucent), walkers and vehicles as tokens, and signal
+   * heads in the state colours a traffic light already means.
+   */
+  readonly movement: {
+    readonly wall: string;
+    readonly road: string;
+    readonly roadEdge: string;
+    readonly area: Readonly<Record<MovementAreaRole, string>>;
+    readonly walker: string;
+    readonly vehicle: string;
+    readonly signal: { readonly green: string; readonly amber: string; readonly red: string };
+  };
 }
+
+/** Pedestrian area kinds and walker sources, each tinted apart on the floor. */
+export type MovementAreaRole = "goal" | "exit" | "wait" | "service" | "source";
 
 /** `a` moved `t` (0–1) of the way toward `b`, both `#rrggbb`. */
 function mixHex(a: string, b: string, t: number): string {
@@ -86,6 +103,25 @@ export const SCENE_THEMES: Readonly<Record<ThemeName, SceneTheme>> = {
       hoverOccluded: mixHex("#22d3ee", "#16161a", 0.45),
     },
     entity: { normal: colors.dark.text, rework: colors.dark["state-blocked"] },
+    movement: {
+      wall: "#9a9893",
+      road: "#4a4a52",
+      roadEdge: "#6c6c75",
+      area: {
+        goal: "#4f86b8",
+        exit: "#3f9a6e",
+        wait: "#b08d3c",
+        service: "#c06a45",
+        source: "#7d8a96",
+      },
+      walker: "#e4e2dc",
+      vehicle: "#c9c7c1",
+      signal: {
+        green: colors.dark["state-busy"],
+        amber: colors.dark["state-blocked"],
+        red: colors.dark["state-down"],
+      },
+    },
   },
   light: {
     appearance: "light",
@@ -111,6 +147,25 @@ export const SCENE_THEMES: Readonly<Record<ThemeName, SceneTheme>> = {
       hoverOccluded: mixHex("#0891b2", "#f1f1ef", 0.45),
     },
     entity: { normal: colors.light.text, rework: colors.light["state-blocked"] },
+    movement: {
+      wall: "#6e6c67",
+      road: "#8d8d93",
+      roadEdge: "#5f5f66",
+      area: {
+        goal: "#3b72a6",
+        exit: "#2f8a5e",
+        wait: "#9c7a2a",
+        service: "#b0583a",
+        source: "#66727e",
+      },
+      walker: "#27272a",
+      vehicle: "#3f3f46",
+      signal: {
+        green: colors.light["state-busy"],
+        amber: colors.light["state-blocked"],
+        red: colors.light["state-down"],
+      },
+    },
   },
 };
 

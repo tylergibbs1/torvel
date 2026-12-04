@@ -178,8 +178,11 @@ export function documentToFiles(doc: ModelDocument, base: ServerFiles): ToFilesR
     ...base.project,
     model: { ...base.project.model, entityTypes, objects, connections, assumptions },
   });
+  const { movement: _drawn, ...baseLayout } = base.layout;
+  const drawn = doc.movement.pedestrians || doc.movement.traffic;
   const layout = Layout.safeParse({
-    ...base.layout,
+    ...baseLayout,
+    ...(drawn ? { movement: doc.movement } : {}),
     objects: placements,
     paths: followedPaths(doc, base.layout.paths, links),
     editor: {

@@ -1,3 +1,4 @@
+import type { Movement } from "@torvel/contracts";
 import { createContext, createElement, type ReactNode, useContext } from "react";
 import { createStore, type StoreApi, useStore } from "zustand";
 import type {
@@ -61,6 +62,8 @@ export interface ModelState {
   setFootprints(footprints: Readonly<Record<string, Footprint>>, label: string): void;
   /** Replaces the whole model as one undoable edit (opening a sample into an empty model). */
   replaceDocument(document: ModelDocument, label: string): void;
+  /** What the project draws for people and vehicles, replaced in one undo step. */
+  setMovement(movement: Movement, label: string): void;
   undo(): void;
   redo(): void;
   /** Starts a save of the document on screen and returns it: pass it to `endSave`. */
@@ -166,6 +169,9 @@ export function createModelStore(init: {
       },
       replaceDocument(document, label) {
         apply(label, () => document);
+      },
+      setMovement(movement, label) {
+        apply(label, (d) => ({ ...d, movement }));
       },
       undo() {
         set({ history: undo(get().history) });

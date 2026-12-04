@@ -34,6 +34,8 @@ import { useDoc, useModel, useModelStore } from "../../state/model-store.ts";
 import { useBlockLive, useRunStatus } from "../../state/run-store.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { BlockIcon } from "../BlockIcon.tsx";
+import { parseRef } from "../movement/edit.ts";
+import { MovementProperties } from "../movement/MovementProperties.tsx";
 import { AssumptionControl } from "./fields.tsx";
 import {
   applyPatch,
@@ -50,6 +52,7 @@ export function PropertiesPanel() {
   const doc = useDoc();
   const blocks = selection.map((id) => doc.blocks[id]).filter((b): b is Block => b !== undefined);
   const single = blocks.length === 1 ? blocks[0] : undefined;
+  const drawn = selection.length === 1 && selection[0] ? parseRef(selection[0]) : null;
 
   return (
     <aside
@@ -61,6 +64,13 @@ export function PropertiesPanel() {
         heading={
           single ? (
             <BlockHeading key={single.id} block={single} />
+          ) : drawn ? (
+            <Heading
+              name={
+                drawn.kind === "wall" ? t("movement.wallName", { n: drawn.index + 1 }) : drawn.id
+              }
+              kind={t(`movement.kind.${drawn.kind}`)}
+            />
           ) : blocks.length > 1 ? (
             <Heading name={t("props.multi", { count: blocks.length })} />
           ) : (
@@ -89,6 +99,10 @@ export function PropertiesPanel() {
           <div className="flex flex-col" key={single.id}>
             <BlockForm block={single} doc={doc} />
             <SpaceSection block={single} doc={doc} />
+          </div>
+        ) : drawn ? (
+          <div className="flex flex-col" key={selection[0]}>
+            <MovementProperties movement={doc.movement} at={drawn} />
           </div>
         ) : blocks.length > 1 ? (
           <MultiSelection blocks={blocks} />

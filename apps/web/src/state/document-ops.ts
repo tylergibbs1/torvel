@@ -1,3 +1,4 @@
+import type { Movement } from "@torvel/contracts";
 import { halfExtents } from "../data/geometry.ts";
 import type {
   Block,
@@ -11,6 +12,7 @@ import type {
   XY,
 } from "../data/types.ts";
 import { BLOCK_LABEL, objectId } from "../data/types.ts";
+import { type MovementRef, parseRef, remove } from "../workspace/movement/edit.ts";
 
 /** Pure edits on the model document. Each returns a new document (or the same one if nothing changed). */
 
@@ -161,12 +163,14 @@ export function addBlock(
 
 export function deleteObjects(doc: ModelDocument, ids: readonly string[]): ModelDocument {
   const gone = new Set(ids);
+  const movement = removeDrawn(doc.movement, ids);
   const hit = ids.some((id) => doc.blocks[id]) || doc.connections.some((c) => gone.has(c.id));
-  if (!hit) return doc;
+  if (!hit) return movement === doc.movement ? doc : { ...doc, movement };
   const keep = <T>(rec: Readonly<Record<string, T>>) =>
     Object.fromEntries(Object.entries(rec).filter(([k]) => !gone.has(k)));
   return {
     ...doc,
+    movement,
     blocks: keep(doc.blocks),
     order: doc.order.filter((id) => !gone.has(id)),
     connections: doc.connections.filter(
@@ -179,6 +183,18 @@ export function deleteObjects(doc: ModelDocument, ids: readonly string[]): Model
       paths: doc.layout.paths.filter((p) => !gone.has(p.from) && !gone.has(p.to)),
     },
   };
+}
+
+/** Removes the selected drawn walls, areas, roads and signals; walls last-first so indices hold. */
+function removeDrawn(movement: Movement, ids: readonly string[]): Movement {
+  const refs = ids
+    .map(parseRef)
+    .filter((r): r is MovementRef => r !== null)
+    .sort((a, b) => (b.kind === "wall" ? b.index : -1) - (a.kind === "wall" ? a.index : -1));
+  return refs.reduce((m, ref) => {
+    const e = remove(m, ref);
+    return e.ok ? e.movement : m;
+  }, movement);
 }
 
 /** Copies blocks (and connections between them) with fresh ids. Returns the new ids. */

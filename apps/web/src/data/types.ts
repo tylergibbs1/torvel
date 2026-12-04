@@ -1,4 +1,4 @@
-import type { StudyRecord } from "@torvel/contracts";
+import type { Movement, StudyRecord } from "@torvel/contracts";
 import type { BlockState, Bounded } from "@torvel/ui";
 import { t } from "../locales/t.ts";
 import type { Distribution, TimeUnit } from "./distribution.ts";
@@ -181,6 +181,8 @@ export interface ModelDocument {
   /** Process-diagram positions in canvas pixels. */
   diagram: Readonly<Record<string, XY>>;
   layout: FloorLayout;
+  /** Pedestrian space and road network on the floor (layout.movement); either may be absent. */
+  movement: Movement;
 }
 
 export interface Scenario {

@@ -177,7 +177,7 @@ describe("number fields and the contract", () => {
 
 describe("message catalogue", () => {
   /** Units a field may show. Anything else under `unit.` is a fake unit ("true", "×", "parallel"). */
-  const REAL_UNITS = new Set(["entities", "per hour", "m/s", "slots", "m", "runs"]);
+  const REAL_UNITS = new Set(["entities", "per hour", "m/s", "km/h", "s", "slots", "m", "runs"]);
 
   it("holds only real units under unit.", () => {
     for (const [key, value] of Object.entries(en))

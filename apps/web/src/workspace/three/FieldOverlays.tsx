@@ -84,6 +84,7 @@ export function FlowRibbons({
       m.count = n;
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      m.computeBoundingSphere();
       invalidate();
     });
   }, [canvas, doc, theme, legs, invalidate]);
@@ -135,6 +136,7 @@ export function FootprintTints({ doc, theme }: { doc: ModelDocument; theme: Them
       m.count = n;
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      m.computeBoundingSphere();
       invalidate();
     });
   }, [doc, theme, invalidate]);

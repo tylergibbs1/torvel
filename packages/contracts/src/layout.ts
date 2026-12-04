@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ConnectionId, ObjectId, PathId } from "./ids.ts";
+import { Movement } from "./movement.ts";
 
 const metres = z.number().finite();
 const positiveMetres = z.number().finite().positive();
@@ -94,6 +95,8 @@ export const Layout = z
     objects: z.record(ObjectId, Placement).default({}),
     paths: z.array(LayoutPath).default([]),
     editor: EditorLayout.optional(),
+    /** Pedestrian space and road network drawn on this floor (pedestrian.run, traffic.run). */
+    movement: Movement.optional(),
   })
   .strict();
 export type Layout = z.infer<typeof Layout>;
