@@ -45,11 +45,13 @@ export const SPACE_FAMILY = objectFamily({
   labels: {
     transportLink: {
       label: "Move To",
+      summary: "Moves entities to the next object over a distance or a layout path at a speed.",
       aliases: ["moveto", "move to", "path", "transportlink", "transport link", "transport"],
       basis: FAMILIAR_NAME,
     },
     storage: {
       label: "Storage",
+      summary: "An area where entities stay at least a dwell time and leave in order of readiness.",
       aliases: ["storage"],
       basis: { kind: "precedent", source: "GPSS STORAGE; SimPy Store" },
     },

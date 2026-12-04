@@ -229,6 +229,7 @@ export const FLUID_FAMILY = objectFamily({
   labels: {
     bulkSupply: {
       label: "Bulk supply",
+      summary: "Supplies one fluid product without limit, up to an optional rate.",
       aliases: ["bulk supply", "supply", "fluid source", "bulk source"],
       basis: {
         kind: "precedent",
@@ -238,36 +239,43 @@ export const FLUID_FAMILY = objectFamily({
     },
     tank: {
       label: "Tank",
+      summary: "Holds fluid up to a capacity; its levels can switch valves.",
       aliases: ["tank", "silo", "vessel", "buffer tank"],
       basis: { kind: "precedent", source: "General process-engineering term (storage tank, silo)" },
     },
     pipe: {
       label: "Pipe",
+      summary: "Carries fluid between two objects up to a rate; may hold product batches.",
       aliases: ["pipe", "pipeline", "line"],
       basis: { kind: "precedent", source: "General process-engineering term" },
     },
     valve: {
       label: "Valve",
+      summary: "A pipe whose opening is set by tank levels or by an expression.",
       aliases: ["valve", "control valve"],
       basis: { kind: "precedent", source: "General process-engineering term" },
     },
     blender: {
       label: "Blender",
+      summary: "Mixes its inputs in fixed parts into one product.",
       aliases: ["blender", "mixer", "in-line blender", "recipe"],
       basis: { kind: "precedent", source: "Process-industry term for in-line ratio blending" },
     },
     bulkDrain: {
       label: "Bulk drain",
+      summary: "Takes any fluid without limit, up to an optional rate.",
       aliases: ["bulk drain", "drain", "fluid sink", "bulk sink"],
       basis: { kind: "precedent", source: "Plain English for where bulk material leaves" },
     },
     filler: {
       label: "Filler",
+      summary: "Fills each entity with an amount drawn from its fluid inputs.",
       aliases: ["filler", "filling station", "bagging", "fill container", "bulk to entity"],
       basis: { kind: "precedent", source: "Packaging-line term for a filling machine" },
     },
     discharger: {
       label: "Discharger",
+      summary: "Empties each entity's amount into its fluid outputs.",
       aliases: ["discharger", "discharge station", "empty container", "entity to bulk"],
       basis: { kind: "precedent", source: "Bulk-handling term (bulk bag discharger)" },
     },

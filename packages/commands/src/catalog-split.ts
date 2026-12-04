@@ -1,4 +1,10 @@
-import { ModelObject, OBJECT_KINDS, type ObjectKind, resolveObjectKind } from "@torvel/contracts";
+import {
+  ModelObject,
+  OBJECT_KIND_LABELS,
+  OBJECT_KINDS,
+  type ObjectKind,
+  resolveObjectKind,
+} from "@torvel/contracts";
 import { z } from "zod";
 import type { Command } from "./command.ts";
 
@@ -46,30 +52,54 @@ export function opSummaries(command: Command): { op: string; summary: string }[]
   return opsOf(command).map(({ op, summary }) => ({ op, summary }));
 }
 
-const KIND_LOOKUP = 'Each kind\'s fields: catalog.list {"kind":"<kind>"}.';
+const KIND_LOOKUP =
+  'Its kinds, one line each: catalog.list {"name":"model.apply","op":"add_object"}; one kind\'s fields: add "kind".';
 
-/** Writes the model object union as its kind names; every other schema as it is. */
-const cutObjectKinds = (ctx: { zodSchema: unknown; jsonSchema: Record<string, unknown> }) => {
-  if (ctx.zodSchema !== ModelObject) return;
-  for (const key of Object.keys(ctx.jsonSchema)) delete ctx.jsonSchema[key];
-  Object.assign(ctx.jsonSchema, {
-    type: "object",
-    required: ["kind"],
-    properties: { kind: { type: "string", enum: [...OBJECT_KINDS] } },
-    description: `A model object. ${KIND_LOOKUP}`,
-  });
-};
+/**
+ * Unions of model objects, written as a bare `{kind}` with where to look the kinds up. Nothing
+ * of a kind reaches an entry: not its fields, not even its name, so a new family leaves every
+ * entry that takes an object byte for byte the same.
+ */
+const KIND_UNIONS = new WeakSet<object>([ModelObject]);
 
-/** A schema as one entry writes it: shared parts once, object kinds by name. */
-export const splitJson = (schema: z.ZodType, io: "input" | "output") =>
-  withoutUnusedDefs(
-    z.toJSONSchema(schema, {
-      io,
-      unrepresentable: "any",
-      reused: "ref",
-      override: cutObjectKinds,
-    }) as Record<string, unknown>,
-  );
+/** Registers another union of model objects to be cut like ModelObject (tests grow one). */
+export function cutToKinds<T extends z.ZodType>(union: T): T {
+  KIND_UNIONS.add(union);
+  return union;
+}
+
+/** A schema as one entry writes it, and whether a model object was cut out of it. */
+function split(schema: z.ZodType, io: "input" | "output") {
+  let objects = false;
+  const json = z.toJSONSchema(schema, {
+    io,
+    unrepresentable: "any",
+    reused: "ref",
+    override: (ctx) => {
+      if (!KIND_UNIONS.has(ctx.zodSchema)) return;
+      objects = true;
+      for (const key of Object.keys(ctx.jsonSchema)) delete ctx.jsonSchema[key];
+      Object.assign(ctx.jsonSchema, {
+        type: "object",
+        required: ["kind"],
+        properties: { kind: { type: "string" } },
+        description: `A model object. ${KIND_LOOKUP}`,
+      });
+    },
+  }) as Record<string, unknown>;
+  return { json: withoutUnusedDefs(json), objects };
+}
+
+/** A schema as one entry writes it: shared parts once, model objects as a bare kind. */
+export const splitJson = (schema: z.ZodType, io: "input" | "output") => split(schema, io).json;
+
+/** Every object kind with its display label and what it does, one line each. */
+const kindLines = () =>
+  OBJECT_KINDS.map((kind) => ({
+    kind,
+    label: OBJECT_KIND_LABELS[kind].label,
+    summary: OBJECT_KIND_LABELS[kind].summary,
+  }));
 
 /**
  * Drops the `$defs` nothing points to. The parts shared inside the object kinds are collected
@@ -119,11 +149,19 @@ export function withOpNames(command: Command): z.ZodType {
   return Object.keys(cut).length === 0 ? command.input : command.input.extend(cut);
 }
 
-/** One op's schema, or null when the command has no op of that name. */
+/**
+ * One op's schema, or null when the command has no op of that name. An op that takes a model
+ * object also lists the kinds, one line each.
+ */
 export function opSchema(command: Command, op: string) {
   const entry = opsOf(command).find((o) => o.op === op);
   if (!entry) return null;
-  return { summary: entry.summary, inputSchema: splitJson(entry.schema, "input") };
+  const { json, objects } = split(entry.schema, "input");
+  return {
+    summary: entry.summary,
+    inputSchema: json,
+    ...(objects && { kinds: kindLines() }),
+  };
 }
 
 /** One model object kind's schema (display labels and aliases accepted), or null. */

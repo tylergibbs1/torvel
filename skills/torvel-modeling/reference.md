@@ -179,14 +179,18 @@ In a session of its own (no Torvel window connected) there is nothing to draw, s
 
 ## Reading one edit op's or object kind's fields
 
-`catalog_list {"name":"model_apply"}` names the ops, one line each, and model objects by kind only, so it stays small however many kinds there are. Add `"op"` for one op's fields, or ask for `{"kind": ...}` (a display label works too) for one object kind's.
+`catalog_list {"name":"model_apply"}` names the ops, one line each. Add `"op"` for one op's fields; an op that takes an object (`add_object`) also lists every object kind, one line each, and adding `"kind"` (a display label works too) gives that kind's fields. Neither entry grows with the number of kinds beyond one line per kind. `{"kind": ...}` alone works as well.
 
 ```json
 {
   "example": "op-and-kind-fields",
   "calls": [
     { "tool": "catalog_list", "arguments": { "name": "model_apply", "op": "set_markup" } },
-    { "tool": "catalog_list", "arguments": { "kind": "Fleet Transport" } }
+    { "tool": "catalog_list", "arguments": { "name": "model_apply", "op": "add_object" } },
+    {
+      "tool": "catalog_list",
+      "arguments": { "name": "model_apply", "op": "add_object", "kind": "Fleet Transport" }
+    }
   ],
   "check": [
     { "path": "kind", "equals": "fleetTransport" },

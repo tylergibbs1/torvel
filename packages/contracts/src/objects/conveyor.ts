@@ -128,6 +128,7 @@ export const CONVEYOR_FAMILY = objectFamily({
   labels: {
     conveyor: {
       label: "Conveyor",
+      summary: "A belt of a length and speed; items keep their spacing and may accumulate.",
       aliases: ["conveyor", "belt", "conveyor belt"],
       basis: {
         kind: "precedent",
@@ -137,6 +138,7 @@ export const CONVEYOR_FAMILY = objectFamily({
     },
     transfer: {
       label: "Transfer",
+      summary: "A junction where belts meet: merges inputs and diverts items between belts.",
       aliases: ["transfer", "turntable", "transfer unit", "right angle transfer"],
       basis: {
         kind: "precedent",
