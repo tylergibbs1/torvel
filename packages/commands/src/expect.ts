@@ -23,6 +23,7 @@ const namesOf = (project: Project): Names =>
   new Map<string, string>([
     ...project.model.objects.map((o): [string, string] => [o.id, o.name]),
     ...project.model.entityTypes.map((t): [string, string] => [t.id, t.name]),
+    ...(project.model.statistics ?? []).map((s): [string, string] => [s.id, s.name]),
   ]);
 
 function label(ref: MetricRef, names: Names): string {
@@ -33,6 +34,8 @@ function label(ref: MetricRef, names: Names): string {
       return `${names.get(ref.objectId) ?? ref.objectId} ${ref.metric}`;
     case "entityType":
       return `${names.get(ref.entityTypeId) ?? ref.entityTypeId} ${ref.metric}`;
+    case "statistic":
+      return `${names.get(ref.statisticId) ?? ref.statisticId} ${ref.metric}`;
   }
 }
 

@@ -1,6 +1,7 @@
 import type { ViewCaptureRequest, ViewCaptureResult } from "@torvel/commands/wire";
 import type { RunHistory } from "@torvel/contracts";
 import type { AgentClient } from "./agent-clients.ts";
+import type { AnalysisAccess } from "./analysis.ts";
 import type { DynamicsAccess } from "./dynamics.ts";
 import { FrameHistoryRecorder } from "./history/frame-recorder.ts";
 import { HistoryFeed, type HistoryView, type HistoryWindow } from "./history/history-feed.ts";
@@ -183,6 +184,8 @@ export interface WorkspaceSource {
   readonly viewerRules: ViewerRules | null;
   /** Floor plans kept in the project's assets; null offline, with no project folder. */
   readonly floorPlans: FloorPlans | null;
+  /** Stored runs, their datasets and the project's dashboards; null offline, with no runs. */
+  readonly analysis: AnalysisAccess | null;
 }
 
 /** Floor-plan files (images and PDFs) in the saved project's `assets/underlays/`. */
@@ -578,6 +581,8 @@ export function createMockSource(): WorkspaceSource {
     viewer: null,
     viewerRules: null,
     floorPlans: null,
+    // The offline sample makes no batch runs, so there is nothing for a dashboard to draw.
+    analysis: null,
   };
 }
 

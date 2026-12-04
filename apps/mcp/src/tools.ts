@@ -156,8 +156,16 @@ export function toolInputSchema(
   for (const [field, value] of Object.entries(entry.agentDefaults)) {
     if (properties[field]) properties[field] = { ...properties[field], default: value };
   }
-  const compact = elideDeepSchemas({ ...schema, properties, type: "object" }, entry.name);
-  const listed = toolset === "core" ? coreInputSchema(compact as ToolSchema, entry.name) : compact;
+  const full = { ...schema, properties, type: "object" } as ToolSchema;
+  if (toolset !== "core")
+    return renameDescriptions(elideDeepSchemas(full, entry.name), rename) as ToolSchema;
+  // Registries collapse before the budget applies, so a registry that grows cannot push a schema
+  // over it; many-variant unions collapse after, as they always have.
+  const registries = coreInputSchema(full, entry.name, Number.POSITIVE_INFINITY);
+  const listed = coreInputSchema(
+    elideDeepSchemas(registries, entry.name) as ToolSchema,
+    entry.name,
+  );
   return renameDescriptions(listed, rename) as ToolSchema;
 }
 

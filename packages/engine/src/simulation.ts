@@ -59,6 +59,7 @@ import { ScheduleRuntime } from "./nodes/schedule.ts";
 import { MAX_UNITS } from "./nodes/unit-capacity.ts";
 import { type Pcg32, substream } from "./rng.ts";
 import { BucketSeries } from "./stats.ts";
+import { ObserverRecorder, SimProbes } from "./stats-observers.ts";
 import { SystemStats } from "./system-stats.ts";
 import { TraceRecorder } from "./trace-recorder.ts";
 import { WaitList } from "./wait-list.ts";
@@ -243,6 +244,8 @@ class SimulationImpl
   private observed: { wip: BucketSeries; nodes: BucketSeries[] } | null = null;
   private readonly recorder: HistoryRecorder | null;
   private readonly motionRecorder: MotionRecorder | null;
+  /** Datasets and user statistics; null when the model defines none. */
+  private readonly observers: ObserverRecorder | null;
   private readonly maxPerInstant: number;
   private instant = -1;
   private instantCount = 0;
@@ -306,8 +309,18 @@ class SimulationImpl
             model.nodes.map((n) => n.id),
             options.motion,
           );
+    this.observers =
+      model.observers === undefined
+        ? null
+        : new ObserverRecorder(
+            model.observers,
+            this.nodes,
+            new SimProbes(this.nodes, this.pools, this.system),
+            substream(options.seed, "observers", "none"),
+          );
     for (const s of this.schedules) s.start();
     for (const n of this.nodes) n.start();
+    this.observers?.start(0);
   }
 
   private wire(): void {
@@ -430,6 +443,10 @@ class SimulationImpl
     this.motionRecorder?.moved(objectId, unit, from, to, this.now, this.now + ticks);
   }
 
+  accepted(objectId: ObjectId, e: Entity): void {
+    this.observers?.entered(objectId, e, this.now);
+  }
+
   walked(pool: ObjectId, from: string, to: string, ticks: number): void {
     this.motionRecorder?.walked(pool, from, to, this.now, this.now + ticks);
   }
@@ -463,6 +480,7 @@ class SimulationImpl
       this.eventCount++;
       ev.fire();
       this.waits.moved(ev.owner);
+      this.observers?.observe(this.now);
       if (ev.owner.historySlot !== NOT_RECORDED) this.recorder?.flag(ev.owner.historySlot);
       return true;
     }
@@ -500,7 +518,12 @@ class SimulationImpl
       this.recorder?.countersReset();
       for (const n of this.nodes) n.resetStats(this.warmup);
       for (const p of this.pools) p.resetStats(this.warmup);
+      // Samples before the warm-up ends read the counters before they restart.
+      this.observers?.advance(this.warmup);
+      this.observers?.reset(this.warmup);
+      this.observers?.observe(this.warmup);
     }
+    if (t > this.now) this.observers?.advance(t);
     this.now = t;
   }
 
@@ -809,6 +832,12 @@ class SimulationImpl
           }),
       ...(this.observed === null ? {} : { series: this.observedSeries(this.observed) }),
       ...(this.options.observe?.tallies === true ? { tallies: this.tallies() } : {}),
+      ...(this.observers === null
+        ? {}
+        : {
+            datasets: this.observers.datasetResults(now),
+            statistics: this.observers.statisticResults(now),
+          }),
     };
   }
 

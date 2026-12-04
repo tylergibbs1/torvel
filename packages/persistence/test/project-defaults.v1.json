@@ -114,6 +114,10 @@
   ".model.schedules.exceptions": [],
   ".model.assumptions": [],
   ".model.tables.rows": [],
+  ".model.datasets.sample": {
+    "kind": "change"
+  },
+  ".model.datasets.maxPoints": 500,
   ".scenarios": [],
   ".scenarios.patches": [],
   ".runSettings.warmup": {
@@ -128,5 +132,7 @@
   ".runSettings.trace": {
     "kind": "off"
   },
-  ".viewerParameters.range.integer": false
+  ".viewerParameters.range.integer": false,
+  ".dashboards.items.width": 1,
+  ".dashboards.items.chart/histogram.bins": 20
 }

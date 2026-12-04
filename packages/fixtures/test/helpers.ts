@@ -94,6 +94,21 @@ export function expectDeterministic(
     if (te.meanCycleSeconds !== undefined)
       close(m.cycleTime?.mean, te.meanCycleSeconds, `${id}.cycle`);
   }
+  for (const [id, de] of Object.entries(e.datasets ?? {})) {
+    const d = result.datasets?.[id as keyof typeof result.datasets];
+    expect(d, `dataset ${id}`).toBeDefined();
+    expect(d?.timesSeconds, `${id}.times`).toEqual(de.timesSeconds);
+    expect(d?.values, `${id}.values`).toEqual(de.values);
+    expect(d?.final, `${id}.final`).toBe(de.final);
+  }
+  for (const [id, se] of Object.entries(e.statistics ?? {})) {
+    const s = result.statistics?.[id as keyof typeof result.statistics];
+    expect(s?.kind, `statistic ${id}`).toBe(se.kind);
+    expect(s?.unit, `${id}.unit`).toBe(se.unit);
+    for (const [k, v] of Object.entries(se)) {
+      if (typeof v === "number") close(s?.[k as keyof typeof s] as number, v, `${id}.${k}`);
+    }
+  }
   if (e.trace) {
     expect(trace?.complete, "trace complete").toBe(true);
     const kinds = new Set(e.trace.kinds);

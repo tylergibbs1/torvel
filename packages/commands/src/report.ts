@@ -10,13 +10,8 @@ import {
 } from "@torvel/contracts";
 import { compile, formatDistribution } from "@torvel/model";
 import type { ProjectFiles } from "@torvel/persistence";
+import { CHART_CSS, dashboardHtml, esc, headlineKpis } from "./report-charts.ts";
 import type { RunRecord } from "./results.ts";
-
-const esc = (s: string) =>
-  s.replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c,
-  );
 
 const num = (n: number) => (Number.isInteger(n) ? String(n) : n.toPrecision(5));
 
@@ -119,9 +114,30 @@ function page(title: string, body: string): string {
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>${esc(title)}</title>
-<style>body{font:14px/1.5 system-ui,sans-serif;max-width:1100px;margin:2rem auto;padding:0 1rem;color:#1a1a1a}table{border-collapse:collapse;width:100%;margin:.5rem 0 1.5rem}th,td{border:1px solid #ddd;padding:4px 8px;text-align:left;vertical-align:top}th{background:#f5f5f5}code{font-family:ui-monospace,monospace}</style>
+<style>body{font:14px/1.5 system-ui,sans-serif;max-width:1100px;margin:2rem auto;padding:0 1rem;color:#1a1a1a}table{border-collapse:collapse;width:100%;margin:.5rem 0 1.5rem}th,td{border:1px solid #ddd;padding:4px 8px;text-align:left;vertical-align:top}th{background:#f5f5f5}code{font-family:ui-monospace,monospace}${CHART_CSS}</style>
 </head><body>${body}</body></html>
 `;
+}
+
+/** Each user statistic of the run: its kind, metrics as mean ± 95% half-width, and definition. */
+function statisticsSection(run: RunRecord, project: Project): string {
+  const defined = project.model.statistics ?? [];
+  const ids = [...new Set(run.replications.flatMap((r) => Object.keys(r.statistics ?? {})))].sort();
+  if (ids.length === 0) return "";
+  const rows = ids.map((id) => {
+    const s = defined.find((x) => x.id === id);
+    const metrics = Object.entries(run.summary.metrics)
+      .filter(([k]) => k.startsWith(`statistic.${id}.`))
+      .map(([k, e]) => `${k.slice(k.lastIndexOf(".") + 1)} ${formatEstimate(e)}`);
+    const definition =
+      s === undefined
+        ? "(no longer in the model)"
+        : s.kind === "tally"
+          ? `${s.value} per entity accepted by ${s.at}${s.when ? ` when ${s.when}` : ""}`
+          : `${s.value}, time-weighted`;
+    return [s?.name ?? id, s?.kind ?? "", definition, metrics.join("; ")];
+  });
+  return `<h2>User statistics</h2>${table(["Statistic", "Kind", "Definition", "Mean ± 95% CI half-width"], rows)}`;
 }
 
 /** Self-contained HTML report (no scripts, no remote resources) for one simulation run. */
@@ -138,6 +154,9 @@ export function runReportHtml(run: RunRecord, files: ProjectFiles, generatedAt: 
     `${project.name} — run ${run.runId}`,
     `<h1>${esc(project.name)}: scenario ${esc(m.scenario)}</h1>
 <p>Run <code>${esc(run.runId)}</code>, status ${esc(m.status)}, ${run.summary.replications} replication(s).</p>
+<h2>Key results</h2>${headlineKpis(run, project.model)}
+${(project.dashboards ?? []).map((d) => dashboardHtml(run, project.model, d)).join("\n")}
+${statisticsSection(run, project)}
 ${inputsSection(project)}
 <h2>Run configuration</h2>${table(
       ["Setting", "Value"],
@@ -150,6 +169,14 @@ ${inputsSection(project)}
         ["RNG", m.rngAlgorithm],
         ["Tick", `${m.tickMs} ms`],
         ["Model hash", m.modelHash],
+        [
+          "Patches in force",
+          m.patches === undefined
+            ? "not recorded (run made before runs kept their patches)"
+            : m.patches
+                .map((p) => `${p.objectId}.${p.path.join(".")} = ${JSON.stringify(p.value)}`)
+                .join("; ") || "none (baseline)",
+        ],
         ["Project schema", String(m.projectSchemaVersion)],
       ],
     )}

@@ -1,4 +1,5 @@
 import type { RunHistory, ValidationIssue } from "@torvel/contracts";
+import type { AnalysisAccess } from "../analysis.ts";
 import type { DynamicsAccess } from "../dynamics.ts";
 import { HistoryFeed, type HistoryView, type HistoryWindow } from "../history/history-feed.ts";
 import { issueText, type ModelNames, modelNames, NO_NAMES } from "../human-text.ts";
@@ -48,6 +49,7 @@ import type { ViewerAccess, ViewerRules } from "../viewer.ts";
 import { diffRows } from "./activity.ts";
 import { type Advance, type AdvanceEvent, nextAdvance, sent, WAITING } from "./advance-machine.ts";
 import { ServerAgentAccess } from "./agent-access.ts";
+import { serverAnalysis } from "./analysis-access.ts";
 import { type ConnectionState, type ServerClient, ServerError } from "./client.ts";
 import { Latest } from "./emitter.ts";
 import {
@@ -183,6 +185,7 @@ export class ServerWorkspaceSource implements WorkspaceSource {
   private readonly results = new Latest<ExperimentResults | null>(null);
   readonly agents: ServerAgentAccess;
   readonly collaboration: Collaboration;
+  readonly analysis: AnalysisAccess;
   /** The experiment each published result came from, so its report can be rendered. */
   private readonly experimentIds = new WeakMap<ExperimentResults, string>();
   readonly reports: Reports = {
@@ -299,6 +302,14 @@ export class ServerWorkspaceSource implements WorkspaceSource {
 
   constructor(client: ServerClient, options: ServerSourceOptions = {}) {
     this.client = client;
+    this.analysis = serverAnalysis(client, {
+      write: (fn) => this.write(fn),
+      revision: () => this.serverRevision,
+      refresh: async () => {
+        await this.refresh();
+      },
+      revert: (revision) => this.revertTransaction(revision),
+    });
     this.scheduleFrame = options.scheduleFrame ?? animationFrames;
     this.sample = options.sample ?? "production-line";
     this.connectTimeoutMs = options.connectTimeoutMs ?? 10_000;

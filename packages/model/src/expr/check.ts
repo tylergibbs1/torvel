@@ -16,6 +16,60 @@ export interface ExprScope {
   /** Attribute types by name; null in fields that have no entity (an interarrival time). */
   readonly attributes: ReadonlyMap<string, AttributeType> | null;
   readonly tables: ReadonlyMap<string, Table>;
+  /**
+   * Objects the state functions may read, flow objects or pools, in observer fields (datasets and
+   * statistics); absent elsewhere, where the running model cannot be read.
+   */
+  readonly state?: ReadonlyMap<string, "node" | "pool">;
+  /** Observer fields only observe: random draws are refused. */
+  readonly noDraws?: boolean;
+}
+
+/** State functions and whether they name an object: `contents("q_pack")`, `wip()`. */
+const STATE_FUNCTIONS = {
+  wip: { text: "wip()", object: false, result: "number" },
+  completed: { text: "completed()", object: false, result: "number" },
+  arrivals: { text: "arrivals()", object: false, result: "number" },
+  contents: { text: 'contents("object")', object: true, result: "number" },
+  entered: { text: 'entered("object")', object: true, result: "number" },
+  exited: { text: 'exited("object")', object: true, result: "number" },
+  state: { text: 'state("object")', object: true, result: "string" },
+} as const satisfies Record<string, { text: string; object: boolean; result: "number" | "string" }>;
+export type StateFunction = keyof typeof STATE_FUNCTIONS;
+export const isStateFunction = (fn: string): fn is StateFunction => fn in STATE_FUNCTIONS;
+
+const DRAWS = new Set([
+  "random",
+  "uniform",
+  "triangular",
+  "exponential",
+  "normal",
+  "lognormal",
+  "erlang",
+]);
+
+/** The object a state function names, checked against the scope. */
+export function stateTarget(
+  e: Extract<Expr, { kind: "call" }>,
+  scope: ExprScope,
+): { id: string; kind: "node" | "pool" } | null {
+  const fn = e.fn as StateFunction;
+  const sig = STATE_FUNCTIONS[fn];
+  const at = e.span.start;
+  if (scope.state === undefined) throw new ExpressionError({ code: "noState", fn }, at);
+  if (e.args.length !== (sig.object ? 1 : 0))
+    throw new ExpressionError({ code: "arity", signature: sig.text, got: e.args.length }, at);
+  if (!sig.object) return null;
+  const id = stringLiteral(e.args[0], fn, "object id", at);
+  const kind = scope.state.get(id);
+  if (kind === undefined)
+    throw new ExpressionError(
+      { code: "unknownObject", name: id, near: closest(id, [...scope.state.keys()]) },
+      e.args[0]?.span.start ?? at,
+    );
+  if (kind === "pool" && (fn === "entered" || fn === "exited"))
+    throw new ExpressionError({ code: "notFlowObject", fn, name: id }, at);
+  return { id, kind };
 }
 
 /** The scope of a model's entity fields: every attribute any entity type declares. */
@@ -83,8 +137,22 @@ const FUNCTIONS: Readonly<Record<string, Signature>> = {
 };
 const LOOKUP = 'lookup("table", "key column", key, "value column"[, default])';
 
-/** Every function the language knows, for completion and the grammar doc's check. */
-export const FUNCTION_NAMES: readonly string[] = [...Object.keys(FUNCTIONS), "lookup"];
+/** Every function the language knows, wherever it may be called. */
+export const FUNCTION_NAMES: readonly string[] = [
+  ...Object.keys(FUNCTIONS),
+  "lookup",
+  ...Object.keys(STATE_FUNCTIONS),
+];
+
+/**
+ * The functions a field with `scope` may call, for completion: the state functions only where
+ * the scope reads the running model (datasets and statistics), since everywhere else rejects them.
+ */
+export function functionNames(scope: ExprScope): readonly string[] {
+  return scope.state === undefined
+    ? FUNCTION_NAMES.filter((n) => !isStateFunction(n))
+    : FUNCTION_NAMES;
+}
 
 function stringLiteral(e: Expr | undefined, fn: string, what: string, at: number): string {
   if (e?.kind !== "string")
@@ -201,6 +269,12 @@ function typeOf(e: Expr, scope: ExprScope): ExprType {
           );
         return valueType;
       }
+      if (isStateFunction(e.fn)) {
+        stateTarget(e, scope);
+        return STATE_FUNCTIONS[e.fn].result;
+      }
+      if (scope.noDraws === true && DRAWS.has(e.fn))
+        throw new ExpressionError({ code: "drawInObserver", fn: e.fn }, at);
       const sig = FUNCTIONS[e.fn];
       if (sig === undefined)
         throw new ExpressionError(

@@ -1,4 +1,13 @@
-import { canonicalJson, Layout, Project, Table, ViewerParameter } from "@torvel/contracts";
+import {
+  canonicalJson,
+  Dashboard,
+  Dataset,
+  Layout,
+  Project,
+  Statistic,
+  Table,
+  ViewerParameter,
+} from "@torvel/contracts";
 import { loadSample } from "@torvel/fixtures";
 import { describe, expect, it } from "vitest";
 import { DIFF_COLLECTIONS } from "../src/diff.ts";
@@ -173,7 +182,19 @@ describe("transactions", () => {
     const sample = loadSample("production-line");
     const project = {
       ...sample.project,
-      model: { ...sample.project.model, tables: [RATES] },
+      model: {
+        ...sample.project.model,
+        tables: [RATES],
+        datasets: [Dataset.parse({ id: "queue", name: "Queue", expr: 'contents("q_raw")' })],
+        statistics: [Statistic.parse({ kind: "level", id: "wip", name: "WIP", value: "wip()" })],
+      },
+      dashboards: [
+        Dashboard.parse({
+          id: "main",
+          name: "Main",
+          items: [{ id: "queue", chart: { kind: "timePlot", datasets: ["queue"] } }],
+        }),
+      ],
       viewerParameters: [
         ViewerParameter.parse({
           id: "operators",

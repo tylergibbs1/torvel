@@ -156,6 +156,7 @@ export abstract class FlowNode implements Dispatchable, Observed, Resident {
     if (this.admits(from, e)) {
       WaitList.admitted(e);
       this.accept(e);
+      this.ctx.accepted(this.id, e);
       // An entity that cannot go on (a Seize short of units) may have just stopped this object.
       this.ctx.stalled(this);
       return true;
@@ -240,6 +241,16 @@ export abstract class FlowNode implements Dispatchable, Observed, Resident {
 
   get occupancyNow(): number {
     return this.occupancy.current;
+  }
+
+  /** Entities that entered in the observation window so far (datasets read it). */
+  get enteredCount(): number {
+    return this.entered;
+  }
+
+  /** Entities that left in the observation window so far. */
+  get exitedCount(): number {
+    return this.exited;
   }
 
   /** Work queued at this object, as seen by shortest-queue routing. */

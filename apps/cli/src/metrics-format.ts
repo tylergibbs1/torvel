@@ -18,6 +18,7 @@ const DISPLAY: Record<MetricQuantity, { unit: string; scale: number; decimals: n
   rate: { unit: "/h", scale: 1, decimals: 2 },
   duration: { unit: "s", scale: 1, decimals: 1 },
   ratio: { unit: "%", scale: 100, decimals: 1 },
+  value: { unit: "", scale: 1, decimals: 3 },
 };
 
 interface Cells {
@@ -86,7 +87,9 @@ function grouped<T>(
         ? "System"
         : ref.scope === "object"
           ? `${ref.objectId} (${labelOf(objectKinds[ref.objectId])})`
-          : `Entity type ${ref.entityTypeId}`;
+          : ref.scope === "entityType"
+            ? `Entity type ${ref.entityTypeId}`
+            : `Statistic ${ref.statisticId}`;
     groups.set(title, [...(groups.get(title) ?? []), row(ref, value)]);
   }
   return [...groups].map(([title, rows]) => ({ title, rows }));

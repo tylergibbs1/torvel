@@ -87,6 +87,11 @@ export interface SimContext {
     to: readonly [number, number, number],
     ticks: number,
   ): void;
+  /**
+   * `objectId` accepted `e` from upstream (`FlowNode.receive`, the one path every offer takes),
+   * after it took it. Feeds user tallies; never affects the simulation.
+   */
+  accepted(objectId: ObjectId, e: Entity): void;
   /** A unit of `pool` walks from `from` to `to` for `ticks` from now (motion recording). */
   walked(pool: ObjectId, from: string, to: string, ticks: number): void;
   /**

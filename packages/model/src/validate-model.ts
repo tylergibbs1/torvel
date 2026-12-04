@@ -12,6 +12,7 @@ import { expressionIssues, tableIssues } from "./expr/validate.ts";
 import { floorUse } from "./floor-use.ts";
 import { cycles, type FlowGraph, flowGraph, reachableFrom } from "./graph.ts";
 import { error, warning } from "./issues.ts";
+import { observerIssues } from "./observers.ts";
 import { floorBox, resolveTravels, type Travels } from "./space/index.ts";
 import { durationTicks, maxTicks } from "./ticks.ts";
 import { divertOutputs } from "./validate/conveyor.ts";
@@ -44,6 +45,7 @@ export function validateModel(model: Model, layout?: Layout): ValidationIssue[] 
     ...scheduleIssues(model),
     ...tableIssues(model),
     ...expressionIssues(model),
+    ...observerIssues(model),
     ...FAMILY_CHECKS.flatMap((check) => check(model, { graph, layout })),
     ...(layout ? overlapIssues(model, layout) : []),
   ];

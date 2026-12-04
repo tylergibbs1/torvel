@@ -46,6 +46,10 @@ export type ExpressionIssue =
     }
   | { readonly code: "literalArg"; readonly fn: string; readonly what: string }
   | { readonly code: "unknownTable"; readonly name: string; readonly near: string | null }
+  | { readonly code: "noState"; readonly fn: string }
+  | { readonly code: "drawInObserver"; readonly fn: string }
+  | { readonly code: "unknownObject"; readonly name: string; readonly near: string | null }
+  | { readonly code: "notFlowObject"; readonly fn: string; readonly name: string }
   | {
       readonly code: "unknownColumn";
       readonly table: string;
@@ -107,6 +111,12 @@ const ENGLISH: Wording = {
   fieldType: (i) => `This field takes ${either(i.expected)}, not ${TYPE_WORD[i.got]}`,
   literalArg: (i) => `${i.fn} needs the ${i.what} written as text in quotes`,
   unknownTable: (i) => `No table "${i.name}"${near(i.near)}`,
+  noState: (i) => `${i.fn}() reads the running model; only datasets and statistics can`,
+  drawInObserver: (i) =>
+    `${i.fn}() draws a random number; datasets and statistics only observe, so they cannot`,
+  unknownObject: (i) => `No object "${i.name}"${near(i.near)}`,
+  notFlowObject: (i) =>
+    `${i.fn}() counts entities passing an object; "${i.name}" is a resource pool`,
   unknownColumn: (i) => `Table "${i.table}" has no column "${i.column}"${near(i.near)}`,
   guardShape: () =>
     "A statechart condition is comparisons joined by and, such as infected > 0 and neighbors(Sick) >= 2",
