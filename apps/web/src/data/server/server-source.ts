@@ -44,7 +44,7 @@ import type {
 } from "../types.ts";
 import { objectId } from "../types.ts";
 import { validateDocument } from "../validate.ts";
-import type { ViewerAccess } from "../viewer.ts";
+import type { ViewerAccess, ViewerRules } from "../viewer.ts";
 import { diffRows } from "./activity.ts";
 import { type Advance, type AdvanceEvent, nextAdvance, sent, WAITING } from "./advance-machine.ts";
 import { ServerAgentAccess } from "./agent-access.ts";
@@ -230,15 +230,7 @@ export class ServerWorkspaceSource implements WorkspaceSource {
         await this.refresh();
         return { revision: out.revision, issues: out.issues };
       }),
-    revert: (revision) =>
-      this.write(async () => {
-        const out = await this.client.call("history.revert", {
-          revision,
-          expectedRevision: this.serverRevision,
-        });
-        await this.refresh();
-        return out.revision;
-      }),
+    revert: (revision) => this.revertTransaction(revision),
     run: () => this.client.call("hybrid.run", { track: true }),
   };
 
@@ -262,6 +254,41 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     },
     exportScenario: async (input) => (await this.client.call("viewer.export_scenario", input)).path,
   };
+
+  readonly viewerRules: ViewerRules = {
+    project: async () => (await this.client.call("project.get", {})).project,
+    allow: (parameter) =>
+      this.write(async () => {
+        const out = await this.client.call("viewer.allow", {
+          parameter,
+          expectedRevision: this.serverRevision,
+        });
+        await this.refresh();
+        return out.revision;
+      }),
+    disallow: (id) =>
+      this.write(async () => {
+        const out = await this.client.call("viewer.disallow", {
+          id,
+          expectedRevision: this.serverRevision,
+        });
+        await this.refresh();
+        return out.revision;
+      }),
+    revert: (revision) => this.revertTransaction(revision),
+  };
+
+  /** Reverts one server transaction made outside the document; the revision the revert made. */
+  private revertTransaction(revision: number): Promise<number> {
+    return this.write(async () => {
+      const out = await this.client.call("history.revert", {
+        revision,
+        expectedRevision: this.serverRevision,
+      });
+      await this.refresh();
+      return out.revision;
+    });
+  }
 
   private readonly frames = new RunFrameStream();
   private readonly logs = new Latest<readonly LogEntry[]>([]);

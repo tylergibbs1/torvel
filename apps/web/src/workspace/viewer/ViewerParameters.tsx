@@ -1,17 +1,21 @@
 import type { ViewerParameterState } from "@torvel/contracts";
 import { Button, Field, Icon, NumberInput, Pressable, Section, useToast } from "@torvel/ui";
 import { t } from "../../locales/t.ts";
+import { type RunPhaseKind, useRunPhase } from "../../state/run-phase.ts";
 import { useUi } from "../../state/ui-store.ts";
+import { runCopy } from "../run-copy.ts";
 import { resetViewer, setViewerValue, useViewer, viewerStore } from "./viewer-store.ts";
 
 /**
  * In a project opened read-only, the parameters the project lets a viewer change: live inputs
  * among the disabled ones. With `objectId`, only that block's; without, all of them, with Reset
- * and Export as Scenario. Changes apply to runs at once and never to the saved project.
+ * and Export as Scenario. A change applies to the next run, never to one already going, and
+ * never to the saved project; each row says what the current or last run used when it differs.
  */
 export function ViewerParameters({ objectId }: { objectId?: string }) {
   const scenario = useUi((s) => s.scenario);
-  const load = useViewer(scenario);
+  const phase = useRunPhase().kind;
+  const load = useViewer(scenario, phase);
   const whole = objectId === undefined;
 
   if (load.kind === "loading") {
@@ -45,7 +49,7 @@ export function ViewerParameters({ objectId }: { objectId?: string }) {
       {rows.length === 0 ? (
         <p className="text-12 text-faint">{t("viewer.params.none")}</p>
       ) : (
-        rows.map((p) => <ParameterRow key={p.id} scenario={scenario} parameter={p} />)
+        rows.map((p) => <ParameterRow key={p.id} scenario={scenario} phase={phase} parameter={p} />)
       )}
       {whole && rows.length > 0 && (
         <div className="flex gap-2 pt-1">
@@ -73,9 +77,11 @@ export function ViewerParameters({ objectId }: { objectId?: string }) {
 
 function ParameterRow({
   scenario,
+  phase,
   parameter: p,
 }: {
   scenario: string;
+  phase: RunPhaseKind;
   parameter: ViewerParameterState;
 }) {
   const toast = useToast();
@@ -83,15 +89,11 @@ function ParameterRow({
     const refused = await setViewerValue(scenario, p.id, value);
     if (refused !== null) toast({ title: t("viewer.params.refused"), description: refused });
   };
-  const range = t(p.range.integer ? "viewer.params.rangeWhole" : "viewer.params.range", {
-    min: p.range.min,
-    max: p.range.max,
-  });
   return (
     <Field
       label={p.label}
       data-handle={`viewer:param:${p.id}`}
-      derived={p.changed ? t("viewer.params.saved", { value: p.saved ?? "—" }) : range}
+      derived={runCopy(phase).parameter(p)}
       {...(p.changed
         ? {
             action: (

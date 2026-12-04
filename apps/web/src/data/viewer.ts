@@ -1,4 +1,5 @@
-import type { ViewerState } from "@torvel/contracts";
+import type { Project, ViewerParameter, ViewerState } from "@torvel/contracts";
+import type { z } from "zod";
 
 /**
  * A viewer's what-if changes to the parameters the project lets a viewer change (the server's
@@ -17,4 +18,21 @@ export interface ViewerAccess {
     readonly name: string;
     readonly path: string;
   }): Promise<string>;
+}
+
+/** A viewer parameter as the GUI writes it: plain strings where the parsed one has branded ids. */
+export type ViewerParameterInput = z.input<typeof ViewerParameter>;
+
+/**
+ * The owner's side: which parameters a viewer may change (viewer.allow and viewer.disallow on
+ * the project open for editing). Each change is one server transaction that undo reverts.
+ */
+export interface ViewerRules {
+  /** The server's project as it stands: its viewer parameters and the objects they name. */
+  project(): Promise<Project>;
+  /** Adds or replaces one; returns the revision it made. Refused when a bound breaks the model. */
+  allow(parameter: ViewerParameterInput): Promise<number>;
+  disallow(id: string): Promise<number>;
+  /** Reverts one of those transactions; returns the revision the revert made. */
+  revert(revision: number): Promise<number>;
 }

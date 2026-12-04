@@ -42,6 +42,7 @@ function stateOf(session: Session, scenario: ScenarioRef): z.output<typeof Viewe
     throw new TorvelError("not_found", `No scenario "${scenario}". scenario.list shows them.`);
   }
   const values = session.viewer.current.get(scenario);
+  const ran = session.viewer.latestRun(scenario);
   return {
     access: doc.access,
     scenario,
@@ -60,6 +61,7 @@ function stateOf(session: Session, scenario: ScenarioRef): z.output<typeof Viewe
           saved,
           value: set ?? saved,
           changed: set !== undefined,
+          lastRun: ran === null ? null : (ran.get(p.id) ?? saved),
         };
       }),
   };

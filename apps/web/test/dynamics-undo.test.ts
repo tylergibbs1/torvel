@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { sampleDocument, sampleProject } from "../src/data/mock/sample-line.ts";
 import { createModelStore } from "../src/state/model-store.ts";
-import { applyDynamics } from "../src/workspace/dynamics/store.ts";
-import { recordDynamicsStep, redoStep, undoStep } from "../src/workspace/dynamics/undo.ts";
+import { applyDynamics, recordDynamicsStep } from "../src/workspace/dynamics/store.ts";
+import { redoStep, undoStep } from "../src/workspace/server-undo.ts";
 
 /** A server whose dynamics document is just the set of edits in force. */
 const server = vi.hoisted(() => {

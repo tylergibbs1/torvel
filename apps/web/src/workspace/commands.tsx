@@ -15,7 +15,6 @@ import { useViewLayout } from "../state/view-layout.ts";
 import { footprintCommands } from "./canvas/footprint-commands.ts";
 import { showsShortcutHud, spatialCommands } from "./canvas/spatial-commands.ts";
 import { useSpatial } from "./canvas/spatial-store.ts";
-import { redoStep, undoStep } from "./dynamics/undo.ts";
 import { type CommandId, KEYMAPS } from "./keymap.ts";
 import { spaceCommands } from "./layout/space/commands.ts";
 import { useShownLevel } from "./layout/space/levels.ts";
@@ -31,6 +30,7 @@ import {
   startSaveAs,
 } from "./project-actions.ts";
 import { saveProject } from "./save.ts";
+import { redoStep, undoStep } from "./server-undo.ts";
 import { timelineCommands } from "./timeline/commands.ts";
 import { useTimeline } from "./timeline/timeline-store.ts";
 
