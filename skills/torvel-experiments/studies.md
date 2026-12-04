@@ -14,11 +14,13 @@ A factor is `{id, objectId, path, domain}` with `domain` one of `{kind: "continu
 | Which parameter values reproduce what we observed?    | `calibrate` (`targets: [{metric, observed}]`)                                      | approximate posterior per factor with 95% credible interval and an identifiability flag        |
 | How many replications do I need?                      | `precision` (`target: {kind: "relative" or "absolute", value}`)                    | the replications at which every metric's interval met the target                               |
 
-## Worked example: the leanest staffing that keeps output at 8 parts an hour
+## Worked example: the leanest staffing that keeps output at 7.5 parts an hour
 
-Torvel's tests run this example. The sample production line makes about 8.2 parts an hour when assembly has two stations and two operators. Fewer of either drops output to about 6. More operators or stations than two each only sit idle. So the busiest operators that still give 8 an hour should be exactly two operators on two assembly stations. Maximising operator utilisation under a throughput floor finds it.
+Torvel's tests run this example. The sample production line makes about 7.9 parts an hour when assembly has two stations and two operators. Fewer of either drops output to about 6. More operators or stations than two each only sit idle. So the busiest operators that still give 7.5 an hour should be exactly two. Maximising operator utilisation under a throughput floor finds it.
 
-Expected: the selected point is 2 operators and 2 stations. The point with 3 stations and 2 operators behaves identically (the third station has no operator), so it is listed as a duplicate rather than selected.
+Expected: the selected point has 2 operators. With 2 operators a third assembly station has no one to run it, so 2 and 3 stations behave identically on every seed; one is selected and the other is listed under `duplicates`.
+
+An earlier version of this example used a floor of 8, from a 5-replication run that showed 8.2. With 10 to 30 replications the same points make 7.9, so no point met 8 and the study said so. Five replications are not enough to judge a floor that close.
 
 ```json
 {
@@ -62,7 +64,7 @@ Expected: the selected point is 2 operators and 2 stations. The point with 3 sta
               {
                 "metric": { "scope": "system", "metric": "throughputPerHour" },
                 "op": ">=",
-                "threshold": 8
+                "threshold": 7.5
               }
             ],
             "maxPoints": 40,
@@ -76,8 +78,7 @@ Expected: the selected point is 2 operators and 2 stations. The point with 3 sta
   "check": [
     { "path": "study.method", "equals": "optimize" },
     { "path": "study.analysis.selection.outcome", "equals": "selected" },
-    { "path": "study.analysis.selection.selectedValues.operators", "equals": 2 },
-    { "path": "study.analysis.selection.selectedValues.assembly", "equals": 2 }
+    { "path": "study.analysis.selection.selectedValues.operators", "equals": 2 }
   ]
 }
 ```
@@ -85,7 +86,8 @@ Expected: the selected point is 2 operators and 2 stations. The point with 3 sta
 ### Reading it
 
 - Quote `study.statement`: it names the selected point, its utilisation with a 95% interval, the guarantee (probability of correct selection at least 0.95 when the best beats the rest by at least the indifference zone, 0.02 here) and the budget.
-- The throughput constraint reads "inconclusive" at 95%: about 8.2 an hour against a floor of 8 is too close to call with 10 replications. Say so; if the floor matters, run a `precision` study on that point or raise the replications.
+- The statement says whether the selected point meets the throughput floor at 95% confidence. When it reads "inconclusive", say so; if the floor matters, run a `precision` study on that point or raise the replications.
+- The statement also says how many replications the search used per point: it raises them when re-evaluated points change rank by more than chance, which means noise was deciding the ranking (`searchReplications` caps it).
 - It is the best of the points evaluated, not a proven optimum; here the space has only 12 points and the search saw 10 of them.
 
 ## Worked example: how many replications pin throughput to within 2%?

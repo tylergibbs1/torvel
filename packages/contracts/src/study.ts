@@ -154,6 +154,12 @@ export const StudyMethod = z.discriminatedUnion("kind", [
       maxPoints: z.number().int().min(10).max(1000).default(200),
       /** Candidates per CMA-ES generation; default 4 + floor(3 ln d). */
       populationSize: z.number().int().min(4).max(100).optional(),
+      /**
+       * Most replications per point the search may average when noise starts deciding its ranking
+       * (uncertainty handling after Hansen et al. 2009). It starts at the study's `replications`;
+       * default 4 × replications, at most 200. Set it to `replications` to keep them fixed.
+       */
+      searchReplications: z.number().int().min(1).max(200).optional(),
       /** Ranking and selection among the best points found (Kim and Nelson's KN procedure). */
       selection: z
         .object({
@@ -223,6 +229,14 @@ export function studyPoints(method: StudyMethod, factors: readonly Factor[]): nu
     case "precision":
       return method.candidates.length + 1;
   }
+}
+
+/** Most replications per point an optimization search may adapt up to. */
+export function searchCeiling(
+  method: { readonly searchReplications?: number | undefined },
+  replications: number,
+): number {
+  return method.searchReplications ?? Math.min(200, 4 * replications);
 }
 
 export const StudyDefinition = z
@@ -296,7 +310,20 @@ export const StudyDefinition = z
         message: `the ${m.kind} design has ${points} points, above the limit of ${MAX_EXPERIMENT_CANDIDATES}; use fewer factors, samples or levels`,
       });
     }
-    const perPoint = m.kind === "precision" ? m.maxReplications : d.replications;
+    if (m.kind === "optimize" && searchCeiling(m, d.replications) < d.replications) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["method", "searchReplications"],
+        message: "searchReplications must be at least the study's replications",
+      });
+    }
+    // A re-evaluated point runs twice its depth, so an adaptive search costs at most 2 × ceiling.
+    const perPoint =
+      m.kind === "precision"
+        ? m.maxReplications
+        : m.kind === "optimize"
+          ? 2 * searchCeiling(m, d.replications)
+          : d.replications;
     const extra = m.kind === "optimize" ? m.selection.finalists * m.selection.maxReplications : 0;
     if (points * perPoint + extra > MAX_EXPERIMENT_RUNS) {
       ctx.addIssue({
@@ -448,6 +475,9 @@ const OptimizeAnalysis = z
         generations: z.number().int().nonnegative(),
         populationSize: z.number().int().positive(),
         evaluated: z.number().int().nonnegative(),
+        /** Most replications per point the uncertainty handling reached, and its ceiling. */
+        deepest: z.number().int().positive(),
+        ceiling: z.number().int().positive(),
       })
       .strict(),
     /** Best feasible-first point after each generation, by its sample mean. */

@@ -3,6 +3,7 @@ import {
   metricKey,
   type ScenarioRef,
   type StudyAnalysisOf,
+  searchCeiling,
 } from "@torvel/contracts";
 import { checkConstraint } from "../feasibility.ts";
 import { estimate } from "../stats/estimate.ts";
@@ -12,6 +13,7 @@ import { coordinateKinds } from "./design.ts";
 import { knSelect } from "./kn.ts";
 import { REFERENCES } from "./references.ts";
 import { rngFor } from "./rng.ts";
+import { createUncertaintyHandler } from "./uncertainty.ts";
 
 /** First-stage replications KN reuses from the search (at least the study's replications). */
 const KN_FIRST_STAGE = 10;
@@ -49,6 +51,11 @@ function excess(c: Constraint, mean: number): number {
     : 0;
 }
 
+/** Above any objective value: infeasible scores sort after every feasible one. */
+const INFEASIBLE = 1e15;
+const scalar = (s: Score) =>
+  s.violation > 0 ? INFEASIBLE + Math.min(s.violation, INFEASIBLE) : s.objective;
+
 const better = (a: Score, b: Score) =>
   a.violation !== b.violation ? a.violation - b.violation : a.objective - b.objective;
 
@@ -67,12 +74,45 @@ export async function optimize(ctx: StudyContext<"optimize">): Promise<MethodOut
   const lambda = cma.populationSize;
   const evaluated: number[] = [];
   const history: StudyAnalysisOf<"optimize">["history"] = [];
+  const uh = createUncertaintyHandler({
+    rng: rngFor(designSeed, "uncertainty"),
+    initial: replications,
+    max: searchCeiling(method, replications),
+  });
   let asked = 0;
+  let deepest = replications;
   while (asked + lambda <= method.maxPoints && !ctx.runner.cancelled) {
     const points = cma.ask();
     asked += lambda;
-    const arms = await runPoints(ctx, points);
+    const depth = uh.replications;
+    deepest = Math.max(deepest, depth);
+    const arms = await runPoints(ctx, points, depth);
     if (ctx.runner.cancelled) break;
+    // Re-evaluate a few points on the next `depth` seeds and adapt the depth to how far their
+    // ranks moved (Hansen et al. 2009). Ranking then uses every replication each point has.
+    const picked = uh.pickReevaluated(arms.length);
+    const first = arms.map((a) => scalar(score(ctx, a)));
+    const again = picked.map((i) => arms[i] as number);
+    await ctx.runner.run(again, depth, 2 * depth);
+    if (ctx.runner.cancelled) break;
+    const objectiveKey = metricKey(method.objective.metric);
+    const fresh = again.map((a) => {
+      const xs = ctx.runner.column(a, objectiveKey, 2 * depth).slice(depth);
+      const done = xs.filter((v): v is number => v !== null);
+      const m =
+        done.length === 0
+          ? Number.POSITIVE_INFINITY
+          : done.reduce((x, y) => x + y, 0) / done.length;
+      return method.objective.direction === "minimize" ? m : -m;
+    });
+    uh.update(
+      first,
+      picked,
+      fresh.map((f, k) => {
+        const s = score(ctx, again[k] as number);
+        return s.violation > 0 ? INFEASIBLE + s.violation : f;
+      }),
+    );
     const scores = arms.map((a) => score(ctx, a));
     const order = scores
       .map((_, i) => i)
@@ -186,12 +226,20 @@ export async function optimize(ctx: StudyContext<"optimize">): Promise<MethodOut
         generations: cma.generation,
         populationSize: lambda,
         evaluated: new Set(evaluated).size,
+        deepest,
+        ceiling: searchCeiling(method, replications),
       },
       history,
       selection,
     },
-    statement: statement(ctx, selection, cma.generation, lambda, new Set(evaluated).size),
-    references: [REFERENCES.cmaes, REFERENCES.margin, REFERENCES.kn, REFERENCES.crn],
+    statement: statement(ctx, selection, cma.generation, lambda, new Set(evaluated).size, deepest),
+    references: [
+      REFERENCES.cmaes,
+      REFERENCES.margin,
+      REFERENCES.uncertainty,
+      REFERENCES.kn,
+      REFERENCES.crn,
+    ],
   };
 }
 
@@ -201,10 +249,15 @@ function statement(
   generations: number,
   lambda: number,
   points: number,
+  deepest: number,
 ): string {
   const { method, replications } = ctx.definition;
   const key = metricKey(method.objective.metric);
-  const search = `CMA-ES with margin searched ${points} distinct points (${generations} generations of ${lambda}) × ${replications} replications to ${method.objective.direction} ${key}.`;
+  const reps =
+    deepest > replications
+      ? `${replications} to ${deepest} replications per point (raised when re-evaluated points changed rank by more than chance, so noise was deciding the ranking)`
+      : `${replications} replications per point`;
+  const search = `CMA-ES with margin searched ${points} distinct points (${generations} generations of ${lambda}) with ${reps} to ${method.objective.direction} ${key}.`;
   if (s.outcome === "no-feasible")
     return `${search} No evaluated point met every constraint by its mean, so nothing was selected. Relax a constraint, widen the factor ranges or raise maxPoints.`;
   const armIndex = (id: string) => ctx.runner.arms.findIndex((a) => a.id === id);

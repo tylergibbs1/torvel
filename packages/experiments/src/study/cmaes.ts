@@ -18,8 +18,9 @@ import type { CoordinateKind, UnitRng } from "./types.ts";
  * - Noise: on its own it does not converge reliably on noisy objectives. Measured on a sphere
  *   (d = 3, optimum 0.4, additive noise sd 0.1, 3000 evaluations, seeds 1..5): the worst
  *   coordinate of the final mean ended 0.105–0.221 from the optimum at the default λ = 7 (σ
- *   collapses early) and 0.065–0.093 at λ = 32. Callers average replications per point and pick
- *   the winner among finalists with a ranking-and-selection procedure (kn.ts).
+ *   collapses early) and 0.065–0.093 at λ = 32. The study search adapts replications per point to
+ *   the noise (uncertainty.ts; measured in test/study-cmaes-noisy.test.ts) and picks the winner
+ *   among finalists with a ranking-and-selection procedure (kn.ts).
  */
 export interface CmaEs {
   /** λ points in [0, 1]^d; discrete coordinates are cell centres. */

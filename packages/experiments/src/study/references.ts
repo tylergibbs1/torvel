@@ -10,6 +10,8 @@ export const REFERENCES = {
   jansen: "Jansen (1999), Comput. Phys. Commun., doi:10.1016/s0010-4655(98)00154-4",
   cmaes: "Hansen & Ostermeier (2001), Evol. Comput., doi:10.1162/106365601750190398",
   margin: "Hamano, Saito, Nomura & Shirakawa (2022), GECCO, doi:10.1145/3512290.3528827",
+  uncertainty:
+    "Hansen, Niederberger, Guzzella & Koumoutsakos (2009), IEEE Trans. Evol. Comput., doi:10.1109/tevc.2008.924423",
   kn: "Kim & Nelson (2001), ACM TOMACS, doi:10.1145/502109.502111",
   abcPmc: "Beaumont, Cornuet, Marin & Robert (2009), Biometrika, doi:10.1093/biomet/asp052",
   abcSmc: "Toni et al. (2009), J. R. Soc. Interface, doi:10.1098/rsif.2008.0172",

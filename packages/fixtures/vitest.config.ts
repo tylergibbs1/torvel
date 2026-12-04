@@ -18,6 +18,7 @@ export const HEAVY = [
   "../../packages/experiments/test/study-sensitivity.test.ts",
   // Optimize, calibrate, Monte Carlo and Morris studies against M/M/c answers: about 2 s.
   "../../packages/experiments/test/study-known.test.ts",
+  "../../packages/experiments/test/study-cmaes-noisy.test.ts",
 ];
 
 export default defineConfig({

@@ -24,11 +24,15 @@ export interface MethodOutcome {
 }
 
 /** Runs the unit-cube points (each `replications` replications) and returns their arms. */
-export async function runPoints(ctx: BaseContext, points: readonly UnitPoint[]): Promise<number[]> {
+export async function runPoints(
+  ctx: BaseContext,
+  points: readonly UnitPoint[],
+  depth = ctx.definition.replications,
+): Promise<number[]> {
   const arms = points.map((p) =>
     ctx.runner.armFor(ctx.definition.factors, decode(ctx.definition.factors, p)),
   );
-  await ctx.runner.run(arms, 0, ctx.definition.replications);
+  await ctx.runner.run(arms, 0, depth);
   return arms;
 }
 
