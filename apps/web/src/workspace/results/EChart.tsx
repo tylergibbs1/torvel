@@ -1,4 +1,4 @@
-import { BarChart, CustomChart, LineChart } from "echarts/charts";
+import { BarChart, CustomChart, LineChart, ScatterChart } from "echarts/charts";
 import {
   GridComponent,
   LegendComponent,
@@ -10,10 +10,17 @@ import * as echarts from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { useLayoutEffect, useRef } from "react";
 
+/** The series types charts may use: each is registered below, and nothing else draws. */
+const CHARTS = {
+  bar: BarChart,
+  line: LineChart,
+  custom: CustomChart,
+  scatter: ScatterChart,
+} as const;
+export const SERIES_TYPES = Object.keys(CHARTS);
+
 echarts.use([
-  BarChart,
-  LineChart,
-  CustomChart,
+  ...Object.values(CHARTS),
   GridComponent,
   TooltipComponent,
   LegendComponent,
