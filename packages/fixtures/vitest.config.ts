@@ -6,8 +6,15 @@ export const HEAVY = [
   "test/performance.test.ts",
   // Every edit on every sample object, each with a short run (tools/action-matrix).
   "../../tools/action-matrix/test/matrix.test.ts",
-  // Spawns a fresh CLI process (type-stripping its whole import graph) and reads it slowly.
+  // Start Node processes, each type-stripping its whole import graph: seconds under load.
+  // scripts/check-test-config.ts fails when a test that starts one is missing here.
   "../../apps/cli/test/pipe.test.ts",
+  "../../apps/cli/test/equivalence.test.ts",
+  "../../apps/cli/test/mcp-stdio.test.ts",
+  "../../apps/mcp/test/presence-e2e.test.ts",
+  "../../apps/desktop/test/server-process.test.ts",
+  "../../apps/desktop/test/quit-recovery.test.ts",
+  "../../packages/persistence/test/recovery-kill.test.ts",
   // Monte Carlo check of Holm's family-wise error rate: about a second of pure CPU.
   "../../packages/experiments/test/holm.test.ts",
   // Step-time budgets for thousands of walkers and vehicles.
