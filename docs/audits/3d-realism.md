@@ -55,9 +55,9 @@ Strengths: no assets, no licence work, any size, tints cleanly in the Graphite p
 - **Pipeline**: usd-core (Python) flatten payloads → Blender USD import → decimate to ≤20 k triangles at LOD0, ≤3 k at LOD1 → glTF export → `gltf-transform` (`dedup`, `weld`, `meshopt`, KTX2 ETC1S at 1K, UASTC for normals) → load with `GLTFLoader.setMeshoptDecoder` + `setKTX2Loader`. Budget: ≤600 KB per asset, ≤8 MB for the pack. UDIM forklifts need a re-bake to one atlas.
 - **Instancing and state on meshes**: one `InstancedMesh` per mesh primitive (or `BatchedMesh` with `addGeometry`/`addInstance`/`setColorAt` for mixed kinds). State tint multiplies the base colour through `setColorAt`; keep textures mostly neutral (grey metal, orange only as an accent) so Graphite state colours read. The outline pass works on any geometry.
 
-#### Proposed files (not downloaded; go-ahead needed)
+#### Approved and downloaded files
 
-Per asset: `simready_usd/sm_<asset>_01.usd`, `payloads/{base.usda, geometries.usd, materials.usda, instances.usda}`, `Textures/*`. Skip `.thumbs`, `source_assets`, physics.
+The maintainer approved these 23 assets. They were downloaded (380 files, 661.6 MB) at dataset revision `f62cf2a912bab5c01111dc44f18edb72e889340f` into a scratch folder outside the repo, each file checked against the dataset's sha256. Every asset's `.metadata/LICENSE.txt` is the same CC BY 4.0 text (18 657 bytes), and its packaging manifest says `CC-BY-4.0`; none was skipped. The forklift decal texture holds only safety pictograms and warnings, no brand mark, and the pack drops textures anyway. Per asset: `simready_usd/sm_<asset>_01.usd`, `payloads/{base.usda, geometries.usd, materials.usda, instances.usda}`, `Textures/*`. Skip `.thumbs`, `source_assets`, physics.
 
 | Asset                               | Files | MB    |
 | ----------------------------------- | ----- | ----- |
@@ -99,7 +99,34 @@ Disclosure: while listing, the research subagent fetched two small USD text file
 
 - **Parametric, always**: processors/cells, queues, conveyors (they must stretch to any length), docks, sources/sinks, paths, operators (or Kenney/Quaternius people later), entities.
 - **Mesh pack**: forklift, pallet jack, hand truck (transporters); pallets, racks, crates, cardboard boxes (entity and storage shapes); machine guards and safety gates (decor).
-- **Delivery**: an optional pack fetched on first use from a pinned release URL with a SHA-256 manifest, stored in the user data folder, with the parametric shape as the fallback. Not in the repo (keeps clones small and the licence surface out of the core), not a separate install.
+- **Delivery (first plan)**: an optional pack fetched on first use from a pinned release URL with a SHA-256 manifest, stored in the user data folder, with the parametric shape as the fallback.
+
+### Mesh pack as built
+
+**Delivery, revised.** The converted pack is 0.55 MB, not tens of MB, so it ships in the repo (`apps/web/src/workspace/three/assets/`) and is still fetched on first use: Vite emits each GLB as its own file and the 3D view requests one only when it draws it, so the 2D views never pay for it. A release-download path would add a host, a cache, an offline failure mode and a hash check to save half a megabyte of clone. Optional still holds: a build without the folder (or a failed fetch) draws the parametric shapes, which `apps/web/test/mesh-pack.test.ts` and the `nopack-*` screenshots check.
+
+**Pipeline** (`tools/mesh-pack/`; needs Python 3 and Blender 5.2+, nothing else, no new npm dependency):
+
+1. `python3 -I tools/mesh-pack/fetch.py <new-dir>` fetches the four shipped assets at the pinned revision, checks sha256, writes a manifest.
+2. `BLENDER=… pnpm gen:mesh-pack <dir>` runs `convert.py` inside Blender: it refuses an asset whose licence file is not CC BY 4.0, imports the USD with its payloads, merges every mesh, maps each material to a surface role ("shade" for rubber and bare metal or a dark texture, "body" otherwise), drops textures and UVs, welds, decimates to a per-use triangle budget, centres it with its base at y = 0 and writes a GLB.
+3. Not used: textures (the view draws clay, so a texture is never seen; KTX2 is moot), and meshopt compression. Meshopt halves the pack (0.30 MB instead of 0.70 MB measured on the same meshes) but its decoder compiles WebAssembly, which the app's Content-Security-Policy (server and Electron) does not allow. At this size, loosening the CSP is not worth it.
+4. Level of detail is by budget: entities are drawn by the thousand, so the tote is 239 triangles; the forklift, drawn by the dozen, keeps 10 000. At 6 000 the edge collapse destroyed the truck's body (the converter now uses 10 000; a Blender render of each GLB is the check).
+
+| Shipped GLB    | Source asset                | Triangles (from → to) | Size     | Drawn as                            |
+| -------------- | --------------------------- | --------------------- | -------- | ----------------------------------- |
+| `tote.glb`     | warehouse_klt_small_a01     | 2 464 → 239           | 14.4 KB  | every moving entity                 |
+| `carton.glb`   | box_cardboard_a01           | 554 → 60              | 2.5 KB   | load on a sink dock's pallet        |
+| `pallet.glb`   | pallet_block_a01            | 5 484 → 600           | 34.5 KB  | pallet on each source and sink dock |
+| `forklift.glb` | vehicle_forklift_orange_a01 | 306 347 → 9 998       | 503.6 KB | the vehicle on a walked path        |
+| **Total**      |                             |                       | 554.9 KB |                                     |
+
+Trial conversion of the other approved assets (meshopt on, budgets 600–6 000; not shipped, nothing draws them yet): pallet-jack 81 KB, pallet-jack-heavy 324 KB, hand-truck 64 KB, belt-conveyor 226 KB, belt-conveyor-short 225 KB, roller-conveyor 123 KB, pallet-rack 431 KB, pallet-rack-large 52 KB, shelf-rack 146 KB, steel-shelf 313 KB, packing-table 55 KB, machine-guard 28 KB, wire-guard 32 KB, safety-gate 241 KB, crate 139 KB, crate-stacking 108 KB, pallet 12 KB, pallet-plastic 159 KB (2.96 MB for all 22). Several stop far above budget (crates, racks, gate) because the collapse cannot merge many loose parts; they need a per-asset clean-up before shipping. The blue forklift was not converted: the same truck in another paint, which clay cannot show.
+
+**In the view.** Pack meshes are part shapes like the unit box (`machine-parts.ts`), so they batch, tint and outline through the same code. A part whose mesh has not loaded is skipped; no machine depends on one. Docks gain a loaded pallet; entities become totes (lit, instance-coloured); carriers become a pedestrian stacker with the load on its forks. State tint stays readable: loads take the dock's tint at the trim strength (0.55), pallets and truck trim stay untinted clay, and the outline pass treats them like any mesh.
+
+**Attribution.** `THIRD-PARTY-NOTICES.md` ("NVIDIA SimReady Assets — 3D models": source, revision, assets, CC BY 4.0, list of changes), one `provenance.json` entry per GLB (source, asset, revision, licence, how), a credit line in the 3D view while a pack mesh is on screen, and a line in the desktop About panel.
+
+**Measured** (same harness and GPU): line with paths 59.6 fps wide, 60.0 close-up. Stress, about 11 300 entities as totes: 56.9 fps (p95 16.8 ms) against 52.2 fps (p95 33.3 ms) for parametric boxes in a run straight after, both under host load average 22, so the stalls are the machine, not the meshes.
 
 ## 3. Performance
 
@@ -149,15 +176,15 @@ Rules: mutate instance buffers in `useFrame`, never `setState` per frame (R3F pi
 
 ## Phased plan
 
-| Phase | Work                                                                                               | Owner (area)      | Files                                                                                                                                   |
-| ----- | -------------------------------------------------------------------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | Land the motion log and command (spike commit 224db68) with docs in the MCP skill                  | engine + commands | `packages/engine/src/history/motion.ts`, `packages/contracts/src/motion*.ts`, `packages/commands/src/commands/simulation.ts`, `skills/` |
-| 2     | Land placement and parametric models (4c24725); split `Scene.tsx` entity code into `three/motion/` | web 3D            | `apps/web/src/workspace/three/{Scene.tsx,machine-parts.ts,motion/place.ts}`                                                             |
-| 3     | Engine exposure 1–4 above (queue rank, resource units, pause segments, conveyor mode)              | engine            | `packages/engine/src/nodes/*`, `history/motion.ts`, `MotionLog` schema                                                                  |
-| 4     | Walking operators and transporters from unit records; `entity.trace` command                       | web 3D + commands | `motion/place.ts`, new `motion/units.ts`                                                                                                |
-| 5     | Seek checkpoints and log spill for long runs                                                       | engine + commands | `packages/commands/src/playback.ts`, `history/motion.ts`                                                                                |
-| 6     | Optional mesh pack: conversion scripts, manifest, loader, fallback, notices                        | web 3D + tooling  | `scripts/gen-mesh-pack.ts`, `apps/web/src/workspace/three/assets/`, `provenance.json`, `THIRD-PARTY-NOTICES.md`                         |
-| 7     | Lighting/AO tiers by GPU status; `pnpm check:3d` seek-vs-play smoke                                | web 3D + desktop  | `apps/desktop`, `apps/web/src/workspace/three/PostFx.tsx`, `scripts/`                                                                   |
+| Phase | Work                                                                                                             | Owner (area)      | Files                                                                                                                                   |
+| ----- | ---------------------------------------------------------------------------------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | Land the motion log and command (spike commit 224db68) with docs in the MCP skill                                | engine + commands | `packages/engine/src/history/motion.ts`, `packages/contracts/src/motion*.ts`, `packages/commands/src/commands/simulation.ts`, `skills/` |
+| 2     | Land placement and parametric models (4c24725); split `Scene.tsx` entity code into `three/motion/`               | web 3D            | `apps/web/src/workspace/three/{Scene.tsx,machine-parts.ts,motion/place.ts}`                                                             |
+| 3     | Engine exposure 1–4 above (queue rank, resource units, pause segments, conveyor mode)                            | engine            | `packages/engine/src/nodes/*`, `history/motion.ts`, `MotionLog` schema                                                                  |
+| 4     | Walking operators and transporters from unit records; `entity.trace` command                                     | web 3D + commands | `motion/place.ts`, new `motion/units.ts`                                                                                                |
+| 5     | Seek checkpoints and log spill for long runs                                                                     | engine + commands | `packages/commands/src/playback.ts`, `history/motion.ts`                                                                                |
+| 6     | Mesh pack (first four meshes done in the spike); next: racks, pallet jacks and guards after a per-asset clean-up | web 3D + tooling  | `tools/mesh-pack/`, `apps/web/src/workspace/three/{mesh-pack.ts,assets/}`, `provenance.json`, `THIRD-PARTY-NOTICES.md`                  |
+| 7     | Lighting/AO tiers by GPU status; `pnpm check:3d` seek-vs-play smoke                                              | web 3D + desktop  | `apps/desktop`, `apps/web/src/workspace/three/PostFx.tsx`, `scripts/`                                                                   |
 
 ## Risks
 

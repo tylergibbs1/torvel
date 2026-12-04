@@ -15,6 +15,8 @@ export const en = {
   "a11y.uses": "{pool} serves {service}",
   "about.credits":
     "Simulation results are model outputs, not guarantees: validate the model against the real system before acting on them (DISCLAIMER.md). Report security problems privately (SECURITY.md).",
+  "about.meshCredits":
+    "3D models of totes, cartons, pallets and forklifts: NVIDIA SimReady Assets (huggingface.co/datasets/nvidia/simready-assets), CC BY 4.0, converted and modified (THIRD-PARTY-NOTICES.md).",
   "activity.acceptAll": "Accept all",
   "activity.clause": "{verb} {n} {noun}",
   "activity.commandCount": { one: "{count} command", other: "{count} commands" },
@@ -972,6 +974,7 @@ export const en = {
   "save.step.saveAs": "Save to folder…",
   "scenario.base": "no changes",
   "scenario.changes": { one: "{count} change", other: "{count} changes" },
+  "scene.meshCredits": "3D models: NVIDIA SimReady Assets, CC BY 4.0",
   "settings.agents": "Agent access",
   "settings.description": "Preferences for this computer. They are not saved in the project.",
   "settings.keymap": "Keyboard shortcuts",

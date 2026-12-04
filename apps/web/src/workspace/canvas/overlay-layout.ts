@@ -19,7 +19,8 @@ export type OverlayId =
   | "minimap"
   | "scale-bar"
   | "hud"
-  | "empty";
+  | "empty"
+  | "credits";
 
 export type OverlayCanvas = "process" | "plan" | "scene" | "split";
 
@@ -53,6 +54,7 @@ const RULES: Readonly<Record<OverlayId, SlotRule>> = {
   "scale-bar": { slot: "bottom-left", priority: 8 },
   empty: { slot: "centre", priority: 9 },
   hud: { slot: "bottom-left", priority: 10, minH: 120 },
+  credits: { slot: "bottom-right", priority: 11 },
 };
 
 /** The flowchart keeps its legend off the top row of blocks. */

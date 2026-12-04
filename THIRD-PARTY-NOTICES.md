@@ -62,6 +62,12 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+## NVIDIA SimReady Assets — 3D models
+
+The 3D view's tote, carton, pallet and forklift meshes (`apps/web/src/workspace/three/assets/`) are adapted from NVIDIA SimReady Assets, https://huggingface.co/datasets/nvidia/simready-assets, revision f62cf2a912bab5c01111dc44f18edb72e889340f (assets `warehouse_klt_small_a01`, `box_cardboard_a01`, `pallet_block_a01`, `vehicle_forklift_orange_a01`). © NVIDIA Corporation. Licensed under the Creative Commons Attribution 4.0 International licence (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/.
+
+Changes: converted from OpenUSD to glTF by `tools/mesh-pack/convert.py`; meshes merged, welded and decimated; textures, decals and UV coordinates removed; materials replaced by two surface roles; re-centred. NVIDIA does not endorse Torvel. The licence offers the material as-is, without warranties.
+
 ## Trademarks
 
 AnyLogic is a trademark of The AnyLogic Company. FlexSim is a trademark of FlexSim Software Products, Inc. Plant Simulation is a trademark of Siemens. Arena is a trademark of Rockwell Automation. Simio is a trademark of Simio LLC. AutoMod is a trademark of its owner. Eclipse is a trademark of the Eclipse Foundation. Torvel is not affiliated with, endorsed by or sponsored by any of them; the names appear only to describe familiarity or comparison.

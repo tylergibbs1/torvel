@@ -1,13 +1,15 @@
 import type { SurfaceRole } from "@torvel/ui";
 import type { Block } from "../../data/types.ts";
+import type { PackShape } from "./mesh-pack.ts";
 
 /**
  * Each machine kind as a list of primitive parts in footprint-local metres (x across the
  * footprint width, z across its depth, y up). Unit geometries (box 1 m, cylinder and sphere
  * of 1 m diameter) are scaled per part, so every part of every machine of a shape and role
- * can share one instanced mesh.
+ * can share one instanced mesh. Pack shapes are mesh-pack meshes at their real size (scale 1),
+ * drawn only once their mesh has loaded, so every machine must read whole without them.
  */
-export type Shape = "box" | "cylinder" | "sphere";
+export type Shape = "box" | "cylinder" | "sphere" | PackShape;
 
 export interface Part {
   readonly shape: Shape;
@@ -25,6 +27,15 @@ const box = (role: SurfaceRole, pos: Part["pos"], scale: Part["scale"], rotX?: n
   scale,
   ...(rotX ? { rotX } : {}),
 });
+/** A mesh-pack mesh at real size: its body in `role`, its dark trim in "conveyor". */
+const packed = (
+  name: "tote" | "carton" | "pallet",
+  role: SurfaceRole,
+  pos: Part["pos"],
+): Part[] => [
+  { shape: name, role, pos, scale: [1, 1, 1] },
+  { shape: `${name}.shade`, role: "conveyor", pos, scale: [1, 1, 1] },
+];
 const cyl = (role: SurfaceRole, pos: Part["pos"], scale: Part["scale"], rotX?: number): Part => ({
   shape: "cylinder",
   role,
@@ -129,7 +140,33 @@ function dock(w: number, d: number, source: boolean): Part[] {
     ...slats,
     box("conveyor", [-wallX * 0.98, 0.2, d / 2 - 0.35], [0.12, 0.3, 0.25]),
     box("conveyor", [-wallX * 0.98, 0.2, -d / 2 + 0.35], [0.12, 0.3, 0.25]),
+    ...dockLoad(wallX + inward * 0.72, w, d, source),
   ];
+}
+
+const DOCK_DECK = 0.305;
+const PALLET_HEIGHT = 0.12;
+
+/**
+ * A loaded pallet (1.0 × 1.2 m) by the door, from the mesh pack: two layers of totes for a
+ * source, two of cartons for a sink. Nothing on a dock too small to hold it.
+ */
+function dockLoad(x: number, w: number, d: number, source: boolean): Part[] {
+  if (w < 2 || d < 1.3) return [];
+  const top = DOCK_DECK + PALLET_HEIGHT;
+  const layers = [0, 1];
+  const loads = source
+    ? layers.flatMap((k) =>
+        [-0.3, -0.1, 0.1, 0.3].flatMap((dx) =>
+          [-0.45, -0.15, 0.15, 0.45].map((dz) =>
+            packed("tote", "machineShade", [x + dx, top + k * 0.145, dz]),
+          ),
+        ),
+      )
+    : layers.flatMap((k) =>
+        [-0.27, 0.27].map((dz) => packed("carton", "machineShade", [x, top + k * 0.506, dz])),
+      );
+  return [...packed("pallet", "conveyor", [x, DOCK_DECK, 0]), ...loads.flat()];
 }
 
 /** An accumulation table: rollers across the flow between side guides, on legs; top at 0.86 m. */

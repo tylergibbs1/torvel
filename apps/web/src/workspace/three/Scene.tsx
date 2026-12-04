@@ -5,13 +5,14 @@ import { colors, type SceneTheme } from "@torvel/ui";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { entityFloorPosition, pathPoints } from "../../data/geometry.ts";
 import { motionFeed } from "../../data/motion-feed.ts";
 import type { EntityPlacement, FloorLayout, ModelDocument } from "../../data/types.ts";
 import { latestSample, mixPoint, placeToken, playheadMs } from "../../state/frame-bus.ts";
+import { entityShapes } from "./entity-meshes.ts";
 import { floorToWorld } from "./framing.ts";
-import { clay, signalMaterial } from "./materials.ts";
+import { clay, signalMaterial, withTintGlow } from "./materials.ts";
+import { useMeshPack } from "./mesh-pack.ts";
 import { type Holder, holders, placeAt, poses } from "./motion/place.ts";
 import { pendingRings } from "./pending-outline.ts";
 
@@ -278,19 +279,9 @@ const MAX_MOVING = 32_768;
 /** Rebuild the motion index at most this often; newer stays are scanned until then. */
 const INDEX_REBUILD_MS = 1000;
 
-/** A small mobile robot, deck at SURFACE.carrier: carries a part along a walked aisle. */
-const CARRIER = (() => {
-  const g = new RoundedBoxGeometry(0.7, 0.3, 0.52, 2, 0.06);
-  g.translate(0, 0.17, 0);
-  return g;
-})();
-
-/** A plastic tote, bottom at y = 0: the part as it rides a belt or sits on a table. */
-const TOTE = (() => {
-  const g = new RoundedBoxGeometry(0.42, 0.24, 0.32, 2, 0.035);
-  g.translate(0, 0.12, 0);
-  return g;
-})();
+/** Pack meshes for moving entities (a tote) and the vehicles that carry them (a forklift). */
+const ENTITY_MESHES = ["forklift", "tote"] as const;
+const NO_MESHES = [] as const;
 
 /**
  * Where the run's motion log puts every entity at the playhead, kept between frames: the index
@@ -341,8 +332,17 @@ export function Entities({
 }) {
   const mesh = useRef<THREE.InstancedMesh>(null);
   const carriers = useRef<THREE.InstancedMesh>(null);
+  const carrierShades = useRef<THREE.InstancedMesh>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
-  const material = useMemo(() => signalMaterial(), []);
+  const pack = useMeshPack(flat ? NO_MESHES : ENTITY_MESHES);
+  const shapes = useMemo(() => entityShapes(pack), [pack]);
+  const material = useMemo(
+    () =>
+      shapes.entityLit
+        ? withTintGlow(new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0 }))
+        : signalMaterial(),
+    [shapes.entityLit],
+  );
   const conns = useMemo(() => new Map(doc.connections.map((c) => [c.id, c])), [doc.connections]);
   const tint = useMemo(
     () => ({
@@ -359,25 +359,31 @@ export function Entities({
     if (!m) return;
     const moving = flat ? null : placer(performance.now());
     const c = carriers.current;
+    const cs = carrierShades.current;
     if (c) c.count = 0;
+    if (cs) cs.count = 0;
     if (moving) {
       let carried = 0;
       for (let i = 0; i < moving.count; i++) {
         const [x, , z] = floorToWorld(doc.layout, { x: moving.x[i] ?? 0, y: moving.y[i] ?? 0 });
-        dummy.position.set(x, moving.z[i] ?? 0, z);
+        const onCarrier = moving.carried[i] === 1;
+        dummy.position.set(x, onCarrier ? shapes.deck : (moving.z[i] ?? 0), z);
         dummy.rotation.set(0, -(moving.yaw[i] ?? 0), 0);
         dummy.updateMatrix();
         m.setMatrixAt(i, dummy.matrix);
         m.setColorAt(i, tint.normal);
-        if (c && moving.carried[i] === 1) {
+        if (c && onCarrier) {
           dummy.position.y = 0;
           dummy.updateMatrix();
-          c.setMatrixAt(carried++, dummy.matrix);
+          c.setMatrixAt(carried, dummy.matrix);
+          cs?.setMatrixAt(carried, dummy.matrix);
+          carried++;
         }
       }
-      if (c) {
-        c.count = carried;
-        c.instanceMatrix.needsUpdate = true;
+      for (const k of [c, cs]) {
+        if (!k) continue;
+        k.count = carried;
+        k.instanceMatrix.needsUpdate = true;
       }
       m.count = moving.count;
       m.instanceMatrix.needsUpdate = true;
@@ -427,14 +433,28 @@ export function Entities({
         {flat ? (
           <cylinderGeometry args={[0.2, 0.2, 0.05, 20]} />
         ) : (
-          <primitive object={TOTE} attach="geometry" />
+          <primitive object={shapes.entity} attach="geometry" />
         )}
       </instancedMesh>
       {!flat && (
         <instancedMesh
+          key={shapes.carrierBody.uuid}
           ref={carriers}
-          args={[CARRIER, undefined, MAX_MOVING]}
+          args={[shapes.carrierBody, undefined, MAX_MOVING]}
           material={clay(theme, "machine")}
+          castShadow
+          receiveShadow
+          frustumCulled={false}
+          raycast={noRaycast}
+          count={0}
+        />
+      )}
+      {!flat && shapes.carrierShade && (
+        <instancedMesh
+          key={shapes.carrierShade.uuid}
+          ref={carrierShades}
+          args={[shapes.carrierShade, undefined, MAX_MOVING]}
+          material={clay(theme, "conveyor")}
           castShadow
           receiveShadow
           frustumCulled={false}

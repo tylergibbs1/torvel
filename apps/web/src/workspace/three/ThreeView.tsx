@@ -33,6 +33,7 @@ import { FrameDriver } from "./FrameDriver.tsx";
 import { detectTier, pixelRatio } from "./frame-policy.ts";
 import { worldToFloor } from "./framing.ts";
 import { type MachinePointer, Machines } from "./Machines.tsx";
+import { MeshCredits } from "./MeshCredits.tsx";
 import { PostFx } from "./PostFx.tsx";
 import { Entities, FloorBase, Paths, PendingOutlines, SceneLights } from "./Scene.tsx";
 import { LabelProjector, SceneLabelLayer, useLabelRig } from "./SceneLabels.tsx";
@@ -249,6 +250,7 @@ export function ThreeView() {
             {!split && <ColourLegend canvas="scene" doc={doc} />}
             {!split && <SceneDock interactive={policy.chrome === "shown"} />}
             {doc.order.length === 0 && <EmptyView canvas="scene" />}
+            <MeshCredits />
           </>
         }
       />

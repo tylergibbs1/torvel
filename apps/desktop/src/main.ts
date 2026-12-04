@@ -124,7 +124,9 @@ function launchServer(): Promise<ServerProcess> {
 async function start(): Promise<void> {
   // Packaged builds take the Dock icon from icon.icns; in dev Electron would show its own.
   if (isMac && isDev) app.dock?.setIcon(join(iconDir, "dock.png"));
-  app.setAboutPanelOptions(aboutPanel(app.getVersion(), labels["about.credits"]));
+  app.setAboutPanelOptions(
+    aboutPanel(app.getVersion(), `${labels["about.credits"]}\n\n${labels["about.meshCredits"]}`),
+  );
   server = await launchServer();
   void server.exited.then((code) => {
     if (quitting) return;
