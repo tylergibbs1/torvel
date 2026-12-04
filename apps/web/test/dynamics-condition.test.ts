@@ -12,7 +12,7 @@ const person: AgentType = {
 
 const message = (text: string, optional = false) => {
   const r = checkCondition(text, person, optional);
-  return r.ok ? null : r.error.message;
+  return r.ok ? null : r.message;
 };
 
 describe("condition field", () => {
@@ -29,5 +29,6 @@ describe("condition field", () => {
   it("lets a guard be empty but not a condition", () => {
     expect(message("", true)).toBeNull();
     expect(message("")).toBe("Enter a condition such as infected > 0");
+    expect(checkCondition("age > 1 and height > 2", person, false)).toMatchObject({ offset: 12 });
   });
 });

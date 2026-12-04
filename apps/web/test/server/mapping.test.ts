@@ -465,7 +465,7 @@ describe("editor document ⇄ project files", () => {
       ...doc,
       blocks: {
         ...doc.blocks,
-        [routerId]: { ...router, condition: { attribute: null, op: ">=", value: 2 } },
+        [routerId]: { ...router, condition: "" },
       },
     };
     const unset = documentToFiles(doc, base);
@@ -480,7 +480,7 @@ describe("editor document ⇄ project files", () => {
         assign: [{ attribute, value: { kind: "fixed", value: 3 } }],
       },
       { ...block(endId, "measureEnd"), starts: [startId as ObjectId] },
-      { ...router, condition: { attribute, op: ">=", value: 2 } },
+      { ...router, condition: `${attribute} >= 2 and size < 9` },
     ];
     const files = toFiles(
       { ...doc, blocks: { ...doc.blocks, ...Object.fromEntries(set.map((b) => [b.id, b])) } },
@@ -489,7 +489,7 @@ describe("editor document ⇄ project files", () => {
     const saved = files.project.model.objects.find((o) => o.id === (routerId as string));
     expect(saved?.kind === "router" && saved.rule).toMatchObject({
       kind: "condition",
-      cases: [{ when: `${attribute} >= 2`, to: proc }],
+      cases: [{ when: `${attribute} >= 2 and size < 9`, to: proc }],
       default: sink,
     });
     const back = filesToDocument(files);

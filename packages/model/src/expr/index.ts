@@ -4,9 +4,16 @@ export {
   type CheckOutcome,
   checkExpression,
   type ExprScope,
+  FUNCTION_NAMES,
   modelScope,
 } from "./check.ts";
-export { type Comparison, comparisonOf } from "./comparison.ts";
+export {
+  type ConditionComparison,
+  type ConditionQuantity,
+  formatGuard,
+  type GuardOutcome,
+  parseGuard,
+} from "./guard.ts";
 export type {
   ExpressionIssue,
   ExpressionIssueCode,

@@ -25,6 +25,9 @@
       "path": "../../packages/hybrid"
     },
     {
+      "path": "../../packages/sd"
+    },
+    {
       "path": "../../packages/fixtures"
     },
     {

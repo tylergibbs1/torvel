@@ -403,6 +403,9 @@ importers:
       '@torvel/model':
         specifier: workspace:*
         version: link:../../packages/model
+      '@torvel/sd':
+        specifier: workspace:*
+        version: link:../../packages/sd
       '@torvel/ui':
         specifier: workspace:*
         version: link:../../packages/ui

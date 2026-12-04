@@ -1,7 +1,7 @@
 import { Button, Field, Icon, ScrollArea, Section, Select } from "@torvel/ui";
 import type { DynamicsDocument, SdModel } from "../../data/dynamics.ts";
 import { t } from "../../locales/t.ts";
-import { NumberField, parseEquation, TextField, useApply } from "./fields.tsx";
+import { EquationField, NumberField, TextField, useApply } from "./fields.tsx";
 import { type SdKind, sameName, sdNodeId } from "./graph.ts";
 import { LookupsSection } from "./LookupsSection.tsx";
 import { renameSdVariable, setFlowEnds, updateVariable, type VariablePatch } from "./ops.ts";
@@ -68,19 +68,19 @@ function VariableForm({ doc, sd, found }: { doc: DynamicsDocument; sd: SdModel; 
         }
       />
       {kind === "stock" && "initial" in v && (
-        <TextField
+        <EquationField
           label={t("dynamics.field.initial")}
           value={String(v.initial)}
-          mono
-          onCommit={(x) => void save({ initial: parseEquation(x) })}
+          sd={sd}
+          onCommit={(initial) => void save({ initial })}
         />
       )}
       {(kind === "flow" || kind === "aux") && "equation" in v && (
-        <TextField
+        <EquationField
           label={t("dynamics.field.equation")}
           value={String(v.equation)}
-          mono
-          onCommit={(x) => void save({ equation: parseEquation(x) })}
+          sd={sd}
+          onCommit={(equation) => void save({ equation })}
         />
       )}
       {kind === "parameter" && "value" in v && typeof v.value === "number" && (

@@ -278,6 +278,16 @@ const KIT_STATES: readonly Scenario[] = [
   ]),
 ];
 
+const node = (id: string) => h(`canvas:node:${id}`);
+/** Selects the inspection router, routes it by condition and focuses the empty condition. */
+const ROUTE_BY_CONDITION: readonly Step[] = [
+  { do: "click", target: h("tree:route_inspect") },
+  { do: "waitFor", target: h("segment:condition") },
+  { do: "click", target: h("segment:condition") },
+  { do: "waitFor", target: h("props:router.condition") },
+  { do: "click", target: h("props:router.condition") },
+];
+
 /** Opens the Data group in the project tree and makes a new, empty table in the editor. */
 const NEW_TABLE: readonly Step[] = [
   { do: "click", target: h("tree:group:data") },
@@ -315,7 +325,6 @@ const app = (
 const RUN = h("toolbar:run.toggle");
 /** Run stays under the pointer whatever the run is doing. */
 const RUN_STAYS: readonly LayoutCheck[] = [{ kind: "sameLeft", target: RUN, group: "run-button" }];
-const node = (id: string) => h(`canvas:node:${id}`);
 const run = (ms = 1500): Step[] => [
   { do: "click", target: RUN },
   { do: "wait", ms },
@@ -398,6 +407,25 @@ const APP_STATES: readonly Scenario[] = [
   }),
   app("selected-router", "Properties: Select Output", "selected", {
     steps: [{ do: "click", target: node("route_inspect") }],
+  }),
+  app("expr-suggest", "Properties: Select Output", "focus", {
+    steps: [
+      ...ROUTE_BY_CONDITION,
+      { do: "type", text: "r" },
+      { do: "waitFor", target: '[role="listbox"]' },
+    ],
+  }),
+  app("expr-error", "Properties: Select Output", "error", {
+    steps: [...ROUTE_BY_CONDITION, { do: "type", text: "size > 1" }, { do: "key", key: "Enter" }],
+  }),
+  app("expr-timing", "Properties: Service", "focus", {
+    steps: [
+      { do: "click", target: node("proc_cutting") },
+      { do: "click", target: h("props:processor.duration") },
+      { do: "key", key: "End" },
+      { do: "type", text: " * r" },
+      { do: "waitFor", target: '[role="listbox"]' },
+    ],
   }),
   app("selected-sink", "Properties: Sink", "selected", {
     steps: [{ do: "click", target: node("sink_exit") }],

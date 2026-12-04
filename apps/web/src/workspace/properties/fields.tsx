@@ -1,3 +1,4 @@
+import { DISTRIBUTION_FUNCTIONS, type ExprScope } from "@torvel/model";
 import {
   cx,
   Icon,
@@ -8,9 +9,8 @@ import {
   PopoverTitle,
   Pressable,
   UnitSelect,
-  useFieldControl,
 } from "@torvel/ui";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   type Distribution,
   formatDistribution,
@@ -23,22 +23,16 @@ import {
   type Timing,
   timingMeanSeconds,
 } from "../../data/distribution.ts";
+import { checkText, scopeVocabulary, type Vocabulary } from "../../data/expression.ts";
 import type { Assumption, AssumptionStatus, Duration } from "../../data/types.ts";
 import { formatDuration } from "../../lib/format.ts";
 import { t } from "../../locales/t.ts";
-
-/** A parser message's first clause for the helper line; the whole message is its tooltip. */
-export function shortError(
-  message: string,
-): { message: string } | { message: string; detail: string } {
-  const cut = message.search(/\.\s/);
-  return cut < 0 ? { message } : { message: message.slice(0, cut), detail: message };
-}
+import { ExpressionInput } from "./ExpressionInput.tsx";
 
 /**
- * Expression entry as modellers type it — `triangular(2, 3, 5)` — with live parsing. An
- * invalid draft is kept with its reason in the row's helper line; it never reaches the model.
- * Enter or blur commits a valid draft, Esc restores the model value.
+ * Expression entry as modellers type it (`triangular(2, 3, 5)`) with live parsing and the
+ * distribution names offered as you type. An invalid draft is kept with its reason in the row's
+ * helper line; it never reaches the model. Enter or blur commits a valid draft, Esc restores.
  */
 export function DistributionField({
   value,
@@ -56,27 +50,44 @@ export function DistributionField({
       label={label}
       read={readDistribution}
       format={formatDistribution}
+      vocabulary={DISTRIBUTION_VOCABULARY}
     />
   );
 }
 
-/** A Delay or Service time: a distribution, or an expression computed for each entity. */
+const DISTRIBUTION_VOCABULARY: Vocabulary = {
+  words: DISTRIBUTION_FUNCTIONS.map((name) => ({ name, kind: "function" })),
+};
+
+/**
+ * A Delay or Service time: a distribution, or an expression computed for each entity, typed
+ * against the model (`scope`) with its attributes and tables offered as you type.
+ */
 export function TimingField({
   value,
   onChange,
   label,
+  scope,
 }: {
   value: Timing;
   onChange: (d: Timing) => void;
   label: string;
+  scope: ExprScope;
 }) {
+  const read = (text: string, unit: TimeUnit): ReadResult<Timing> => {
+    const r = readTiming(text, unit);
+    if (!r.ok || r.value.kind !== "expression") return r;
+    const typed = checkText(r.value.expr, scope, ["number", "duration"]);
+    return typed.ok ? r : { ok: false, error: { message: typed.message, at: typed.offset } };
+  };
   return (
     <TimeTextField
       value={value}
       onChange={onChange}
       label={label}
-      read={readTiming}
+      read={read}
       format={formatTiming}
+      vocabulary={scopeVocabulary(scope)}
     />
   );
 }
@@ -87,50 +98,34 @@ function TimeTextField<V extends Timing>({
   label,
   read,
   format,
+  vocabulary,
 }: {
   value: V;
   onChange: (d: V) => void;
   label: string;
   read: (text: string, unit: TimeUnit) => ReadResult<V>;
   format: (d: V) => string;
+  vocabulary: Vocabulary;
 }) {
-  const committed = format(value);
-  const [draft, setDraft] = useState<string | null>(null);
-  const text = draft ?? committed;
-  const parsed = read(text, value.unit);
-  const report = useFieldControl()?.report;
-
-  useEffect(() => {
-    if (!parsed.ok) {
-      report?.({ kind: "invalid", ...shortError(parsed.error.message) });
-      return;
-    }
-    const mean = timingMeanSeconds(parsed.value);
-    const derived =
-      mean === null ? t("field.computed") : t("field.mean", { value: formatDuration(mean) });
-    report?.({ kind: draft !== null && draft !== committed ? "draft" : "idle", derived });
-  });
-  useEffect(() => () => report?.({ kind: "idle" }), [report]);
-
-  const commit = () => {
-    if (draft === null || !parsed.ok) return;
-    onChange(parsed.value);
-    setDraft(null);
-  };
-
   return (
-    <Input
-      mono
-      aria-label={label}
-      aria-invalid={!parsed.ok}
-      spellCheck={false}
-      autoComplete="off"
-      value={text}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") commit();
-        if (e.key === "Escape") setDraft(null);
+    <ExpressionInput
+      label={label}
+      value={format(value)}
+      vocabulary={vocabulary}
+      read={(text) => {
+        const parsed = read(text, value.unit);
+        if (!parsed.ok)
+          return { ok: false, message: parsed.error.message, offset: parsed.error.at };
+        const mean = timingMeanSeconds(parsed.value);
+        return {
+          ok: true,
+          derived:
+            mean === null ? t("field.computed") : t("field.mean", { value: formatDuration(mean) }),
+        };
+      }}
+      onCommit={(text) => {
+        const parsed = read(text, value.unit);
+        if (parsed.ok) onChange(parsed.value);
       }}
       unitSelect={
         <UnitSelect

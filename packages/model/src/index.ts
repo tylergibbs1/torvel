@@ -7,18 +7,13 @@ export {
   exprMessage,
 } from "./expression-issues.ts";
 export {
-  type CompareOp,
-  type ConditionComparison,
-  type ConditionQuantity,
   completeExpression,
   DISTRIBUTION_FUNCTIONS,
   distributionMean,
   type ExprOptions,
   type ExprResult,
-  formatCondition,
   formatDistribution,
   formatDuration,
-  parseConditionExpr,
   parseDistributionExpr,
   parseDurationExpr,
 } from "./expressions.ts";

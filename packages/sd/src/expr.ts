@@ -1,7 +1,9 @@
 /**
  * Equation syntax: the expression language of XMILE 1.0 (OASIS, 2015, §3.3), the open
  * system dynamics interchange standard, so imported equations need no translation.
- * Names are case-insensitive and spaces equal underscores (XMILE §3.2.1).
+ * Names are case-insensitive and spaces equal underscores (XMILE §3.2.1). The spellings of
+ * Torvel's expression language (docs/expressions.md) read the same: `!=` is `<>` and `%` is MOD,
+ * so a condition written for a router works in an equation.
  */
 
 export type BinaryOp =
@@ -54,7 +56,7 @@ type Token =
 
 const NUMBER = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/;
 const NAME = /^[A-Za-z_\u0080-￿][A-Za-z0-9_$\u0080-￿]*/;
-const OPS = ["<=", ">=", "<>", "+", "-", "*", "/", "^", "(", ")", ",", "<", ">", "="];
+const OPS = ["<=", ">=", "<>", "!=", "+", "-", "*", "/", "%", "^", "(", ")", ",", "<", ">", "="];
 
 function tokenize(src: string): Token[] {
   const out: Token[] = [];
@@ -166,7 +168,7 @@ class Parser {
     return this.binaryLevel(() => this.equality(), { and: "and" });
   }
   private equality(): Expr {
-    return this.binaryLevel(() => this.relational(), { "=": "=", "<>": "<>" });
+    return this.binaryLevel(() => this.relational(), { "=": "=", "<>": "<>", "!=": "<>" });
   }
   private relational(): Expr {
     return this.binaryLevel(() => this.additive(), { "<": "<", "<=": "<=", ">": ">", ">=": ">=" });
@@ -175,7 +177,7 @@ class Parser {
     return this.binaryLevel(() => this.multiplicative(), { "+": "+", "-": "-" });
   }
   private multiplicative(): Expr {
-    return this.binaryLevel(() => this.unary(), { "*": "*", "/": "/", mod: "mod" });
+    return this.binaryLevel(() => this.unary(), { "*": "*", "/": "/", mod: "mod", "%": "mod" });
   }
   private unary(): Expr {
     if (this.isOp("-") || this.isOp("+")) {
