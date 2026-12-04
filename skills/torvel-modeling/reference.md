@@ -177,6 +177,24 @@ In a session of its own (no Torvel window connected) there is nothing to draw, s
 }
 ```
 
+## Reading one edit op's or object kind's fields
+
+`catalog_list {"name":"model_apply"}` names the ops, one line each, and model objects by kind only, so it stays small however many kinds there are. Add `"op"` for one op's fields, or ask for `{"kind": ...}` (a display label works too) for one object kind's.
+
+```json
+{
+  "example": "op-and-kind-fields",
+  "calls": [
+    { "tool": "catalog_list", "arguments": { "name": "model_apply", "op": "set_markup" } },
+    { "tool": "catalog_list", "arguments": { "kind": "Fleet Transport" } }
+  ],
+  "check": [
+    { "path": "kind", "equals": "fleetTransport" },
+    { "path": "inputSchema.properties.kind.const", "equals": "fleetTransport" }
+  ]
+}
+```
+
 ## Hold an operator across two steps
 
 A fitter sets a part up (1 min), then watches it run (0.5 min), and only then takes the next part. A Service would free the fitter after its own step, so the fitter is taken with a Seize and handed back with a Release after both delays. Parts arrive exactly every 2 minutes.

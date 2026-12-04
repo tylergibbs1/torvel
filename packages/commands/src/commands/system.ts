@@ -10,9 +10,10 @@ import { actorLabel } from "../actor.ts";
 import { PendingApproval } from "../approvals.ts";
 import { AuditCursor, AuditPage, summarizeInput } from "../audit.ts";
 import { CatalogEntry, CatalogSummary, catalogEntry, catalogSummary } from "../catalog.ts";
+import { kindSchema, opSchema, opSummaries } from "../catalog-split.ts";
 import { defineCommand } from "../command.ts";
 import { PermissionPolicyWire, policy, policyToWire, widens } from "../scope.ts";
-import { unknownCommandMessage } from "../suggest.ts";
+import { unknownCommandMessage, unknownKindMessage } from "../suggest.ts";
 import { ResponseFormat } from "./shared.ts";
 
 export const catalogList = defineCommand({
@@ -20,23 +21,47 @@ export const catalogList = defineCommand({
   title: "Command catalog",
   use: "Use to discover commands, or with name to read one command's full input and output schema.",
   description:
-    'Every command with its scope, effects and whether it can run right now. responseFormat "detailed" adds JSON Schemas for input and output, examples and GUI metadata (about 300 kB for all commands, so prefer name). With name, always the full entry for that command.',
+    "Every command with its scope, effects and whether it can run right now. responseFormat \"detailed\" adds JSON Schemas for input and output, examples and GUI metadata (about 300 kB for all commands, so prefer name). With name, the full entry for that command, with model objects and edits cut to their names: a command that takes a list of edits (model.apply, model.diff) lists its ops one line each, name with op gives one op's fields, and kind gives one model object kind's fields.",
   scope: "read",
   ui: { label: "Command Catalog", icon: "book" },
   input: {
     name: z.string().optional().describe('Only this command, e.g. "model.apply".'),
+    op: z
+      .string()
+      .optional()
+      .describe('With name: one op of its edit list, e.g. "add_object", with its fields.'),
+    kind: z
+      .string()
+      .optional()
+      .describe('One model object kind, e.g. "fleet" or "Service", with its fields.'),
     responseFormat: ResponseFormat,
   },
   output: z.union([
     z.object({ commands: z.array(CatalogEntry) }).strict(),
     z.object({ commands: z.array(CatalogSummary) }).strict(),
+    z
+      .object({
+        command: z.string(),
+        op: z.string(),
+        summary: z.string(),
+        inputSchema: z.record(z.string(), z.unknown()),
+      })
+      .strict(),
+    z.object({ kind: z.string(), inputSchema: z.record(z.string(), z.unknown()) }).strict(),
   ]),
   examples: [
     { title: "All commands, concise", input: { responseFormat: "concise" } },
     { title: "One command with schemas", input: { name: "model.apply" } },
+    { title: "One edit op's fields", input: { name: "model.apply", op: "add_object" } },
+    { title: "One object kind's fields", input: { kind: "fleet" } },
   ],
   agentDefaults: { responseFormat: "concise" },
   handler: (input, { session }) => {
+    if (input.kind !== undefined) {
+      const one = kindSchema(input.kind);
+      if (one === null) throw new TorvelError("invalid_input", unknownKindMessage(input.kind));
+      return one;
+    }
     const commands = session.commands.filter(
       (c) => input.name === undefined || c.name === input.name,
     );
@@ -49,8 +74,25 @@ export const catalogList = defineCommand({
         )} catalog.list without name lists every command.`,
       );
     }
-    // One command's entry writes shared schemas once; the whole catalog, which MCP builds its
-    // tool definitions from, keeps them inline.
+    if (input.op !== undefined) {
+      const [command] = commands;
+      if (input.name === undefined || command === undefined) {
+        throw new TorvelError("invalid_input", "op needs name: the command whose op it is.");
+      }
+      const one = opSchema(command, input.op);
+      if (one === null) {
+        const ops = opSummaries(command).map((o) => o.op);
+        throw new TorvelError(
+          "invalid_input",
+          ops.length === 0
+            ? `${command.name} takes no list of edits, so it has no ops.`
+            : `${command.name} has no op "${input.op}"; its ops: ${ops.join(", ")}.`,
+        );
+      }
+      return { command: command.name, op: input.op, ...one };
+    }
+    // One command's entry writes shared schemas once and names its ops; the whole catalog,
+    // which MCP builds its tool definitions from, keeps them inline.
     const reuse = input.name === undefined ? "inline" : "ref";
     const entries = commands.map((c) => catalogEntry(c, session, reuse));
     if (input.name === undefined && input.responseFormat === "concise") {

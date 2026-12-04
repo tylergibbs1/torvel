@@ -30,6 +30,7 @@ import {
 } from "@torvel/contracts";
 import type { ProjectFiles } from "@torvel/persistence";
 import { z } from "zod";
+import { opList } from "./catalog-split.ts";
 import { unknownKindMessage } from "./suggest.ts";
 
 /** Accepts display labels and aliases for `kind` ("Service", "Select Output", "Move To", ...). */
@@ -153,7 +154,32 @@ export const EditOp = z.discriminatedUnion("op", [
 ]);
 export type EditOp = z.infer<typeof EditOp>;
 
-export const EditOps = z.array(EditOp).min(1).max(500);
+/** One line per op: what catalog.list {name} shows; each op's fields come with {name, op}. */
+const OP_SUMMARIES: Record<EditOp["op"], string> = {
+  add_object:
+    'Adds a model object (kind takes aliases like "Service"), with an optional floor placement.',
+  update_object: "Replaces top-level fields of an object; null removes an optional field.",
+  remove_object: "Removes an object with its connections and placement.",
+  connect: "Connects one object's output to another's input.",
+  disconnect: "Removes a connection, by id or by from and to.",
+  set_parameter: 'Sets one field of an object by path, e.g. ["capacity"].',
+  set_layout: "Places an object on the floor; a null placement removes it.",
+  add_entity_type: "Adds an entity type with its attributes.",
+  set_assumptions: "Replaces every assumption recorded about one object.",
+  set_editor_layout: "Diagram positions, floor areas and routes the visual editor keeps.",
+  set_run_settings: "Horizon, warm-up, replications and seeds.",
+  set_schedule: "Adds a schedule, or replaces the one with its id.",
+  remove_schedule: "Removes a schedule.",
+  set_table: "Adds a table, or replaces the one with its id (CSV files: data.import_table).",
+  remove_table: "Removes a table.",
+  set_pedestrian_space: "Walls, areas, sources and counters walkers use; null removes them.",
+  set_road_network: "Roads, turns, signals, sources, stops and detectors; null removes them.",
+  set_markup:
+    "A level, network, wall, area, belt or floor-plan underlay; replaces the one with its id.",
+  remove_markup: "Removes a markup item by kind and id.",
+};
+
+export const EditOps = opList(EditOp, OP_SUMMARIES);
 
 type Draft = {
   project: { model: Record<string, unknown[]> } & Record<string, unknown>;

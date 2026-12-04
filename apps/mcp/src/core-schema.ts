@@ -43,10 +43,15 @@ export function coreInputSchema(schema: Node, command: string, mostVariants = MO
       if (!Array.isArray(variants)) continue;
       if (variants.length <= mostVariants && node["x-registry"] !== true) continue;
       const key = discriminator(variants);
+      // An edit op's fields come one op at a time; the command's entry lists the ops.
+      const shapes =
+        key === "op"
+          ? `The ops: ${where}; one op's fields: catalog_list {"name":"${command}","op":"<op>"}.`
+          : `Each shape and its fields: ${where}.`;
       return {
         type: "object",
         ...(key === null ? {} : { required: [key], properties: { [key]: { type: "string" } } }),
-        description: `${said(node)}Each shape and its fields: ${where}.`,
+        description: `${said(node)}${shapes}`,
       };
     }
     if (node["x-registry"] === true) {
