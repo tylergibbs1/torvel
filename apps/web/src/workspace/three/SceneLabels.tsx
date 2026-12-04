@@ -318,6 +318,20 @@ function PopoverBody({
   const state = useBlockLive(id, (l) => l.state);
   const busy = useBlockLive(id, (l) => l.stateTime.busy);
   const queued = useBlockLive(id, (l) => l.queued);
+  const unit = useBlockLive(id, (l) => l.fluid?.unit);
+  const amount = useBlockLive(id, (l) => l.fluid?.amount) ?? 0;
+  const rate = useBlockLive(id, (l) => l.fluid?.rate) ?? 0;
+  // A fluid object holds and passes litres or kilograms, not entities.
+  const cells =
+    unit === undefined
+      ? [
+          { value: `${fmt((busy ?? 0) * 100, 0)}%`, label: t("spatial.utilisation") },
+          { value: String(queued ?? 0), label: t("spatial.queued") },
+        ]
+      : [
+          { value: `${fmt(amount, 0)} ${unit}`, label: t("spatial.fluidHeld") },
+          { value: `${fmt(rate, 1)} ${unit}/s`, label: t("spatial.fluidRate") },
+        ];
   return (
     <FloatingCard
       className="w-56 p-2.5 text-12"
@@ -337,14 +351,12 @@ function PopoverBody({
               {t(`state.${state}`)}
             </dt>
           </div>
-          <div className="flex flex-col">
-            <dd className="font-mono tnum">{fmt((busy ?? 0) * 100, 0)}%</dd>
-            <dt className="text-11 text-muted-foreground">{t("spatial.utilisation")}</dt>
-          </div>
-          <div className="flex flex-col">
-            <dd className="font-mono tnum">{queued ?? 0}</dd>
-            <dt className="text-11 text-muted-foreground">{t("spatial.queued")}</dt>
-          </div>
+          {cells.map((c) => (
+            <div key={c.label} className="flex flex-col">
+              <dd className="font-mono tnum">{c.value}</dd>
+              <dt className="text-11 text-muted-foreground">{c.label}</dt>
+            </div>
+          ))}
         </dl>
       ) : (
         <p className="mt-1.5 truncate font-mono text-11 text-muted-foreground tnum">{detail}</p>
