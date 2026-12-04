@@ -1,3 +1,4 @@
+import { isArrival } from "@torvel/contracts";
 import { BLOCK_STATES } from "@torvel/ui";
 import { byKind, type KindTable } from "../block-kinds.ts";
 import { sampleSeconds, type Timing } from "../distribution.ts";
@@ -244,6 +245,8 @@ export class MockSim {
   private readonly tickers: KindTable<Block, void, [r: Runtime, dt: number, t: number]> = {
     processor: (b, r, dt, t) => this.tickProcessor(b, r, dt, t),
     source: (b, r, _dt, t) => this.tickSource(b, r, t),
+    // The preview has no tables: one arrival a minute stands in for the table's.
+    tableSource: (b, r, _dt, t) => this.tickArrivals(b.id, r, t, () => 60),
     router: (b, r) => this.routeHeld(b, r),
     queue: (b, r) => this.pushOut(b.id, r.queue, "out"),
     delay: (b, r) => this.pushOut(b.id, r.queue, "out"),
@@ -265,26 +268,30 @@ export class MockSim {
   };
 
   private tickSource(b: Extract<Block, { kind: "source" }>, r: Runtime, t: number) {
+    this.tickArrivals(b.id, r, t, () =>
+      b.arrivals.mode === "rate"
+        ? -Math.log(1 - this.rng()) * (3600 / b.arrivals.perHour)
+        : sampleSeconds(b.arrivals.time, this.rng),
+    );
+  }
+
+  private tickArrivals(id: ObjectId, r: Runtime, t: number, gap: () => number) {
     while (t >= this.nextArrival) {
       const ent: Entity = {
         id: this.nextEntity++,
         born: this.nextArrival,
         rework: false,
-        loc: { kind: "held", block: b.id },
+        loc: { kind: "held", block: id },
       };
       this.entities.set(ent.id, ent);
       r.held.push(ent.id);
       r.entered += 1;
       this.arrived += 1;
       this.events += 1;
-      const gap =
-        b.arrivals.mode === "rate"
-          ? -Math.log(1 - this.rng()) * (3600 / b.arrivals.perHour)
-          : sampleSeconds(b.arrivals.time, this.rng);
-      this.nextArrival += Math.max(0.5, gap);
-      this.addLog("info", b.id, `Entity #${ent.id} created`);
+      this.nextArrival += Math.max(0.5, gap());
+      this.addLog("info", id, `Entity #${ent.id} created`);
     }
-    this.pushOut(b.id, r.held, "out");
+    this.pushOut(id, r.held, "out");
   }
 
   private tickProcessor(
@@ -391,7 +398,7 @@ export class MockSim {
       this.addLog("info", b.id, `Entity #${e.id} completed — cycle time ${formatDuration(ct)}`);
       return;
     }
-    if (b.kind === "router" || b.kind === "source") {
+    if (b.kind === "router" || isArrival(b)) {
       e.loc = { kind: "held", block: to };
       r.held.push(e.id);
       return;
@@ -439,6 +446,7 @@ export class MockSim {
     measureStart: () => true,
     measureEnd: () => true,
     source: () => true,
+    tableSource: () => true,
     resourcePool: () => true,
     batch: () => true,
     split: () => true,
@@ -478,6 +486,7 @@ export class MockSim {
       return "starved";
     },
     source: (_b, r) => (r.held.length > 0 ? "blocked" : "busy"),
+    tableSource: (_b, r) => (r.held.length > 0 ? "blocked" : "busy"),
     queue: (b, r) => storedState(b, r),
     storage: (b, r) => storedState(b, r),
     resourcePool: (b) => {
@@ -541,6 +550,7 @@ const CAPACITY: KindTable<Block, number | null> = {
   measureStart: uncapped,
   measureEnd: uncapped,
   source: uncapped,
+  tableSource: uncapped,
   sink: uncapped,
   router: uncapped,
   batch: uncapped,

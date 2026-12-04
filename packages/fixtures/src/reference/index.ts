@@ -73,6 +73,7 @@ import {
   seizeAlternatives,
   seizeHoldsAcrossObjects,
 } from "./seize-release.ts";
+import { nhppRateTable, traceArrivals } from "./tables.ts";
 import { seizeWalkingUnits, walkAlongAisle, walkAndStay, walkToWorkAndBack } from "./walking.ts";
 import { walkingPreemptionOnArrival, walkingPreemptionWait } from "./walking-preemption.ts";
 
@@ -134,6 +135,8 @@ export const REFERENCE_FIXTURES: readonly ReferenceFixture[] = [
   setupMatrix,
   lookupServiceTime,
   assignedDelay,
+  traceArrivals,
+  nhppRateTable,
   taktGate,
   scheduleGate,
   matchByKey,

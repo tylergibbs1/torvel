@@ -5,6 +5,7 @@ import {
   OBJECT_KINDS,
   type ObjectKind,
   type StudyRecord,
+  type TableArrivals,
   type Timing,
 } from "@torvel/contracts";
 import type { BlockState, Bounded } from "@torvel/ui";
@@ -195,6 +196,8 @@ export type Block =
       path: string | null;
     })
   | (BlockBase & { kind: "storage"; capacity: Capacity })
+  /** Arrivals from a table; edited through the CLI and MCP (data.*), shown here as is. */
+  | (BlockBase & { kind: "tableSource"; arrivals: TableArrivals })
   | (BlockBase & {
       kind: "seize";
       /** The preferred set; further alternative sets live in the model and are kept. */

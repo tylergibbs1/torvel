@@ -77,6 +77,7 @@ const HOLDER: KindTable<Block, Holder, [fp: Footprint, infeed: boolean]> = {
   queue: (_b, fp) => grid(fp, SURFACE.conveyor),
   storage: (_b, fp) => grid(fp, SURFACE.conveyor),
   source: (_b, fp) => grid(fp, SURFACE.dock),
+  tableSource: (_b, fp) => grid(fp, SURFACE.dock),
   delay: floorGrid,
   batch: floorGrid,
   split: floorGrid,

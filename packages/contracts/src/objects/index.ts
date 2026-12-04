@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ObjectMetric } from "../metric-info.ts";
 import type { ObjectKindLabel } from "./common.ts";
+import { DATA_FAMILY } from "./data.ts";
 import { PROCESS_FAMILY } from "./process.ts";
 import { RESOURCES_FAMILY } from "./resources.ts";
 import { SPACE_FAMILY } from "./space.ts";
@@ -15,6 +16,7 @@ const OBJECT_FAMILIES = {
   process: PROCESS_FAMILY,
   resources: RESOURCES_FAMILY,
   space: SPACE_FAMILY,
+  data: DATA_FAMILY,
 } as const;
 export type ObjectFamilyName = keyof typeof OBJECT_FAMILIES;
 /** The model objects of one family. */
@@ -37,6 +39,12 @@ export const ModelObject = z.discriminatedUnion("kind", [firstSchema, ...otherSc
 export type ModelObject = z.infer<typeof ModelObject>;
 export type ObjectKind = ModelObject["kind"];
 export type ObjectOfKind<K extends ObjectKind> = Extract<ModelObject, { kind: K }>;
+
+/** Objects that create entities and take no inputs. */
+export type ArrivalObject = ObjectOfKind<"source" | "tableSource">;
+/** Ask this instead of `kind === "source"`, so every object that creates entities is counted. */
+export const isArrival = (o: { readonly kind: ObjectKind }): o is ArrivalObject =>
+  o.kind === "source" || o.kind === "tableSource";
 
 /** Each family's kinds, in palette order. */
 export const OBJECT_FAMILY_KINDS = (Object.keys(OBJECT_FAMILIES) as ObjectFamilyName[]).map(

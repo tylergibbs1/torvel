@@ -1,3 +1,4 @@
+import { isArrival } from "@torvel/contracts";
 import { cx, FloatingCard, Input, StatusDot } from "@torvel/ui";
 import {
   Handle,
@@ -41,7 +42,7 @@ export const BlockNode = memo(function BlockNode({ data, selected }: NodeProps<B
   const pending = usePendingBlockIds().has(block.id);
   const [hovered, setHovered] = useState(false);
   const isPool = block.kind === "resourcePool";
-  const hasIn = block.kind !== "source" && !isPool;
+  const hasIn = !isArrival(block) && !isPool;
   const hasOut = block.kind !== "sink" && !isPool;
   const interaction = useInteraction("process");
   const detailShown = detailCardShown({ hovered, selected, renaming }, interaction);
@@ -253,6 +254,7 @@ const LIVE_METRICS: KindTable<Block, ReactNode> = {
   queue: (block) => <QueueMetrics id={block.id} />,
   resourcePool: (block) => <PoolMetrics id={block.id} />,
   source: passed,
+  tableSource: passed,
   sink: passed,
   delay: passed,
   router: passed,
@@ -341,6 +343,10 @@ const capacity = (block: BlockOfKind<"queue" | "storage">) =>
     : t("node.capacity", { n: block.capacity.value });
 
 const SUMMARY: KindTable<Block, string> = {
+  tableSource: (block) =>
+    t(block.arrivals.kind === "trace" ? "node.traceTable" : "node.rateTable", {
+      table: block.arrivals.table,
+    }),
   source: (block) =>
     block.arrivals.mode === "rate"
       ? t("node.perHour", { n: block.arrivals.perHour })

@@ -4,6 +4,7 @@ import type { BlockKind } from "../data/types.ts";
 /** Each flowchart block's glyph in the kit icon set (packages/ui/src/icon-paths.ts). */
 const BLOCK_ICON: Readonly<Record<BlockKind, IconName>> = {
   source: "block-source",
+  tableSource: "table",
   sink: "block-sink",
   queue: "block-queue",
   delay: "block-delay",

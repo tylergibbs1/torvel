@@ -1,6 +1,7 @@
 import { byKind, type KindTable } from "@torvel/contracts";
 import type { EngineNode } from "@torvel/engine";
 import type { CompileContext, FlowObject, NodeCompilers } from "./context.ts";
+import { DATA_COMPILERS } from "./data.ts";
 import { PROCESS_COMPILERS } from "./process.ts";
 import { RESOURCES_COMPILERS } from "./resources.ts";
 import { SPACE_COMPILERS } from "./space.ts";
@@ -11,6 +12,7 @@ const COMPILE_NODE: NodeCompilers<FlowObject> = {
   ...PROCESS_COMPILERS,
   ...RESOURCES_COMPILERS,
   ...SPACE_COMPILERS,
+  ...DATA_COMPILERS,
 };
 const TABLE: KindTable<FlowObject, EngineNode, [CompileContext]> = COMPILE_NODE;
 

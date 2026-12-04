@@ -1,0 +1,9 @@
+{
+  "block.tableSource": "Table source",
+  "block.tableSource.description": "Creates entities at the times or rates a table gives",
+  "palette.data": "Data",
+  "node.traceTable": "Arrivals listed in {table}",
+  "node.rateTable": "Arrival rates from {table}",
+  "form.tableSource.readOnly": "Read from table {table}. Import or change the table with the CLI or an agent (data.import_table).",
+  "form.tableSource.trace": "Listed times"
+}

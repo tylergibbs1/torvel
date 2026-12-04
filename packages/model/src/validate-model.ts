@@ -1,10 +1,11 @@
-import type {
-  AttributeAssignment,
-  AttributeValue,
-  Layout,
-  Model,
-  ModelObject,
-  ValidationIssue,
+import {
+  type AttributeAssignment,
+  type AttributeValue,
+  isArrival,
+  type Layout,
+  type Model,
+  type ModelObject,
+  type ValidationIssue,
 } from "@torvel/contracts";
 import { expressionIssues, tableIssues } from "./expr/validate.ts";
 import { floorBox } from "./floor.ts";
@@ -107,8 +108,10 @@ function connectionIssues(model: Model): ValidationIssue[] {
       bad(`Connection "${c.id}" links resource pool; pools are used by processors, not connected`);
     } else if (from.kind === "sink")
       bad(`Connection "${c.id}" leaves sink "${from.id}"; sinks have no outputs`);
-    else if (to.kind === "source")
-      bad(`Connection "${c.id}" enters source "${to.id}"; sources have no inputs`);
+    else if (isArrival(to))
+      bad(
+        `Connection "${c.id}" enters ${to.kind} "${to.id}"; it creates entities and has no inputs`,
+      );
     else if (c.from === c.to) bad(`Connection "${c.id}" connects "${c.from}" to itself`);
     const key = `${c.from}->${c.to}`;
     if (pairs.has(key)) bad(`"${c.from}" is connected to "${c.to}" more than once`);
@@ -121,7 +124,7 @@ function topologyIssues(graph: FlowGraph): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const sources: string[] = [];
   for (const [id, o] of graph.nodes) {
-    if (o.kind === "source") sources.push(id);
+    if (isArrival(o)) sources.push(id);
     const outs = graph.outputs.get(id)?.length ?? 0;
     if (o.kind === "sink") continue;
     if (outs === 0) {
@@ -177,7 +180,7 @@ function referenceIssues(model: Model): ValidationIssue[] {
     }
   };
   for (const o of model.objects) {
-    if (o.kind === "source") missingType(o, o.entityType, "entityType");
+    if (isArrival(o)) missingType(o, o.entityType, "entityType");
     if (o.kind === "batch" || o.kind === "split" || o.kind === "assemble")
       missingType(o, o.outputEntityType, "outputEntityType");
     if (o.kind === "match") for (const t of o.entityTypes) missingType(o, t, "entityTypes");
@@ -440,7 +443,7 @@ function attributeIssues(model: Model): ValidationIssue[] {
 function typesReaching(graph: FlowGraph): Map<string, Set<string> | null> {
   const into = new Map<string, Set<string> | null>();
   const out = (o: ModelObject, types: Set<string> | null): Set<string> | null => {
-    if (o.kind === "source") return new Set([o.entityType]);
+    if (isArrival(o)) return new Set([o.entityType]);
     if (o.kind === "batch" || o.kind === "split" || o.kind === "assemble")
       return new Set([o.outputEntityType]);
     const byAttribute =

@@ -59,6 +59,7 @@ const DEFAULT_HEIGHT: Readonly<Record<BlockKind, number>> = {
   assign: 1,
   measureStart: 1,
   measureEnd: 1,
+  tableSource: 1,
 };
 
 /**
@@ -503,6 +504,12 @@ const TO_OBJECT: KindTable<Block, Json | null, [draft: ObjectDraft]> = {
     return out;
   },
   storage: capacityOnly,
+  tableSource: (block, { out, prev, ctx }) => {
+    out.arrivals = block.arrivals;
+    out.entityType =
+      prev?.kind === "tableSource" ? prev.entityType : ctx.needEntity(DEFAULT_ENTITY);
+    return out;
+  },
   seize: (block, { out, prev }) => {
     // The editor shows the preferred set; the alternatives after it are kept as modelled.
     const first = block.resources.map((r) => ({ pool: r.pool, quantity: r.quantity }));

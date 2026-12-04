@@ -255,6 +255,7 @@ const TO_BLOCK: KindTable<C.ModelObject, Block, [base: BaseFields, ctx: BlockCon
     path: o.travel.kind === "path" ? o.travel.path : null,
   }),
   storage: (o, base) => ({ ...base, kind: "storage", capacity: o.capacity }),
+  tableSource: (o, base) => ({ ...base, kind: "tableSource", arrivals: o.arrivals }),
   seize: (o, base) => ({
     ...base,
     kind: "seize",

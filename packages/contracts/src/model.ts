@@ -18,7 +18,10 @@ export {
   PriorityRule,
   ResourceRequirement,
 } from "./objects/common.ts";
+export { TableArrivals } from "./objects/data.ts";
 export {
+  type ArrivalObject,
+  isArrival,
   ModelObject,
   OBJECT_FAMILY_KINDS,
   OBJECT_KINDS,

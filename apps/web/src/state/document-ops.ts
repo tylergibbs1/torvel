@@ -1,4 +1,4 @@
-import type { Movement } from "@torvel/contracts";
+import { isArrival, type Movement, TableId } from "@torvel/contracts";
 import { halfExtents } from "../data/geometry.ts";
 import type {
   Block,
@@ -38,6 +38,7 @@ const ID_PREFIX: Record<BlockKind, string> = {
   assign: "assign",
   measureStart: "mark",
   measureEnd: "measure",
+  tableSource: "tsrc",
 };
 
 const FOOTPRINT: Record<BlockKind, { w: number; d: number }> = {
@@ -61,6 +62,7 @@ const FOOTPRINT: Record<BlockKind, { w: number; d: number }> = {
   assign: { w: 1.5, d: 1.5 },
   measureStart: { w: 1.5, d: 1.5 },
   measureEnd: { w: 1.5, d: 1.5 },
+  tableSource: { w: 3, d: 3 },
 };
 
 export function slug(s: string): string {
@@ -146,6 +148,18 @@ const DEFAULTS: { readonly [K in BlockKind]: (base: NewBlock) => BlockOfKind<K> 
     path: null,
   }),
   storage: (base) => ({ ...base, kind: "storage", capacity: { kind: "finite", value: 24 } }),
+  // Reads a table the CLI or MCP imports (data.import_table); validation names it until then.
+  tableSource: (base) => ({
+    ...base,
+    kind: "tableSource",
+    arrivals: {
+      kind: "rate",
+      table: TableId.parse("arrivals"),
+      from: "from",
+      rate: "per_hour",
+      per: "h",
+    },
+  }),
   seize: (base) => ({
     ...base,
     kind: "seize",
@@ -377,7 +391,7 @@ export function connect(
   if (from === to) return { ok: false, reason: "self" };
   if (a.kind === "sink" || a.kind === "resourcePool")
     return { ok: false, reason: "noOutput", name: a.name };
-  if (b.kind === "source" || b.kind === "resourcePool")
+  if (isArrival(b) || b.kind === "resourcePool")
     return { ok: false, reason: "noInput", name: b.name };
   const id = `c_${from}_${fromPort}_${to}`;
   // One connection per output port: the new one replaces the old.
