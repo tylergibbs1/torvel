@@ -38,6 +38,7 @@ describe("block kind tables", () => {
       rack: (b, s) => `rack ${b.structure.aisles}${s}`,
       pickTour: (b, s) => `pick ${b.routing}${s}`,
       crane: (b, s) => `crane ${b.cranes}${s}`,
+      jib: (b, s) => `jib ${b.reach.kind}${s}`,
       lift: (b, s) => `lift ${b.cabin}${s}`,
     };
     expect(blocks.map((b) => byKind(table, b, "!"))).toEqual([
@@ -68,6 +69,7 @@ describe("block kind tables", () => {
       "rack 2!",
       "pick sShape!",
       "crane 1!",
+      "jib trolley!",
       "lift 1!",
       "table source rate!",
     ]);

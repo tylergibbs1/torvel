@@ -273,6 +273,7 @@ export class MockSim {
     rack: (b, r) => this.pushOut(b.id, r.queue, "out"),
     pickTour: (b, r) => this.pushOut(b.id, r.queue, "out"),
     crane: (b, r) => this.pushOut(b.id, r.queue, "out"),
+    jib: (b, r) => this.pushOut(b.id, r.queue, "out"),
     lift: (b, r) => this.pushOut(b.id, r.queue, "out"),
   };
 
@@ -465,6 +466,7 @@ export class MockSim {
     rack: (b, _r, load) => load < rackCapacity(b.structure),
     pickTour: (b, _r, load) => load < b.pickers * b.batch.size,
     crane: (b, _r, load) => load < b.cranes,
+    jib: (_b, _r, load) => load < 1,
     lift: (b, _r, load) => load < b.cabin,
     batch: () => true,
     split: () => true,
@@ -521,6 +523,7 @@ export class MockSim {
     rack: (_b, _r, recent) => (recent ? "busy" : "idle"),
     pickTour: (_b, _r, recent) => (recent ? "busy" : "idle"),
     crane: (_b, _r, recent) => (recent ? "busy" : "idle"),
+    jib: (_b, _r, recent) => (recent ? "busy" : "idle"),
     lift: (_b, _r, recent) => (recent ? "busy" : "idle"),
     match: (_b, _r, recent) => (recent ? "busy" : "idle"),
     assemble: (_b, _r, recent) => (recent ? "busy" : "idle"),
@@ -569,6 +572,7 @@ const CAPACITY: KindTable<Block, number | null> = {
   rack: (b) => rackCapacity(b.structure),
   pickTour: (b) => b.pickers * b.batch.size,
   crane: (b) => b.cranes,
+  jib: () => 1,
   lift: (b) => b.cabin,
   queue: finite,
   storage: finite,

@@ -69,6 +69,7 @@ const DEFAULT_HEIGHT: Readonly<Record<BlockKind, number>> = {
   rack: 6,
   pickTour: 1.5,
   crane: 8,
+  jib: 6,
   lift: 4,
 };
 
@@ -639,6 +640,7 @@ const TO_OBJECT: KindTable<Block, Json | null, [draft: ObjectDraft]> = {
   rack: keepContract,
   pickTour: keepContract,
   crane: keepContract,
+  jib: keepContract,
   lift: keepContract,
 };
 

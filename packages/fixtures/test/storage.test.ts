@@ -122,16 +122,18 @@ type Json = any;
 describe("rack conservation", () => {
   // Two units on double-deep slots can work one slot at once unless the rack keeps them apart.
   it.each([
-    ["one unit, single deep, random", 1, "single", 8, "random"],
-    ["two units, double deep, nearest", 2, "double", 16, "nearest"],
+    ["one unit, single deep, random", 1, "single", 8, "random", "wait"],
+    ["two units, double deep, nearest", 2, "double", 16, "nearest", "wait"],
+    ["two units, double deep, relocating", 2, "double", 16, "random", "relocate"],
   ] as const)(
     "holds stored = in - out at every event: %s",
-    (_name, units, deep, slots, putAway) => {
+    (_name, units, deep, slots, putAway, blocked) => {
       const f = fixture("storage-put-away-nearest");
       const rack = f.project.model?.objects?.find((o) => o.id === "rack") as Record<string, Json>;
       const busy = withObject(
         withObject(f.project, "rack", {
           putAway: { kind: putAway },
+          blocked,
           dwell: exponential(5),
           structure: { ...rack.structure, deep },
           handling: { ...rack.handling, units },
@@ -165,6 +167,25 @@ describe("motion", () => {
     const rack = m.objects.indexOf("rack" as (typeof m.objects)[number]);
     const spots = m.id.flatMap((_, i) => (m.object[i] === rack ? [m.spot?.[i]] : []));
     expect(spots).toEqual([4, 0, 2, 1, 3]);
+  });
+
+  it("starts a new stay in the new slot when a load is relocated", () => {
+    const sim = simulate(fixture("storage-blocked-relocate").project);
+    sim.runToHorizon();
+    const m = sim.motion({ fromMs: 0 });
+    const rack = m.objects.indexOf("rack" as (typeof m.objects)[number]);
+    const stays = m.id.flatMap((_, i) =>
+      m.object[i] === rack ? [[m.entity[i], m.inMs[i], m.spot?.[i]]] : [],
+    );
+    // p1 enters at 1 s into slot 0 and is set down in slot 2 at 27 s; p3 moves to slot 0 at 41 s.
+    expect(stays).toEqual([
+      [0, 0, 0],
+      [1, 1000, 0],
+      [2, 2000, 1],
+      [3, 3000, 1],
+      [1, 27_000, 2],
+      [3, 41_000, 0],
+    ]);
   });
 
   it("logs a crane's moves in its own metres", () => {
@@ -237,14 +258,7 @@ describe("storage validation", () => {
     );
   });
 
-  it("needs a crane placed square and a lift on the floor plan", () => {
-    const crane = fixture("storage-crane-simultaneous");
-    const layout = crane.layout as Extract<LayoutInput, { schemaVersion: 2 }>;
-    const turned = {
-      ...layout,
-      objects: { ...layout.objects, crane: { ...layout.objects?.crane, rotation: 45 } },
-    } as LayoutInput;
-    expect(issues(crane.project, turned).map((i) => i.code)).toEqual(["invalid_storage"]);
+  it("needs a lift on the floor plan", () => {
     const lift = fixture("storage-lift");
     expect(issues(lift.project).map((i) => i.message)).toContain(
       'lift "lift" needs a floor plan: it serves placed objects',

@@ -1,5 +1,7 @@
 import {
+  type AngularSpeed,
   ObjectId as ContractObjectId,
+  DEGREES_PER_SECOND_PER_ANGULAR_SPEED_UNIT,
   FloorLanes,
   type Length,
   Lift,
@@ -30,6 +32,7 @@ import { fieldsFor, type SectionSpec } from "./forms.tsx";
 const rack = fieldsFor<"rack">();
 const tour = fieldsFor<"pickTour">();
 const crane = fieldsFor<"crane">();
+const jib = fieldsFor<"jib">();
 const lift = fieldsFor<"lift">();
 
 const POSITIVE: NumberRange = { integer: false, min: 0.01, max: null };
@@ -38,6 +41,8 @@ const metresOf = (l: Length) => l.value * METRES_PER_LENGTH_UNIT[l.unit];
 const mpsOf = (s: Speed) => s.value * METRES_PER_SECOND_PER_SPEED_UNIT[s.unit];
 const m = (value: number): Length => ({ value, unit: "m" });
 const mps = (value: number): Speed => ({ value, unit: "m/s" });
+const degpsOf = (s: AngularSpeed) => s.value * DEGREES_PER_SECOND_PER_ANGULAR_SPEED_UNIT[s.unit];
+const degps = (value: number): AngularSpeed => ({ value, unit: "deg/s" });
 
 const MOTION = [
   { value: "simultaneous", label: () => t("form.storage.simultaneous") },
@@ -233,6 +238,21 @@ const RACK_FORM: readonly SectionSpec<"rack">[] = [
         fromModel: () => "attribute" as const,
         readOnly: () => t("form.storage.byModel"),
       }),
+      rack({
+        id: "blocked",
+        label: () => t("form.rack.blocked"),
+        hint: () => t("form.rack.blockedHint"),
+        visible: (b) => b.structure.kind === "floor" || b.structure.deep === "double",
+        control: choice(
+          [
+            { value: "wait", label: () => t("form.rack.blockedWait") },
+            { value: "relocate", label: () => t("form.rack.blockedRelocate") },
+          ],
+          "segmented",
+        ),
+        fromModel: (b) => b.blocked,
+        toCommand: (blocked) => ({ blocked }),
+      }),
     ],
   },
 ];
@@ -312,6 +332,19 @@ const CRANE_FORM: readonly SectionSpec<"crane">[] = [
     title: () => t("form.crane.cranes"),
     fields: [
       crane({
+        id: "support",
+        label: () => t("form.crane.support"),
+        control: choice(
+          [
+            { value: "overhead", label: () => t("form.crane.overhead") },
+            { value: "gantry", label: () => t("form.crane.gantry") },
+          ],
+          "segmented",
+        ),
+        fromModel: (b) => b.support,
+        toCommand: (support) => ({ support }),
+      }),
+      crane({
         id: "cranes",
         label: () => t("form.crane.count"),
         hint: () => t("form.crane.countHint"),
@@ -359,6 +392,103 @@ const CRANE_FORM: readonly SectionSpec<"crane">[] = [
   },
 ];
 
+const JIB_FORM: readonly SectionSpec<"jib">[] = [
+  {
+    id: "arm",
+    disclosure: "essential",
+    title: () => t("form.jib.arm"),
+    fields: [
+      jib({
+        id: "slew",
+        label: () => t("form.jib.slew"),
+        control: number(POSITIVE, { step: 1, unit: "unit.degps" }),
+        fromModel: (b) => degpsOf(b.slew),
+        toCommand: (v) => ({ slew: degps(v) }),
+      }),
+      jib({
+        id: "reach",
+        label: () => t("form.jib.reach"),
+        control: choice(
+          [
+            { value: "trolley", label: () => t("form.jib.trolley") },
+            { value: "luff", label: () => t("form.jib.luff") },
+          ],
+          "segmented",
+        ),
+        fromModel: (b) => b.reach.kind,
+        toCommand: (kind) => ({
+          reach:
+            kind === "trolley" ? { kind, speed: mps(0.5) } : { kind, speed: degps(5), boom: m(10) },
+        }),
+      }),
+      jib({
+        id: "reach.trolley",
+        label: () => t("form.jib.trolleySpeed"),
+        visible: (b) => b.reach.kind === "trolley",
+        control: number(POSITIVE, { step: 0.1, unit: "unit.mps" }),
+        fromModel: (b) => (b.reach.kind === "trolley" ? mpsOf(b.reach.speed) : 0),
+        toCommand: (v) => ({ reach: { kind: "trolley", speed: mps(v) } }),
+      }),
+      jib({
+        id: "reach.luff",
+        label: () => t("form.jib.luffSpeed"),
+        visible: (b) => b.reach.kind === "luff",
+        control: number(POSITIVE, { step: 1, unit: "unit.degps" }),
+        fromModel: (b) => (b.reach.kind === "luff" ? degpsOf(b.reach.speed) : 0),
+        toCommand: (v, b) => ({
+          reach: {
+            kind: "luff",
+            speed: degps(v),
+            boom: b.reach.kind === "luff" ? b.reach.boom : m(10),
+          },
+        }),
+      }),
+      jib({
+        id: "reach.boom",
+        label: () => t("form.jib.boom"),
+        visible: (b) => b.reach.kind === "luff",
+        control: number(POSITIVE, { step: 0.5, unit: "unit.m" }),
+        fromModel: (b) => (b.reach.kind === "luff" ? metresOf(b.reach.boom) : 0),
+        toCommand: (v, b) => ({
+          reach: {
+            kind: "luff",
+            speed: b.reach.kind === "luff" ? b.reach.speed : degps(5),
+            boom: m(v),
+          },
+        }),
+      }),
+      jib({
+        id: "hoist",
+        label: () => t("form.crane.hoist"),
+        control: number(POSITIVE, { step: 0.1, unit: "unit.mps" }),
+        fromModel: (b) => mpsOf(b.hoist),
+        toCommand: (v) => ({ hoist: mps(v) }),
+      }),
+      jib({
+        id: "motion",
+        label: () => t("form.storage.motion"),
+        control: choice(MOTION, "segmented"),
+        fromModel: (b) => b.motion,
+        toCommand: (motion) => ({ motion }),
+      }),
+    ],
+  },
+  {
+    id: "hook",
+    disclosure: "more",
+    title: () => t("form.crane.hook"),
+    fields: [
+      jib({
+        id: "lift",
+        label: () => t("form.crane.lift"),
+        control: number(POSITIVE, { step: 0.5, unit: "unit.m" }),
+        fromModel: (b) => metresOf(b.lift),
+        toCommand: (v) => ({ lift: m(v) }),
+      }),
+    ],
+  },
+];
+
 const LIFT_FORM: readonly SectionSpec<"lift">[] = [
   {
     id: "cabin",
@@ -395,5 +525,6 @@ export const STORAGE_FORMS = {
   rack: RACK_FORM,
   pickTour: TOUR_FORM,
   crane: CRANE_FORM,
+  jib: JIB_FORM,
   lift: LIFT_FORM,
 };

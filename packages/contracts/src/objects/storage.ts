@@ -3,11 +3,11 @@ import { ExpressionText } from "../data/expression.ts";
 import { Distribution } from "../distribution.ts";
 import { AttributeName, ColumnName, ObjectId, TableId } from "../ids.ts";
 import type { ObjectMetric } from "../metric-info.ts";
-import { Duration, Length, Speed } from "../units.ts";
+import { AngularSpeed, Duration, Length, Speed } from "../units.ts";
 import { base, objectFamily, PriorityRule, TIMED } from "./common.ts";
 
 // The storage family: racks and floor storage with put-away and pick rules, order picking
-// tours, bridge cranes and lifts. Behaviour is in docs/simulation-semantics.md, "Storage and
+// tours, bridge and gantry cranes, jib cranes and lifts. Behaviour is in docs/simulation-semantics.md, "Storage and
 // lifting".
 
 const count = (max: number) => z.number().int().min(1).max(max);
@@ -130,6 +130,12 @@ const Rack = z
     handling: RackHandling,
     putAway: PutAwayRule.default({ kind: "nearest" }),
     pick: PickRule.default({ kind: "fifo" }),
+    blocked: z
+      .enum(["wait", "relocate"])
+      .default("wait")
+      .describe(
+        "A load behind others in its slot: wait until they leave (only front loads are picked), or relocate them to the nearest free slot first.",
+      ),
     /** Least time a load stays stored before it may be retrieved. */
     dwell: Distribution.optional(),
   })
@@ -192,13 +198,16 @@ export const PickTour = z
   .strict();
 
 /**
- * Overhead bridge cranes on one runway: the crane's placed rectangle, its width the runway and
- * its depth the span. Two cranes keep `clearance` between their bridges.
+ * Bridge cranes on one runway: the crane's placed rectangle, its width the runway and its depth
+ * the span. Two cranes keep `clearance` between their bridges. `support` says how the bridge is
+ * carried: on an overhead runway, or on legs running on floor rails (a gantry crane); both move
+ * the same way.
  */
 const Crane = z
   .object({
     ...base,
     kind: z.literal("crane"),
+    support: z.enum(["overhead", "gantry"]).default("overhead"),
     cranes: z.number().int().min(1).max(2).default(1),
     bridge: Speed,
     trolley: Speed,
@@ -207,6 +216,34 @@ const Crane = z
     lift: Length,
     motion: z.enum(["simultaneous", "sequential"]).default("simultaneous"),
     clearance: Length.default({ value: 2, unit: "m" }),
+  })
+  .strict();
+
+/** How a jib's hook moves in and out along its arm. */
+const JibReach = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("trolley"), speed: Speed }).strict(),
+  z
+    .object({ kind: z.literal("luff"), speed: AngularSpeed, boom: Length })
+    .strict()
+    .describe(
+      "The boom tilts at `speed`; the hook hangs boom × cos(angle above horizontal) from the mast.",
+    ),
+]);
+
+/**
+ * A jib crane with its mast at the middle of its placed rectangle, reaching half the shorter
+ * side: the arm slews round the mast, the hook moves in and out, and hoists at each pick and drop.
+ */
+const Jib = z
+  .object({
+    ...base,
+    kind: z.literal("jib"),
+    slew: AngularSpeed,
+    reach: JibReach,
+    hoist: Speed,
+    /** How far the hook is lowered and raised at each pick and drop. */
+    lift: Length,
+    motion: z.enum(["simultaneous", "sequential"]).default("simultaneous"),
   })
   .strict();
 
@@ -225,7 +262,7 @@ export const Lift = z
 const UNITS: readonly ObjectMetric[] = [...TIMED, "utilizationCalendar", "travelShare"];
 
 export const STORAGE_FAMILY = objectFamily({
-  objects: [Rack, PickTour, Crane, Lift],
+  objects: [Rack, PickTour, Crane, Jib, Lift],
   labels: {
     rack: {
       label: "Rack",
@@ -253,11 +290,20 @@ export const STORAGE_FAMILY = objectFamily({
         source: "General material-handling term (overhead bridge crane: bridge, trolley, hoist)",
       },
     },
+    jib: {
+      label: "Jib Crane",
+      aliases: ["jib", "jib crane", "slewing crane", "luffing crane", "pillar crane", "wall crane"],
+      basis: {
+        kind: "precedent",
+        source:
+          "General material-handling term (jib crane: mast, slewing arm, trolley or luffing boom, hoist)",
+      },
+    },
     lift: {
       label: "Lift",
       aliases: ["lift", "elevator", "vertical lift", "hoist"],
       basis: { kind: "precedent", source: "Plain English for a cabin moving loads between floors" },
     },
   },
-  metrics: { rack: UNITS, pickTour: UNITS, crane: UNITS, lift: UNITS },
+  metrics: { rack: UNITS, pickTour: UNITS, crane: UNITS, jib: UNITS, lift: UNITS },
 });

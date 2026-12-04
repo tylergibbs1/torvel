@@ -1,5 +1,6 @@
 import {
   Acceleration,
+  AngularSpeed,
   Batch,
   Battery,
   ConveyorGap,
@@ -229,6 +230,12 @@ describe("number fields and the contract", () => {
     "crane.hoist": Speed.shape.value,
     "crane.lift": Length.shape.value,
     "crane.clearance": Length.shape.value,
+    "jib.slew": AngularSpeed.shape.value,
+    "jib.reach.trolley": Speed.shape.value,
+    "jib.reach.luff": AngularSpeed.shape.value,
+    "jib.reach.boom": Length.shape.value,
+    "jib.hoist": Speed.shape.value,
+    "jib.lift": Length.shape.value,
     "lift.cabin": Lift.shape.cabin,
     "lift.speed": Speed.shape.value,
   } as const;
@@ -270,7 +277,7 @@ describe("message catalogue", () => {
   /** Units a field may show. Anything else under `unit.` is a fake unit ("true", "×", "parallel"). */
   const REAL_UNITS = new Set([
     ...["entities", "per hour", "m/s", "km/h", "s", "slots", "m", "runs", "vehicles"],
-    ...["m/s²", "%", "% per hour", "% per km"],
+    ...["m/s²", "%", "% per hour", "% per km", "°/s"],
   ]);
 
   it("holds only real units under unit.", () => {

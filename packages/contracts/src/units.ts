@@ -36,3 +36,11 @@ export const METRES_PER_SECOND_PER_SPEED_UNIT: Readonly<Record<SpeedUnit, number
 
 export const Speed = z.object({ value: positive, unit: SpeedUnit }).strict();
 export type Speed = z.infer<typeof Speed>;
+
+export const AngularSpeedUnit = z.enum(["deg/s", "rpm"]);
+export type AngularSpeedUnit = z.infer<typeof AngularSpeedUnit>;
+export const DEGREES_PER_SECOND_PER_ANGULAR_SPEED_UNIT: Readonly<Record<AngularSpeedUnit, number>> =
+  { "deg/s": 1, rpm: 6 };
+
+export const AngularSpeed = z.object({ value: positive, unit: AngularSpeedUnit }).strict();
+export type AngularSpeed = z.infer<typeof AngularSpeed>;

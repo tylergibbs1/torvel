@@ -1,4 +1,7 @@
 import {
+  type AngularSpeed,
+  DEGREES_PER_SECOND_PER_ANGULAR_SPEED_UNIT,
+  DetMath,
   type Layout,
   type Length,
   METRES_PER_LENGTH_UNIT,
@@ -20,6 +23,8 @@ import type { FlowGraph } from "../graph.ts";
 
 export const metres = (l: Length): number => l.value * METRES_PER_LENGTH_UNIT[l.unit];
 export const mps = (s: Speed): number => s.value * METRES_PER_SECOND_PER_SPEED_UNIT[s.unit];
+export const degreesPerSecond = (s: AngularSpeed): number =>
+  s.value * DEGREES_PER_SECOND_PER_ANGULAR_SPEED_UNIT[s.unit];
 
 /** One slot: its address and its place in rack metres (x across aisles, y along, z up). */
 export interface Slot {
@@ -124,6 +129,17 @@ export interface CranePlaces {
   readonly drop: { readonly u: number; readonly v: number };
 }
 
+/** A jib's reach and places round its mast: metres out, degrees from its own x axis. */
+export interface JibPlaces {
+  readonly reach: number;
+  readonly pickups: readonly {
+    readonly from: ObjectId;
+    readonly r: number;
+    readonly phi: number;
+  }[];
+  readonly drop: { readonly r: number; readonly phi: number };
+}
+
 export interface LiftLevels {
   readonly start: number;
   readonly to: number;
@@ -132,12 +148,12 @@ export interface LiftLevels {
 
 export type StorageProblem =
   | { readonly kind: "ends"; readonly inputs: number; readonly outputs: number }
-  | { readonly kind: "unplaced"; readonly object: ObjectId }
-  | { readonly kind: "rotation"; readonly rotation: number };
+  | { readonly kind: "unplaced"; readonly object: ObjectId };
 
 export type StoragePlaces = ReadonlyMap<
   string,
   | { readonly ok: true; readonly crane: CranePlaces }
+  | { readonly ok: true; readonly jib: JibPlaces }
   | { readonly ok: true; readonly lift: LiftLevels }
   | { readonly ok: false; readonly problem: StorageProblem }
 >;
@@ -146,25 +162,26 @@ const placementOf = (layout: Layout, id: string) => layout.objects[id as ObjectI
 
 const clamp = (x: number, hi: number) => Math.min(hi, Math.max(0, x));
 
-/** `p` in the crane's own frame: along its width from the left end, across its depth. */
+/**
+ * `p` in the crane's own frame: along its width from the left end, across its depth, turned
+ * back by the placement's rotation (any angle; whole quarter turns are exact).
+ */
 function local(
   at: { x: number; y: number; rotation: number; size: { width: number; depth: number } },
   p: { x: number; y: number },
 ): { u: number; v: number } {
   const dx = p.x - at.x;
   const dy = p.y - at.y;
-  const turn = (((Math.round(at.rotation / 90) % 4) + 4) % 4) as 0 | 1 | 2 | 3;
-  const [lx, ly] = [
-    [dx, dy],
-    [dy, -dx],
-    [-dx, -dy],
-    [-dy, dx],
-  ][turn] as [number, number];
+  const c = DetMath.cosDeg(at.rotation);
+  const s = DetMath.sinDeg(at.rotation);
+  const lx = dx * c + dy * s;
+  const ly = dy * c - dx * s;
   const { width, depth } = at.size;
   return { u: clamp(lx + width / 2, width), v: clamp(ly + depth / 2, depth) };
 }
 
 type Crane = ObjectOfKind<"crane">;
+type Jib = ObjectOfKind<"jib">;
 type Lift = ObjectOfKind<"lift">;
 
 function cranePlaces(c: Crane, layout: Layout, graph: FlowGraph) {
@@ -175,8 +192,6 @@ function cranePlaces(c: Crane, layout: Layout, graph: FlowGraph) {
     return { ok: false as const, problem: ends(inputs.length, outputs.length) };
   const at = placementOf(layout, c.id);
   if (at === undefined) return { ok: false as const, problem: unplaced(c.id) };
-  if (at.rotation % 90 !== 0)
-    return { ok: false as const, problem: { kind: "rotation" as const, rotation: at.rotation } };
   for (const id of [...inputs, to])
     if (placementOf(layout, id) === undefined)
       return { ok: false as const, problem: unplaced(id as ObjectId) };
@@ -186,6 +201,35 @@ function cranePlaces(c: Crane, layout: Layout, graph: FlowGraph) {
     crane: {
       runway: at.size.width,
       span: at.size.depth,
+      pickups: inputs.map((from) => ({ from: from as ObjectId, ...place(from) })),
+      drop: place(to),
+    },
+  };
+}
+
+/** Where a jib picks and drops: each place turned into its frame, then in polar terms. */
+function jibPlaces(j: Jib, layout: Layout, graph: FlowGraph) {
+  const inputs = graph.inputs.get(j.id) ?? [];
+  const outputs = graph.outputs.get(j.id) ?? [];
+  const to = outputs[0];
+  if (inputs.length === 0 || outputs.length !== 1 || to === undefined)
+    return { ok: false as const, problem: ends(inputs.length, outputs.length) };
+  const at = placementOf(layout, j.id);
+  if (at === undefined) return { ok: false as const, problem: unplaced(j.id) };
+  for (const id of [...inputs, to])
+    if (placementOf(layout, id) === undefined)
+      return { ok: false as const, problem: unplaced(id as ObjectId) };
+  const boom = j.reach.kind === "luff" ? metres(j.reach.boom) : Number.POSITIVE_INFINITY;
+  const reach = Math.min(Math.min(at.size.width, at.size.depth) / 2, boom);
+  const place = (id: string) => {
+    const { u, v } = local(at, placementOf(layout, id) as { x: number; y: number });
+    const [x, y] = [u - at.size.width / 2, v - at.size.depth / 2];
+    return { r: Math.min(reach, Math.sqrt(x * x + y * y)), phi: DetMath.atan2Deg(y, x) };
+  };
+  return {
+    ok: true as const,
+    jib: {
+      reach,
       pickups: inputs.map((from) => ({ from: from as ObjectId, ...place(from) })),
       drop: place(to),
     },
@@ -232,10 +276,14 @@ export function resolveStoragePlaces(
   layout: Layout | undefined,
   graph: FlowGraph,
 ): StoragePlaces {
-  const out = new Map<string, ReturnType<typeof cranePlaces> | ReturnType<typeof liftLevels>>();
+  const out = new Map<
+    string,
+    ReturnType<typeof cranePlaces> | ReturnType<typeof jibPlaces> | ReturnType<typeof liftLevels>
+  >();
   if (layout === undefined) return out;
   for (const o of model.objects) {
     if (o.kind === "crane") out.set(o.id, cranePlaces(o, layout, graph));
+    if (o.kind === "jib") out.set(o.id, jibPlaces(o, layout, graph));
     if (o.kind === "lift") out.set(o.id, liftLevels(o, layout, graph));
   }
   return out;

@@ -1,4 +1,4 @@
-import type { LayoutInput, ProjectInput } from "@torvel/contracts";
+import { DetMath, type LayoutInput, type ProjectInput } from "@torvel/contracts";
 import { chain, constant, PART, project, seconds } from "../dsl.ts";
 import type { ReferenceFixture } from "../types.ts";
 
@@ -351,6 +351,68 @@ const tour = (routing: string, expectSeconds: number, pickTime = 0): ReferenceFi
   },
 });
 
+/**
+ * Double-deep slots, FIFO, one unit, 1 s handling, simultaneous axes at 1 m/s. One aisle, two
+ * bays, one level: slots b1 L/R at y = 1 (trips 1 s) and b2 L/R at y = 3 (3 s), two loads deep.
+ * Parts at 0, 1, 2, 3 take slots 0, 0, 1, 1 (p0 behind p1, p2 behind p3). One job per slot:
+ * p0 stored 2 (back 3), p1 5 (6), p2 8 (9), p3 11 (12). A 20 s dwell: ready 22, 25, 28, 31.
+ *
+ * `relocate`: at 22 FIFO wants p0, behind p1. p1 goes to the nearest free slot by move time,
+ * slot 2 (2 m along the aisle, 2 s; slot 1 is full, slot 3 ties and loses on address): trip
+ * 22-23, pick p1 23-24, move 24-26, set down 26-27, back 27-29, take p0 29-30, trip back 30-31.
+ * At 31 the oldest ready load is p1 (it keeps its storage time), now in slot 2: 31-38. At 38
+ * p2, behind p3: p3 goes to slot 0 (no travel), 38-39, 39-40, 40-41, take p2 41-42, back 42-43.
+ * p3 from slot 0: 43-46.
+ *
+ * `wait`: only front loads go. At 25 p1 (front of slot 0) 25-28, then p0 28-31; p3 is ready at
+ * 31, 31-34, then p2 34-37.
+ */
+const blocked = (rule: "relocate" | "wait", rows: readonly (readonly [number, number])[]) => ({
+  id: `storage-blocked-${rule}`,
+  title:
+    rule === "relocate"
+      ? "FIFO in double-deep slots relocates the loads in front of the one it wants"
+      : "FIFO in double-deep slots takes only front loads",
+  kind: "deterministic" as const,
+  project: project(
+    `blocked ${rule}`,
+    {
+      entityTypes: PART,
+      objects: [
+        source("src", 1, 4),
+        {
+          ...smallRack(2, 1, {
+            handling: { horizontal: mps(1), vertical: mps(1), handleTime: seconds(1) },
+            dwell: constant(20),
+            blocked: rule,
+          }),
+          structure: {
+            kind: "rack",
+            aisles: 1,
+            bays: 2,
+            levels: 1,
+            deep: "double",
+            bayWidth: m(2),
+            levelHeight: m(2),
+            aisleWidth: m(3),
+            faceDepth: m(1),
+          },
+        },
+        sink("exit"),
+      ] as Objects,
+      connections: chain("src", "rack", "exit"),
+    },
+    traced(100),
+  ),
+  expected: {
+    completions: 4,
+    trace: {
+      kinds: ["finish" as const],
+      rows: rows.map(([s, e]) => [s * 1000, "finish" as const, "rack", e] as const),
+    },
+  },
+});
+
 // ---------------------------------------------------------------- cranes and lifts
 
 const BOX = { width: 2, depth: 2, height: 1 };
@@ -418,6 +480,109 @@ const craneCycle = (motion: "simultaneous" | "sequential", ends: [number, number
  */
 const craneSimultaneous: ReferenceFixture = craneCycle("simultaneous", [32, 72]);
 const craneSequential: ReferenceFixture = craneCycle("sequential", [48, 112]);
+
+/** A gantry crane runs on floor rails with legs, and moves exactly as the overhead one. */
+const gantry: ReferenceFixture = {
+  ...craneCycle("simultaneous", [32, 72]),
+  id: "storage-crane-gantry",
+  title: "A gantry crane moves as an overhead bridge crane does",
+  project: project(
+    "crane gantry",
+    {
+      entityTypes: PART,
+      objects: [source("src", 10, 2), crane({ support: "gantry" }), sink("exit")] as Objects,
+      connections: chain("src", "crane", "exit"),
+    },
+    traced(200),
+  ),
+};
+
+/**
+ * A jib whose mast stands at (10, 10) in a 20 × 20 m rectangle: it reaches 10 m and its hook
+ * starts 5 m out along its x axis (0°). The pickup at (16, 10) is 6 m out at 0°; the drop at
+ * (10, 18) 8 m out at 90°. Slew 10°/s, hoist 2 m down and up at 0.5 m/s (8 s a pick or drop).
+ *
+ * Trolley at 1 m/s, simultaneous: to the pickup max(0, 1) = 1 s, hoist (9), to the drop
+ * max(9, 2) = 9 (18), hoist: 26 s. The second part (at 10 s) waits; back to the pickup 9 (35),
+ * hoist (43), to the drop 9 (52), hoist: 60 s. Sequential: 1, 9, +11 = 20, 28; then 11 (39), 47,
+ * 58, 66 s.
+ *
+ * Luffing a 10 m boom at 5°/s: the hook r out hangs from a boom acos(r / 10) above horizontal,
+ * 60° at 5 m, 53.130102° at 6 m, 36.869898° at 8 m. To the pickup max(0, 6.869898 / 5 =
+ * 1.373980 s) = 1.374 s, hoist (9.374), to the drop max(9, 16.260205 / 5 = 3.252041) = 9
+ * (18.374), hoist: 26.374 s; the second part 35.374, 43.374, 52.374, 60.374 s.
+ */
+const jibCycle = (
+  name: string,
+  extra: object,
+  ends: readonly [number, number],
+): ReferenceFixture => ({
+  id: `storage-jib-${name}`,
+  title: `A jib crane cycle: ${name.replace("-", ", ")}`,
+  kind: "deterministic",
+  project: project(
+    `jib ${name}`,
+    {
+      entityTypes: PART,
+      objects: [
+        source("src", 10, 2),
+        {
+          kind: "jib",
+          id: "jib",
+          name: "Jib",
+          slew: { value: 10, unit: "deg/s" },
+          reach: { kind: "trolley", speed: mps(1) },
+          hoist: mps(0.5),
+          lift: m(2),
+          ...extra,
+        },
+        sink("exit"),
+      ] as Objects,
+      connections: chain("src", "jib", "exit"),
+    },
+    traced(200),
+  ),
+  layout: floor({
+    jib: { x: 10, y: 10, size: { width: 20, depth: 20, height: 6 } },
+    src: { x: 16, y: 10, size: BOX },
+    exit: { x: 10, y: 18, size: BOX },
+  }),
+  expected: {
+    completions: 2,
+    trace: {
+      kinds: ["finish"],
+      rows: [
+        [ends[0], "finish", "jib", 0],
+        [ends[1], "finish", "jib", 1],
+      ],
+    },
+  },
+});
+
+/**
+ * The simultaneous cycle with the crane turned `deg` about its centre (10, 5) and the source and
+ * exit turned with it, so in the crane's own frame the pickup is still (4, 2) and the drop
+ * (16, 8): the same 32 and 72 s. Places are turned with DetMath, so they carry the same bits on
+ * every runtime; the times are whole seconds whatever the last bit of a place.
+ */
+const craneTurned = (deg: number): ReferenceFixture => {
+  const turn = (x: number, y: number) => {
+    const c = DetMath.cosDeg(deg);
+    const s = DetMath.sinDeg(deg);
+    const [dx, dy] = [x - 10, y - 5];
+    return { x: 10 + dx * c - dy * s, y: 5 + dx * s + dy * c };
+  };
+  return {
+    ...craneCycle("simultaneous", [32, 72]),
+    id: `storage-crane-turned-${deg}`,
+    title: `A bridge crane placed at ${deg}° serves the same places in its own frame`,
+    layout: floor({
+      crane: { x: 10, y: 5, rotation: deg, size: { width: 20, depth: 10, height: 6 } },
+      src: { ...turn(4, 2), size: BOX },
+      exit: { ...turn(16, 8), size: BOX },
+    }),
+  };
+};
 
 /**
  * Two cranes on a 40 m runway (x = u), clearance 4 m, bridge 1 m/s, trolley 10 m/s, hook 1 m
@@ -547,11 +712,33 @@ export const STORAGE_FIXTURES: readonly ReferenceFixture[] = [
   putAwaySequential,
   putAwayClass,
   pickLifo,
+  blocked("relocate", [
+    [31, 0],
+    [38, 1],
+    [43, 2],
+    [46, 3],
+  ]),
+  blocked("wait", [
+    [28, 1],
+    [31, 0],
+    [34, 3],
+    [37, 2],
+  ]),
   tour("sShape", 59),
   tour("largestGap", 53),
   tour("nearestNeighbour", 55),
   craneSimultaneous,
   craneSequential,
+  craneTurned(30),
+  craneTurned(45),
+  gantry,
+  jibCycle("trolley-simultaneous", {}, [26_000, 60_000]),
+  jibCycle("trolley-sequential", { motion: "sequential" }, [28_000, 66_000]),
+  jibCycle(
+    "luffing-simultaneous",
+    { reach: { kind: "luff", speed: { value: 5, unit: "deg/s" }, boom: m(10) } },
+    [26_374, 60_374],
+  ),
   twoCranes,
   liftCycle,
 ];

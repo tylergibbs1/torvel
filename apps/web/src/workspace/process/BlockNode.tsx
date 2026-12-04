@@ -278,6 +278,7 @@ const LIVE_METRICS: KindTable<Block, ReactNode> = {
   rack: (block) => <QueueMetrics id={block.id} />,
   pickTour: passed,
   crane: passed,
+  jib: passed,
   lift: passed,
 };
 
@@ -414,6 +415,7 @@ const SUMMARY: KindTable<Block, string> = {
   rack: (block) => t("node.rackLoads", { count: rackCapacity(block.structure) }),
   pickTour: (block) => t(`form.pickTour.${block.routing}`),
   crane: (block) => t("node.cranes", { count: block.cranes }),
+  jib: (block) => t(block.reach.kind === "luff" ? "node.jibLuff" : "node.jibTrolley"),
   lift: (block) => t("node.cabin", { count: block.cabin }),
 };
 

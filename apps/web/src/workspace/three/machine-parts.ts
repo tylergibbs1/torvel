@@ -116,13 +116,25 @@ const PARTS: KindTable<Block, Part[], [w: number, d: number]> = {
   rack: (block) => rackParts(block),
   // Where orders start their tour: a marked spot, the picker walks the rack's aisles.
   pickTour: (_b, w, d) => handover(w, d),
-  // The runway: a column at each corner and a rail along each side; the bridge moves (Devices).
-  crane: (_b, w, d) => [
-    ...corners(w / 2, d / 2).map(([x, z]) =>
-      box("machineShade", [x, CRANE_RAIL / 2, z], [0.3, CRANE_RAIL, 0.3]),
-    ),
-    box("machine", [0, CRANE_RAIL, -d / 2], [w, 0.3, 0.3]),
-    box("machine", [0, CRANE_RAIL, d / 2], [w, 0.3, 0.3]),
+  // Overhead: a column at each corner and a rail along each side. Gantry: rails on the floor,
+  // and the bridge brings its own legs. The bridge moves (Devices).
+  crane: (block, w, d) =>
+    block.support === "gantry"
+      ? [
+          box("machineShade", [0, 0.05, -d / 2], [w, 0.1, 0.2]),
+          box("machineShade", [0, 0.05, d / 2], [w, 0.1, 0.2]),
+        ]
+      : [
+          ...corners(w / 2, d / 2).map(([x, z]) =>
+            box("machineShade", [x, CRANE_RAIL / 2, z], [0.3, CRANE_RAIL, 0.3]),
+          ),
+          box("machine", [0, CRANE_RAIL, -d / 2], [w, 0.3, 0.3]),
+          box("machine", [0, CRANE_RAIL, d / 2], [w, 0.3, 0.3]),
+        ],
+  // The mast on its base plate; the arm slews and the hook moves (Devices).
+  jib: () => [
+    box("machineShade", [0, 0.1, 0], [1.2, 0.2, 1.2]),
+    cyl("machine", [0, JIB_MAST / 2, 0], [0.4, JIB_MAST, 0.4]),
   ],
   // The shaft: four posts; the cabin moves (Devices).
   lift: (_b, w, d) =>
@@ -133,6 +145,8 @@ const PARTS: KindTable<Block, Part[], [w: number, d: number]> = {
 
 /** Height of a crane's rails and a lift's shaft, metres. */
 export const CRANE_RAIL = 6;
+/** Height of a jib's mast, where its arm turns, metres. */
+export const JIB_MAST = 5;
 const LIFT_SHAFT = 6;
 
 const corners = (x: number, z: number): [number, number][] => [
@@ -323,6 +337,7 @@ const HEIGHT: Readonly<Record<Block["kind"], number>> = {
   rack: 6,
   pickTour: 0.05,
   crane: 6.3,
+  jib: 5.3,
   lift: 6,
 };
 

@@ -134,6 +134,7 @@ const HOLDER: KindTable<Block, Holder, [fp: Footprint, infeed: boolean]> = {
   rack: (b, fp) => ({ kind: "slots", fp, structure: b.structure, frame: rackFrame(b.structure) }),
   pickTour: floorGrid,
   crane: floorGrid,
+  jib: floorGrid,
   lift: floorGrid,
 };
 

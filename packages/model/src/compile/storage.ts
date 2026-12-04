@@ -1,6 +1,13 @@
 import type { ObjectOfKind, PutAwayRule } from "@torvel/contracts";
 import { type EngineNodeOfKind, roundHalfEven } from "@torvel/engine";
-import { metres, mps, type Slot, slotsOf, tripTicks } from "../storage/geometry.ts";
+import {
+  degreesPerSecond,
+  metres,
+  mps,
+  type Slot,
+  slotsOf,
+  tripTicks,
+} from "../storage/geometry.ts";
 import { orderLines } from "../storage/orders.ts";
 import { durationTicks } from "../ticks.ts";
 import { type CompileContext, type FamilyFlowObject, must, type NodeCompilers } from "./context.ts";
@@ -86,6 +93,15 @@ export const STORAGE_COMPILERS: NodeCompilers<FamilyFlowObject<"storage">> = {
           ? { kind: "attribute", priority: cx.priority(o.pick) }
           : { kind: o.pick.kind },
       dwell: o.dwell === undefined ? null : cx.dist(o.dwell, `${o.id}.dwell`),
+      relocate:
+        o.blocked === "relocate"
+          ? {
+              places: slots.map(({ x, y, z }) => ({ x, y, z })),
+              horizontal: mps(o.handling.horizontal),
+              vertical: mps(o.handling.vertical),
+              simultaneous: o.handling.motion === "simultaneous",
+            }
+          : null,
     };
   },
   pickTour: (o, cx) => {
@@ -124,6 +140,26 @@ export const STORAGE_COMPILERS: NodeCompilers<FamilyFlowObject<"storage">> = {
       hoist: mps(o.hoist),
       lift: metres(o.lift),
       simultaneous: o.motion === "simultaneous",
+      pickups: places.pickups,
+      drop: places.drop,
+    };
+  },
+  jib: (o, cx) => {
+    const r = cx.storage.get(o.id);
+    const places = must(r?.ok && "jib" in r ? r.jib : null, `${o.id} places`);
+    return {
+      kind: "jib",
+      id: o.id,
+      next: cx.next(o),
+      slew: degreesPerSecond(o.slew),
+      reach:
+        o.reach.kind === "trolley"
+          ? { kind: "trolley", speed: mps(o.reach.speed) }
+          : { kind: "luff", speed: degreesPerSecond(o.reach.speed), boom: metres(o.reach.boom) },
+      hoist: mps(o.hoist),
+      lift: metres(o.lift),
+      simultaneous: o.motion === "simultaneous",
+      start: { r: places.reach / 2, phi: 0 },
       pickups: places.pickups,
       drop: places.drop,
     };

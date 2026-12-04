@@ -359,6 +359,7 @@ const TO_BLOCK: KindTable<C.ModelObject, Block, [base: BaseFields, ctx: BlockCon
   rack: (o, base) => ({ ...base, ...contractFields(o), kind: "rack" }),
   pickTour: (o, base) => ({ ...base, ...contractFields(o), kind: "pickTour" }),
   crane: (o, base) => ({ ...base, ...contractFields(o), kind: "crane" }),
+  jib: (o, base) => ({ ...base, ...contractFields(o), kind: "jib" }),
   lift: (o, base) => ({ ...base, ...contractFields(o), kind: "lift" }),
 };
 

@@ -28,6 +28,7 @@ export const STORAGE_DURATIONS: FamilyDurations<"storage"> = {
     ...extraTime("setupTime", o.setupTime),
   ],
   crane: () => [computed("travel")],
+  jib: () => [computed("travel")],
   lift: (o) => [computed("travel"), ...extraTime("doorTime", o.doorTime)],
 };
 
@@ -72,11 +73,6 @@ function placeIssue(id: string, kind: string, p: StorageProblem): ValidationIssu
       );
     case "unplaced":
       return storageError(id, `${name} needs "${p.object}" placed on the floor plan`);
-    case "rotation":
-      return storageError(
-        id,
-        `${name} must be placed square: its rotation ${p.rotation}° is not a multiple of 90°`,
-      );
   }
 }
 
@@ -145,6 +141,7 @@ function storageIssues(model: Model, { graph, layout }: FamilyCheckInput): Valid
         break;
       }
       case "crane":
+      case "jib":
       case "lift": {
         if (layout === undefined) {
           issues.push(

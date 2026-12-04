@@ -196,3 +196,169 @@ export function exp(x: number): number {
   }
   return y * withHighWord(0, (0x3ff + k + 1000) << 20) * TWOM1000;
 }
+
+const ATAN_HI = [
+  bits(0x3fddac67, 0x0561bb4f),
+  bits(0x3fe921fb, 0x54442d18),
+  bits(0x3fef730b, 0xd281f69b),
+  bits(0x3ff921fb, 0x54442d18),
+] as const;
+const ATAN_LO = [
+  bits(0x3c7a2b7f, 0x222f65e2),
+  bits(0x3c81a626, 0x33145c07),
+  bits(0x3c700788, 0x7af0cbbd),
+  bits(0x3c91a626, 0x33145c07),
+] as const;
+const AT0 = bits(0x3fd55555, 0x5555550d);
+const AT1 = bits(0xbfc99999, 0x9998ebc4);
+const AT2 = bits(0x3fc24924, 0x920083ff);
+const AT3 = bits(0xbfbc71c6, 0xfe231671);
+const AT4 = bits(0x3fb745cd, 0xc54c206e);
+const AT5 = bits(0xbfb3b0f2, 0xaf749a6d);
+const AT6 = bits(0x3fb10d66, 0xa0d03d51);
+const AT7 = bits(0xbfadde2d, 0x52defd9a);
+const AT8 = bits(0x3fa97b4b, 0x24760deb);
+const AT9 = bits(0xbfa2b444, 0x2c6a6c2f);
+const AT10 = bits(0x3f90ad3a, 0xe322da11);
+
+/** Arc tangent in radians (fdlibm s_atan.c). */
+function atan(x: number): number {
+  const hx = highWord(x);
+  const ix = hx & 0x7fffffff;
+  if (ix >= 0x44100000) {
+    if (ix > 0x7ff00000 || (ix === 0x7ff00000 && lowWord(x) !== 0)) return x + x;
+    const z = (ATAN_HI[3] as number) + (ATAN_LO[3] as number);
+    return hx > 0 ? z : -z;
+  }
+  let id: number;
+  if (ix < 0x3fdc0000) {
+    if (ix < 0x3e200000) return x;
+    id = -1;
+  } else {
+    x = Math.abs(x);
+    if (ix < 0x3ff30000) {
+      if (ix < 0x3fe60000) {
+        id = 0;
+        x = (2.0 * x - 1.0) / (2.0 + x);
+      } else {
+        id = 1;
+        x = (x - 1.0) / (x + 1.0);
+      }
+    } else if (ix < 0x40038000) {
+      id = 2;
+      x = (x - 1.5) / (1.0 + 1.5 * x);
+    } else {
+      id = 3;
+      x = -1.0 / x;
+    }
+  }
+  const z = x * x;
+  const w = z * z;
+  const s1 = z * (AT0 + w * (AT2 + w * (AT4 + w * (AT6 + w * (AT8 + w * AT10)))));
+  const s2 = w * (AT1 + w * (AT3 + w * (AT5 + w * (AT7 + w * AT9))));
+  if (id < 0) return x - x * (s1 + s2);
+  const r = (ATAN_HI[id] as number) - (x * (s1 + s2) - (ATAN_LO[id] as number) - x);
+  return hx < 0 ? -r : r;
+}
+
+const PI = bits(0x400921fb, 0x54442d18);
+const PI_LO = bits(0x3ca1a626, 0x33145c07);
+const PI_O_2 = bits(0x3ff921fb, 0x54442d18);
+
+/** The angle of (x, y) from the x axis in radians, in [-π, π] (fdlibm e_atan2.c, finite input). */
+export function atan2(y: number, x: number): number {
+  if (Number.isNaN(x) || Number.isNaN(y)) return x + y;
+  const hx = highWord(x);
+  const hy = highWord(y);
+  const yNegative = hy < 0;
+  if (x === 1) return atan(y);
+  if (y === 0) {
+    if (hx >= 0) return y;
+    return yNegative ? -PI : PI;
+  }
+  if (x === 0) return yNegative ? -PI_O_2 : PI_O_2;
+  const k = ((hy & 0x7fffffff) - (hx & 0x7fffffff)) >> 20;
+  let z: number;
+  if (k > 60) z = PI_O_2 + 0.5 * PI_LO;
+  else if (hx < 0 && k < -60) z = 0;
+  else z = atan(Math.abs(y / x));
+  if (hx >= 0) return yNegative ? -z : z;
+  return yNegative ? z - PI_LO - PI : PI - (z - PI_LO);
+}
+
+const S1 = bits(0xbfc55555, 0x55555549);
+const S2 = bits(0x3f811111, 0x1110f8a6);
+const S3 = bits(0xbf2a01a0, 0x19c161d5);
+const S4 = bits(0x3ec71de3, 0x57b1fe7d);
+const S5 = bits(0xbe5ae5e6, 0x8a2b9ceb);
+const S6 = bits(0x3de5d93a, 0x5acfd57c);
+const C1 = bits(0x3fa55555, 0x5555554c);
+const C2 = bits(0xbf56c16c, 0x16c15177);
+const C3 = bits(0x3efa01a0, 0x19cb1590);
+const C4 = bits(0xbe927e4f, 0x809c52ad);
+const C5 = bits(0x3e21ee9e, 0xbdb4b1c4);
+const C6 = bits(0xbda8fae9, 0xbe8838d4);
+
+/** sin x for |x| ≤ π/4 (fdlibm k_sin.c with no tail). */
+function kernelSin(x: number): number {
+  if ((highWord(x) & 0x7fffffff) < 0x3e400000) return x;
+  const z = x * x;
+  const v = z * x;
+  const r = S2 + z * (S3 + z * (S4 + z * (S5 + z * S6)));
+  return x + v * (S1 + z * r);
+}
+
+/** cos x for |x| ≤ π/4 (fdlibm k_cos.c with no tail). */
+function kernelCos(x: number): number {
+  const ix = highWord(x) & 0x7fffffff;
+  if (ix < 0x3e400000) return 1;
+  const z = x * x;
+  const r = z * (C1 + z * (C2 + z * (C3 + z * (C4 + z * (C5 + z * C6)))));
+  if (ix < 0x3fd33333) return 1 - (0.5 * z - z * r);
+  const qx = ix > 0x3fe90000 ? 0.28125 : bits(ix - 0x00200000, 0);
+  return 1 - qx - (0.5 * z - qx - z * r);
+}
+
+const RADIANS_PER_DEGREE = bits(0x3f91df46, 0xa2529d39);
+
+/** [sin, cos] of `deg` degrees: whole quarter turns are exact (0 and ±1). */
+function sinCosDeg(deg: number): readonly [number, number] {
+  let r = deg % 360;
+  if (r < 0) r += 360;
+  const q = Math.floor(r / 90);
+  let a = r - 90 * q;
+  let swap = false;
+  if (a > 45) {
+    a = 90 - a;
+    swap = true;
+  }
+  const x = a * RADIANS_PER_DEGREE;
+  let s = kernelSin(x);
+  let c = kernelCos(x);
+  if (swap) [s, c] = [c, s];
+  switch (q % 4) {
+    case 0:
+      return [s, c];
+    case 1:
+      return [c, -s];
+    case 2:
+      return [-s, -c];
+    default:
+      return [-c, s];
+  }
+}
+
+/** Sine of an angle in degrees. */
+export function sinDeg(deg: number): number {
+  return sinCosDeg(deg)[0];
+}
+
+/** Cosine of an angle in degrees. */
+export function cosDeg(deg: number): number {
+  return sinCosDeg(deg)[1];
+}
+
+/** atan2 in degrees, in [-180, 180]. */
+export function atan2Deg(y: number, x: number): number {
+  return atan2(y, x) / RADIANS_PER_DEGREE;
+}
