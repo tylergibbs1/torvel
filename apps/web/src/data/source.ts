@@ -7,10 +7,11 @@ import { MockSim, SPEED_FACTOR, VIRTUAL_SECONDS_PER_FRAME } from "./mock/mock-si
 import { mockResults } from "./mock/results.ts";
 import { mulberry32 } from "./mock/rng.ts";
 import { sampleDocument, sampleExperiment, sampleProject } from "./mock/sample-line.ts";
+import { type MovementRunOptions, movementInput } from "./movement-input.ts";
 import { parameterValue as editorParameterValue } from "./parameter-value.ts";
 import { resolveSourceChoice, type SourceChoice } from "./server/connection.ts";
 import { emptyCounts, settingsOfDefinition } from "./server/experiments.ts";
-import type { SampleName } from "./server/protocol.ts";
+import type { MovementRun, SampleName } from "./server/protocol.ts";
 import { sourceFor } from "./server/select.ts";
 import { RunFrameStream } from "./share-frame.ts";
 import type {
@@ -56,6 +57,8 @@ export interface RunOptions {
   seed: number;
 }
 
+export type { MovementRunOptions } from "./movement-input.ts";
+
 /**
  * What a save did. `savedTo` is the folder written, or null when the project has none yet (a
  * bundled sample, a new project, the offline demo): the server has the edits, but nothing on disk
@@ -95,6 +98,11 @@ export interface WorkspaceSource {
 
   /** Starts a run on an immutable snapshot of the document. Replaces any previous run. */
   startRun(snapshot: ModelDocument, options: RunOptions): void;
+  /**
+   * Runs the pedestrians and traffic the document draws (movement.run) for playback:
+   * results with keyframed positions every `sampleMs`.
+   */
+  runMovement(snapshot: ModelDocument, options: MovementRunOptions): Promise<MovementRun>;
   pauseRun(): void;
   resumeRun(): void;
   /** Advances to the next event; pauses first if running. */
@@ -382,6 +390,10 @@ export function createMockSource(): WorkspaceSource {
       return () => revisions.delete(listener);
     },
 
+    async runMovement(snapshot, options) {
+      const { runDrawnMovement } = await import("@torvel/commands/movement-run");
+      return runDrawnMovement(snapshot.movement, movementInput(options));
+    },
     startRun(snapshot, options) {
       started = { snapshot, options };
       recorder = new FrameHistoryRecorder(snapshot);

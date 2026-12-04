@@ -217,6 +217,22 @@ export function useCommands(): readonly CommandSpec[] {
         run: () => void newFromSample(store, "warehouse"),
       },
       {
+        id: "project.sample.shiftChange",
+        label: t("cmd.project.sample.shiftChange"),
+        icon: "book",
+        scope: "write",
+        enabled: projects,
+        run: () => void newFromSample(store, "shift-change"),
+      },
+      {
+        id: "project.sample.siteEntrance",
+        label: t("cmd.project.sample.siteEntrance"),
+        icon: "book",
+        scope: "write",
+        enabled: projects,
+        run: () => void newFromSample(store, "site-entrance"),
+      },
+      {
         id: "edit.undo",
         label: t("cmd.edit.undo"),
         icon: "undo",

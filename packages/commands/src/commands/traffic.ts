@@ -1,58 +1,8 @@
-import { TrackLog } from "@torvel/contracts";
-import { TrafficScenario, TrafficSimulation } from "@torvel/traffic";
-import { z } from "zod";
+import { TrafficScenario } from "@torvel/traffic";
 import { defineCommand } from "../command.ts";
+import { runTraffic } from "../movement-run.ts";
+import { TrafficRunResult } from "./movement-results.ts";
 import { TrackRequest } from "./movement-shared.ts";
-
-export const TrafficRunResult = z
-  .object({
-    nowMs: z.number().describe("Model time reached, ms."),
-    steps: z.number(),
-    entered: z.number(),
-    exited: z.number(),
-    onNetwork: z.number().describe("Vehicles on roads or parked at the end."),
-    travelTimeS: z
-      .object({ count: z.number(), mean: z.number(), max: z.number() })
-      .strict()
-      .describe("Seconds from arrival at the source to leaving, over vehicles that left."),
-    sources: z
-      .array(
-        z
-          .object({ id: z.string(), waiting: z.number(), maxWaiting: z.number() })
-          .strict()
-          .describe("Vehicles held at the entry because the first road had no room."),
-      )
-      .readonly(),
-    roads: z
-      .array(
-        z
-          .object({
-            id: z.string(),
-            maxQueueM: z.number().describe("Longest standing queue back from the road's end, m."),
-            maxQueueVehicles: z.number(),
-            spillbackS: z.number().describe("Seconds the queue filled the whole road."),
-          })
-          .strict(),
-      )
-      .readonly(),
-    detectors: z
-      .array(
-        z
-          .object({
-            id: z.string(),
-            count: z.number(),
-            meanSpeed: z.number().describe("m/s at the detector."),
-            timesMs: z.array(z.number()).readonly(),
-          })
-          .strict(),
-      )
-      .readonly(),
-    stops: z
-      .array(z.object({ id: z.string(), served: z.number(), maxParked: z.number() }).strict())
-      .readonly(),
-    track: TrackLog.optional(),
-  })
-  .strict();
 
 export const trafficRun = defineCommand({
   name: "traffic.run",
@@ -108,17 +58,3 @@ export const trafficRun = defineCommand({
   ],
   handler: (input) => runTraffic(input.scenario, input.track),
 });
-
-/** Runs a traffic scenario to its end; the track log only when asked. */
-export function runTraffic(
-  scenario: TrafficScenario,
-  want: TrackRequest | undefined,
-): z.infer<typeof TrafficRunResult> {
-  const sim = new TrafficSimulation(
-    scenario,
-    want ? { trackSampleMs: want.sampleMs, trackCapacity: want.maxRows } : {},
-  );
-  const result = sim.run();
-  const track = want ? sim.trackLog(want.fromMs, want.toMs) : null;
-  return { ...result, ...(track ? { track } : {}) };
-}

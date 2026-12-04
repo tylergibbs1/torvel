@@ -252,6 +252,8 @@ export const en = {
   "cmd.project.new": "New Project",
   "cmd.project.open": "Open Project…",
   "cmd.project.sample.productionLine": "New from Production Line Sample",
+  "cmd.project.sample.shiftChange": "New from Shift Change Sample",
+  "cmd.project.sample.siteEntrance": "New from Site Entrance Sample",
   "cmd.project.sample.warehouse": "New from Warehouse Sample",
   "cmd.project.save": "Save project",
   "cmd.project.saveAs": "Save As…",

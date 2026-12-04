@@ -4,6 +4,7 @@ import {
   AuditPage,
   type EditOp,
   JobStatus,
+  MovementRunResult,
   NewIssue,
   PendingApproval,
   SemanticDiff,
@@ -137,6 +138,7 @@ export const OUTPUTS = {
   "simulation.motion": MotionLog,
   "simulation.cancel": JobStatus,
   "simulation.status": JobStatus,
+  "movement.run": MovementRunResult,
   "experiment.run": z
     .object({
       jobId: z.string(),
@@ -174,7 +176,7 @@ export const OUTPUTS = {
 } as const;
 
 type Empty = Record<string, never>;
-export type SampleName = "production-line" | "warehouse";
+export type SampleName = "production-line" | "warehouse" | "shift-change" | "site-entrance";
 /** What the server parses: plain strings where the parsed op has branded ids. */
 export type EditOpInput = z.input<typeof EditOp>;
 type JobRef = { jobId: string };
@@ -205,6 +207,11 @@ export interface CommandInputs {
   "simulation.motion": JobRef & { fromMs?: number; toMs?: number };
   "simulation.cancel": JobRef;
   "simulation.status": JobRef;
+  "movement.run": {
+    duration: { value: number; unit: "ms" | "s" | "min" | "h" };
+    seed?: number;
+    track?: { sampleMs: number; maxRows?: number };
+  };
   "experiment.run": { definition: ExperimentDefinitionInput; wait?: boolean };
   "experiment.status": JobRef;
   "experiment.cancel": JobRef;
@@ -232,3 +239,4 @@ export type AgentScope = "read" | "write" | "run" | "export";
 export type CommandName = keyof typeof OUTPUTS & keyof CommandInputs;
 export type CommandOutput<C extends CommandName> = z.infer<(typeof OUTPUTS)[C]>;
 export type { AgentTokenInfo, EditOp };
+export type MovementRun = z.infer<typeof MovementRunResult>;

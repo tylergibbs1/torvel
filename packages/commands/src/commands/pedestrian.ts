@@ -1,66 +1,9 @@
-import { TrackLog } from "@torvel/contracts";
-import { fundamentalDiagram, PedScenario, PedSimulation, weidmannSpeed } from "@torvel/pedestrian";
+import { fundamentalDiagram, PedScenario, weidmannSpeed } from "@torvel/pedestrian";
 import { z } from "zod";
 import { defineCommand } from "../command.ts";
+import { runPedestrians } from "../movement-run.ts";
+import { PedRunResult } from "./movement-results.ts";
 import { TrackRequest } from "./movement-shared.ts";
-
-const Stat = z.object({ count: z.number(), mean: z.number(), max: z.number() }).strict();
-
-export const PedRunResult = z
-  .object({
-    nowMs: z.number().describe("Model time reached, ms."),
-    steps: z.number(),
-    spawned: z.number(),
-    exited: z.number(),
-    inside: z.number().describe("Walkers still in the model at the end."),
-    waitingToEnter: z.number().describe("Walkers due who found no free spot at their source."),
-    travelTimeS: Stat.describe("Seconds from appearing to leaving, over walkers who left."),
-    services: z
-      .array(
-        z
-          .object({
-            id: z.string(),
-            served: z.number(),
-            meanWaitS: z.number(),
-            maxWaitS: z.number(),
-            maxLine: z.number(),
-            line: z.number().describe("Walkers in line at the end."),
-          })
-          .strict(),
-      )
-      .readonly(),
-    counters: z
-      .array(
-        z
-          .object({
-            id: z.string(),
-            forward: z.number().describe("Crossings left to right of from → to."),
-            backward: z.number(),
-            timesMs: z.array(z.number()).readonly(),
-          })
-          .strict(),
-      )
-      .readonly(),
-    density: z
-      .object({
-        cell: z.number().describe("Cell edge, m."),
-        nx: z.number(),
-        ny: z.number(),
-        minX: z.number(),
-        minY: z.number(),
-        peak: z
-          .object({ perM2: z.number(), atMs: z.number(), x: z.number(), y: z.number() })
-          .strict()
-          .describe("The densest cell at any step: walkers per m², when and where."),
-        meanPerM2: z
-          .array(z.number())
-          .optional()
-          .describe("Time-averaged walkers per m² per cell, row-major from (minX, minY)."),
-      })
-      .strict(),
-    track: TrackLog.optional(),
-  })
-  .strict();
 
 export const pedestrianRun = defineCommand({
   name: "pedestrian.run",
@@ -174,23 +117,3 @@ export const pedestrianFundamentalDiagram = defineCommand({
     };
   },
 });
-
-/** Runs a pedestrian scenario to its end; the density grid and track log only when asked. */
-export function runPedestrians(
-  scenario: PedScenario,
-  densityMap: boolean,
-  want: TrackRequest | undefined,
-): z.infer<typeof PedRunResult> {
-  const sim = new PedSimulation(
-    scenario,
-    want ? { trackSampleMs: want.sampleMs, trackCapacity: want.maxRows } : {},
-  );
-  const result = sim.run();
-  const { meanPerM2, ...density } = result.density;
-  const track = want ? sim.trackLog(want.fromMs, want.toMs) : null;
-  return {
-    ...result,
-    density: densityMap ? { ...density, meanPerM2: [...meanPerM2] } : density,
-    ...(track ? { track } : {}),
-  };
-}

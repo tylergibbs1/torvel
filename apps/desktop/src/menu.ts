@@ -68,7 +68,12 @@ const GROUPS = {
   app: ["view.settings"],
   open: ["project.new", "project.open"],
   file: ["project.save", "project.saveAs"],
-  samples: ["project.sample.productionLine", "project.sample.warehouse"],
+  samples: [
+    "project.sample.productionLine",
+    "project.sample.warehouse",
+    "project.sample.shiftChange",
+    "project.sample.siteEntrance",
+  ],
   edit: [
     "edit.undo",
     "edit.redo",

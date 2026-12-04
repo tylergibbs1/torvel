@@ -8,7 +8,8 @@
     ".": "./src/index.ts",
     "./wire": "./src/wire.ts",
     "./presence": "./src/presence.ts",
-    "./build-info": "./src/build-info.ts"
+    "./build-info": "./src/build-info.ts",
+    "./movement-run": "./src/movement-run.ts"
   },
   "dependencies": {
     "@torvel/contracts": "workspace:*",

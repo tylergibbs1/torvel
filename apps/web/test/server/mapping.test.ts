@@ -1,12 +1,13 @@
 import { applyEdits, EditOpSchema } from "@torvel/commands";
 import { Layout, Project } from "@torvel/contracts";
 import { loadSample, SAMPLE_NAMES } from "@torvel/fixtures";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { sampleDocument } from "../../src/data/mock/sample-line.ts";
 import type { ServerFiles } from "../../src/data/server/mapping/shared.ts";
 import { filesToDocument } from "../../src/data/server/mapping/to-document.ts";
 import { diffToOps } from "../../src/data/server/mapping/to-ops.ts";
 import { documentToFiles } from "../../src/data/server/mapping/to-project.ts";
+import type { SampleName } from "../../src/data/server/protocol.ts";
 import type { Block, ModelDocument, ObjectId } from "../../src/data/types.ts";
 
 const empty: ServerFiles = {
@@ -100,6 +101,12 @@ describe("editor document ⇄ project files", () => {
     expect(apply(empty, files)).toEqual(files);
   });
 
+  it("the workspace offers every bundled sample", () => {
+    const names: readonly SampleName[] = SAMPLE_NAMES;
+    expectTypeOf<SampleName>().toEqualTypeOf<(typeof SAMPLE_NAMES)[number]>();
+    expect(names).toHaveLength(4);
+  });
+
   for (const name of SAMPLE_NAMES) {
     it(`${name}: project → UI → project keeps the model exactly`, () => {
       const base = loadSample(name);
@@ -107,10 +114,35 @@ describe("editor document ⇄ project files", () => {
       expect(back.project).toEqual(base.project);
       expect(back.layout.objects).toEqual(base.layout.objects);
       expect(back.layout.paths).toEqual(base.layout.paths);
+      expect(back.layout.movement).toEqual(base.layout.movement);
       // Only the editor's presentation is new.
       expect(diffToOps(base, back).map((o) => o.op)).toEqual(["set_editor_layout"]);
     });
   }
+
+  it("a drawn wall is one set_pedestrian_space op; erasing the last of it removes the space", () => {
+    const base = loadSample("shift-change");
+    const doc = filesToDocument(base);
+    const space = doc.movement.pedestrians;
+    if (!space) throw new Error("sample changed");
+    const wall: [number, number][] = [
+      [20, 2],
+      [20, 6],
+    ];
+    const drawn: ModelDocument = {
+      ...doc,
+      movement: { ...doc.movement, pedestrians: { ...space, walls: [...space.walls, wall] } },
+    };
+    const ops = diffToOps(base, toFiles(drawn, base)).filter((o) => o.op !== "set_editor_layout");
+    expect(ops).toEqual([
+      { op: "set_pedestrian_space", space: { ...space, walls: [...space.walls, wall] } },
+    ]);
+    const erased = toFiles({ ...doc, movement: {} }, base);
+    expect(erased.layout.movement).toBeUndefined();
+    expect(diffToOps(base, erased).filter((o) => o.op !== "set_editor_layout")).toEqual([
+      { op: "set_pedestrian_space", space: null },
+    ]);
+  });
 
   it("an edit changes only the edited field; unchanged distributions stay as modelled", () => {
     const base = loadSample("production-line");

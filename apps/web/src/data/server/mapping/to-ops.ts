@@ -78,6 +78,12 @@ export function diffToOps(before: ServerFiles, after: ServerFiles): EditOpInput[
       ops.push({ op: "set_assumptions", objectId: id, assumptions: next });
     }
   }
+  const was = before.layout.movement;
+  const now = after.layout.movement;
+  if (!same(was?.pedestrians, now?.pedestrians))
+    ops.push({ op: "set_pedestrian_space", space: now?.pedestrians ?? null });
+  if (!same(was?.traffic, now?.traffic))
+    ops.push({ op: "set_road_network", network: now?.traffic ?? null });
   if (!same(before.layout.editor, after.layout.editor)) {
     ops.push({ op: "set_editor_layout", editor: after.layout.editor ?? null });
   }

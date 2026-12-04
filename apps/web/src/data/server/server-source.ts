@@ -2,6 +2,7 @@ import type { RunHistory, ValidationIssue } from "@torvel/contracts";
 import { HistoryFeed, type HistoryView, type HistoryWindow } from "../history/history-feed.ts";
 import { issueText, type ModelNames, modelNames, NO_NAMES } from "../human-text.ts";
 import { mergeMotion, motionFeed, resetMotion } from "../motion-feed.ts";
+import { type MovementRunOptions, movementInput } from "../movement-input.ts";
 import { parameterValue as editorParameterValue } from "../parameter-value.ts";
 import { hostPresence, type Presence } from "../presence.ts";
 import { RunFrameStream } from "../share-frame.ts";
@@ -54,7 +55,7 @@ import { embeddedQueues, objectsById, type ServerFiles, uiField } from "./mappin
 import { filesToDocument, parameterText, projectSummary } from "./mapping/to-document.ts";
 import { diffToOps } from "./mapping/to-ops.ts";
 import { documentToFiles, type MappingProblem } from "./mapping/to-project.ts";
-import type { CommandInputs, CommandOutput } from "./protocol.ts";
+import type { CommandInputs, CommandOutput, MovementRun, SampleName } from "./protocol.ts";
 import { runFailure } from "./run-failure.ts";
 import { RunProjector } from "./run-projector.ts";
 
@@ -68,7 +69,7 @@ const animationFrames: FrameScheduler = (cb) => {
 
 export interface ServerSourceOptions {
   /** Sample opened when the server has no project yet. */
-  readonly sample?: "production-line" | "warehouse";
+  readonly sample?: SampleName;
   readonly scheduleFrame?: FrameScheduler;
   /** How long `loadProject` waits for the first connection. */
   readonly connectTimeoutMs?: number;
@@ -139,7 +140,7 @@ export function serverConnection(state: ConnectionState): ServerConnection {
 export class ServerWorkspaceSource implements WorkspaceSource {
   private readonly client: ServerClient;
   private readonly scheduleFrame: FrameScheduler;
-  private readonly sample: "production-line" | "warehouse";
+  private readonly sample: SampleName;
   private readonly connectTimeoutMs: number;
   private readonly runCallTimeoutMs: number;
 
@@ -378,6 +379,11 @@ export class ServerWorkspaceSource implements WorkspaceSource {
   }
 
   /* ---------------- runs ---------------- */
+
+  async runMovement(snapshot: ModelDocument, options: MovementRunOptions): Promise<MovementRun> {
+    await this.sync(snapshot);
+    return this.client.call("movement.run", movementInput(options));
+  }
 
   startRun(snapshot: ModelDocument, options: RunOptions): void {
     this.endRun();

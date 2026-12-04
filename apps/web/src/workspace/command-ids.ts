@@ -10,6 +10,8 @@ export const COMMAND_IDS = [
   "project.new",
   "project.sample.productionLine",
   "project.sample.warehouse",
+  "project.sample.shiftChange",
+  "project.sample.siteEntrance",
   "project.open",
   "project.save",
   "project.saveAs",

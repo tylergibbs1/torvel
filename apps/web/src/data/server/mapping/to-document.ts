@@ -77,6 +77,7 @@ export function filesToDocument(files: ServerFiles): ModelDocument {
     connections,
     diagram: diagramOf({ order, blocks, connections }, editor?.diagram ?? {}),
     layout: floorOf(files, visible, connections),
+    movement: files.layout.movement ?? {},
   };
 }
 

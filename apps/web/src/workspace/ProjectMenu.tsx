@@ -10,6 +10,8 @@ const NEW: readonly CommandId[] = [
   "project.new",
   "project.sample.productionLine",
   "project.sample.warehouse",
+  "project.sample.shiftChange",
+  "project.sample.siteEntrance",
   "project.open",
 ];
 const SAVE: readonly CommandId[] = ["project.save", "project.saveAs"];
