@@ -21,11 +21,14 @@ import {
   type Dispatchable,
   type EntityView,
   type EventOwner,
+  NO_UNIT,
   NOT_RECORDED,
   type Observed,
   Phase,
   type SimContext,
   type SimEvent,
+  type WalkPart,
+  WHOLE_WALK,
 } from "./context.ts";
 import type { CoupledOptions, CoupledSimulation, Coupling } from "./coupling.ts";
 import { DecisionQueue } from "./decisions.ts";
@@ -425,8 +428,8 @@ class SimulationImpl
     }
   }
 
-  entered(objectId: ObjectId, e: Entity): void {
-    this.motionRecorder?.entered(objectId, e.id, this.now);
+  entered(objectId: ObjectId, e: Entity, unit = NO_UNIT): void {
+    this.motionRecorder?.entered(objectId, e.id, this.now, unit);
   }
 
   placed(_objectId: ObjectId, e: Entity, spot: number): void {
@@ -447,8 +450,22 @@ class SimulationImpl
     this.observers?.entered(objectId, e, this.now);
   }
 
-  walked(pool: ObjectId, from: string, to: string, ticks: number): void {
-    this.motionRecorder?.walked(pool, from, to, this.now, this.now + ticks);
+  walked(
+    pool: ObjectId,
+    from: string,
+    to: string,
+    ticks: number,
+    part: WalkPart = WHOLE_WALK,
+    unit = 0,
+  ): number | null {
+    const r = this.motionRecorder;
+    return r
+      ? r.walked(pool, from, to, { start: this.now, end: this.now + ticks, part, unit })
+      : null;
+  }
+
+  cutWalk(id: number, ticks: number, toShare: number): void {
+    this.motionRecorder?.cut(id, this.now + ticks, toShare);
   }
 
   changed(object: Observed): void {

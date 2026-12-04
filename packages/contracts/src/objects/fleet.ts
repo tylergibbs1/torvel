@@ -5,6 +5,7 @@ import { Distribution } from "../distribution.ts";
 import { ObjectId } from "../ids.ts";
 import { Speed } from "../units.ts";
 import { base, objectFamily, PriorityRule, TIMED } from "./common.ts";
+import { VEHICLE_PRESET_NUMBERS, VEHICLE_PRESETS } from "./presets/vehicles.ts";
 
 // The fleet family: vehicles that carry entities between objects (docs/simulation-semantics.md,
 // "Fleets"). A fleet holds vehicles and takes no connections; a Fleet Transport moves each
@@ -22,20 +23,16 @@ export const Kinematics = z
   .strict();
 export type Kinematics = z.infer<typeof Kinematics>;
 
-const VEHICLE_PRESETS = ["forklift", "agv", "amr"] as const;
+/** Generic vehicle classes (presets/vehicles.ts); a model that needs real figures uses `custom`. */
 const VehiclePreset = z.enum(VEHICLE_PRESETS);
-type VehiclePreset = z.infer<typeof VehiclePreset>;
 
-const mps2 = (value: number): Acceleration => ({ value, unit: "m/s2" });
-
-/**
- * Generic vehicle classes with round numbers invented for Torvel (docs/PLAN.md, "Fleets"):
- * not any maker's data sheet. A model that needs real figures uses `custom`.
- */
-const VEHICLE_PRESET_KINEMATICS: Readonly<Record<VehiclePreset, Kinematics>> = {
-  forklift: { speed: { value: 2.5, unit: "m/s" }, acceleration: mps2(0.8), deceleration: mps2(1) },
-  agv: { speed: { value: 1, unit: "m/s" }, acceleration: mps2(0.25), deceleration: mps2(0.5) },
-  amr: { speed: { value: 1.5, unit: "m/s" }, acceleration: mps2(0.5), deceleration: mps2(0.75) },
+const presetKinematics = (preset: z.infer<typeof VehiclePreset>): Kinematics => {
+  const n = VEHICLE_PRESET_NUMBERS[preset];
+  return {
+    speed: { value: n.speed, unit: "m/s" },
+    acceleration: { value: n.acceleration, unit: "m/s2" },
+    deceleration: { value: n.deceleration, unit: "m/s2" },
+  };
 };
 
 /** A preset vehicle class, or the vehicle's own numbers. */
@@ -48,17 +45,17 @@ export type Vehicle = z.infer<typeof Vehicle>;
 /** The numbers a vehicle drives with. */
 export const vehicleKinematics = (v: Vehicle): Kinematics =>
   v.kind === "preset"
-    ? VEHICLE_PRESET_KINEMATICS[v.preset]
+    ? presetKinematics(v.preset)
     : { speed: v.speed, acceleration: v.acceleration, deceleration: v.deceleration };
 
 /**
- * Where vehicles drive. `network`: only along the layout's networks, by the shortest route;
- * with `zoneControl`, every network corner is a zone that holds one vehicle at a time.
- * `free`: straight across the floor, around walls and no-go areas.
+ * Where vehicles drive. `network`: only along the layout's networks, by the shortest route.
+ * `free`: straight across the floor, around walls and no-go areas. With `zoneControl`, every
+ * zone area (and, on networks, every corner) holds one vehicle at a time.
  */
 export const Guidance = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("network"), zoneControl: z.boolean().default(false) }).strict(),
-  z.object({ kind: z.literal("free") }).strict(),
+  z.object({ kind: z.literal("free"), zoneControl: z.boolean().default(false) }).strict(),
 ]);
 export type Guidance = z.infer<typeof Guidance>;
 
@@ -119,8 +116,17 @@ export const Fleet = z
     ...base,
     kind: z.literal("fleet"),
     vehicles: z.number().int().min(1).max(500),
+    loads: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .default(1)
+      .describe(
+        "Entities one vehicle carries at once. It takes up to this many waiting requests, visits their pickups, then their drop-offs, each in request order.",
+      ),
     vehicle: Vehicle,
-    guidance: Guidance.default({ kind: "free" }),
+    guidance: Guidance.prefault({ kind: "free" }),
     dispatch: DispatchRule.default({ kind: "nearestIdle" }),
     parking: z.enum(["home", "stay"]).default("home"),
     battery: Battery.optional(),

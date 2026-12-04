@@ -83,6 +83,40 @@ describe("property forms", () => {
     },
   );
 
+  it("edits every fleet dispatch rule, priority and expression included", () => {
+    const fleet = defaultBlock("fleet", objectId("agvs"), "AGVs");
+    const field = (id: string) => {
+      const f = formFor(fleet)
+        .flatMap((s) => s.fields)
+        .find((x) => x.id === id);
+      if (!f) throw new Error(`no field ${id}`);
+      return f;
+    };
+    const set = <B extends typeof fleet>(b: B, id: string, value: unknown): B => {
+      const c = field(id).command(value, b, doc);
+      if (!c) throw new Error(`${id} made no command`);
+      return applyPatch(b, c.patch) as B;
+    };
+    const byPriority = set(fleet, "dispatch", "priority");
+    expect(byPriority.dispatch).toMatchObject({ kind: "priority" });
+    expect(field("dispatch.attribute").readOnlyReason(byPriority, doc)).toBeNull();
+    const lowest = set(
+      set(byPriority, "dispatch.attribute", "due"),
+      "dispatch.order",
+      "lowestFirst",
+    );
+    expect(lowest.dispatch).toEqual({
+      kind: "priority",
+      priority: { attribute: "due", order: "lowestFirst" },
+    });
+    const byExpression = set(lowest, "dispatch", "expression");
+    expect(field("dispatch.expr").visible(byExpression)).toBe(true);
+    expect(set(byExpression, "dispatch.expr", "due - now").dispatch).toEqual({
+      kind: "expression",
+      expr: "due - now",
+    });
+  });
+
   it("builds a block.update command from the Downtime header switch", () => {
     const block = doc.order
       .map((id) => doc.blocks[id])
@@ -168,6 +202,7 @@ describe("number fields and the contract", () => {
     "conveyor.gap": ConveyorGap.shape.value,
     "resourcePool.movement.speed": Speed.shape.value,
     "fleet.vehicles": Fleet.shape.vehicles,
+    "fleet.loads": Fleet.shape.loads,
     "fleet.vehicle.speed": Speed.shape.value,
     "fleet.vehicle.acceleration": Acceleration.shape.value,
     "fleet.vehicle.deceleration": Acceleration.shape.value,

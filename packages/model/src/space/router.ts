@@ -15,9 +15,17 @@ export const spotOf = (p: Placement): Spot => ({
 export type SpaceInput = Pick<SpaceMarkup, "levels" | "networks" | "walls" | "areas">;
 
 /**
- * Routes between placed objects. Along the networks when they join the two objects;
- * otherwise, on one floor, the shortest free-space walk around walls and no-go areas.
- * Objects on different levels that no network joins have no route.
+ * How a mover picks its way between two placed objects:
+ * - `walker`: along the networks when they join the two, otherwise, on one floor, the shortest
+ *   free-space walk around walls and no-go areas (walking units).
+ * - `networks`: along the networks only (Move To paths, network-guided fleets).
+ * - `floor`: free space on one floor only, networks ignored (free-space fleets).
+ */
+export type Mover = "walker" | "networks" | "floor";
+
+/**
+ * Routes between placed objects, the one way every caller finds them: the engine's timings and
+ * the GUI's pictures ask the same question (`way`) and so get the same answer. Null: no route.
  */
 export class Router {
   readonly graph: RoutingGraph;
@@ -30,14 +38,16 @@ export class Router {
     this.graph = new RoutingGraph(markup);
   }
 
-  /** The shortest route along the networks, or null when they do not join a and b. */
-  network(a: Spot, b: Spot): Route | null {
-    return shortestRoute(this.graph, a, b);
+  way(mover: Mover, a: Spot, b: Spot): Route | null {
+    if (mover === "networks") return shortestRoute(this.graph, a, b);
+    if (mover === "walker") {
+      const along = shortestRoute(this.graph, a, b);
+      if (along) return along;
+    }
+    return this.floor(a, b);
   }
 
-  route(a: Spot, b: Spot): Route | null {
-    const along = this.network(a, b);
-    if (along) return along;
+  private floor(a: Spot, b: Spot): Route | null {
     if (a.level !== b.level) return null;
     let floor = this.floors.get(a.level);
     if (!floor) {

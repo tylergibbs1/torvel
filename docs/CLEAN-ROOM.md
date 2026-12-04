@@ -78,7 +78,7 @@ New labels follow the same test: name a precedent, record a maintainer decision 
 
 ## Provenance
 
-- Every file in an asset folder (`icons`, `images`, `img`, `fonts`, `brand`, `samples`, `public`, `assets`), every media file (images, fonts, 3D models, audio, video, PDF) and every file in a vendored folder (`vendor`, `vendored`, `third_party`, `third-party`, `external`) must be covered by `provenance.json`:
+- Every file in an asset folder (`icons`, `images`, `img`, `fonts`, `brand`, `samples`, `public`, `assets`, and `presets` for preset numbers such as vehicle classes), every media file (images, fonts, 3D models, audio, video, PDF) and every file in a vendored folder (`vendor`, `vendored`, `third_party`, `third-party`, `external`) must be covered by `provenance.json`:
   - `original`: we made it. Say how, for example "rendered by `pnpm gen:brand` from our logo geometry", and give its `licence` (Apache-2.0).
   - `thirdParty`: someone else made it. Give the `notice` (a `## Heading` in `THIRD-PARTY-NOTICES.md`) and the `source` URL. The notices section carries the licence text, the copyright line and the source URL.
 - Every dependency that ships fonts or icons into the app is listed under `bundled`, with a notices section.

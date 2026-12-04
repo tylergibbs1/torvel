@@ -82,7 +82,7 @@ export function resolveTravels(
       continue;
     }
     router ??= new Router(layout);
-    const route = router.network(spotOf(a), spotOf(b));
+    const route = router.way("networks", spotOf(a), spotOf(b));
     if (route) done(timed(route.pieces, t.speed));
     else fail({ kind: "noRoute", from, to });
   }

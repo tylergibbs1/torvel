@@ -48,10 +48,12 @@
   ".model.objects/transfer.merge": {
     "kind": "firstCome"
   },
+  ".model.objects/fleet.loads": 1,
   ".model.objects/fleet.guidance": {
     "kind": "free"
   },
   ".model.objects/fleet.guidance/network.zoneControl": false,
+  ".model.objects/fleet.guidance/free.zoneControl": false,
   ".model.objects/fleet.dispatch": {
     "kind": "nearestIdle"
   },

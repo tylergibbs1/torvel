@@ -117,13 +117,14 @@ const AreaId = slug("Area id").brand<"AreaId">();
 /**
  * What an area means to movers: `noGo` closes it to every route; `speedLimit` caps the speed
  * on network edges whose middle lies inside; `service` and `parking` mark where vehicles are
- * serviced or wait (fleets read them).
+ * serviced or wait; a `zone` holds one vehicle at a time of each fleet under zone control.
  */
 const AreaRule = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("noGo") }).strict(),
   z.object({ kind: z.literal("speedLimit"), speed: Speed }).strict(),
   z.object({ kind: z.literal("service") }).strict(),
   z.object({ kind: z.literal("parking") }).strict(),
+  z.object({ kind: z.literal("zone") }).strict(),
 ]);
 export type AreaRule = z.infer<typeof AreaRule>;
 export type AreaRuleKind = AreaRule["kind"];

@@ -177,6 +177,24 @@ In a session of its own (no Torvel window connected) there is nothing to draw, s
 }
 ```
 
+## Reading one edit op's or object kind's fields
+
+`catalog_list {"name":"model_apply"}` names the ops, one line each, and model objects by kind only, so it stays small however many kinds there are. Add `"op"` for one op's fields, or ask for `{"kind": ...}` (a display label works too) for one object kind's.
+
+```json
+{
+  "example": "op-and-kind-fields",
+  "calls": [
+    { "tool": "catalog_list", "arguments": { "name": "model_apply", "op": "set_markup" } },
+    { "tool": "catalog_list", "arguments": { "kind": "Fleet Transport" } }
+  ],
+  "check": [
+    { "path": "kind", "equals": "fleetTransport" },
+    { "path": "inputSchema.properties.kind.const", "equals": "fleetTransport" }
+  ]
+}
+```
+
 ## Hold an operator across two steps
 
 A fitter sets a part up (1 min), then watches it run (0.5 min), and only then takes the next part. A Service would free the fitter after its own step, so the fitter is taken with a Seize and handed back with a Release after both delays. Parts arrive exactly every 2 minutes.
@@ -1010,7 +1028,7 @@ By hand: the belt fills and the transfer sets the pace, one case every 4 s. The 
 
 ## A forklift that carries parts
 
-A `Fleet` holds `vehicles` of one type: a preset (`forklift` 2.5 m/s, `agv` 1 m/s, `amr` 1.5 m/s, each speeding up and braking at its own rate) or `{"kind": "custom", speed, acceleration, deceleration}`. A `Fleet Transport` placed in the flow has one of the fleet's vehicles drive from wherever it is to the object feeding the transport, load (`loadTime`), drive to the object it feeds and unload (`unloadTime`). The fleet, every pickup and every drop-off need a placement. `guidance` is `{"kind": "free"}` (straight across the floor, around walls) or `{"kind": "network", "zoneControl": true}` (only along networks; with zone control one vehicle at a time at each corner, and a run whose vehicles block each other in a cycle stops with error `deadlock` naming them). `dispatch` picks the vehicle: `nearestIdle` (default), `fifo` (free longest), `priority` or `expression` (which waiting request first), or `external` for a policy through `env_reset` / `env_step` (skill `torvel-experiments`, `policies.md`). `parking` is `home` (default) or `stay`; a `battery` makes vehicles charge at home below `rechargeBelow` percent. The fleet's `utilizationCalendar` is the share of vehicle time on a job (to the unload) and `travelShare` the share spent driving.
+A `Fleet` holds `vehicles` of one type, each carrying up to `loads` entities at once (default 1; it picks them all up, then drops them off, in request order): a preset (`forklift` 2.5 m/s, `agv` 1 m/s, `amr` 1.5 m/s, each speeding up and braking at its own rate) or `{"kind": "custom", speed, acceleration, deceleration}`. A `Fleet Transport` placed in the flow has one of the fleet's vehicles drive from wherever it is to the object feeding the transport, load (`loadTime`), drive to the object it feeds and unload (`unloadTime`). The fleet, every pickup and every drop-off need a placement. `guidance` is `{"kind": "free"}` (straight across the floor, around walls) or `{"kind": "network"}` (only along networks); with `"zoneControl": true` one vehicle at a time in each `zone` area and, on networks, at each corner, and a run whose vehicles block each other in a cycle stops with error `deadlock` naming them. `dispatch` picks the vehicle: `nearestIdle` (default), `fifo` (free longest), `priority` or `expression` (which waiting request first), or `external` for a policy through `env_reset` / `env_step` (skill `torvel-experiments`, `policies.md`). `parking` is `home` (default) or `stay`; a `battery` makes vehicles charge at home below `rechargeBelow` percent. The fleet's `utilizationCalendar` is the share of vehicle time on a job (to the unload) and `travelShare` the share spent driving.
 
 Here one forklift lives at (0, 0); parts appear every 10 minutes at (40, 0) and go to (80, 0).
 

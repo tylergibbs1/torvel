@@ -203,6 +203,15 @@ describe("UI discipline check", () => {
     expect(flagged("export function readDistribution(text: string, unit: TimeUnit) {")).toEqual([]);
   });
 
+  it("refuses a second path solver in the editor: the model's router answers for every mover", () => {
+    const flagged = (line: string) => checkSource("workspace/x.ts", line).map((v) => v.rule);
+    expect(flagged("function shortestPath(a: Spot, b: Spot) {")).toEqual(["own-path-solver"]);
+    expect(flagged("const dijkstraWay = (graph: Graph) => {")).toEqual(["own-path-solver"]);
+    expect(flagged('const route = router.way("walker", a, b);')).toEqual(["own-path-solver"]);
+    expect(flagged("const floor = new FreeSpace(markup, level);")).toEqual(["own-path-solver"]);
+    expect(flagged("const route = router.way(moverOf(pool), a, b);")).toEqual([]);
+  });
+
   it("sends every wheel handler through the shared wheel mapping (UI-ARCHITECTURE §11)", () => {
     const flagged = (file: string, source: string) => checkSource(file, source).map((v) => v.rule);
     const own = "function onWheel(e: WheelEvent) { zoom(e.deltaY); }";

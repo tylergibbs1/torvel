@@ -180,6 +180,38 @@ describe("deadlock", () => {
         '"b" waits for "a"',
       ],
     ],
+    [
+      "a vehicle carrying two loads and two belts",
+      loop(
+        [
+          {
+            kind: "fleet",
+            id: "fleet",
+            name: "fleet",
+            vehicles: 1,
+            loads: 2,
+            vehicle: { kind: "preset", preset: "agv" },
+          },
+          belt("a"),
+          {
+            kind: "fleetTransport",
+            id: "carry",
+            name: "carry",
+            fleet: "fleet",
+            capacity: finite(2),
+          },
+          belt("b"),
+        ],
+        [...chain("src", "a", "carry", "b", "a")],
+      ),
+      FLOOR,
+      [
+        '"a" waits for "carry"',
+        '"carry" waits for vehicle 1 of "fleet"',
+        'vehicle 1 of "fleet" waits for "b"',
+        '"b" waits for "a"',
+      ],
+    ],
   ])("stops the run and names the loop: %s", (_name, input, layout, steps) => {
     const { thrown, sim } = runToError(input, layout);
     expect(thrown).toBeInstanceOf(TorvelError);

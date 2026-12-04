@@ -25,7 +25,7 @@ const mps = (s: { value: number; unit: "m/s" | "m/min" }) =>
   s.unit === "m/s" ? s.value : s.value / 60;
 const speed = (value: number) => ({ value, unit: "m/s" as const });
 
-const RULES: readonly AreaRuleKind[] = ["noGo", "speedLimit", "service", "parking"];
+const RULES: readonly AreaRuleKind[] = ["noGo", "speedLimit", "service", "parking", "zone"];
 
 /** The selected markup's name in the Properties header. */
 export function markupName(space: SpaceMarkup, at: SpaceRef): string {

@@ -124,6 +124,43 @@ export const routeCondition = (): Control<string> => ({
   display: (value) => (value === "" ? t("props.conditionUnset") : value),
 });
 
+/** A number attribute, picked from those the entity types define (a missing one stays listed). */
+export const numberAttribute = (): Control<string> => ({
+  render: ({ value, onChange, label, handle, doc }) => {
+    const names = attributeNames(doc).filter((n) => isNumeric(doc, n));
+    const offered = names.includes(value) ? names : [value, ...names];
+    return (
+      <div data-handle={handle}>
+        <Select<string>
+          aria-label={label}
+          value={value}
+          onValueChange={onChange}
+          items={offered.map((n) => ({ value: n, label: n }))}
+        />
+      </div>
+    );
+  },
+  display: (value) => value,
+});
+
+/** A number per entity (docs/expressions.md), typed as it is entered, e.g. `due - weight`. */
+export const numberExpression = (): Control<string> => ({
+  render: ({ value, onChange, label, handle, doc }) => {
+    const scope = docScope(doc);
+    return (
+      <ExpressionInput
+        label={label}
+        value={value}
+        read={(text) => checkText(text, scope, ["number"])}
+        vocabulary={scopeVocabulary(scope)}
+        handle={handle}
+        onCommit={onChange}
+      />
+    );
+  },
+  display: (value) => value,
+});
+
 /** Measure starts by name, added from a list and removed one by one (a Measure end's starts). */
 export const measureStarts = (): Control<readonly ObjectId[]> => ({
   render: ({ value, onChange, handle, doc }) => {

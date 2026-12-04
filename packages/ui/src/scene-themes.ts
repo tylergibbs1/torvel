@@ -73,6 +73,8 @@ export interface SceneTheme {
     readonly belt: string;
     readonly beltFrame: string;
     readonly area: Readonly<Record<SpaceAreaRole, string>>;
+    /** How strongly an area rule tints the floor under it. */
+    readonly areaOpacity: number;
   };
 }
 
@@ -80,7 +82,7 @@ export interface SceneTheme {
 export type MovementAreaRole = "goal" | "exit" | "wait" | "service" | "source";
 
 /** Semantic area rules, each tinted apart on the floor. */
-export type SpaceAreaRole = "noGo" | "speedLimit" | "service" | "parking";
+export type SpaceAreaRole = "noGo" | "speedLimit" | "service" | "parking" | "zone";
 
 /** `a` moved `t` (0–1) of the way toward `b`, both `#rrggbb`. */
 function mixHex(a: string, b: string, t: number): string {
@@ -146,7 +148,14 @@ export const SCENE_THEMES: Readonly<Record<ThemeName, SceneTheme>> = {
       slab: "#45454d",
       belt: "#2b2b30",
       beltFrame: "#8f949c",
-      area: { noGo: "#a04a44", speedLimit: "#b08d3c", service: "#4f86b8", parking: "#7d8a96" },
+      area: {
+        noGo: "#b0504a",
+        speedLimit: "#b08d3c",
+        service: "#4f86b8",
+        parking: "#7d8a96",
+        zone: "#3f9a94",
+      },
+      areaOpacity: 0.45,
     },
   },
   light: {
@@ -199,7 +208,14 @@ export const SCENE_THEMES: Readonly<Record<ThemeName, SceneTheme>> = {
       slab: "#d8d6d1",
       belt: "#3a3a40",
       beltFrame: "#7f858e",
-      area: { noGo: "#a8463f", speedLimit: "#9c7a2a", service: "#3b72a6", parking: "#66727e" },
+      area: {
+        noGo: "#a8463f",
+        speedLimit: "#9c7a2a",
+        service: "#3b72a6",
+        parking: "#66727e",
+        zone: "#2a8580",
+      },
+      areaOpacity: 0.45,
     },
   },
 };

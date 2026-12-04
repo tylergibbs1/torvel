@@ -9,8 +9,7 @@ description: Build or change a discrete-event model in Torvel from a plain descr
 
 1. **Look first.** `model_inspect {}` gives every object with its name, the connections, validation counts and the `revision` your next edit needs.
 2. **Plan the numbers before you edit.** Write down arrival rate, service times and capacities, then the result you expect: utilization of a station is arrival rate × mean service time ÷ capacity, and a stable line's throughput equals its arrival rate. If a station's utilization would be 1 or more, it is the bottleneck and its queue grows without limit.
-3. **Build in a few calls.** One `model_apply {expectedRevision, ops}` can add the entity type, every object and every connection; all ops apply or none do. Preview a risky change with `model_diff {ops}`, which changes nothing.
-4. **Verify after each edit.** Read the `validation` and `newIssues` in the reply. When an edit introduces new validation issues, `model_apply` returns an error result with `applied: true`: the change is in the model. Do not send it again; fix forward with another `model_apply`, or undo with `history_undo`.
+3. **Build in a few calls.** One `model_apply {expectedRevision, ops}` can add the entity type, every object and every connection; all ops apply or none do. Preview a risky change with `model_diff {ops}`, which changes nothing.4. **Verify after each edit.** Read the `validation` and `newIssues` in the reply. When an edit introduces new validation issues, `model_apply` returns an error result with `applied: true`: the change is in the model. Do not send it again; fix forward with another `model_apply`, or undo with `history_undo`.
 5. **Run and compare with your plan.** `simulation_start {wait: true, replications: 5, seed: 1, expect: [...]}` then `results_get {runId}`. Put the numbers from step 2 in `expect` so a run that misses them comes back as an error instead of a silent success.
 
 ## Seeing what the user sees

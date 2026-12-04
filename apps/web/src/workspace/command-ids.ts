@@ -100,6 +100,7 @@ export const COMMAND_IDS = [
   "space.draw.service",
   "space.draw.parking",
   "space.draw.belt",
+  "space.draw.zone",
   "space.draw.scale",
   "space.importPlan",
   "space.level.add",

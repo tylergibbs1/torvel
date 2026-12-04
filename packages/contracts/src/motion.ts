@@ -9,9 +9,13 @@ const Index = z.number().int().nonnegative();
 /**
  * Walks of resource units between places (a pool's home, the objects that take
  * it): walk `id[i]` of a unit of pool `places[pool[i]]` left `places[from[i]]` at
- * `startMs[i]` and reached `places[to[i]]` at `endMs[i]`. Each walk is known
- * whole when it starts, so a window lists those overlapping it, by id.
+ * `startMs[i]` and reached `places[to[i]]` at `endMs[i]`. A vehicle sent elsewhere
+ * mid-drive covers part of a way: from `fromShare[i]` to `toShare[i]` of it (0..1;
+ * the columns are absent when every walk covers its whole way). A walk is known
+ * when it starts and only ever cut short at that instant, so a window lists those
+ * overlapping it, by id, and a later read of an id replaces an earlier one.
  */
+const Share = z.number().min(0).max(1);
 export const MotionWalks = z
   .object({
     places: z.array(ObjectId),
@@ -21,10 +25,17 @@ export const MotionWalks = z
     to: z.array(Index),
     startMs: z.array(Ms),
     endMs: z.array(Ms),
+    fromShare: z.array(Share).optional(),
+    toShare: z.array(Share).optional(),
+    /** Which vehicle of a fleet walked (1-based); absent when no walk is a fleet's. */
+    unit: z.array(z.number().int().min(0)).optional(),
   })
   .strict()
   .refine(
-    (w) => [w.pool, w.from, w.to, w.startMs, w.endMs].every((c) => c.length === w.id.length),
+    (w) =>
+      [w.pool, w.from, w.to, w.startMs, w.endMs, w.fromShare, w.toShare, w.unit].every(
+        (c) => c === undefined || c.length === w.id.length,
+      ),
     { message: "every walk column must have one entry per walk" },
   );
 export type MotionWalks = z.infer<typeof MotionWalks>;
@@ -86,6 +97,11 @@ export const MotionLog = z
     inMs: z.array(Ms),
     doneMs: z.array(MaybeMs),
     outMs: z.array(MaybeMs),
+    /**
+     * The vehicle a stay in a fleet rides on (its `unit` in walks), -1 for every other stay;
+     * absent when no entity rode a vehicle.
+     */
+    unit: z.array(z.number().int().min(-1)).optional(),
     /** Walks of resource units; absent when no pool walks. */
     walks: MotionWalks.optional(),
     /** The slot each stay took inside its object (a rack's address order), -1 none; absent when no object has slots. */
@@ -96,8 +112,8 @@ export const MotionLog = z
   .strict()
   .refine(
     (m) =>
-      [m.entity, m.object, m.inMs, m.doneMs, m.outMs, ...(m.spot ? [m.spot] : [])].every(
-        (c) => c.length === m.id.length,
+      [m.entity, m.object, m.inMs, m.doneMs, m.outMs, m.spot, m.unit].every(
+        (c) => c === undefined || c.length === m.id.length,
       ),
     { message: "every column must have one entry per stay" },
   )

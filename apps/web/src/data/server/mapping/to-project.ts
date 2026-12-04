@@ -617,6 +617,7 @@ const TO_OBJECT: KindTable<Block, Json | null, [draft: ObjectDraft]> = {
   },
   fleet: (block, { out, set }) => {
     out.vehicles = block.vehicles;
+    out.loads = block.loads;
     out.vehicle = block.vehicle;
     out.guidance = block.guidance;
     out.dispatch = block.dispatch;

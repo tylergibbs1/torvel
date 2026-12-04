@@ -1,21 +1,35 @@
-import {
-  GROUND_LEVEL,
-  type Layout,
-  type Model,
-  type ObjectId,
-  type ObjectOfKind,
-} from "@torvel/contracts";
+import type { Layout, Model, ObjectId, ObjectOfKind } from "@torvel/contracts";
+import type { EngineFleetRoute, EngineStretch } from "@torvel/engine";
 import type { FlowGraph } from "../graph.ts";
-import { FreeSpace, type Route, Router, spotOf } from "../space/index.ts";
+import { type Mover, type Piece, type Route, Router, spotOf } from "../space/index.ts";
+import { sameWayBack, sharedMetres } from "./turns.ts";
+import { ZoneNames } from "./zones.ts";
 
 // Where a fleet's vehicles drive: between its home and the pickups and drop-offs of the Fleet
 // Transports that use it, by the routing rules of docs/simulation-semantics.md "Space markup".
 
-/** One drive between two sites: its length and, under zone control, the zones it passes. */
-export interface FleetRoute {
-  readonly metres: number;
-  readonly zones: readonly { readonly zone: number; readonly at: number }[];
+/** One drive between two sites: its length, speed rules and, under zone control, its zones. */
+export type FleetRoute = EngineFleetRoute;
+
+/** A route's pieces as stretches: each run of pieces under one speed rule, empty ones dropped. */
+function stretchesOf(pieces: readonly Piece[]): EngineStretch[] {
+  const out: EngineStretch[] = [];
+  for (const p of pieces) {
+    if (p.metres === 0) continue;
+    const s: EngineStretch =
+      p.speed.kind === "fixed"
+        ? { kind: "lift", metres: p.metres, mps: p.speed.mps }
+        : { kind: "drive", metres: p.metres, cap: p.speed.kind === "cap" ? p.speed.mps : null };
+    const last = out[out.length - 1];
+    if (last !== undefined && sameRule(last, s))
+      out[out.length - 1] = { ...last, metres: last.metres + s.metres };
+    else out.push(s);
+  }
+  return out;
 }
+
+const sameRule = (a: EngineStretch, b: EngineStretch) =>
+  a.kind === "drive" && b.kind === "drive" ? a.cap === b.cap : false;
 
 export interface FleetRouting {
   /** `sites[0]` is the fleet (home), then each transport's pickup and drop-off, once each. */
@@ -43,6 +57,10 @@ export type FleetOutcome =
 export type FleetRoutes = ReadonlyMap<string, FleetOutcome>;
 
 type Fleet = ObjectOfKind<"fleet">;
+
+/** How a fleet's vehicles pick their way: along its networks, or straight across free space. */
+export const fleetMover = (guidance: Pick<Fleet["guidance"], "kind">): Mover =>
+  guidance.kind === "network" ? "networks" : "floor";
 
 /** The Fleet Transports that use `fleet`, in model order. */
 export const transportsOf = (model: Model, fleet: string) =>
@@ -102,80 +120,33 @@ function routeFleet(
     spots.push(spotOf(p));
   }
   const zones = new ZoneNames(layout);
-  const floors = new Map<string, FreeSpace>();
-  const free = (level: string) => {
-    let f = floors.get(level);
-    if (f === undefined) {
-      f = new FreeSpace(layout, level);
-      floors.set(level, f);
-    }
-    return f;
-  };
-  const routes: FleetRoute[][] = [];
+  const g = fleet.guidance;
+  const mover = fleetMover(g);
+  const ways: Route[][] = [];
   for (const [i, a] of spots.entries()) {
-    const row: FleetRoute[] = [];
+    const row: Route[] = [];
     for (const [j, b] of spots.entries()) {
-      if (i === j) {
-        row.push({ metres: 0, zones: [] });
-        continue;
-      }
       const route: Route | null =
-        fleet.guidance.kind === "network"
-          ? router.network(a, b)
-          : a.level === b.level
-            ? free(a.level).route(a, b)
-            : null;
+        i === j ? { points: [], pieces: [], metres: 0 } : router.way(mover, a, b);
       if (route === null)
         return {
           ok: false,
           problem: { kind: "noRoute", from: sites[i] as ObjectId, to: sites[j] as ObjectId },
         };
-      const controlled = fleet.guidance.kind === "network" && fleet.guidance.zoneControl;
-      row.push({ metres: route.metres, zones: controlled ? zones.along(route) : [] });
+      row.push(route);
     }
-    routes.push(row);
+    ways.push(row);
   }
+  const routes = ways.map((row, i) =>
+    row.map(
+      (route, j): FleetRoute => ({
+        metres: route.metres,
+        stretches: stretchesOf(route.pieces),
+        zones: g.zoneControl && i !== j ? zones.along(route, g.kind === "network") : [],
+        shared: row.map((other) => sharedMetres(route, other)),
+        reversible: g.kind === "free" || sameWayBack(route, ways[j]?.[i]),
+      }),
+    ),
+  );
   return { ok: true, routing: { sites, routes, zones: zones.names } };
 }
-
-/** Numbers the network corners routes pass, naming each after a node drawn there if any. */
-class ZoneNames {
-  readonly names: string[] = [];
-  private readonly index = new Map<string, number>();
-  private readonly nodes = new Map<string, string>();
-
-  constructor(layout: Layout) {
-    for (const network of layout.networks)
-      for (const n of network.nodes) {
-        const k = key(n.level ?? GROUND_LEVEL, n.x, n.y);
-        if (!this.nodes.has(k)) this.nodes.set(k, n.id);
-      }
-  }
-
-  /** The zones of a network route's corners, with how far along the route each one is. */
-  along(route: Route): { zone: number; at: number }[] {
-    const out: { zone: number; at: number }[] = [];
-    let at = 0;
-    for (let i = 1; i < route.points.length - 1; i++) {
-      at += route.pieces[i - 1]?.metres ?? 0;
-      const p = route.points[i];
-      if (p === undefined) continue;
-      out.push({ zone: this.zone(p.level, p.x, p.y), at });
-    }
-    return out;
-  }
-
-  private zone(level: string, x: number, y: number): number {
-    const k = key(level, x, y);
-    const known = this.index.get(k);
-    if (known !== undefined) return known;
-    const n = this.names.length;
-    this.names.push(this.nodes.get(k) ?? `(${round3(x)}, ${round3(y)})`);
-    this.index.set(k, n);
-    return n;
-  }
-}
-
-const key = (level: string, x: number, y: number) =>
-  `${level} ${Math.round(x * 1000)},${Math.round(y * 1000)}`;
-const round3 = (v: number) => Math.round(v * 1000) / 1000;

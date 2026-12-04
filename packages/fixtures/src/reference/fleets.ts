@@ -241,6 +241,65 @@ export const fleetDispatchFifo: ReferenceFixture = {
 };
 
 /**
+ * One vehicle that carries two loads, home H(0,0), staying where it unloads. Part 0 appears at
+ * P1(10,0) for D1(30,0) and part 1 at P2(20,0) for D2(40,0), both at 0 s. The vehicle takes both
+ * requests, oldest first, and visits the pickups and then the drop-offs in that order, each leg
+ * 10 m (10.05 s): loads at 10.05 and 20.1 s, unloads at 30.15 and 40.2 s. One load at a time
+ * would deliver part 0 at 30.1 s, drive back to P2 (40.15 s) and deliver part 1 at 60.2 s.
+ */
+export const fleetMultiLoad: ReferenceFixture = {
+  id: "fleet-multi-load",
+  title: "A vehicle with room for two loads picks both up, then drops both off, in request order",
+  kind: "deterministic",
+  project: project(
+    "fleet multi load",
+    {
+      entityTypes: PRIO,
+      objects: [
+        {
+          kind: "fleet",
+          id: "fleet",
+          name: "Fleet",
+          vehicles: 1,
+          loads: 2,
+          vehicle: BRISK,
+          parking: "stay",
+        },
+        ...[1, 2].flatMap((n) => [
+          {
+            kind: "source",
+            id: `p${n}`,
+            name: `P${n}`,
+            entityType: "part",
+            interarrival: constant(1000),
+            maxArrivals: 1,
+          },
+          { kind: "fleetTransport", id: `t${n}`, name: `T${n}`, fleet: "fleet" },
+          { kind: "sink", id: `d${n}`, name: `D${n}` },
+        ]),
+      ],
+      connections: [...chain("p1", "t1", "d1"), ...chain("p2", "t2", "d2")],
+    } as NonNullable<ProjectInput["model"]>,
+    { horizon: seconds(100), trace: TRACE },
+  ),
+  layout: floor({ fleet: at(0), p1: at(10), p2: at(20), d1: at(30), d2: at(40) }),
+  expected: {
+    completions: 2,
+    trace: {
+      kinds: ["dispatch", "load", "unload"],
+      rows: [
+        [0, "dispatch", "t1", 0],
+        [0, "dispatch", "t2", 1],
+        [10050, "load", "t1", 0],
+        [20100, "load", "t2", 1],
+        [30150, "unload", "t1", 0],
+        [40200, "unload", "t2", 1],
+      ],
+    },
+  },
+};
+
+/**
  * One vehicle, home H(0,0), staying where it unloads; a queue Q(10,0) feeds the transport to
  * D(20,0). Low-priority parts (prio 1) arrive at 0 and 2 s, a high-priority one (prio 5) at 3 s.
  * Part 0 is dispatched at once: 10.05 s to Q, 10.05 s to D, unloaded at 20.1 s. Then parts 1
@@ -372,6 +431,194 @@ export const fleetZoneBlocking: ReferenceFixture = {
 };
 
 /**
+ * A vehicle on its way home is sent to a new pickup. Home H(0,0); part 0 at P1(10,0) for
+ * D1(30,0) at 0 s: loaded at 10.05 s, unloaded at 30.1 s, and the vehicle heads home (30 m).
+ * Part 1 appears at P2(20,0) for D2(40,0) at 40 s, 9.9 s into that drive: 0.025 + 9.85 = 9.875 m
+ * along at 1 m/s. It brakes (0.05 s, 0.025 m) to rest 9.9 m along, at (20.1,0), which is on the
+ * way from D1 to P2: 0.1 m on, 0.05 + 0.05 + 0.05 / 1 = 0.15 s. Loaded at 40.2 s; unloaded 20 m
+ * later at 60.25 s. Going home first would load at 80.2 s.
+ */
+export const fleetRedirect: ReferenceFixture = {
+  id: "fleet-redirect",
+  title: "A vehicle driving home brakes and turns to a new pickup on its way",
+  kind: "deterministic",
+  project: project(
+    "fleet redirect",
+    {
+      entityTypes: PRIO,
+      objects: [
+        { kind: "fleet", id: "fleet", name: "Fleet", vehicles: 1, vehicle: BRISK },
+        ...[1, 2].flatMap((n) => [
+          {
+            kind: "source",
+            id: `p${n}`,
+            name: `P${n}`,
+            entityType: "part",
+            interarrival: constant(1000),
+            startAt: seconds(n === 1 ? 0 : 40),
+            maxArrivals: 1,
+          },
+          { kind: "fleetTransport", id: `t${n}`, name: `T${n}`, fleet: "fleet" },
+          { kind: "sink", id: `d${n}`, name: `D${n}` },
+        ]),
+      ],
+      connections: [...chain("p1", "t1", "d1"), ...chain("p2", "t2", "d2")],
+    } as NonNullable<ProjectInput["model"]>,
+    { horizon: seconds(120), trace: TRACE },
+  ),
+  layout: floor({ fleet: at(0), p1: at(10), d1: at(30), p2: at(20), d2: at(40) }),
+  expected: {
+    completions: 2,
+    trace: {
+      kinds: ["load", "unload"],
+      rows: [
+        [10050, "load", "t1", 0],
+        [30100, "unload", "t1", 0],
+        [40200, "load", "t2", 1],
+        [60250, "unload", "t2", 1],
+      ],
+    },
+  },
+};
+
+/** A zone area across the x axis from `x0` to `x1`. */
+const band = (id: string, x0: number, x1: number) => ({
+  id,
+  name: id,
+  polygon: [
+    { x: x0, y: -3 },
+    { x: x1, y: -3 },
+    { x: x1, y: 3 },
+    { x: x0, y: 3 },
+  ],
+  rule: { kind: "zone" as const },
+});
+
+/**
+ * Redirect under zone control: fleetRedirect's two jobs, a second vehicle, zone areas "near"
+ * (x 2..8) and "mid" (x 15..25), and a third part at P3(14,0) for D3(50,0) at 41 s. Vehicle 1
+ * leaves D1 for home at 30.1 s holding both zones ahead. Sent to P2 at 40 s, it stops at 40.05 s
+ * 9.9 m along, at x = 20.1 inside "mid": it frees "near", which it had not reached, keeps "mid",
+ * and loads at P2 at 40.2 s as before. Vehicle 2, at home, takes P3's part at 41 s through
+ * "near": 14 m, loaded at 55.05 s; by then vehicle 1 has left "mid" (at x = 25, 45.2 s), so the
+ * 36 m to D3 run unbroken: unloaded at 91.1 s. Were "near" kept, vehicle 2 would wait for it.
+ */
+export const fleetRedirectZones: ReferenceFixture = {
+  id: "fleet-redirect-zones",
+  title: "A vehicle sent elsewhere under zone control frees the zones it took on its way home",
+  kind: "deterministic",
+  project: project(
+    "fleet redirect zones",
+    {
+      entityTypes: PRIO,
+      objects: [
+        {
+          kind: "fleet",
+          id: "fleet",
+          name: "Fleet",
+          vehicles: 2,
+          vehicle: BRISK,
+          guidance: { kind: "free", zoneControl: true },
+        },
+        ...[1, 2, 3].flatMap((n) => [
+          {
+            kind: "source",
+            id: `p${n}`,
+            name: `P${n}`,
+            entityType: "part",
+            interarrival: constant(1000),
+            startAt: seconds(n === 1 ? 0 : n === 2 ? 40 : 41),
+            maxArrivals: 1,
+          },
+          { kind: "fleetTransport", id: `t${n}`, name: `T${n}`, fleet: "fleet" },
+          { kind: "sink", id: `d${n}`, name: `D${n}` },
+        ]),
+      ],
+      connections: [
+        ...chain("p1", "t1", "d1"),
+        ...chain("p2", "t2", "d2"),
+        ...chain("p3", "t3", "d3"),
+      ],
+    } as NonNullable<ProjectInput["model"]>,
+    { horizon: seconds(120), trace: TRACE },
+  ),
+  layout: {
+    ...floor({
+      fleet: at(0),
+      p1: at(10),
+      d1: at(30),
+      p2: at(20),
+      d2: at(40),
+      p3: at(14),
+      d3: at(50),
+    }),
+    areas: [band("near", 2, 8), band("mid", 15, 25)],
+  },
+  expected: {
+    completions: 3,
+    trace: {
+      kinds: ["load", "unload"],
+      rows: [
+        [10050, "load", "t1", 0],
+        [30100, "unload", "t1", 0],
+        [40200, "load", "t2", 1],
+        [55050, "load", "t3", 2],
+        [60250, "unload", "t2", 1],
+        [91100, "unload", "t3", 2],
+      ],
+    },
+  },
+};
+
+/**
+ * Zone control in free space: a zone area spans x = 8..12 across the straight 20 m drive from
+ * P(0,0) to D(20,0); home is at P and two vehicles carry. Part 0 at 0 s: vehicle 1 takes the
+ * zone and drives 20 m (20.05 s), freeing the zone as it leaves it at 12 m, 0.05 + 11.975 =
+ * 12.025 s; unloaded at 20.05 s. Part 1 at 1 s: vehicle 2 drives 8 m to the zone's edge (8.05 s,
+ * there at 9.05 s), waits until 12.025 s, then drives the last 12 m (12.05 s): unloaded at
+ * 24.075 s. Without zone control, at 21.05 s.
+ */
+export const fleetZoneArea: ReferenceFixture = {
+  id: "fleet-zone-area",
+  title: "In free space a vehicle stops at the edge of a zone area another vehicle is in",
+  kind: "deterministic",
+  project: carry(
+    "fleet zone area",
+    { vehicles: 2, parking: "stay", guidance: { kind: "free", zoneControl: true } },
+    { interarrival: constant(1), maxArrivals: 2 },
+    60,
+  ),
+  layout: {
+    ...floor({ fleet: at(0), pickup: at(0), dropoff: at(20) }),
+    areas: [
+      {
+        id: "crossing",
+        name: "Crossing",
+        polygon: [
+          { x: 8, y: -3 },
+          { x: 12, y: -3 },
+          { x: 12, y: 3 },
+          { x: 8, y: 3 },
+        ],
+        rule: { kind: "zone" },
+      },
+    ],
+  },
+  expected: {
+    completions: 2,
+    trace: {
+      kinds: ["load", "unload"],
+      rows: [
+        [0, "load", "carry", 0],
+        [1000, "load", "carry", 1],
+        [20050, "unload", "carry", 0],
+        [24075, "unload", "carry", 1],
+      ],
+    },
+  },
+};
+
+/**
  * Battery: 0.075 % per metre (75 % per km), recharge below 20 %, charge to 90 %, linear at
  * 360 %/h (0.1 %/s) up to 80 %, one charger. Each part (every 1000 s at P(100,0)) costs a drive
  * home to P (100 m, 100.05 s), P to D(200,0) (100 m) and back home (200 m, 200.05 s): unloaded
@@ -485,5 +732,115 @@ export const FLEET_DEADLOCK: { project: ProjectInput; layout: LayoutInput } = {
       west_dock: at(0),
     }),
     networks: corridor([0, 10, 20, 30, 40]),
+  },
+};
+
+/**
+ * A speed limit on a network segment: P(0,0) to D(20,0) along n0(0) n1(10) n2(20), the segment
+ * n1-n2 capped at 0.5 m/s. The BRISK vehicle (1 m/s, 20 m/s² both ways) speeds up from rest for
+ * 0.05 s (0.025 m), cruises, and brakes from 1 to 0.5 m/s in 0.025 s over 0.01875 m so it enters
+ * the slow segment at its limit: 0.05 + 0.025 + (10 - 0.04375) = 10.03125 s. On the slow segment
+ * it cruises at 0.5 m/s and brakes to rest in 0.025 s over 0.00625 m: 0.025 + 9.99375 / 0.5 =
+ * 20.0125 s. Unloaded at 30.04375 s, 30044 ms; without the limit, 20.05 s.
+ */
+export const fleetSpeedLimit: ReferenceFixture = {
+  id: "fleet-speed-limit",
+  title: "A vehicle slows to a segment's speed limit and brakes in time to enter it, by hand",
+  kind: "deterministic",
+  project: carry(
+    "fleet speed limit",
+    { parking: "stay", guidance: { kind: "network", zoneControl: false } },
+    { interarrival: constant(1000), maxArrivals: 1 },
+    60,
+  ),
+  layout: {
+    ...floor({ fleet: at(0), pickup: at(0), dropoff: at(20) }),
+    networks: [
+      {
+        id: "aisle",
+        name: "Aisle",
+        nodes: [0, 10, 20].map((x, i) => ({ id: `n${i}`, x, y: 0 })),
+        segments: [
+          { id: "fast", kind: "path", from: "n0", to: "n1" },
+          {
+            id: "slow",
+            kind: "path",
+            from: "n1",
+            to: "n2",
+            speedLimit: { value: 0.5, unit: "m/s" },
+          },
+        ],
+      },
+    ],
+  },
+  expected: {
+    completions: 1,
+    trace: {
+      kinds: ["load", "unload"],
+      rows: [
+        [0, "load", "carry", 0],
+        [30044, "unload", "carry", 0],
+      ],
+    },
+  },
+};
+
+/**
+ * A lift between levels: the pickup P(0,0) on the ground, the drop-off D(10,6) on a mezzanine
+ * 4 m up. The vehicle drives 10 m to the lift (10.05 s, stopping there), rides 4 m at 0.5 m/s
+ * (8 s), and drives 6 m from the lift to D (6.05 s): unloaded at 24.1 s.
+ */
+export const fleetLift: ReferenceFixture = {
+  id: "fleet-lift",
+  title: "A network-guided vehicle stops for a lift and rides it to another level, by hand",
+  kind: "deterministic",
+  project: carry(
+    "fleet lift",
+    { parking: "stay", guidance: { kind: "network", zoneControl: false } },
+    { interarrival: constant(1000), maxArrivals: 1 },
+    60,
+  ),
+  layout: {
+    schemaVersion: 2,
+    units: "m",
+    levels: [{ id: "mezzanine", name: "Mezzanine", elevation: 4 }],
+    objects: {
+      fleet: at(0),
+      pickup: at(0),
+      dropoff: { x: 10, y: 6, level: "mezzanine", size: BOX },
+    },
+    networks: [
+      {
+        id: "floors",
+        name: "Floors",
+        nodes: [
+          { id: "a", x: 0, y: 0 },
+          { id: "lift_low", x: 10, y: 0 },
+          { id: "lift_high", x: 10, y: 0, level: "mezzanine" },
+          { id: "d", x: 10, y: 6, level: "mezzanine" },
+        ],
+        segments: [
+          { id: "aisle", kind: "path", from: "a", to: "lift_low" },
+          {
+            id: "lift",
+            kind: "lift",
+            from: "lift_low",
+            to: "lift_high",
+            speed: { value: 0.5, unit: "m/s" },
+          },
+          { id: "mezz", kind: "path", from: "lift_high", to: "d" },
+        ],
+      },
+    ],
+  },
+  expected: {
+    completions: 1,
+    trace: {
+      kinds: ["load", "unload"],
+      rows: [
+        [0, "load", "carry", 0],
+        [24100, "unload", "carry", 0],
+      ],
+    },
   },
 };

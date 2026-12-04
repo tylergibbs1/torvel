@@ -1,5 +1,6 @@
 import { ICON_NAMES } from "@torvel/contracts";
 import { z } from "zod";
+import { opSummaries, splitJson, withOpNames } from "./catalog-split.ts";
 import type { Command } from "./command.ts";
 
 const Annotations = z
@@ -42,6 +43,8 @@ export const CatalogEntry = z
       .nullable(),
     /** "image": the output's `image` is a picture an MCP client receives as an image block. */
     media: z.enum(["image"]).nullable(),
+    /** The edits a list in the input takes, one line each; one op's fields: catalog.list {name, op}. */
+    ops: z.array(z.object({ op: z.string(), summary: z.string() }).strict()),
   })
   .strict();
 export type CatalogEntry = z.infer<typeof CatalogEntry>;
@@ -79,9 +82,24 @@ const schemas: Record<SchemaReuse, WeakMap<Command, Schemas>> = {
 export function commandSchemas(command: Command, reused: SchemaReuse = "inline"): Schemas {
   let s = schemas[reused].get(command);
   if (!s) {
-    const json = (schema: z.ZodType, io: "input" | "output") =>
-      z.toJSONSchema(schema, { io, unrepresentable: "any", reused }) as Record<string, unknown>;
-    s = { input: json(command.input, "input"), output: json(command.output, "output") };
+    // One command's entry names its ops and object kinds; the whole catalog, which MCP builds
+    // its tool definitions from (cutting deep parts by size), keeps them.
+    s =
+      reused === "ref"
+        ? {
+            input: splitJson(withOpNames(command), "input"),
+            output: splitJson(command.output, "output"),
+          }
+        : {
+            input: z.toJSONSchema(command.input, {
+              io: "input",
+              unrepresentable: "any",
+            }) as Schemas["input"],
+            output: z.toJSONSchema(command.output, {
+              io: "output",
+              unrepresentable: "any",
+            }) as Schemas["output"],
+          };
     schemas[reused].set(command, s);
   }
   return s;
@@ -115,5 +133,6 @@ export function catalogEntry(
     agentDefaults: { ...command.agentDefaults },
     job: command.job ? { cancel: command.job.cancel } : null,
     media: command.media,
+    ops: opSummaries(command),
   };
 }

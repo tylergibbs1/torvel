@@ -178,6 +178,7 @@ const GROUPS = {
     "space.draw.speedLimit",
     "space.draw.service",
     "space.draw.parking",
+    "space.draw.zone",
     "|",
     "space.draw.belt",
     "|",

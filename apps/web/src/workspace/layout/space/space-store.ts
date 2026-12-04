@@ -20,6 +20,7 @@ export const SPACE_TOOLS = [
   "service",
   "parking",
   "belt",
+  "zone",
   "scale",
 ] as const;
 export type SpaceTool = (typeof SPACE_TOOLS)[number];
@@ -36,11 +37,16 @@ export const SPACE_TOOL: Readonly<Record<SpaceTool, { gesture: Gesture; icon: Ic
   service: { gesture: "box", icon: "move-service" },
   parking: { gesture: "box", icon: "move-area" },
   belt: { gesture: "polyline", icon: "block-conveyor" },
+  zone: { gesture: "box", icon: "shield" },
   scale: { gesture: "measure", icon: "fit" },
 };
 
 export function areaRuleOf(tool: SpaceTool): AreaRuleKind | null {
-  return tool === "noGo" || tool === "speedLimit" || tool === "service" || tool === "parking"
+  return tool === "noGo" ||
+    tool === "speedLimit" ||
+    tool === "service" ||
+    tool === "parking" ||
+    tool === "zone"
     ? tool
     : null;
 }

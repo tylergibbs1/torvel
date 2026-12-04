@@ -5,21 +5,36 @@ import type { TickDistribution } from "../../sampling.ts";
 import type { Forwarding, NodeBase, NodeBuilders } from "../build.ts";
 import type { EngineBattery } from "./battery.ts";
 import { FleetNode } from "./fleet.ts";
-import type { EngineKinematics } from "./kinematics.ts";
+import type { EngineKinematics, EngineStretch } from "./kinematics.ts";
 import { FleetTransportNode } from "./transport.ts";
 
 // The fleet family's engine nodes (packages/contracts/src/objects/fleet.ts). A fleet is a node
 // no entity enters, so results, history and snapshots treat it like any object.
 
 export type { EngineBattery } from "./battery.ts";
-export type { EngineKinematics } from "./kinematics.ts";
+export type { EngineKinematics, EngineStretch } from "./kinematics.ts";
 export { FleetTransportNode } from "./transport.ts";
 
-/** One drive between two sites: its length and the zones it passes, with where each starts. */
+/** One drive between two sites: its length, speed rules, and the zones it passes. */
 export interface EngineFleetRoute {
   readonly metres: number;
-  /** In route order, metres from the start; empty without zone control. */
-  readonly zones: readonly { readonly zone: number; readonly at: number }[];
+  /** The route's stretches in order; their metres add up to `metres`. */
+  readonly stretches: readonly EngineStretch[];
+  /**
+   * Zones in the order the route enters them: held from `at` (metres from the start) until the
+   * vehicle reaches `until`. Empty without zone control.
+   */
+  readonly zones: readonly EngineZoneSpan[];
+  /** `shared[k]`: metres this route runs together with the route from the same start to site k. */
+  readonly shared: readonly number[];
+  /** Whether a vehicle may drive it backwards (the way back is the same way). */
+  readonly reversible: boolean;
+}
+
+export interface EngineZoneSpan {
+  readonly zone: number;
+  readonly at: number;
+  readonly until: number;
 }
 
 export type EngineDispatch =
@@ -30,6 +45,8 @@ export type EngineDispatch =
 export type FleetFamilyNode =
   | (NodeBase<"fleet"> & {
       readonly vehicles: number;
+      /** Entities one vehicle carries at once. */
+      readonly loads: number;
       readonly kinematics: EngineKinematics;
       /** Where vehicles stop: `sites[0]` is home (the fleet), then pickups and drop-offs. */
       readonly sites: readonly ObjectId[];
