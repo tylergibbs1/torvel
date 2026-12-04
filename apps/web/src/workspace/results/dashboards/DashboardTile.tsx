@@ -15,7 +15,7 @@ import {
   timePlotOption,
 } from "./dashboard-charts.ts";
 import { metricLabel, metricUnit } from "./labels.ts";
-import { scatterOption, scatterPairs, stackedOption, withAxes } from "./xy-charts.ts";
+import { overRun, scatterOption, scatterPairs, stackedOption, withAxes } from "./xy-charts.ts";
 
 export type Item = Dashboard["items"][number];
 type Chart = Item["chart"];
@@ -174,7 +174,13 @@ function TileBody({
   const theme = useUi((s) => s.theme);
   const option = useMemo(() => {
     const drawn = chartOption(chart, title, model, run, theme);
-    return drawn === null ? null : withAxes(drawn, item.axes);
+    if (drawn === null) return null;
+    const overTime = chart.kind === "timePlot" || chart.kind === "stacked";
+    const live = run.live;
+    return withAxes(
+      live !== undefined && overTime ? overRun(drawn, live.horizonSeconds / 3600) : drawn,
+      item.axes,
+    );
   }, [chart, item.axes, model, run, theme, title]);
 
   if (chart.kind === "kpi") {
@@ -187,7 +193,13 @@ function TileBody({
           label={t("dashboards.kpiSoFar", { time: fmt(live.atSeconds / 3600, 2) })}
           value={fmt(meanOf(e), 2)}
           unit={metricUnit(chart.metric, run.statisticUnits)}
-          detail={e === undefined ? t("dashboards.atEnd") : t("dashboards.liveDetail")}
+          detail={
+            e !== undefined
+              ? t("dashboards.liveDetail")
+              : chart.metric.scope === "statistic"
+                ? t("dashboards.afterWarmup")
+                : t("dashboards.atEnd")
+          }
         />
       );
     return (

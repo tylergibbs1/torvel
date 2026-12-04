@@ -1,6 +1,6 @@
 import type { DashboardItemInput, DatasetSeries } from "@torvel/contracts";
 import { type ColorToken, colors, type ThemeName } from "@torvel/ui";
-import { fmt } from "../../../lib/format.ts";
+import { fmt, trimmed } from "../../../lib/format.ts";
 import { t } from "../../../locales/t.ts";
 import type { ChartOption } from "../EChart.tsx";
 import type { PlotLine } from "./dashboard-charts.ts";
@@ -106,7 +106,7 @@ export function stackedOption(theme: ThemeName, lines: readonly PlotLine[]): Cha
       min: 0,
       ...axis(c),
       splitLine: { show: false },
-      axisLabel: { ...axis(c).axisLabel, formatter: (v: number) => fmt(v, 0) },
+      axisLabel: { ...axis(c).axisLabel, formatter: (v: number) => trimmed(v, 2) },
     },
     yAxis: { type: "value", min: 0, ...axis(c) },
     series: layers.map((layer, i) => {
@@ -161,6 +161,12 @@ export function scatterOption(
 }
 
 type AxisOption = Record<string, unknown>;
+
+/** A plot over model time drawn to the run's horizon, so the run under way fills it as it goes. */
+export function overRun(option: ChartOption, horizonHours: number): ChartOption {
+  const o = option as { xAxis?: AxisOption };
+  return { ...option, xAxis: { ...o.xAxis, max: horizonHours } } as ChartOption;
+}
 
 /** The item's axis titles and fixed y range over what the chart chose. */
 export function withAxes(option: ChartOption, axes: Axes | undefined): ChartOption {

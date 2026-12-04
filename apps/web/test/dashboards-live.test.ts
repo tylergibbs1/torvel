@@ -48,6 +48,7 @@ async function playbackAt(ms: number) {
 const frameAt = (timeMs: number, statistics: SimSnapshot["statistics"]): RunFrame =>
   ({
     time: timeMs / 1000,
+    horizon: 168 * 3600,
     kpis: {
       throughputPerHour: 30,
       wip: 4,
@@ -67,7 +68,7 @@ describe("dashboards on the run under way", () => {
     const frame = frameAt(snapshot.timeMs, snapshot.statistics);
 
     const end = liveAnalysis(history, frame, 26 * 3_600_000);
-    expect(end?.live).toEqual({ atSeconds: 26 * 3600 });
+    expect(end?.live).toEqual({ atSeconds: 26 * 3600, horizonSeconds: 168 * 3600 });
     expect(end?.datasets.raw?.[0]?.timesSeconds).toHaveLength(26 * 6);
     expect(end?.metrics["system.throughputPerHour"]).toMatchObject({
       kind: "insufficient",

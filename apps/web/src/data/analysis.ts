@@ -30,7 +30,7 @@ export interface RunAnalysis {
    * Set when this is the run under way, drawn at the playhead (seconds of model time): its
    * figures are so far, and metrics only the finished run knows are absent.
    */
-  readonly live?: { readonly atSeconds: number };
+  readonly live?: { readonly atSeconds: number; readonly horizonSeconds: number };
 }
 
 /** The project's dashboards and the model's datasets and statistics, as the server holds them. */

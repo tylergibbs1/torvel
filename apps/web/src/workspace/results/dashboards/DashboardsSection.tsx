@@ -109,9 +109,14 @@ function Loading() {
       aria-label={t("view.loading")}
       role="status"
     >
-      <div className="flex gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Bone className="h-7 w-48" />
-        <Bone className="h-7 w-56" />
+        <Bone className="h-7 w-64" />
+        <div className="ml-auto flex gap-2">
+          <Bone className="h-7 w-28" />
+          <Bone className="h-7 w-28" />
+          <Bone className="h-7 w-9" />
+        </div>
       </div>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <Bone className="h-64 md:col-span-3" />

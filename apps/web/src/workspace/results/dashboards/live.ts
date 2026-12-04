@@ -84,7 +84,7 @@ export function liveAnalysis(
     metrics,
     datasets,
     statisticUnits,
-    live: { atSeconds: at / 1000 },
+    live: { atSeconds: at / 1000, horizonSeconds: frame.horizon },
   };
 }
 

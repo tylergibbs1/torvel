@@ -28,6 +28,17 @@ const DASHBOARD = {
       id: "tp",
       chart: { kind: "kpi", metric: { scope: "system", metric: "throughputPerHour" } },
     },
+    {
+      id: "use",
+      chart: {
+        kind: "bar",
+        metrics: [
+          { scope: "object", objectId: "proc_cutting", metric: "utilizationCalendar" },
+          // Not in the model: left out of the experiment rather than failing it.
+          { scope: "object", objectId: "gone", metric: "utilizationCalendar" },
+        ],
+      },
+    },
     { id: "both", width: 3, chart: { kind: "stacked", datasets: ["raw", "buf"] } },
     {
       id: "pair",
@@ -85,7 +96,7 @@ describe("run report dashboards", () => {
 });
 
 describe("experiment report dashboards", () => {
-  it("compares each KPI across arms with its interval, baseline first", async () => {
+  it("tracks and compares each dashboard metric across arms, baseline first", async () => {
     const s = await prepared();
     const { experimentId } = await ok<{ experimentId: string }>(s, "experiment.run", {
       definition: {
@@ -109,7 +120,17 @@ describe("experiment report dashboards", () => {
       "2026-01-01T00:00:00.000Z",
     );
     expect(html).toContain("<h2>Dashboards by arm</h2>");
-    const [chart] = svgs(html, /by arm$/);
+    // The bar's metric was not an objective: the experiment tracked it for the dashboard.
+    expect(result.metrics.map((m) => m.key)).toContain("object.proc_cutting.utilizationCalendar");
+    expect(result.metrics.map((m) => m.key)).not.toContain("object.gone.utilizationCalendar");
+    const charts = svgs(html, /by arm$/);
+    // The unknown object's metric has no chart, only a note.
+    expect(charts.map((c) => c[1])).toEqual([
+      "Throughput by arm",
+      expect.stringMatching(/^Cutting: .* by arm$/),
+    ]);
+    expect(html).toContain("No arm has a value for this metric.");
+    const [chart] = charts;
     const body = chart?.[2] ?? "";
     const labels = [...body.matchAll(/text-anchor="end">([^<]+)</g)].map((m) => m[1]);
     expect(labels[0]).toMatch(/\(baseline\)$/);

@@ -5,7 +5,9 @@ import {
   type MetricRef,
   type Model,
   metricKey,
+  type Project,
 } from "@torvel/contracts";
+import { checkMetricRefs } from "@torvel/experiments";
 import { labelOf } from "./report-charts.ts";
 import { at, colourOf, esc, note, num, scale, svg } from "./report-svg.ts";
 
@@ -26,6 +28,20 @@ function comparedMetrics(d: Dashboard): MetricRef[] {
   return refs.filter((ref) => {
     const key = metricKey(ref);
     if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/**
+ * The metrics the project's dashboards show that its model reports, each once: experiments track
+ * them so their reports can compare every arm on what the dashboards show.
+ */
+export function dashboardMetrics(project: Project): MetricRef[] {
+  const seen = new Set<string>();
+  return (project.dashboards ?? []).flatMap(comparedMetrics).filter((ref) => {
+    const key = metricKey(ref);
+    if (seen.has(key) || checkMetricRefs(project.model, [ref]).length > 0) return false;
     seen.add(key);
     return true;
   });
@@ -53,8 +69,9 @@ function armChart(result: ExperimentResult, ref: MetricRef, model: Model): strin
   const name = labelOf(ref, model);
   if (shown.length === 0)
     return `<h4>${esc(name)}</h4>${note("No arm has a value for this metric.")}`;
-  const width = 640;
-  const left = 200;
+  // As wide as a full-width tile, so the 11 px text is drawn at 11 px.
+  const width = 1040;
+  const left = 240;
   const f = { w: width, h: 16 + rows.length * ROW + 24, left, right: 70, top: 8, bottom: 24 };
   const x = scale(Math.min(...shown), Math.max(...shown), f.left, f.w - f.right);
   const body = rows

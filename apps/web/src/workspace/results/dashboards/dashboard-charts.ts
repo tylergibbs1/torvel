@@ -1,6 +1,6 @@
 import type { DatasetSeries } from "@torvel/contracts";
 import { type ColorToken, colors, type ThemeName } from "@torvel/ui";
-import { fmt } from "../../../lib/format.ts";
+import { fmt, trimmed } from "../../../lib/format.ts";
 import { t } from "../../../locales/t.ts";
 import type { ChartOption } from "../EChart.tsx";
 
@@ -164,7 +164,7 @@ export function timePlotOption(theme: ThemeName, lines: readonly PlotLine[]): Ch
       min: 0,
       ...axis(c),
       splitLine: { show: false },
-      axisLabel: { ...axis(c).axisLabel, formatter: (v: number) => fmt(v, 0) },
+      axisLabel: { ...axis(c).axisLabel, formatter: (v: number) => trimmed(v, 2) },
     },
     yAxis: { type: "value", scale: false, ...axis(c) },
     series,

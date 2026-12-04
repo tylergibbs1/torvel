@@ -13,6 +13,7 @@ import { defineCommand, needsProject } from "../command.ts";
 import { ConciseExperiment, conciseExperiment } from "../concise.ts";
 import { checkExpectationRefs, expectedMetrics } from "../expect.ts";
 import { isTerminal, type Job, JobStatus } from "../jobs.ts";
+import { dashboardMetrics } from "../report-compare.ts";
 import { startExperimentJob } from "../runner.ts";
 import { startStudyJob } from "../study-runner.ts";
 import { ResponseFormat } from "./shared.ts";
@@ -31,7 +32,7 @@ export const experimentRun = defineCommand({
   title: "Run experiment",
   use: "Use to compare a baseline with one or more alternatives statistically (several replications, confidence intervals, ranking) rather than a single run.",
   description:
-    "Runs a baseline against candidate scenarios (and optional grid search) with common random numbers, then reports 95% intervals, paired differences, constraint feasibility and a ranking whose verdict names a best observed arm only when its paired difference against the baseline is significant after Holm's adjustment across all candidates (family-wise error ≤ 5%; never a proven optimum; otherwise a tie or no difference). Returns a job id and the experimentId the result is stored under at once; wait: true returns after it finishes. Results via job.status or results.get with experimentId; saved projects keep them in runs/.",
+    "Runs a baseline against candidate scenarios (and optional grid search) with common random numbers, then reports 95% intervals, paired differences, constraint feasibility and a ranking whose verdict names a best observed arm only when its paired difference against the baseline is significant after Holm's adjustment across all candidates (family-wise error ≤ 5%; never a proven optimum; otherwise a tie or no difference). Metrics the project's dashboards show are tracked too, so its HTML report compares the arms on them. Returns a job id and the experimentId the result is stored under at once; wait: true returns after it finishes. Results via job.status or results.get with experimentId; saved projects keep them in runs/.",
   scope: "run",
   effects: { destructive: false, idempotent: false, openWorld: false },
   ui: { label: "Run Experiment", icon: "experiment", toolbar: { group: "run", order: 5 } },
@@ -102,12 +103,18 @@ export const experimentRun = defineCommand({
         `expect names arm "${unknownArm.arm}", which is neither the baseline nor a candidate (${[...arms].join(", ")}).`,
       );
     }
-    // Expectations are checked on the arm summaries, so each expected metric must be summarised.
+    // Expectations are checked on the arm summaries, so each expected metric must be summarised;
+    // the dashboards' metrics are too, so the report compares the arms on them.
     const listed = new Set(definition.metrics.map(metricKey));
-    const metrics = [
-      ...definition.metrics,
-      ...expectedMetrics(expect).filter((m) => !listed.has(metricKey(m))),
-    ];
+    const metrics = [...definition.metrics];
+    for (const m of [
+      ...expectedMetrics(expect),
+      ...dashboardMetrics(session.requireDoc().files.project),
+    ]) {
+      if (listed.has(metricKey(m))) continue;
+      listed.add(metricKey(m));
+      metrics.push(m);
+    }
     const job = startExperimentJob(session, { ...definition, metrics }, expect);
     if (input.wait) await job.done;
     return {
