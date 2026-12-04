@@ -143,6 +143,23 @@ describe("viewer parameters", () => {
     expect(reset.parameters[0]).toMatchObject({ value: 2, lastRun: 5 });
   });
 
+  it("says where each saved value comes from: the project, or the scenario's own change", async () => {
+    const { s } = await viewer();
+    type Ref = { parameters: { saved: number; savedIn: string }[] };
+    const base = await ok<Ref>(s, "viewer.parameters", {}, AGENT);
+    expect(base.parameters[0]).toMatchObject({ saved: 2, savedIn: "project" });
+    // assembly_three_stations sets the operators itself; faster_repair leaves them as the project has them.
+    const own = await ok<Ref>(
+      s,
+      "viewer.parameters",
+      { scenario: "assembly_three_stations" },
+      AGENT,
+    );
+    expect(own.parameters[0]).toMatchObject({ saved: 3, savedIn: "scenario" });
+    const kept = await ok<Ref>(s, "viewer.parameters", { scenario: "faster_repair" }, AGENT);
+    expect(kept.parameters[0]).toMatchObject({ saved: 2, savedIn: "project" });
+  });
+
   it("keeps a change to one scenario out of the others", async () => {
     const { s } = await viewer();
     const repair = await modelOfRun(s, "faster_repair");

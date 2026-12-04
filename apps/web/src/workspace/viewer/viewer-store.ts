@@ -1,9 +1,10 @@
-import type { ViewerState } from "@torvel/contracts";
+import type { ViewerParameterState, ViewerState } from "@torvel/contracts";
 import { useEffect } from "react";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import { source } from "../../data/source.ts";
 import type { RunPhaseKind } from "../../state/run-phase.ts";
+import { useUi } from "../../state/ui-store.ts";
 
 /** What the panel knows of the open scenario's viewer parameters. */
 export type ViewerLoad =
@@ -78,4 +79,19 @@ export function useViewer(scenario: string, phase: RunPhaseKind): ViewerLoad {
     void loadViewer(scenario);
   }, [scenario, phase]);
   return useStore(viewerStore, (s) => (s.scenario === scenario ? s.load : LOADING));
+}
+
+/**
+ * The open scenario's what-if parameter for one object field (its model name), when the panel
+ * has read them; null otherwise. The field's own row then points at the what-if row.
+ */
+export function useWhatIf(objectId: string, field: string): ViewerParameterState | null {
+  const scenario = useUi((s) => s.scenario);
+  return useStore(viewerStore, (s) =>
+    s.scenario === scenario && s.load.kind === "ready"
+      ? (s.load.state.parameters.find(
+          (p) => p.objectId === objectId && p.path.length === 1 && p.path[0] === field,
+        ) ?? null)
+      : null,
+  );
 }

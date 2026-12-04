@@ -89,7 +89,14 @@ export function FieldScope({
   children: ReactNode;
 }) {
   if (state === null) return children;
-  return <EditScopeContext.Provider value={state.reason}>{children}</EditScopeContext.Provider>;
+  return (
+    <EditScopeContext.Provider value={state.reason}>
+      {/* styles.css reads this to show the controls inside as values, not fields. */}
+      <div data-slot="field-scope" className="contents">
+        {children}
+      </div>
+    </EditScopeContext.Provider>
+  );
 }
 
 /** The row a control sits in, or null outside a Field. */

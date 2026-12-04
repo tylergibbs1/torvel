@@ -42,6 +42,7 @@ export { distributionTicks, durationTicks, travelTicks } from "./ticks.ts";
 export { validateModel } from "./validate-model.ts";
 export { type ValidationReport, validateProject } from "./validate-project.ts";
 export {
+  scenarioSetsParameter,
   type ViewerProjectResult,
   type ViewerValues,
   validateViewerParameters,

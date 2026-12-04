@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { ViewerParameterId, type ViewerState } from "@torvel/contracts";
+import { ScenarioId, ViewerParameterId, type ViewerState } from "@torvel/contracts";
 import { FieldMessagesProvider, ToastProvider, TooltipProvider } from "@torvel/ui";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { sampleDocument, sampleProject } from "../src/data/mock/sample-line.ts";
@@ -61,9 +61,17 @@ function emitRun(status: RunFrame["status"] | null) {
   });
 }
 
-const state = (value: number, lastRun: number | null = null): ViewerState => ({
+const state = (
+  value: number,
+  lastRun: number | null = null,
+  from: { scenario: ViewerState["scenario"]; saved: number; savedIn: "project" | "scenario" } = {
+    scenario: "baseline",
+    saved: 2,
+    savedIn: "project",
+  },
+): ViewerState => ({
   access: "view",
-  scenario: "baseline",
+  scenario: from.scenario,
   parameters: [
     {
       id: ViewerParameterId.parse("operators"),
@@ -71,9 +79,10 @@ const state = (value: number, lastRun: number | null = null): ViewerState => ({
       objectId: "pool_operators",
       path: ["capacity"],
       range: { kind: "number", min: 1, max: 6, integer: true },
-      saved: 2,
+      saved: from.saved,
+      savedIn: from.savedIn,
       value,
-      changed: value !== 2,
+      changed: value !== from.saved,
       lastRun,
     },
   ],
@@ -111,6 +120,9 @@ function renderPanel(access: ProjectAccess, selection: readonly string[] = []) {
 
 const VIEW: ProjectAccess = { kind: "view", dir: "/projects/line" };
 
+const line = (ref: string, detail: string) => t("viewer.params.line", { ref, detail });
+const PROJECT_2 = t("viewer.params.refProject", { value: 2 });
+
 describe("viewer parameters in Properties", () => {
   it("keeps the allowed parameters live among the disabled rest, and applies a change", async () => {
     const set = fakeViewer();
@@ -120,9 +132,11 @@ describe("viewer parameters in Properties", () => {
     expect((input as HTMLInputElement).disabled).toBe(false);
     // Everything else in the panel stays disabled, with the reason shown once above it.
     expect(screen.getByText(t("viewer.editReason"))).toBeTruthy();
-    const others = screen
-      .getAllByRole("spinbutton")
-      .filter((e) => e !== input) as HTMLInputElement[];
+    const others = [
+      ...document.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
+        '[data-slot="field-scope"] input, [data-slot="field-scope"] [data-slot="select-trigger"]',
+      ),
+    ];
     expect(others.length).toBeGreaterThan(0);
     for (const e of others) expect(e.disabled).toBe(true);
 
@@ -131,7 +145,7 @@ describe("viewer parameters in Properties", () => {
       fireEvent.keyDown(input, { key: "Enter" });
     });
     expect(set).toHaveBeenCalledWith("baseline", { operators: 3 });
-    await screen.findByText(t("viewer.params.saved", { value: 2 }));
+    await screen.findByText(line(PROJECT_2, t("viewer.params.rangeWhole", { min: 1, max: 6 })));
   });
 
   it("says why a value was not applied", async () => {
@@ -165,7 +179,7 @@ describe("viewer parameters in Properties", () => {
         fireEvent.keyDown(input, { key: "Enter" });
       });
       expect(set).toHaveBeenCalledWith("baseline", { operators: 4 });
-      await screen.findByText(t("viewer.params.thisRun", { ran: 2, next: 4 }));
+      await screen.findByText(line(PROJECT_2, t("viewer.params.thisRun", { ran: 2 })));
     } finally {
       emitRun(null);
     }
@@ -181,7 +195,44 @@ describe("viewer parameters in Properties", () => {
       await act(async () => {
         fireEvent.keyDown(input, { key: "Enter" });
       });
-      await screen.findByText(t("viewer.params.lastRun", { ran: 2, next: 5 }));
+      await screen.findByText(line(PROJECT_2, t("viewer.params.lastRun", { ran: 2 })));
+    } finally {
+      emitRun(null);
+    }
+  });
+
+  it("names the scenario when the saved value is its own, not the project's", async () => {
+    const scenario = {
+      scenario: ScenarioId.parse("asm_plus_operator"),
+      saved: 3,
+      savedIn: "scenario" as const,
+    };
+    writable.viewer = {
+      parameters: async () => state(3, null, scenario),
+      set: async () => state(3, null, scenario),
+      reset: async () => {},
+      exportScenario: async () => "/tmp/x.json",
+    };
+    act(() => useUi.getState().setScenario("asm_plus_operator"));
+    try {
+      renderPanel(VIEW);
+      const ref = t("viewer.params.refScenario", { scenario: "Assembly +1 operator", value: 3 });
+      await screen.findByText(line(ref, t("viewer.params.rangeWhole", { min: 1, max: 6 })));
+    } finally {
+      act(() => useUi.getState().setScenario("baseline"));
+    }
+  });
+
+  it("shows a what-if parameter in one place: its own field points there, with the value runs use", async () => {
+    fakeViewer(null, 2);
+    emitRun("running");
+    try {
+      renderPanel(VIEW, ["pool_operators"]);
+      await screen.findByRole("spinbutton", { name: "Assembly operators" });
+      // The form's Capacity is no second input holding the project's 2.
+      expect(screen.queryByRole("spinbutton", { name: /Capacity/ })).toBeNull();
+      const row = document.querySelector('[data-handle="props:resourcePool.capacity:row"]');
+      expect(row?.textContent).toContain(t("viewer.params.fieldValue", { value: 2 }));
     } finally {
       emitRun(null);
     }

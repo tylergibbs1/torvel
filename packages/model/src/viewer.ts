@@ -32,6 +32,25 @@ export function viewerParameterValue(
 }
 
 /**
+ * Whether `scenario` sets the parameter's field itself (a patch on that path or a part of it
+ * holding it), so its saved value there is the scenario's, not the project's.
+ */
+export function scenarioSetsParameter(
+  project: Project,
+  parameter: ViewerParameter,
+  scenario: ScenarioRef,
+): boolean {
+  if (scenario === "baseline") return false;
+  const patches = project.scenarios.find((s) => s.id === scenario)?.patches ?? [];
+  return patches.some(
+    (patch) =>
+      patch.objectId === parameter.objectId &&
+      patch.path.length <= parameter.path.length &&
+      patch.path.every((key, i) => parameter.path[i] === key),
+  );
+}
+
+/**
  * Checks the project's viewer parameters: unique ids, known scenarios and objects, a number at
  * each path in every scenario it applies to, and bounds the model accepts at both ends, so a
  * viewer can never set a value that makes the model invalid.
