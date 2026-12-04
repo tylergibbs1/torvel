@@ -69,7 +69,7 @@ export const abmRun = defineCommand({
   title: "Run agent-based model",
   use: "Use to simulate an agent-based model for one or more seeds and read state counts over time.",
   description:
-    "Runs the model once per replication (seeds seed, seed + 1, ...). Each run reports final agents per \"type.state\", agent-time per state, transitions, messages and a hash that is equal exactly when two runs are identical. mean averages the final counts over runs; first gives the first run's counts at every sample time (the count just before that instant). agents: true adds every agent's final state, variables and position to the first run. Fails with validation_failed when the model does not check, and livelock when condition transitions never settle.",
+    "Runs the model once per replication (seeds seed, seed + 1, ...). Each run reports final agents and agent-time per agent type, then state, transitions, messages and a hash that is equal exactly when two runs are identical. mean averages the final counts over runs; first gives the first run's counts at every sample time (the count just before that instant). agents: true adds every agent's final state, variables and position to the first run. Fails with validation_failed when the model does not check, and livelock when condition transitions never settle.",
   scope: "run",
   effects: { destructive: false, idempotent: true, openWorld: false },
   ui: { label: "Run Agent Model", icon: "play" },
