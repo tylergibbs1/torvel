@@ -35,7 +35,7 @@ const GROUP_LABEL: Record<PaletteGroup, () => string> = {
 };
 
 export function CommandPalette({ commands }: { commands: readonly CommandSpec[] }) {
-  const open = useUi((s) => s.commandOpen);
+  const open = useUi((s) => s.modal.kind === "command");
   const mode = useUi((s) => s.commandMode);
   const setOpen = useUi((s) => s.setCommandOpen);
   return (

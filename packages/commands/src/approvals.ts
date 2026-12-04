@@ -79,9 +79,20 @@ export class Approvals {
     return w.approval;
   }
 
-  /** Withdraws every call `actor` still has waiting; returns them. */
-  withdraw(actor: string): PendingApproval[] {
-    const mine = [...this.waiting.values()].filter((w) => w.approval.actor === actor);
+  /**
+   * Withdraws the calls `actor` still has waiting: only those for `call` (its command and
+   * summarized input) when given, else all of them. Returns them.
+   */
+  withdraw(
+    actor: string,
+    call?: { readonly command: string; readonly input: string },
+  ): PendingApproval[] {
+    const mine = [...this.waiting.values()].filter(
+      (w) =>
+        w.approval.actor === actor &&
+        (call === undefined ||
+          (w.approval.command === call.command && w.approval.input === call.input)),
+    );
     for (const w of mine) w.settle("withdrawn");
     return mine.map((w) => w.approval);
   }

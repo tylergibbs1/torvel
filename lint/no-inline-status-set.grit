@@ -1,0 +1,38 @@
+language js
+
+// A set of statuses written inline (`status === "running" || status === "paused"`) drifts from the
+// other copies of the same set: one copy of "live" left out "starting", so Step restarted a run that
+// was still starting. Name the set once as an exhaustive table over the status union
+// (`LIVE` in apps/web/src/state/run-phase.ts) and ask it. Machine modules (`*-phase.ts`,
+// `*-state.ts`, `*-machine.ts`) hold the transition function and may compare statuses directly.
+// See docs/audits/implicit-state.md.
+pattern status_check() {
+  or {
+    `$subject === $value`,
+    `$subject !== $value`
+  } where {
+    $subject <: or {
+      `status`,
+      `$_.status`
+    },
+    $value <: JsStringLiteralExpression()
+  }
+}
+
+or {
+  `$left || $right`,
+  `$left && $right`
+} as $set where {
+  $right <: status_check(),
+  $left <: or {
+    status_check(),
+    `$_ || $tail` where { $tail <: status_check() },
+    `$_ && $tail` where { $tail <: status_check() }
+  },
+  $filename <: not or {
+    r".*-phase\.tsx?",
+    r".*-state\.tsx?",
+    r".*-machine\.tsx?"
+  },
+  register_diagnostic(span=$set, message="Status set written inline: use a named exhaustive table over the status union, e.g. isLiveStatus() from apps/web/src/data/status-sets.ts.")
+}

@@ -1,9 +1,10 @@
 import { Button, cx, type RunGlyph, RunStatusGlyph, Working } from "@torvel/ui";
 import { type ReactNode, useEffect, useState } from "react";
+import { experimentInFlight } from "../../data/status-sets.ts";
 import type { ArmProgress, ExperimentProgress, Scenario } from "../../data/types.ts";
 import { t } from "../../locales/t.ts";
 import { useUi } from "../../state/ui-store.ts";
-import { experimentInFlight, formatSpan, ticks, timing } from "./progress.ts";
+import { formatSpan, ticks, timing } from "./progress.ts";
 
 /**
  * The Replications card: one bucketed meter per scenario and one status line for the whole job.

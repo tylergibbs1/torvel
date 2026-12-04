@@ -43,6 +43,7 @@ import {
   type CloseActionRequest,
   type MenuItemState,
 } from "./bridge.ts";
+import { CloseActions, type CloseGuard, nextCloseGuard } from "./close-guard.ts";
 import { moveLegacyUserData } from "./legacy-name.ts";
 import { commandLabels, menuTemplate, type RecentMenuItem } from "./menu.ts";
 import { PresenceRequestArg, requirePresence, windowsHelloPrompt } from "./presence.ts";
@@ -74,7 +75,6 @@ let server: ServerProcess | null = null;
 const presenceKey = newPresenceKey();
 let mainWindow: BrowserWindow | null = null;
 let appOrigin = "";
-let quitting = false;
 const isMac = process.platform === "darwin";
 let menuState: ReadonlyMap<CommandId, MenuItemState> = new Map();
 let menuStateJson = "";
@@ -101,11 +101,11 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(start, fatal);
   app.on("window-all-closed", () => app.quit());
   app.on("before-quit", (event) => {
-    if (quitting) return;
+    if (guard.kind === "quitting") return;
     event.preventDefault();
     void guardClose().then((ok) => {
       if (!ok) return;
-      quitting = true;
+      quit();
       void (server?.stop() ?? Promise.resolve()).finally(() => app.quit());
     });
   });
@@ -117,12 +117,14 @@ const CLEAN: DocumentState = { status: "clean", name: "", hasFolder: false };
 /** What the window last reported; clean until it does (a boot screen has nothing to lose). */
 let documentState: DocumentState = CLEAN;
 const stateListeners = new Set<(state: DocumentState) => void>();
-const closeActions = new Map<number, (ok: boolean) => void>();
-let nextCloseAction = 0;
-/** The close prompt now open, so ⌘Q while it shows asks nothing twice. */
-let closing: Promise<boolean> | null = null;
-/** Set once the user has answered: closing the window and quitting then go ahead. */
-let mayClose = false;
+const closeActions = new CloseActions();
+/** Whether the window may close; moved only by `nextCloseGuard`. */
+let guard: CloseGuard = { kind: "open" };
+/** The answer of the prompt now open (guard `asking`), so ⌘Q while it shows asks nothing twice. */
+let closing: Promise<boolean> = Promise.resolve(false);
+const quit = () => {
+  guard = nextCloseGuard(guard, { type: "quit" });
+};
 /** A save that has not landed after this long is asked about rather than waited on. */
 const SAVE_WAIT_MS = 15_000;
 
@@ -153,17 +155,16 @@ function requestCloseAction(action: CloseActionRequest["action"]): Promise<boole
   if (win === null || win.isDestroyed() || win.webContents.isCrashed()) {
     return Promise.resolve(action === "discard");
   }
-  const id = ++nextCloseAction;
-  return new Promise((resolve) => {
-    closeActions.set(id, resolve);
-    const request: CloseActionRequest = { id, action };
-    win.webContents.send(CHANNEL.closeAction, request);
-  });
+  return closeActions.request(action, (request) =>
+    win.webContents.send(CHANNEL.closeAction, request),
+  );
 }
 
 function guardClose(): Promise<boolean> {
-  if (mayClose) return Promise.resolve(true);
-  closing ??= confirmLeave({
+  if (guard.kind === "allowed" || guard.kind === "quitting") return Promise.resolve(true);
+  if (guard.kind === "asking") return closing;
+  guard = nextCloseGuard(guard, { type: "ask" });
+  closing = confirmLeave({
     state: () => documentState,
     settled: settledState,
     ask: (state) => askUnsaved(state, "close"),
@@ -171,12 +172,11 @@ function guardClose(): Promise<boolean> {
     discard: () => requestCloseAction("discard").then(() => undefined),
   }).then(
     (ok) => {
-      closing = null;
-      mayClose = ok;
+      guard = nextCloseGuard(guard, { type: "answered", ok });
       return ok;
     },
     (err: unknown) => {
-      closing = null;
+      guard = nextCloseGuard(guard, { type: "answered", ok: false });
       console.error("Close guard failed:", err);
       return false;
     },
@@ -250,9 +250,9 @@ async function start(): Promise<void> {
   );
   server = await launchServer();
   void server.exited.then((code) => {
-    if (quitting) return;
+    if (guard.kind === "quitting") return;
     dialog.showErrorBox("Torvel", `The local server stopped unexpectedly (exit ${code}).`);
-    quitting = true;
+    quit();
     app.quit();
   });
   const rendererUrl = devRendererUrl ?? server.url;
@@ -391,7 +391,7 @@ function createWindow(url: string): void {
   win.on("unmaximize", saveSoon);
   win.on("close", (event) => {
     savePlacement();
-    if (mayClose || quitting) return;
+    if (guard.kind === "allowed" || guard.kind === "quitting") return;
     event.preventDefault();
     void guardClose().then((ok) => {
       if (ok && !win.isDestroyed()) win.close();
@@ -403,9 +403,11 @@ function createWindow(url: string): void {
   // A renderer that is gone has no edits left to lose.
   win.webContents.on("render-process-gone", () => {
     reportDocumentState(CLEAN);
-    for (const resolve of closeActions.values()) resolve(false);
-    closeActions.clear();
+    closeActions.abandon();
   });
+  // A page that is (re)loading has no listener for a close request in flight: fail it, or
+  // closing would wait on it forever.
+  win.webContents.on("did-start-loading", () => closeActions.abandon());
   rebuildMenu();
   void win.loadURL(url);
 }
@@ -486,8 +488,7 @@ function registerIpc(running: ServerProcess): void {
   ipcMain.on(CHANNEL.closeActionDone, (event, raw: unknown) => {
     const done = CloseActionDoneArg.safeParse(raw);
     if (!trusted(event) || !done.success) return;
-    closeActions.get(done.data.id)?.(done.data.ok);
-    closeActions.delete(done.data.id);
+    closeActions.done(done.data.id, done.data.ok);
   });
   ipcMain.handle(CHANNEL.openProject, async (event) => {
     if (!trusted(event) || !mainWindow) return null;
@@ -538,7 +539,7 @@ function registerIpc(running: ServerProcess): void {
 
 function fatal(err: unknown): void {
   dialog.showErrorBox("Torvel could not start", err instanceof Error ? err.message : String(err));
-  quitting = true;
+  quit();
   void server?.stop();
   app.quit();
 }

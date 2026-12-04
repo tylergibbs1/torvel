@@ -2,6 +2,7 @@ import { Button, Shortcut } from "@torvel/ui";
 import { useEffect } from "react";
 import { desktopActions, desktopMenu } from "../data/desktop.ts";
 import { type PlainMessageId, t } from "../locales/t.ts";
+import { modalOpen } from "../state/modal-state.ts";
 import { useUi } from "../state/ui-store.ts";
 import { type CommandSpec, useCommands } from "./commands.tsx";
 import { runCommand } from "./dispatch.ts";
@@ -27,7 +28,7 @@ export function useGlobalShortcuts(commands: readonly CommandSpec[]) {
       if (!id) return;
       const command = commands.find((c) => c.id === id);
       if (!command) return;
-      if (!command.global && (isEditable(e.target) || ui.commandOpen)) return;
+      if (!command.global && (isEditable(e.target) || modalOpen(ui.modal))) return;
       e.preventDefault();
       runCommand(commands, id);
     };
@@ -55,7 +56,7 @@ export function useMenuCommands(commands: readonly CommandSpec[]) {
 }
 
 export function ShortcutsDialog() {
-  const open = useUi((s) => s.shortcutsOpen);
+  const open = useUi((s) => s.modal.kind === "shortcuts");
   const setOpen = useUi((s) => s.setShortcutsOpen);
   const keymap = useUi((s) => s.keymap);
   const commands = useCommands();

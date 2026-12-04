@@ -9,7 +9,7 @@ import { KEYMAP_LABEL } from "./shortcuts.tsx";
 
 /** Preferences in one place: theme, keyboard profile and agent access (`view.settings`, ⌘,). */
 export function SettingsDialog() {
-  const open = useUi((s) => s.settingsOpen);
+  const open = useUi((s) => s.modal.kind === "settings");
   const setOpen = useUi((s) => s.setSettingsOpen);
   const theme = useUi((s) => s.themePreference);
   const keymap = useUi((s) => s.keymap);

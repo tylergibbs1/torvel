@@ -8,6 +8,7 @@ import type { ServerClient } from "../../src/data/server/client.ts";
 import { keyed } from "../../src/data/server/mapping/shared.ts";
 import { type FrameScheduler, ServerWorkspaceSource } from "../../src/data/server/server-source.ts";
 import type { RevisionChange } from "../../src/data/source.ts";
+import { experimentEnded } from "../../src/data/status-sets.ts";
 import type {
   AgentActivity,
   ExperimentProgress,
@@ -294,6 +295,43 @@ describe("ServerWorkspaceSource against a real server", () => {
     );
     source.stepRun();
     expect((await stepped)?.status).toBe("paused");
+  });
+
+  it("drops a queued step when a seek follows it, so the playhead stops where it was put", async () => {
+    // Regression: a step queued behind an in-flight advance survived a later seek and ran after
+    // it, leaving the run one event past the scrub target.
+    const { source, loaded, frames } = await setup();
+    if (client === null) throw new Error("no client");
+    const real = client.call.bind(client);
+    const sent: string[] = [];
+    let open = 0;
+    vi.spyOn(client, "call").mockImplementation(((command: string, input: never) => {
+      sent.push(command);
+      open++;
+      return real(command as never, input).finally(() => open--);
+    }) as ServerClient["call"]);
+    const running = until<RunFrame | null>(
+      (l) => source.subscribeRun(l),
+      (f) => f?.status === "running",
+    );
+    source.setRunSpeed(1000);
+    source.startRun(loaded.document, { scenario: "baseline", horizonSeconds: 8 * 3600, seed: 7 });
+    await running;
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    frames.tick(50);
+    frames.tick(50); // an advance is in flight now
+    source.stepRun();
+    sent.length = 0;
+    source.seekRun(600);
+    // Settled: nothing in flight once the queue has had its turn.
+    const deadline = Date.now() + 10_000;
+    while (open > 0 && Date.now() < deadline) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+    expect(open).toBe(0);
+    expect(sent.filter((c) => c === "simulation.step" || c === "simulation.advance")).toEqual([
+      "simulation.advance",
+    ]);
   });
 
   it("runs from real snapshots: frames advance with the animation clock and stop cleanly", async () => {
@@ -719,10 +757,7 @@ describe("ServerWorkspaceSource against a real server", () => {
       (l) => source.subscribeExperiment(l),
       (p) => p.status === "running" && p.completed >= 2,
     );
-    const ended = until<ExperimentProgress>(
-      (l) => source.subscribeExperiment(l),
-      (p) => p.status === "cancelled" || p.status === "completed" || p.status === "failed",
-    );
+    const ended = until<ExperimentProgress>((l) => source.subscribeExperiment(l), experimentEnded);
     source.runExperiment(def, loaded.document);
     await progressed;
     source.cancelExperiment();
@@ -738,10 +773,7 @@ describe("ServerWorkspaceSource against a real server", () => {
   it("cancels an experiment that was still starting once the server has its job", async () => {
     const { source, loaded } = await setup();
     const def = { ...(await source.getExperiment()), replications: 2000 };
-    const ended = until<ExperimentProgress>(
-      (l) => source.subscribeExperiment(l),
-      (p) => p.status === "cancelled" || p.status === "completed" || p.status === "failed",
-    );
+    const ended = until<ExperimentProgress>((l) => source.subscribeExperiment(l), experimentEnded);
     source.runExperiment(def, loaded.document);
     source.cancelExperiment();
     const end = await ended;
@@ -752,10 +784,7 @@ describe("ServerWorkspaceSource against a real server", () => {
   it("reports an experiment the server refuses as failed with its message, never as cancelled", async () => {
     const { source, loaded } = await setup();
     const def = { ...(await source.getExperiment()), baseline: "no_such_scenario" };
-    const ended = until<ExperimentProgress>(
-      (l) => source.subscribeExperiment(l),
-      (p) => p.status === "failed" || p.status === "cancelled" || p.status === "completed",
-    );
+    const ended = until<ExperimentProgress>((l) => source.subscribeExperiment(l), experimentEnded);
     source.runExperiment(def, loaded.document);
     const progress = await ended;
     expect(progress.status).toBe("failed");
@@ -804,7 +833,7 @@ describe("ServerWorkspaceSource against a real server", () => {
     );
     const expEnded = until<ExperimentProgress>(
       (l) => source.subscribeExperiment(l),
-      (p) => p.status === "failed" || p.status === "cancelled" || p.status === "completed",
+      experimentEnded,
     );
     await server.stop();
     frames.tick(50);

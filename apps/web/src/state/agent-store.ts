@@ -4,55 +4,71 @@ import type { AgentActivity } from "../data/types.ts";
 
 /**
  * The feed as the UI may show it: still loading (a skeleton, never "no activity"), loaded, or
- * failed to load (with a way to try again).
+ * failed to load (with a way to try again). `load` counts requests, so only the newest one's
+ * answer lands: a slow first load that fails cannot overwrite a reload that is under way.
  */
 export type AgentFeedState =
-  | { readonly kind: "loading" }
+  | { readonly kind: "loading"; readonly load: number }
   | { readonly kind: "ready"; readonly activity: readonly AgentActivity[] }
   | { readonly kind: "failed" };
 
-const NONE: readonly AgentActivity[] = [];
-let feed: AgentFeedState = { kind: "loading" };
-const listeners = new Set<() => void>();
-let started = false;
+export type AgentFeedEvent =
+  | { readonly type: "load"; readonly load: number }
+  | { readonly type: "loaded"; readonly load: number; readonly activity: readonly AgentActivity[] }
+  | { readonly type: "load-failed"; readonly load: number }
+  /** The server pushed the feed as it is now. A partial start before the first load is ignored. */
+  | { readonly type: "pushed"; readonly activity: readonly AgentActivity[] };
 
-function publish(next: AgentFeedState) {
+export function nextFeed(feed: AgentFeedState, event: AgentFeedEvent): AgentFeedState {
+  switch (event.type) {
+    case "load":
+      return { kind: "loading", load: event.load };
+    case "loaded":
+      return feed.kind === "loading" && feed.load === event.load
+        ? { kind: "ready", activity: event.activity }
+        : feed;
+    case "load-failed":
+      return feed.kind === "loading" && feed.load === event.load ? { kind: "failed" } : feed;
+    case "pushed":
+      return feed.kind === "ready" ? { kind: "ready", activity: event.activity } : feed;
+  }
+}
+
+const NONE: readonly AgentActivity[] = [];
+let feed: AgentFeedState = { kind: "loading", load: 0 };
+const listeners = new Set<() => void>();
+let loads = 0;
+let following: "not-yet" | "following" = "not-yet";
+
+function dispatch(event: AgentFeedEvent) {
+  const next = nextFeed(feed, event);
+  if (next === feed) return;
   feed = next;
   for (const l of listeners) l();
 }
 
-/** True once the first full load answered: pushes before it are partial (an empty start). */
-let loaded = false;
-
 function load() {
+  const n = ++loads;
+  dispatch({ type: "load", load: n });
   void source.getAgentActivity().then(
-    (activity) => {
-      loaded = true;
-      publish({ kind: "ready", activity });
-    },
+    (activity) => dispatch({ type: "loaded", load: n, activity }),
     (err: unknown) => {
       console.error("Could not load agent activity:", err);
-      if (!loaded) publish({ kind: "failed" });
+      dispatch({ type: "load-failed", load: n });
     },
   );
 }
 
-/** Loads the feed once and, when agents are live, follows it once loaded. */
+/** Loads the feed once and, when agents are live, follows it. */
 function start() {
-  if (started) return;
-  started = true;
-  const agents = source.agents;
-  if (agents !== null)
-    agents.subscribeActivity((activity) => {
-      if (loaded) publish({ kind: "ready", activity });
-    });
+  if (following === "following") return;
+  following = "following";
+  source.agents?.subscribeActivity((activity) => dispatch({ type: "pushed", activity }));
   load();
 }
 
-/** Asks for the feed again after it failed to load. */
+/** Asks for the feed again (after it failed to load). */
 export function reloadAgentActivity(): void {
-  loaded = false;
-  publish({ kind: "loading" });
   load();
 }
 

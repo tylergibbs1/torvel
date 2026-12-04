@@ -33,6 +33,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { isLiveStatus, isRecordedStatus } from "../../data/status-sets.ts";
 import type { BlockKind, PortId, XY } from "../../data/types.ts";
 import { timings } from "../../lib/timings.ts";
 import { t } from "../../locales/t.ts";
@@ -603,7 +604,7 @@ function SnapshotBanner() {
       timer = setTimeout(() => setShown(false), BANNER_MS);
     };
     const live = (s: ReturnType<typeof useRun.getState>) =>
-      s.slow !== null && (s.slow.status === "running" || s.slow.status === "paused");
+      s.slow !== null && isLiveStatus(s.slow.status) && isRecordedStatus(s.slow.status);
     const offRun = useRun.subscribe((s, prev) => {
       if (live(s) && !live(prev)) flash();
       if (!live(s)) {

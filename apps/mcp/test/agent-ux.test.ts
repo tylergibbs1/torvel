@@ -210,6 +210,41 @@ describe("tool calls", () => {
       session.requireDoc().files.project.model.objects.find((o) => o.id === "q_raw")?.name,
     ).not.toBe("Raw");
   });
+  it("withdraws only the cancelled call's approval, not the agent's other waiting calls", async () => {
+    // Regression: cancelling one call withdrew every approval the agent had waiting, and kept
+    // withdrawing new ones every 200 ms until the cancelled call settled.
+    const { client, session } = await withSample(policy(["write"], ["write"]));
+    const rename = (value: string) => ({
+      name: "model_apply",
+      arguments: {
+        expectedRevision: session.revision,
+        ops: [{ op: "set_parameter", objectId: "q_raw", path: ["name"], value }],
+      },
+    });
+    const queued = new Promise<void>((resolve) => {
+      const off = session.events.on((e) => {
+        if (e.type === "approval.pending" && e.approval.input.includes("Kept")) {
+          off();
+          resolve();
+        }
+      });
+    });
+    const kept = client.callTool(rename("Kept"), CallToolResultSchema);
+    await queued;
+    const controller = new AbortController();
+    const cancelled = client.callTool(rename("Dropped"), CallToolResultSchema, {
+      signal: controller.signal,
+      onprogress: () => controller.abort(),
+    });
+    await expect(cancelled).rejects.toThrow();
+    await expect
+      .poll(() => session.approvals.list().map((a) => a.input.includes("Kept")))
+      .toEqual([true]);
+    const [waiting] = session.approvals.list();
+    if (waiting === undefined) throw new Error("no approval left");
+    await session.dispatch("approval.accept", { id: waiting.id }, { kind: "gui" });
+    expect((await kept).isError).toBeFalsy();
+  });
 });
 
 describe("resources and prompts", () => {

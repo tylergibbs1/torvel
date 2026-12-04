@@ -18,7 +18,7 @@ export const jobStatus = defineCommand({
   title: "Job status",
   use: "Use after simulation.start or experiment.run without wait (or after a still_running error) to follow the job and get its results.",
   description:
-    'Status, progress, run ids and expectation checks of any job. For an experiment it adds the experimentId and, once finished, the result: responseFormat "concise" gives the verdict, ranking and per-arm means with paired differences; "detailed" the full statistical result. Poll until status is completed, cancelled or failed.',
+    'Status, progress, run ids and expectation checks of any job. For an experiment it adds the experimentId and, once finished, the result: responseFormat "concise" gives the verdict, ranking and per-arm means with paired differences; "detailed" the full statistical result. Poll until status is completed, cancelled or failed; a playback stays running until cancelled (its snapshot says finished at the horizon).',
   scope: "read",
   ui: { label: "Job Status", icon: "activity" },
   input: { jobId: JobId, responseFormat: ResponseFormat },

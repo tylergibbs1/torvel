@@ -5,7 +5,7 @@ import type { SimSnapshot } from "@torvel/contracts";
 import { hashProjectDir, RecentProjects, RecoveryStore } from "@torvel/persistence";
 import { describe, expect, it, vi } from "vitest";
 import type { JobStatus } from "../src/index.ts";
-import { type JobState, jobTransition } from "../src/jobs.ts";
+import { type JobKind, type JobState, jobTransition } from "../src/jobs.ts";
 import { err, GUI, ok, session } from "./helpers.ts";
 
 /** Makes the engine throw a plain Error (an engine defect, not a model problem) while set. */
@@ -157,21 +157,30 @@ describe("simulation", () => {
 });
 
 describe("job lifecycle", () => {
-  it("allows exactly queued → running → an end, and nothing out of an end", () => {
+  it("allows exactly the moves of each kind's table, and nothing out of an end", () => {
     const ends = ["completed", "cancelled", "failed"] as const;
-    const allowed: { readonly [S in JobState]: readonly JobState[] } = {
+    const batch: { readonly [S in JobState]: readonly JobState[] } = {
       queued: ["running", "cancelled", "failed"],
       running: ends,
       completed: [],
       cancelled: [],
       failed: [],
     };
-    const states = Object.keys(allowed) as JobState[];
-    for (const from of states) {
-      for (const to of states) {
-        expect(jobTransition(from, to), `${from} → ${to}`).toBe(
-          allowed[from].includes(to) ? to : null,
-        );
+    const allowed: { readonly [K in JobKind]: { readonly [S in JobState]: readonly JobState[] } } =
+      {
+        simulation: batch,
+        experiment: batch,
+        // A playback is only ever closed or broken; the horizon is not an end.
+        playback: { ...batch, queued: [], running: ["cancelled", "failed"] },
+      };
+    const states = Object.keys(batch) as JobState[];
+    for (const kind of Object.keys(allowed) as JobKind[]) {
+      for (const from of states) {
+        for (const to of states) {
+          expect(jobTransition(kind, from, to), `${kind}: ${from} → ${to}`).toBe(
+            allowed[kind][from].includes(to) ? to : null,
+          );
+        }
       }
     }
   });
@@ -368,6 +377,37 @@ describe("project files", () => {
     });
     await s.flushAutosave();
     await ok(s, "project.save", {});
+    const t = session({ recovery: { store, autosaveDelayMs: null } });
+    const opened = await ok<{ recoveryAvailable: unknown }>(t, "project.open", { path: dir });
+    expect(opened.recoveryAvailable).toBeNull();
+  });
+
+  it("drops the recovery copy when undo returns to the saved state", async () => {
+    // Regression: undo back to clean left the pending autosave (and any copy it wrote), so the
+    // next open offered to recover an edit the user had undone.
+    const dir = await tempDir("torvel-cmd-");
+    const store = new RecoveryStore(join(await tempDir("torvel-appdata-"), "recovery"));
+    const s = session({ recovery: { store, autosaveDelayMs: 60_000 } });
+    await ok(s, "sample.open", { name: "warehouse" });
+    await ok(s, "project.save", { path: dir });
+    await ok(s, "model.apply", {
+      expectedRevision: s.revision,
+      ops: [{ op: "remove_object", id: "q_dock" }],
+    });
+    await s.flushAutosave();
+    await ok(s, "model.apply", {
+      expectedRevision: s.revision,
+      ops: [
+        {
+          op: "set_run_settings",
+          runSettings: { horizon: { value: 3, unit: "h" }, warmup: NO_WARMUP },
+        },
+      ],
+    });
+    await ok(s, "history.undo", { expectedRevision: s.revision });
+    await ok(s, "history.undo", { expectedRevision: s.revision });
+    expect((await ok<{ dirty: boolean }>(s, "project.info")).dirty).toBe(false);
+    await s.flushAutosave();
     const t = session({ recovery: { store, autosaveDelayMs: null } });
     const opened = await ok<{ recoveryAvailable: unknown }>(t, "project.open", { path: dir });
     expect(opened.recoveryAvailable).toBeNull();

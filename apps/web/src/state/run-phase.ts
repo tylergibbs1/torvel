@@ -1,6 +1,7 @@
 import type { RunGlyph } from "@torvel/ui";
 import { useMemo } from "react";
-import type { RunFailure, RunFailureReason, RunOutcome, RunStatus } from "../data/types.ts";
+import { isLiveStatus } from "../data/status-sets.ts";
+import type { RunFailure, RunFailureReason, RunOutcome } from "../data/types.ts";
 import { useRun } from "./run-store.ts";
 
 /**
@@ -46,27 +47,20 @@ export function runPhaseOf(outcome: RunOutcome | null): RunPhase {
   }
 }
 
-/**
- * Which phases can still change: the one definition of "live". Ask `runIsLive` or `isLiveStatus`;
- * a hand-written `status === "running" || …` drifts (one copy left out "starting", so Step
- * restarted a run that was still starting).
- */
-const LIVE: { readonly [K in RunPhaseKind]: boolean } = {
-  idle: false,
-  starting: true,
-  running: true,
-  paused: true,
-  finished: false,
-  stopped: false,
-  failed: false,
-};
-
 /** True while the run can still change: the live states that lock nothing but read as "in a run". */
-export const runIsLive = (phase: RunPhase): boolean => LIVE[phase.kind];
-
-/** `runIsLive` for a raw run status, where no phase is at hand. */
-export const isLiveStatus = (status: RunStatus | null): boolean =>
-  status !== null && status !== "failed" && runIsLive(runPhaseOf({ status }));
+export function runIsLive(phase: RunPhase): boolean {
+  switch (phase.kind) {
+    case "idle":
+    case "finished":
+    case "stopped":
+    case "failed":
+      return false;
+    case "starting":
+    case "running":
+    case "paused":
+      return isLiveStatus(phase.kind);
+  }
+}
 
 /** The current run's phase; a new object only when the phase (or its failure) changes. */
 export function useRunPhase(): RunPhase {

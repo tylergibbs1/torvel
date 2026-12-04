@@ -98,24 +98,30 @@ export interface Job {
 }
 
 /**
- * Every move a job's status may make: queued → running → one terminal state; a queued job may
- * also be cancelled or fail before it starts. A terminal state is final: a late progress report or result after a cancel
- * changes nothing.
+ * Every move a job's status may make. A batch run or experiment goes queued → running → one end,
+ * and a queued one may also be cancelled or fail before it starts. An interactive playback stays
+ * running until it is closed: reaching the horizon is `snapshot.finished`, not an end, because a
+ * seek can still take it back. An end is final: a late report after a cancel changes nothing.
  */
-const NEXT: { readonly [S in JobState]: readonly JobState[] } = {
+const BATCH: { readonly [S in JobState]: readonly JobState[] } = {
   queued: ["running", "cancelled", "failed"],
   running: ["completed", "cancelled", "failed"],
   completed: [],
   cancelled: [],
   failed: [],
 };
+const NEXT: { readonly [K in JobKind]: { readonly [S in JobState]: readonly JobState[] } } = {
+  simulation: BATCH,
+  experiment: BATCH,
+  playback: { ...BATCH, queued: [], running: ["cancelled", "failed"] },
+};
 
-/** The status after asking to move `from` to `to`, or null when that move is not allowed. */
-export function jobTransition(from: JobState, to: JobState): JobState | null {
-  return NEXT[from].includes(to) ? to : null;
+/** The status after asking a `kind` job to move `from` to `to`, or null when that is not allowed. */
+export function jobTransition(kind: JobKind, from: JobState, to: JobState): JobState | null {
+  return NEXT[kind][from].includes(to) ? to : null;
 }
 
-export const isTerminal = (s: JobState) => NEXT[s].length === 0;
+export const isTerminal = (s: JobState) => BATCH[s].length === 0;
 
 /** What a job reports while it runs; its status moves only through `JobTable.transition`. */
 export type JobPatch = Partial<Omit<JobStatus, "jobId" | "kind" | "status">>;
@@ -193,7 +199,7 @@ export class JobTable {
 
   /** Moves a job's status; a move the lifecycle does not allow changes nothing. */
   transition(job: Job, to: JobState, patch: JobPatch = {}): boolean {
-    const next = jobTransition(job.status.status, to);
+    const next = jobTransition(job.status.kind, job.status.status, to);
     if (next === null) return false;
     this.write(job, { ...job.status, ...patch, status: next });
     return true;

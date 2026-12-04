@@ -29,6 +29,13 @@ const guards = [
     source:
       'export function f(k: "processor" | "sink"): number {\n  switch (k) {\n    case "processor":\n      return 1;\n    default:\n      return 0;\n  }\n}\n',
   },
+  // A status set is named once as an exhaustive table (docs/audits/implicit-state.md).
+  {
+    rule: "plugin",
+    message: "Status set written inline",
+    source:
+      'export const live = (status: string): boolean =>\n  status === "running" || status === "paused";\n',
+  },
 ];
 
 const testDirs = ["packages", "apps"].flatMap((group) =>

@@ -16,7 +16,7 @@ import { ServerAgentAccess } from "../../src/data/server/agent-access.ts";
 import type { ServerClient } from "../../src/data/server/client.ts";
 import { LAYOUT_VERSION } from "../../src/state/panels.ts";
 import { publishedWorkspace } from "../../src/state/workspace-publish.ts";
-import { connect, startTestServer, type TestServer } from "./harness.ts";
+import { connect, nextState, startTestServer, type TestServer } from "./harness.ts";
 
 let server: TestServer | null = null;
 let client: ServerClient | null = null;
@@ -88,6 +88,31 @@ function propose(session: Session, value: number) {
 }
 
 describe("GUI approvals with human presence", () => {
+  it("catches up on approvals raised while the connection was down", async () => {
+    // Regression: the feed followed pushes only, so an approval raised during an outage never
+    // appeared, and one resolved during it stayed on screen with an Accept that failed.
+    const { session, client } = await desktopServer();
+    const agents = new ServerAgentAccess(client, client.url, BROWSER_PRESENCE);
+    await agents.load();
+    const { port } = server?.server ?? { port: 0 };
+    const token = server?.endpoint.token ?? "";
+    const lost = nextState(client, "reconnecting");
+    await server?.stop();
+    await lost;
+    const { pending } = propose(session, 4);
+    const id = await pending;
+    const seen = new Promise<void>((resolve) => {
+      const off = agents.subscribeActivity((activity) => {
+        if (activity.some((a) => a.id === id)) {
+          off();
+          resolve();
+        }
+      });
+    });
+    server = await startTestServer({ session, port, token });
+    await seen;
+  });
+
   it("a cancelled OS prompt leaves the agent's change pending", async () => {
     const { key, session, client } = await desktopServer();
     const { presence } = fakeDesktop(key, "cancel");
@@ -124,6 +149,19 @@ describe("GUI approvals with human presence", () => {
       { action: "approval.reject", ids },
     ]);
     expect(session.approvals.list()).toEqual([]);
+  });
+
+  it("decides each approval once, whichever surfaces ask at the same time", async () => {
+    // Regression: the feed row, Accept all and the toast each kept their own busy flag, so two of
+    // them could send the same decision and the second failed with not_found.
+    const { key, session, client } = await desktopServer();
+    const { presence, prompts } = fakeDesktop(key, "confirm");
+    const agents = new ServerAgentAccess(client, client.url, presence);
+    const { pending, call } = propose(session, 3);
+    const id = await pending;
+    await Promise.all([agents.accept(id), agents.decide([id], "reject")]);
+    await expect(call).resolves.toMatchObject({ ok: true });
+    expect(prompts).toEqual([{ action: "approval.accept", ids: [id] }]);
   });
 
   it("creating a token asks for presence first", async () => {

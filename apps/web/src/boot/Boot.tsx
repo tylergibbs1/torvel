@@ -40,11 +40,13 @@ export function Boot() {
   );
   const [workspace, setWorkspace] = useState<ReactNode>(null);
   const blocked = phase.kind === "failed" && phase.failure.kind === "misconfigured";
+  const connecting = phase.kind === "connecting";
 
   useEffect(() => timings.endAfterPaint("boot"), []);
 
+  // The waiting clock belongs to the connecting phase: leaving it (ready or failed) stops it.
   useEffect(() => {
-    if (blocked) return;
+    if (!connecting) return;
     let alive = true;
     const timers = [
       window.setTimeout(() => dispatch({ type: "waited", wait: "status" }), STATUS_AFTER_MS),
@@ -61,6 +63,15 @@ export function Boot() {
         }, STATUS_AFTER_MS),
       );
     }
+    return () => {
+      alive = false;
+      for (const id of timers) window.clearTimeout(id);
+    };
+  }, [connecting]);
+
+  useEffect(() => {
+    if (blocked) return;
+    let alive = true;
     loadWorkspace().then(
       (node) => {
         if (!alive) return;
@@ -79,7 +90,6 @@ export function Boot() {
     );
     return () => {
       alive = false;
-      for (const id of timers) window.clearTimeout(id);
     };
   }, [blocked]);
 

@@ -1,9 +1,11 @@
 import type { IconName } from "@torvel/ui";
 import type { ServerConnection } from "../../data/source.ts";
+import { isRecordedStatus } from "../../data/status-sets.ts";
 import type { RunStatus } from "../../data/types.ts";
 import { t } from "../../locales/t.ts";
 import type { TimelineCommandId } from "../command-ids.ts";
 import type { CommandSpec, Enabled } from "../commands.tsx";
+import type { Playhead } from "./playhead-machine.ts";
 import type { TimelineView } from "./time-window.ts";
 import {
   canSeek,
@@ -38,20 +40,9 @@ export function seekEnabled(status: RunStatus | null, connection: ServerConnecti
   return no(t("timeline.noRunReason"));
 }
 
-/** The statuses with a recorded run to look at, even one that can no longer move. */
-const RECORDED: { readonly [S in RunStatus]: boolean } = {
-  ready: false,
-  starting: false,
-  running: true,
-  paused: true,
-  completed: true,
-  cancelled: true,
-  failed: true,
-};
-
 /** Whether there is a recorded run to look at (zoom, pan), even one that can no longer move. */
 export function viewEnabled(status: RunStatus | null): Enabled {
-  return status !== null && RECORDED[status] ? OK : no(t("timeline.noRunReason"));
+  return isRecordedStatus(status) ? OK : no(t("timeline.noRunReason"));
 }
 
 type TimelineCommand = Omit<CommandSpec, "keys"> & { id: TimelineCommandId };
@@ -65,10 +56,12 @@ export function timelineCommands(
   status: RunStatus | null,
   view: TimelineView,
   connection: ServerConnection,
+  playhead: Playhead,
 ): TimelineCommand[] {
   const seek = seekEnabled(status, connection);
   const look = viewEnabled(status);
-  const running = status === "running";
+  // Playing either way: play/pause offers Pause, because that is what pressing it does.
+  const running = status === "running" || playhead.kind === "reversing";
   const c = (
     id: TimelineCommandId,
     icon: IconName,

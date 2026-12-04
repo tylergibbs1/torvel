@@ -106,5 +106,9 @@
       }
     }
   },
-  "plugins": ["./lint/no-nested-async-promise.grit", "./lint/no-block-kind-switch.grit"]
+  "plugins": [
+    "./lint/no-nested-async-promise.grit",
+    "./lint/no-block-kind-switch.grit",
+    "./lint/no-inline-status-set.grit"
+  ]
 }

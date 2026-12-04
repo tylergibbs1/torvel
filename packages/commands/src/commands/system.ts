@@ -8,7 +8,7 @@ import {
 import { z } from "zod";
 import { actorLabel } from "../actor.ts";
 import { PendingApproval } from "../approvals.ts";
-import { AuditCursor, AuditPage } from "../audit.ts";
+import { AuditCursor, AuditPage, summarizeInput } from "../audit.ts";
 import { CatalogEntry, CatalogSummary, catalogEntry, catalogSummary } from "../catalog.ts";
 import { defineCommand } from "../command.ts";
 import { PermissionPolicyWire, policy, policyToWire, widens } from "../scope.ts";
@@ -98,15 +98,32 @@ export const approvalWithdraw = defineCommand({
   title: "Withdraw my pending calls",
   use: "Use when a call of yours is waiting for the user's approval and you no longer want it to run.",
   description:
-    "Withdraws every call this agent has waiting for approval: each fails with code cancelled and never runs, even if the user would have approved it. Touches no other caller's requests and nothing in the model. MCP calls it for you when you cancel a call that is waiting.",
+    "Withdraws calls this agent has waiting for approval: the one given as `call` (same command and input), or every one without it. Each fails with code cancelled and never runs, even if the user would have approved it. Touches no other caller's requests and nothing in the model. MCP calls it for you when you cancel a call that is waiting.",
   scope: "read",
   actors: ["mcp", "cli"],
   ui: { label: "Withdraw Pending Calls", icon: "undo" },
-  input: {},
+  input: {
+    call: z
+      .object({ command: z.string().min(1), input: z.unknown() })
+      .strict()
+      .optional()
+      .describe("Only the waiting call to this command with this input; omit for all of them."),
+  },
   output: z.object({ withdrawn: z.array(PendingApproval) }).strict(),
-  examples: [{ title: "Withdraw", input: {} }],
-  handler: (_input, { session, actor }) => ({
-    withdrawn: session.approvals.withdraw(actorLabel(actor)),
+  examples: [
+    { title: "Withdraw all", input: {} },
+    {
+      title: "Withdraw one call",
+      input: { call: { command: "model.apply", input: { expectedRevision: 3, ops: [] } } },
+    },
+  ],
+  handler: (input, { session, actor }) => ({
+    withdrawn: session.approvals.withdraw(
+      actorLabel(actor),
+      input.call === undefined
+        ? undefined
+        : { command: input.call.command, input: summarizeInput(input.call.input) },
+    ),
   }),
 });
 

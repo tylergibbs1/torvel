@@ -30,6 +30,7 @@ import { TimeAxis } from "./TimeAxis.tsx";
 import { TrackLabels } from "./TrackLabels.tsx";
 import { msAt, scaleOf, type TimeWindow, windowOf } from "./time-window.ts";
 import {
+  canSeek,
   followLive,
   isFollowing,
   keepFollowing,
@@ -168,9 +169,7 @@ function TimelineBody({
   const connection = useServerConnection();
   const status = useRun((s) => s.slow?.status ?? null);
   const commands = useCommands();
-  const seekable =
-    (status === "running" || status === "paused" || status === "completed") &&
-    connection !== "offline";
+  const seekable = canSeek(status) && connection !== "offline";
   const seekReason = findCommand(commands, "timeline.stepForward").enabled;
 
   const blocks = useMemo(

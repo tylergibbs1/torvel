@@ -1,6 +1,7 @@
 import { type IconName, useToast } from "@torvel/ui";
 import { useMemo } from "react";
 import { source } from "../data/source.ts";
+import { isLiveStatus } from "../data/status-sets.ts";
 import { t } from "../locales/t.ts";
 import { blockClipboard, useClipboard } from "../state/clipboard.ts";
 import { useServerConnection } from "../state/connection-store.ts";
@@ -77,6 +78,7 @@ export function useCommands(): readonly CommandSpec[] {
   const minimap = useSpatial((s) => s.minimap);
   const dockTab = useUi((s) => s.dockTab);
   const timelineView = useTimeline((s) => s.view);
+  const playhead = useTimeline((s) => s.playhead);
   const connection = useServerConnection();
   const keymap = KEYMAPS[useUi((s) => s.keymap)];
   const copied = useClipboard((s) => s.copied);
@@ -87,7 +89,7 @@ export function useCommands(): readonly CommandSpec[] {
     const ui = () => useUi.getState();
     const model = () => store.getState();
     const blocksSelected = selection.filter((id) => model().history.present.blocks[id]);
-    const active = status === "running" || status === "paused";
+    const active = isLiveStatus(status);
     // Opening and saving elsewhere go through the local server; the offline sample has none.
     const projects = source.projects === null ? no(t("projects.needsServer")) : OK;
 
@@ -161,7 +163,7 @@ export function useCommands(): readonly CommandSpec[] {
         scope: "run",
         toolbar: { group: "run", order: 2, help: t("help.run.stop") },
         global: true,
-        enabled: active || status === "starting" ? OK : no(t("run.notRunningReason")),
+        enabled: active ? OK : no(t("run.notRunningReason")),
         run: () => source.stopRun(),
       },
       {
@@ -394,7 +396,7 @@ export function useCommands(): readonly CommandSpec[] {
         toolbar: { group: "view", order: 1, help: t("help.view.commandPalette") },
         global: true,
         enabled: OK,
-        run: () => ui().setCommandOpen(!ui().commandOpen),
+        run: () => ui().setCommandOpen(ui().modal.kind !== "command"),
       },
       {
         id: "view.shortcuts",
@@ -445,7 +447,7 @@ export function useCommands(): readonly CommandSpec[] {
         placedSelection: selection.filter((id) => model().history.present.layout.footprints[id]),
         store,
       }),
-      ...timelineCommands(status, timelineView, connection),
+      ...timelineCommands(status, timelineView, connection, playhead),
     ];
     return list.map((c) => ({
       ...c,
@@ -470,6 +472,7 @@ export function useCommands(): readonly CommandSpec[] {
     minimap,
     dockTab,
     timelineView,
+    playhead,
     connection,
   ]);
 }

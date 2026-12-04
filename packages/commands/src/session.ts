@@ -450,11 +450,15 @@ export class Session {
       actor: actorLabel(actor),
       diff,
     });
-    if (this.doc?.dir && this.autosaver && this.isDirty()) {
-      this.autosaver.schedule({
-        dir: this.doc.dir,
-        snapshot: { ...this.doc.files, revision: this.rev },
-      });
+    const doc = this.doc;
+    if (doc?.dir && this.autosaver) {
+      const dir = doc.dir;
+      if (this.isDirty()) {
+        this.autosaver.schedule({ dir, snapshot: { ...doc.files, revision: this.rev } });
+      } else {
+        // Back to the saved state (an undo, say): no edit is left to recover.
+        void this.autosaver.discard(() => this.recoveryStore?.clear(dir) ?? Promise.resolve());
+      }
     }
     return this.rev;
   }

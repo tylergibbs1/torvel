@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { type KeymapName, parseKeymapName } from "../workspace/keymap.ts";
+import { type Modal, type ModalKind, NO_MODAL, nextModal } from "./modal-state.ts";
 import {
   type PanelAction,
   type PanelLayout,
@@ -30,12 +31,10 @@ interface UiState {
   scenario: string;
   selection: readonly string[];
   renaming: string | null;
-  commandOpen: boolean;
+  /** The one open dialog, if any (modal-state.ts). Agent: tokens and how to connect an agent. */
+  modal: Modal;
+  /** What the palette lists; kept after it closes so its closing frame keeps its title. */
   commandMode: CommandMode;
-  shortcutsOpen: boolean;
-  settingsOpen: boolean;
-  /** The Agent access dialog: tokens and how to connect an agent. */
-  agentOpen: boolean;
   /** Picks a theme; `setTheme("light")` is the same as choosing Light in Settings. */
   setTheme(theme: ThemePreference): void;
   setKeymap(keymap: KeymapName): void;
@@ -50,6 +49,7 @@ interface UiState {
   setShortcutsOpen(open: boolean): void;
   setSettingsOpen(open: boolean): void;
   setAgentOpen(open: boolean): void;
+  closeModal(): void;
 }
 
 const sameIds = (a: readonly string[], b: readonly string[]) =>
@@ -65,53 +65,58 @@ const systemTheme = (): Theme =>
 
 export const useUi = create<UiState>()(
   persist(
-    (set, get) => ({
-      theme: systemTheme(),
-      themePreference: "system",
-      keymap: "torvel",
-      tab: "process",
-      dockTab: "run",
-      panels: parseLayout(storage?.getItem(PANELS_KEY) ?? null),
-      scenario: "baseline",
-      selection: [],
-      renaming: null,
-      commandOpen: false,
-      commandMode: "all",
-      shortcutsOpen: false,
-      settingsOpen: false,
-      agentOpen: false,
-      setTheme: (themePreference) =>
-        set({
-          themePreference,
-          theme: themePreference === "system" ? systemTheme() : themePreference,
-        }),
-      setKeymap: (keymap) => set({ keymap }),
-      setTab: (tab) => set({ tab }),
-      setDockTab: (dockTab) => {
-        get().dispatchPanels({ type: "setCollapsed", id: "dock", collapsed: false });
-        set({ dockTab });
-      },
-      dispatchPanels: (action) => {
-        const next = panelsReducer(get().panels, action);
-        if (next !== get().panels) {
-          set({ panels: next });
-          storage?.setItem(PANELS_KEY, serializeLayout(next));
-        }
-      },
-      setScenario: (scenario) => set({ scenario }),
-      select: (ids) => {
-        if (!sameIds(ids, get().selection)) set({ selection: ids });
-      },
-      toggleSelected: (id) => {
-        const s = get().selection;
-        set({ selection: s.includes(id) ? s.filter((x) => x !== id) : [...s, id] });
-      },
-      setRenaming: (renaming) => set({ renaming }),
-      setCommandOpen: (commandOpen, commandMode = "all") => set({ commandOpen, commandMode }),
-      setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
-      setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
-      setAgentOpen: (agentOpen) => set({ agentOpen }),
-    }),
+    (set, get) => {
+      const toggle = (kind: ModalKind, open: boolean) =>
+        set({ modal: nextModal(get().modal, { type: open ? "open" : "close", kind }) });
+      return {
+        theme: systemTheme(),
+        themePreference: "system",
+        keymap: "torvel",
+        tab: "process",
+        dockTab: "run",
+        panels: parseLayout(storage?.getItem(PANELS_KEY) ?? null),
+        scenario: "baseline",
+        selection: [],
+        renaming: null,
+        modal: NO_MODAL,
+        commandMode: "all",
+        setTheme: (themePreference) =>
+          set({
+            themePreference,
+            theme: themePreference === "system" ? systemTheme() : themePreference,
+          }),
+        setKeymap: (keymap) => set({ keymap }),
+        setTab: (tab) => set({ tab }),
+        setDockTab: (dockTab) => {
+          get().dispatchPanels({ type: "setCollapsed", id: "dock", collapsed: false });
+          set({ dockTab });
+        },
+        dispatchPanels: (action) => {
+          const next = panelsReducer(get().panels, action);
+          if (next !== get().panels) {
+            set({ panels: next });
+            storage?.setItem(PANELS_KEY, serializeLayout(next));
+          }
+        },
+        setScenario: (scenario) => set({ scenario }),
+        select: (ids) => {
+          if (!sameIds(ids, get().selection)) set({ selection: ids });
+        },
+        toggleSelected: (id) => {
+          const s = get().selection;
+          set({ selection: s.includes(id) ? s.filter((x) => x !== id) : [...s, id] });
+        },
+        setRenaming: (renaming) => set({ renaming }),
+        setCommandOpen: (open, commandMode = "all") => {
+          if (open) set({ commandMode });
+          toggle("command", open);
+        },
+        setShortcutsOpen: (open) => toggle("shortcuts", open),
+        setSettingsOpen: (open) => toggle("settings", open),
+        setAgentOpen: (open) => toggle("agent", open),
+        closeModal: () => set({ modal: nextModal(get().modal, { type: "close-any" }) }),
+      };
+    },
     {
       name: "torvel.workspace.ui",
       version: 3,

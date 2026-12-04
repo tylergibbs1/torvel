@@ -152,7 +152,7 @@ describe("experiment status line", () => {
 describe("Results with no results yet", () => {
   it.each(EXPERIMENT_STATUSES)("%s", (status) => {
     const copy = resultsPendingCopy(EXPERIMENT[status]);
-    const inFlight = status === "starting" || status === "running" || status === "summarizing";
+    const inFlight = (["starting", "running", "summarizing"] as const).some((s) => s === status);
     // "No experiment has finished" is never said while one is under way.
     if (inFlight) expect(copy).not.toBe(t("results.empty"));
     expect(copy.length).toBeGreaterThan(0);

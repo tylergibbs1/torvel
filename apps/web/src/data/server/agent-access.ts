@@ -35,6 +35,8 @@ export class ServerAgentAccess implements AgentAccess {
   private readonly activity = new Latest<readonly AgentActivity[]>([]);
   private readonly tokens = new Latest<readonly AgentToken[]>([]);
   private tokensLoaded = false;
+  /** Approvals with a decision on its way to the server. */
+  private readonly deciding = new Set<string>();
 
   /** The model's names as the GUI knows them now, so diffs read in the user's words. */
   private readonly names: () => ModelNames;
@@ -65,6 +67,14 @@ export class ServerAgentAccess implements AgentAccess {
     client.on("approval.resolved", (e) => {
       this.activity.emit(this.activity.current.filter((a) => a.id !== e.id));
     });
+    // Pushes made while the socket was down are lost: a reconnect reloads the whole feed, so an
+    // approval raised or settled during the outage shows as it is now.
+    let link: "first-connect" | "open" | "down" = "first-connect";
+    client.onState((state) => {
+      if (state === "open" && link === "down") void this.load().catch(() => null);
+      if (state === "open") link = "open";
+      else if (link === "open") link = "down";
+    });
   }
 
   /** Reloads the whole feed from the server's audit log and pending approvals. */
@@ -90,13 +100,23 @@ export class ServerAgentAccess implements AgentAccess {
   }
 
   /** One presence prompt for every id, then one call per id, oldest first as given. */
+  /**
+   * Decides `ids`. An approval already being decided (from the feed, Accept all or a toast) is
+   * left to that decision: each approval is sent once, never twice.
+   */
   async decide(ids: readonly string[], decision: "accept" | "reject"): Promise<void> {
-    if (ids.length === 0) return;
-    const command = decision === "accept" ? "approval.accept" : "approval.reject";
-    const proofs = await this.confirm({ action: command, ids });
-    for (const [i, id] of ids.entries()) {
-      const presence = proofs[i];
-      await this.client.call(command, { id }, presence === undefined ? {} : { presence });
+    const mine = ids.filter((id) => !this.deciding.has(id));
+    if (mine.length === 0) return;
+    for (const id of mine) this.deciding.add(id);
+    try {
+      const command = decision === "accept" ? "approval.accept" : "approval.reject";
+      const proofs = await this.confirm({ action: command, ids: mine });
+      for (const [i, id] of mine.entries()) {
+        const presence = proofs[i];
+        await this.client.call(command, { id }, presence === undefined ? {} : { presence });
+      }
+    } finally {
+      for (const id of mine) this.deciding.delete(id);
     }
   }
 

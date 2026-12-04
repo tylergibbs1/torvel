@@ -3,11 +3,13 @@ import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import { SPEED_FACTOR } from "../../data/mock/mock-sim.ts";
 import { source } from "../../data/source.ts";
+import { isSeekableStatus } from "../../data/status-sets.ts";
 import type { RunSpeed, RunStatus } from "../../data/types.ts";
 import { timings } from "../../lib/timings.ts";
 import { latestSample, onDraw } from "../../state/frame-bus.ts";
 import { onHistoryCleared, runHistoryView } from "../../state/kpi-history.ts";
 import { useRun } from "../../state/run-store.ts";
+import { nextPlayhead, type Playhead, type PlayheadEvent, STILL } from "./playhead-machine.ts";
 import { firstAtOrAfter } from "./raster.ts";
 import { createSeeker } from "./seek.ts";
 import {
@@ -32,13 +34,13 @@ interface TimelineState {
   /** Where the user is dragging the playhead to; the run follows through coalesced seeks. */
   readonly scrubMs: number | null;
   /** Reverse play (J): the playhead walks back by repeated deterministic seeks. */
-  readonly reversing: boolean;
+  readonly playhead: Playhead;
 }
 
 export const timelineStore = createStore<TimelineState>()(() => ({
   view: FIT,
   scrubMs: null,
-  reversing: false,
+  playhead: STILL,
 }));
 
 export function useTimeline<T>(select: (s: TimelineState) => T): T {
@@ -65,9 +67,7 @@ export function playheadMs(): number | null {
 }
 
 /** Whether the playhead can move: a run that is running, paused or finished. */
-export function canSeek(status: RunStatus | null): boolean {
-  return status === "running" || status === "paused" || status === "completed";
-}
+export const canSeek = (status: RunStatus | null): boolean => isSeekableStatus(status);
 
 const seeker = createSeeker({
   seek: (seconds) => source.seekRun(seconds),
@@ -224,11 +224,31 @@ const modelRate = (s: RunSpeed) => (s === "virtual" ? 5400 : SPEED_FACTOR[s]);
 let reverseTimer: ReturnType<typeof setInterval> | undefined;
 const REVERSE_TICK_MS = 100;
 
-function stopReverse(): void {
+/** Moves the playhead machine; entering reverse play starts its clock, leaving it stops it. */
+function movePlayhead(event: PlayheadEvent): void {
+  const before = timelineStore.getState().playhead;
+  const after = nextPlayhead(before, event);
+  if (after === before) return;
   clearInterval(reverseTimer);
   reverseTimer = undefined;
-  if (timelineStore.getState().reversing) timelineStore.setState({ reversing: false });
+  if (after.kind === "reversing") {
+    reverseTimer = setInterval(() => {
+      const at = playheadMs();
+      if (at === null || at <= 0) return stopReverse();
+      seekTo(at - modelRate(useRun.getState().speed) * REVERSE_TICK_MS);
+    }, REVERSE_TICK_MS);
+  }
+  timelineStore.setState({ playhead: after });
 }
+
+const stopReverse = () => movePlayhead({ type: "stop" });
+const isReversing = () => timelineStore.getState().playhead.kind === "reversing";
+
+// Whatever sets the run going, stops or replaces it ends reverse play (toolbar Resume included).
+useRun.subscribe((s, prev) => {
+  const status = s.slow?.status ?? null;
+  if (status !== (prev.slow?.status ?? null)) movePlayhead({ type: "run", status });
+});
 
 /** K: pause, and stop reverse play. */
 export function pause(): void {
@@ -247,23 +267,18 @@ export function playForward(): void {
 /** J: play backward from the playhead; again while reversing: faster. */
 export function playReverse(): void {
   const run = useRun.getState();
-  if (timelineStore.getState().reversing) {
+  if (isReversing()) {
     run.setSpeed(faster(run.speed));
     return;
   }
   if (run.slow?.status === "running") source.pauseRun();
-  timelineStore.setState({ reversing: true });
-  reverseTimer = setInterval(() => {
-    const at = playheadMs();
-    if (at === null || at <= 0) return stopReverse();
-    seekTo(at - modelRate(useRun.getState().speed) * REVERSE_TICK_MS);
-  }, REVERSE_TICK_MS);
+  movePlayhead({ type: "reverse" });
 }
 
 /** Space: play or pause. */
 export function playPause(): void {
   const status = useRun.getState().slow?.status ?? null;
-  if (status === "running" || timelineStore.getState().reversing) pause();
+  if (status === "running" || isReversing()) pause();
   else if (status === "paused") source.resumeRun();
 }
 

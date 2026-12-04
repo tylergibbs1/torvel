@@ -17,6 +17,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { travelSeconds } from "../../data/geometry.ts";
 import { source } from "../../data/source.ts";
+import { isLiveStatus } from "../../data/status-sets.ts";
 import {
   type Assumption,
   BLOCK_LABEL,
@@ -30,7 +31,6 @@ import {
 import { fmt, formatDuration, trimmed } from "../../lib/format.ts";
 import { t } from "../../locales/t.ts";
 import { useDoc, useModel, useModelStore } from "../../state/model-store.ts";
-import { isLiveStatus } from "../../state/run-phase.ts";
 import { useBlockLive, useRunStatus } from "../../state/run-store.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { BlockIcon } from "../BlockIcon.tsx";

@@ -19,6 +19,12 @@ import type {
   Unsubscribe,
   WorkspaceSource,
 } from "../source.ts";
+import {
+  experimentInFlight,
+  isEndedStatus,
+  isLiveStatus,
+  isSeekableStatus,
+} from "../status-sets.ts";
 import type {
   AgentActivity,
   ExperimentCounts,
@@ -36,6 +42,7 @@ import type {
 import { objectId } from "../types.ts";
 import { validateDocument } from "../validate.ts";
 import { diffRows } from "./activity.ts";
+import { type Advance, type AdvanceEvent, nextAdvance, sent, WAITING } from "./advance-machine.ts";
 import { ServerAgentAccess } from "./agent-access.ts";
 import { type ConnectionState, type ServerClient, ServerError } from "./client.ts";
 import { Latest } from "./emitter.ts";
@@ -95,10 +102,8 @@ interface ActiveRun {
   jobId: string | null;
   projector: RunProjector;
   state: RunOutcome;
-  inFlight: boolean;
-  pendingStep: boolean;
-  /** A seek asked for while a request was in flight; sent when it returns. */
-  pendingSeekMs: number | null;
+  /** The requests moving the playback: one in flight, one waiting (advance-machine.ts). */
+  advance: Advance;
   lastTs: number;
   carryMs: number;
   cancelFrame: (() => void) | null;
@@ -127,8 +132,7 @@ interface ActiveExperiment {
  * matching commands and pushed events.
  */
 /** A run that can still change: anything before it finished, failed or was stopped. */
-const isLive = (s: RunOutcome) =>
-  s.status === "starting" || s.status === "running" || s.status === "paused";
+const isLive = (s: RunOutcome) => isLiveStatus(s.status);
 
 /** The socket's state as the status strip shows it. */
 export function serverConnection(state: ConnectionState): ServerConnection {
@@ -387,9 +391,7 @@ export class ServerWorkspaceSource implements WorkspaceSource {
       jobId: null,
       projector: new RunProjector(snapshot, new Map()),
       state: { status: "starting" },
-      inFlight: false,
-      pendingStep: false,
-      pendingSeekMs: null,
+      advance: WAITING,
       lastTs: 0,
       carryMs: 0,
       cancelFrame: null,
@@ -418,12 +420,10 @@ export class ServerWorkspaceSource implements WorkspaceSource {
         }
         run.jobId = started.jobId;
         if (run.state.status === "starting") run.state = { status: "running" };
-        await this.playback(
-          run,
-          this.client.call("simulation.advance", { jobId: started.jobId, toMs: 0 }),
-        );
-        if (run.pendingStep) this.stepRun();
-        else if (run.state.status === "running") this.loop(run);
+        // The first frame, then whatever was asked for while the job started.
+        const first = this.move(run, { type: "started", first: { kind: "seek", toMs: 0 } });
+        if (first !== null) await first;
+        if (run.state.status === "running") this.loop(run);
       } catch (err) {
         this.fail(run, err);
       }
@@ -451,19 +451,11 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     const run = this.run;
     if (!run) return;
     const { status } = run.state;
-    if (status === "completed" || status === "cancelled" || status === "failed") return;
+    if (isEndedStatus(status)) return;
     this.pauseRun();
     run.state = { status: "paused" };
-    const jobId = run.jobId;
-    if (jobId === null || run.inFlight) {
-      // Sent once the job has started, or once the call in flight lands (see `playback`).
-      run.pendingStep = true;
-      return;
-    }
-    run.pendingStep = false;
-    void this.playback(run, this.client.call("simulation.step", { jobId, count: 1 })).catch(
-      (err: unknown) => this.fail(run, err),
-    );
+    // Sent now, or once the job has started or the call in flight lands.
+    this.move(run, { type: "ask", ask: { kind: "step" } });
   }
 
   /**
@@ -475,6 +467,7 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     if (!run || !isLive(run.state)) return;
     this.cancelJob(run);
     run.state = { status: "cancelled" };
+    this.move(run, { type: "end" });
     this.publish(run);
   }
 
@@ -498,7 +491,8 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     const run = this.run;
     if (!run) return;
     const { status } = run.state;
-    if (status === "cancelled" || status === "failed") return;
+    // A finished run can still be scrubbed; a stopped or failed one cannot.
+    if (isEndedStatus(status) && !isSeekableStatus(status)) return;
     run.cancelFrame?.();
     run.cancelFrame = null;
     run.carryMs = 0;
@@ -776,24 +770,43 @@ export class ServerWorkspaceSource implements WorkspaceSource {
       run.lastTs = ts;
       // Time keeps accruing while a request is in flight, so playback holds the chosen speed.
       run.carryMs += this.speed === "virtual" ? VIRTUAL_MS_PER_FRAME : dt * 1000 * this.speed;
-      if (run.inFlight) return;
+      if (run.advance.kind !== "idle") return;
       const byMs = Math.floor(run.carryMs);
       if (byMs < 1) return;
       run.carryMs -= byMs;
-      void this.playback(
-        run,
-        this.client.call("simulation.advance", { jobId: run.jobId, byMs }),
-      ).catch((err: unknown) => this.fail(run, err));
+      this.move(run, { type: "ask", ask: { kind: "advance", byMs } });
     };
     run.cancelFrame?.();
     run.cancelFrame = this.scheduleFrame(tick);
+  }
+
+  /**
+   * Feeds `event` to the run's advance machine and sends the request it puts in flight, if any.
+   * Returns that request's landing, which never rejects (a failure fails the run).
+   */
+  private move(run: ActiveRun, event: AdvanceEvent): Promise<void> | null {
+    const before = run.advance;
+    run.advance = nextAdvance(before, event);
+    const ask = sent(before, run.advance);
+    const jobId = run.jobId;
+    if (ask === null || jobId === null) return null;
+    const call =
+      ask.kind === "step"
+        ? this.client.call("simulation.step", { jobId, count: 1 })
+        : ask.kind === "seek"
+          ? this.client.call("simulation.advance", { jobId, toMs: ask.toMs })
+          : this.client.call("simulation.advance", { jobId, byMs: ask.byMs });
+    return this.playback(run, call)
+      .catch((err: unknown) => this.fail(run, err))
+      .finally(() => {
+        if (this.run === run) this.move(run, { type: "landed" });
+      });
   }
 
   private async playback(
     run: ActiveRun,
     call: Promise<CommandOutput<"simulation.advance">>,
   ): Promise<void> {
-    run.inFlight = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const stalled = new Promise<never>((_, reject) => {
       timer = setTimeout(
@@ -823,23 +836,11 @@ export class ServerWorkspaceSource implements WorkspaceSource {
       this.publish(run);
     } finally {
       clearTimeout(timer);
-      run.inFlight = false;
     }
-    const seekMs = run.pendingSeekMs;
-    if (seekMs !== null && this.run === run) this.seekTo(run, seekMs);
-    else if (run.pendingStep && run.jobId !== null && this.run === run) this.stepRun();
   }
 
   private seekTo(run: ActiveRun, toMs: number): void {
-    const jobId = run.jobId;
-    if (jobId === null || run.inFlight) {
-      run.pendingSeekMs = toMs;
-      return;
-    }
-    run.pendingSeekMs = null;
-    void this.playback(run, this.client.call("simulation.advance", { jobId, toMs })).catch(
-      (err: unknown) => this.fail(run, err),
-    );
+    this.move(run, { type: "ask", ask: { kind: "seek", toMs } });
   }
 
   private onJob(job: CommandOutput<"simulation.status">): void {
@@ -854,13 +855,12 @@ export class ServerWorkspaceSource implements WorkspaceSource {
       return;
     }
     const run = this.run;
-    if (
-      run?.jobId === job.jobId &&
-      job.status === "cancelled" &&
-      run.state.status !== "cancelled"
-    ) {
+    // The server cancelled our run (another client stopped it): show it stopped, once.
+    const cancelledThere = job.status === "cancelled";
+    if (run?.jobId === job.jobId && cancelledThere && run.state.status !== "cancelled") {
       run.state = { status: "cancelled" };
       run.cancelFrame?.();
+      this.move(run, { type: "end" });
       this.publish(run);
     }
   }
@@ -988,6 +988,7 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     if (this.run !== run || !isLive(run.state)) return;
     const failure = runFailure(err);
     run.state = { status: "failed", failure };
+    this.move(run, { type: "end" });
     run.cancelFrame?.();
     run.cancelFrame = null;
     run.projector.note("error", err instanceof Error ? err.message : String(err));
@@ -1009,8 +1010,7 @@ type ForeignJob = CommandOutput<"simulation.status"> & {
 const isForeign = (job: CommandOutput<"simulation.status">): job is ForeignJob =>
   job.kind === "experiment" && job.experiment !== null;
 
-const inFlight = (p: ExperimentProgress) =>
-  p.status === "starting" || p.status === "running" || p.status === "summarizing";
+const inFlight = experimentInFlight;
 
 /** Fewest replications per scenario a cancelled experiment needs before its results are shown. */
 const MIN_PARTIAL_REPLICATIONS = 2;

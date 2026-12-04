@@ -1,4 +1,4 @@
-import type { ExperimentProgress, ExperimentStatus } from "../../data/types.ts";
+import type { ExperimentProgress } from "../../data/types.ts";
 
 /**
  * Most ticks a progress meter draws. Contracts allow 10 000 replications per scenario, so a meter
@@ -60,17 +60,3 @@ export function formatSpan(ms: number): string {
   if (m < 60) return `${m} min ${String(s % 60).padStart(2, "0")} s`;
   return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
 }
-
-/** The statuses in which a job holds the settings it started with: the one definition. */
-const IN_FLIGHT: { readonly [S in ExperimentStatus]: boolean } = {
-  idle: false,
-  starting: true,
-  running: true,
-  summarizing: true,
-  completed: false,
-  cancelled: false,
-  failed: false,
-};
-
-/** True while the job holds the settings it started with: they cannot change under it. */
-export const experimentInFlight = (p: ExperimentProgress): boolean => IN_FLIGHT[p.status];

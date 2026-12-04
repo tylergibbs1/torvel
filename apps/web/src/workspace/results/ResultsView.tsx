@@ -1,6 +1,7 @@
 import { Alert, AlertDescription, AlertTitle, Button, Icon, Menu, useToast } from "@torvel/ui";
 import { useEffect, useMemo } from "react";
 import { source } from "../../data/source.ts";
+import { experimentInFlight } from "../../data/status-sets.ts";
 import type {
   ExperimentProgress,
   ExperimentResults,
@@ -12,7 +13,6 @@ import { t } from "../../locales/t.ts";
 import { useDoc, useModel } from "../../state/model-store.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { ExperimentProgressCard } from "../experiments/ExperimentProgress.tsx";
-import { experimentInFlight } from "../experiments/progress.ts";
 import { useExperimentProgress } from "../experiments/progress-store.ts";
 import { ResultsBodySkeleton } from "../skeletons.tsx";
 import { KpiCard } from "./KpiCard.tsx";
@@ -71,7 +71,7 @@ export function ResultsPending({ progress }: { progress: ExperimentProgress }) {
             idle={{ scenarios: [], replications: 0 }}
             nameOf={scenarioNamer(project)}
           />
-          <ResultsBodySkeleton arms={progress.status === "idle" ? 2 : progress.arms.length} />
+          <ResultsBodySkeleton arms={progress.arms.length} />
         </>
       )}
     </div>

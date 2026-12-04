@@ -1,6 +1,6 @@
 import { laneTotals, RunHistory, type SimSnapshot } from "@torvel/contracts";
 import { describe, expect, it } from "vitest";
-import type { AuditEntry } from "../src/index.ts";
+import type { AuditEntry, JobStatus } from "../src/index.ts";
 import { AGENT, err, GUI, ok, session } from "./helpers.ts";
 
 type Played = { snapshot: SimSnapshot; epoch: number };
@@ -30,6 +30,25 @@ describe("interactive playback: seek and history", () => {
     const early = await ok<Played>(s, "simulation.advance", { jobId, toMs: 600_000 });
     expect(early.snapshot).toEqual(firstPass.get(600_000));
     expect(early.epoch).toBe(2);
+  });
+
+  it("stays open after reaching the horizon: a seek back moves it and cancel still closes it", async () => {
+    // Regression: reaching the horizon made the job "completed", a terminal state, while seeks
+    // still moved the playback. Its time froze at the horizon and cancel could not close it.
+    const { s, jobId } = await playback();
+    const end = await ok<Played & { job: JobStatus }>(s, "simulation.advance", {
+      jobId,
+      toMs: 10 ** 12,
+    });
+    expect(end.snapshot.finished).toBe(true);
+    expect(end.job.status).toBe("running");
+    const back = await ok<Played & { job: JobStatus }>(s, "simulation.advance", {
+      jobId,
+      toMs: 600_000,
+    });
+    expect(back.job.timeMs).toBe(600_000);
+    expect(back.snapshot.finished).toBe(false);
+    expect((await ok<JobStatus>(s, "simulation.cancel", { jobId })).status).toBe("cancelled");
   });
 
   it("keeps the history recorded past the playhead and replays it identically", async () => {

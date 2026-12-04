@@ -1,9 +1,9 @@
 import { cx, DockSeparator, FloatingDock } from "@torvel/ui";
 import { Fragment, type ReactNode } from "react";
+import { experimentInFlight } from "../data/status-sets.ts";
 import { t } from "../locales/t.ts";
 import { useModel } from "../state/model-store.ts";
 import { parameterRows } from "./experiments/parameter-rows.ts";
-import { experimentInFlight } from "./experiments/progress.ts";
 import { useExperimentProgress } from "./experiments/progress-store.ts";
 import { useExperimentResults } from "./results/results-store.ts";
 

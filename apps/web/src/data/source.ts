@@ -13,6 +13,7 @@ import { emptyCounts, settingsOfDefinition } from "./server/experiments.ts";
 import type { SampleName } from "./server/protocol.ts";
 import { sourceFor } from "./server/select.ts";
 import { RunFrameStream } from "./share-frame.ts";
+import { isEndedStatus, isLiveStatus, isRecordedStatus } from "./status-sets.ts";
 import type {
   AgentActivity,
   DiffRow,
@@ -407,7 +408,7 @@ export function createMockSource(): WorkspaceSource {
       startLoop();
     },
     stepRun() {
-      if (!sim || sim.status === "completed" || sim.status === "cancelled") return;
+      if (!sim || isEndedStatus(sim.status)) return;
       cancelAnimationFrame(raf);
       sim.status = "paused";
       sim.stepEvent();
@@ -415,7 +416,7 @@ export function createMockSource(): WorkspaceSource {
     },
     stopRun() {
       // Like the server: the last frame stays, as "Stopped", until the next Run.
-      if (sim?.status !== "running" && sim?.status !== "paused") return;
+      if (!sim || !isLiveStatus(sim.status) || !isRecordedStatus(sim.status)) return;
       cancelAnimationFrame(raf);
       sim.status = "cancelled";
       publish();

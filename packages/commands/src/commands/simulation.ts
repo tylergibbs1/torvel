@@ -138,7 +138,7 @@ export const simulationStatus = defineCommand({
   title: "Job status",
   use: "Use after simulation.start without wait to poll progress and get the runId when done.",
   description:
-    "Status, progress and run ids of a simulation, playback or experiment job. Poll until status is completed, cancelled or failed.",
+    "Status, progress and run ids of a simulation, playback or experiment job. Poll a batch run until status is completed, cancelled or failed; a playback stays running until cancelled (its snapshot says finished at the horizon).",
   scope: "read",
   // Agents use job.status / job.cancel, which cover every kind of job.
   actors: ["gui", "cli"],
@@ -203,9 +203,7 @@ function playback(session: Session, jobId: string): PlaybackJob {
 function publish(session: Session, job: PlaybackJob) {
   const snapshot = job.playback.snapshot();
   const epoch = job.playback.epoch;
-  const patch = playbackStatus(snapshot);
-  if (snapshot.finished) session.jobs.transition(job, "completed", patch);
-  else session.jobs.update(job, patch);
+  session.jobs.update(job, playbackStatus(snapshot));
   session.emitSnapshot({ type: "run.snapshot", jobId: job.status.jobId, snapshot, epoch });
   return { job: job.status, snapshot, epoch };
 }

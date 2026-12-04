@@ -48,13 +48,6 @@ export function Logo({ kind = "mark", tone = "accent", size, label, className }:
               strokeWidth={WORDMARK.strokeWidth}
             />
           ))}
-          <rect
-            x={WORDMARK.dot.x}
-            y={WORDMARK.dot.y}
-            width={WORDMARK.dot.size}
-            height={WORDMARK.dot.size}
-            fill="currentColor"
-          />
         </g>
       )}
     </svg>

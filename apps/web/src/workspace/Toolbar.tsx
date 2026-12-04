@@ -44,7 +44,7 @@ export function Toolbar({ commands }: { commands: readonly CommandSpec[] }) {
   const setScenario = useUi((s) => s.setScenario);
   const palette = findCommand(commands, "view.commandPalette");
   const { ref, fit } = useToolbarFit();
-  const agentOpen = useUi((s) => s.agentOpen);
+  const agentOpen = useUi((s) => s.modal.kind === "agent");
   const setAgentOpen = useUi((s) => s.setAgentOpen);
   const activity = useAgentActivity();
   const chip = agentChip(source.agents, useAgentTokens(), activity);

@@ -139,13 +139,44 @@ export class RecoveryStore {
 }
 
 /**
- * Debounced autosave: `schedule` records the latest snapshot and writes it
- * after `delayMs` of quiet. Writes never overlap. `flush` writes any scheduled
- * snapshot now and resolves once every write so far has finished, so callers
- * (and tests) can await durability instead of guessing with a timer.
+ * Where the autosave stands. `stored` says a copy may be on disk, so a return to the saved state
+ * knows whether there is one to remove.
+ */
+export type AutosaveState<T> =
+  | { readonly kind: "idle"; readonly stored: boolean }
+  | { readonly kind: "scheduled"; readonly snapshot: T; readonly stored: boolean };
+
+export type AutosaveEvent<T> =
+  /** The document changed and has unsaved edits. */
+  | { readonly type: "edit"; readonly snapshot: T }
+  /** The quiet period ended, or a caller asked for durability now: write what is scheduled. */
+  | { readonly type: "flush" }
+  /** The document has nothing unsaved any more (saved, or undone back to the saved state). */
+  | { readonly type: "discard" };
+
+/** The single transition function of the autosave. Events that change nothing return `state`. */
+export function nextAutosave<T>(
+  state: AutosaveState<T>,
+  event: AutosaveEvent<T>,
+): AutosaveState<T> {
+  switch (event.type) {
+    case "edit":
+      return { kind: "scheduled", snapshot: event.snapshot, stored: state.stored };
+    case "flush":
+      return state.kind === "scheduled" ? { kind: "idle", stored: true } : state;
+    case "discard":
+      return state.kind === "idle" && !state.stored ? state : { kind: "idle", stored: false };
+  }
+}
+
+/**
+ * Debounced autosave: `schedule` records the latest snapshot and writes it after `delayMs` of
+ * quiet. Writes (and removals) never overlap. `flush` writes any scheduled snapshot now and
+ * resolves once every write so far has finished, so callers (and tests) can await durability
+ * instead of guessing with a timer.
  */
 export class Autosaver<T> {
-  private pending: T | null = null;
+  private state: AutosaveState<T> = { kind: "idle", stored: false };
   private timer: ReturnType<typeof setTimeout> | null = null;
   private writing: Promise<void> = Promise.resolve();
   private readonly write: (s: T) => Promise<void>;
@@ -163,29 +194,50 @@ export class Autosaver<T> {
   }
 
   schedule(snapshot: T): void {
-    this.pending = snapshot;
-    if (this.timer !== null) clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
-      void this.flush();
-    }, this.delayMs);
+    this.state = nextAutosave(this.state, { type: "edit", snapshot });
+    this.restartTimer(true);
   }
 
-  /** Drops any scheduled snapshot (e.g. after an explicit save) and waits for a write in flight. */
+  /** Drops any scheduled snapshot (after an explicit save, which removes the copy itself). */
   async cancel(): Promise<void> {
-    this.pending = null;
-    if (this.timer !== null) clearTimeout(this.timer);
-    this.timer = null;
+    this.state = nextAutosave(this.state, { type: "discard" });
+    this.restartTimer(false);
     await this.writing;
+  }
+
+  /**
+   * The document is back to its saved state: drops any scheduled snapshot and, when a copy was
+   * written, removes it with `remove` once writes in flight have finished.
+   */
+  discard(remove: () => Promise<void>): Promise<void> {
+    const before = this.state;
+    this.state = nextAutosave(before, { type: "discard" });
+    this.restartTimer(false);
+    if (before.stored) this.enqueue(remove);
+    return this.writing;
   }
 
   async flush(): Promise<void> {
-    if (this.timer !== null) clearTimeout(this.timer);
-    this.timer = null;
-    const snapshot = this.pending;
-    this.pending = null;
-    if (snapshot !== null) {
-      this.writing = this.writing.then(() => this.write(snapshot)).catch(this.onError);
+    const before = this.state;
+    this.state = nextAutosave(before, { type: "flush" });
+    this.restartTimer(false);
+    if (before.kind === "scheduled") {
+      const { snapshot } = before;
+      this.enqueue(() => this.write(snapshot));
     }
     await this.writing;
+  }
+
+  private enqueue(task: () => Promise<void>): void {
+    this.writing = this.writing.then(task).catch(this.onError);
+  }
+
+  private restartTimer(start: boolean): void {
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = start
+      ? setTimeout(() => {
+          void this.flush();
+        }, this.delayMs)
+      : null;
   }
 }

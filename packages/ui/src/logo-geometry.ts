@@ -104,22 +104,27 @@ export const drawingFor = (px: number): MarkDrawing => (px <= SMALL_MAX_PX ? "sm
 
 /**
  * The "torvel" wordmark: monoline geometric lowercase with a 3-unit stroke, x-height 12, ascender
- * 17, set on the mark's grid. Stroked paths, baseline at y = 0.
+ * 17, set on the mark's grid. Rounds (o, r, e) overshoot the x-height and baseline by 0.3 on their
+ * centre line radius of 4.25; letters sit about 3 units apart, 2.6 beside a diagonal or a bar.
+ * Stroked paths (butt caps, mitred joins), baseline at y = 0.
  */
 export const WORDMARK = {
   strokeWidth: 3,
   paths: [
-    "M1.5 -12V-5.45A4.25 4.25 0 0 0 10 -5.45M10 -12V0",
-    "M16 0V-12M16 -6.55A4.25 4.25 0 0 1 24.5 -6.55V0",
-    "M30.5 -17V0M30.5 -10.8H34.75A4.25 4.25 0 0 1 39 -6.55V-5.45A4.25 4.25 0 0 1 34.75 -1.2H30.5",
-    "M44.6 -12V-5.45A4.25 4.25 0 0 0 53.1 -5.45M53.1 -12V0",
-    "M59.1 -12V0",
-    "M65.1 -17V0",
-    "M71.7 -15.5V0M69.2 -10.5H76.7",
+    // t: stem with the bar at the x-height
+    "M2.5 -15.5V0M0 -10.5H7.5",
+    // o: two half circles joined by a short straight
+    "M11.6 -6.55A4.25 4.25 0 0 1 20.1 -6.55V-5.45A4.25 4.25 0 0 1 11.6 -5.45Z",
+    // r: stem and a quarter-round shoulder ending flat
+    "M26.1 0V-12M26.1 -6.55A4.25 4.25 0 0 1 30.35 -10.8H32.6",
+    // v: two diagonals on a short flat base
+    "M36.8 -12L40.4 -1.5H42.2L45.8 -12",
+    // e: the bar, then round over the top and under, open at the lower right
+    "M51.5 -6H60V-6.55A4.25 4.25 0 0 0 51.5 -6.55V-5.45A4.25 4.25 0 0 0 59.23 -3.01",
+    // l: a plain ascender stem
+    "M66 -17V0",
   ],
-  /** The dot of the i, filled. */
-  dot: { x: 57.6, y: -17, size: 3 },
-  width: 76.7,
+  width: 67.5,
 } as const;
 
 /** Lockup: the mark, a 9-unit gap, then the wordmark on a baseline at y = 24.5. */

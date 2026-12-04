@@ -1,5 +1,6 @@
 import { type NoticeOutcome, showTaskNotice } from "@torvel/ui";
 import type { WorkspaceSource } from "../data/source.ts";
+import { experimentInFlight } from "../data/status-sets.ts";
 import type { AgentActivity, ExperimentProgress, RunStatus } from "../data/types.ts";
 import { t } from "../locales/t.ts";
 import { panelCollapsed } from "../state/panels.ts";
@@ -24,8 +25,7 @@ export interface Notice {
   readonly action: NoticeTarget | null;
 }
 
-const inFlight = (p: ExperimentProgress) =>
-  p.status === "starting" || p.status === "running" || p.status === "summarizing";
+const inFlight = experimentInFlight;
 
 /** What to say when an experiment moves from `prev` to `next`; null when nothing ended. */
 export function experimentNotice(

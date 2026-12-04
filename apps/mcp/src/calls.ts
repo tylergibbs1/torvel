@@ -82,28 +82,36 @@ async function callAwaitingApproval(
   const call = ctx.caller.call(entry.name, input);
   if (!ctx.identity.requireApproval.has(entry.scope)) return call;
   const message = `Waiting for the user to approve ${toolName(entry.name)} in the Torvel app (Agent activity). The call continues when they accept; it fails with approval_rejected or approval_timeout otherwise.`;
-  let settled = false;
-  // The request may not have reached the approval queue yet when the call is
-  // cancelled, so keep withdrawing until the call settles.
+  // Aborted once the call has settled: it ends the withdraw loop and wakes the heartbeat, so
+  // the reply goes out at once instead of after the heartbeat's sleep.
+  const settled = new AbortController();
+  const quiet = AbortSignal.any([ctx.signal, settled.signal]);
+  // The request may not have reached the approval queue yet when the call is cancelled, so keep
+  // withdrawing this call (and only this one) until it is withdrawn or the call settles. A
+  // backend that cannot be reached ends the attempt; the call then fails on its own.
   const withdraw = async () => {
-    while (!settled) {
-      await ctx.caller.call("approval.withdraw", {});
-      await new Promise((r) => setTimeout(r, POLL_MS));
+    const call = { command: entry.name, input };
+    while (!settled.signal.aborted) {
+      const r = await ctx.caller.call("approval.withdraw", { call }).catch(() => null);
+      if (r === null || (r.ok && (r.output as { withdrawn: unknown[] }).withdrawn.length > 0)) {
+        return;
+      }
+      await sleep(POLL_MS, settled.signal);
     }
   };
   const onAbort = () => void withdraw();
   ctx.signal.addEventListener("abort", onAbort, { once: true });
   const heartbeat = (async () => {
     await ctx.progress(message);
-    while (!settled && !ctx.signal.aborted) {
-      await sleep(HEARTBEAT_MS, ctx.signal);
-      if (!settled && !ctx.signal.aborted) await ctx.progress(message);
+    while (!quiet.aborted) {
+      await sleep(HEARTBEAT_MS, quiet);
+      if (!quiet.aborted) await ctx.progress(message);
     }
   })();
   try {
     return await call;
   } finally {
-    settled = true;
+    settled.abort();
     ctx.signal.removeEventListener("abort", onAbort);
     await heartbeat;
   }

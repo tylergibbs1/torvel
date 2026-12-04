@@ -16,6 +16,7 @@ import {
 } from "@torvel/ui";
 import { use, useState } from "react";
 import { source } from "../../data/source.ts";
+import { experimentCancellable, experimentInFlight } from "../../data/status-sets.ts";
 import {
   type Direction,
   OBJECTIVE_KEYS,
@@ -32,7 +33,6 @@ import { useExperimentDraft } from "./draft-store.ts";
 import { ExperimentProgressCard } from "./ExperimentProgress.tsx";
 import { SweepHeatmap } from "./GridHeatmap.tsx";
 import { parameterRows } from "./parameter-rows.ts";
-import { experimentInFlight } from "./progress.ts";
 import { useExperimentProgress } from "./progress-store.ts";
 import { SettingsSummary, shownSettings } from "./settings-summary.tsx";
 
@@ -65,7 +65,7 @@ export function ExperimentsView() {
     .filter((s): s is Scenario => s !== undefined);
   /** Settings stay as the job started with until it ends; Cancel is there from the first moment. */
   const inFlight = experimentInFlight(p);
-  const cancellable = p.status === "starting" || p.status === "running";
+  const cancellable = experimentCancellable(p);
   const results = useExperimentResults();
   const [editingWanted, setEditing] = useState(false);
   /** A new run is being set up: only then does the header show the editor's draft. */

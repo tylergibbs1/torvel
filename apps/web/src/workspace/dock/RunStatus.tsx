@@ -1,6 +1,7 @@
 import { Button, cx, Icon, Pressable, RunStatusGlyph, Tooltip, useToast } from "@torvel/ui";
 import { type ReactNode, useEffect, useRef } from "react";
 import type { ServerConnection } from "../../data/source.ts";
+import { experimentInFlight } from "../../data/status-sets.ts";
 import type { RunFailureReason } from "../../data/types.ts";
 import { formatClock } from "../../lib/format.ts";
 import { t } from "../../locales/t.ts";
@@ -201,7 +202,7 @@ function ConnectionText({
 /** A scenario comparison in flight, from anywhere: "Compare scenarios 12/30", opening the view. */
 export function ExperimentChip() {
   const p = useExperimentProgress();
-  if (p.status !== "starting" && p.status !== "running" && p.status !== "summarizing") return null;
+  if (!experimentInFlight(p)) return null;
   return (
     <Pressable
       variant="link"

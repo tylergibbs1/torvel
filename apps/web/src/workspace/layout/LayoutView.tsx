@@ -39,6 +39,7 @@ import { DockCommand } from "../canvas/DockCommand.tsx";
 import { EmptyView } from "../canvas/EmptyView.tsx";
 import { GuideLines } from "../canvas/GuideLines.tsx";
 import { GESTURE_KEY_VARS } from "../canvas/gesture-keys.ts";
+import { watchHeldKey } from "../canvas/held-key.ts";
 import { beginMove } from "../canvas/move-gesture.ts";
 import { ObjectList } from "../canvas/ObjectList.tsx";
 import { Anchored, OverlayLayout } from "../canvas/OverlayLayout.tsx";
@@ -163,7 +164,8 @@ export function LayoutView() {
   const [azimuth, setAzimuth] = useState<number | null>(null);
   const [ghost, setGhost] = useState<XY | null>(null);
   const pan = useRef<Pan | null>(null);
-  const space = useRef(false);
+  /** Space held: a left drag pans. State, not a ref, so the cursor follows it. */
+  const [spaceHeld, setSpaceHeld] = useState(false);
   const moveBefore = useRef<{ id: string; before: ReturnType<typeof boundTravel> } | null>(null);
   const layout = doc.layout;
   const sizeRef = useRef(size);
@@ -258,21 +260,8 @@ export function LayoutView() {
     [store, navigate],
   );
 
-  // Space + left drag pans.
-  useEffect(() => {
-    const down = (e: KeyboardEvent) => {
-      if (e.code === "Space") space.current = true;
-    };
-    const up = (e: KeyboardEvent) => {
-      if (e.code === "Space") space.current = false;
-    };
-    window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
-    return () => {
-      window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
-    };
-  }, []);
+  // Space + left drag pans; released on blur, so a lost keyup cannot leave the plan panning.
+  useEffect(() => watchHeldKey("Space", setSpaceHeld), []);
 
   const v = view ?? { s: 20, tx: 0, ty: 0 };
   const sx = (x: number) => v.tx + x * v.s;
@@ -299,7 +288,7 @@ export function LayoutView() {
 
   function onPointerDown(e: PointerEvent<SVGSVGElement>) {
     const at = toFloor(e.clientX, e.clientY);
-    if (e.button === 1 || e.button === 2 || (e.button === 0 && space.current)) {
+    if (e.button === 1 || e.button === 2 || (e.button === 0 && spaceHeld)) {
       e.currentTarget.setPointerCapture(e.pointerId);
       pan.current = { x: e.clientX, y: e.clientY, view: v };
       dispatch("plan", { type: "camera-start" });
@@ -488,10 +477,11 @@ export function LayoutView() {
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
           onPointerLeave={() => dispatch("plan", { type: "hover", id: null })}
           onContextMenu={(e) => e.preventDefault()}
           className="absolute inset-0 block touch-none"
-          style={{ cursor: space.current ? "grab" : policy.cursor }}
+          style={{ cursor: spaceHeld ? "grab" : policy.cursor }}
         >
           {doc.order.map((id) => {
             const fp = layout.footprints[id];
