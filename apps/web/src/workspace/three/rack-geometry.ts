@@ -99,3 +99,30 @@ export function rackOutline(
     }
   return { posts, beams };
 }
+
+/** One straight line of a plan drawing, local metres: [x0, z0, x1, z1]. */
+export type PlanLine = readonly [number, number, number, number];
+
+/**
+ * The rack seen from above: an outline round every face (shelving or floor lanes) and a line at
+ * every bay or lane boundary, so the aisles read as the gaps between faces.
+ */
+export function rackPlan(s: RackStructure, f: RackFrame): PlanLine[] {
+  const lines: PlanLine[] = [];
+  const bays = s.kind === "rack" ? s.bays : s.lanes;
+  const bay = f.length / bays;
+  const every = Math.max(1, Math.ceil(bays / 40));
+  const faceDepth =
+    s.kind === "rack" ? f.load * (s.deep === "double" ? 2 : 1) : f.load * s.laneDepth;
+  const x0 = -f.length / 2;
+  const x1 = f.length / 2;
+  for (let a = 0; a < s.aisles; a++)
+    for (const side of [-1, 1]) {
+      const inner = -f.depth / 2 + f.pitch / 2 + a * f.pitch + (side * f.aisle) / 2;
+      const outer = inner + side * faceDepth;
+      lines.push([x0, inner, x1, inner], [x0, outer, x1, outer]);
+      for (let b = 0; b <= bays; b += every) lines.push([x0 + b * bay, inner, x0 + b * bay, outer]);
+      if (bays % every !== 0) lines.push([x1, inner, x1, outer]);
+    }
+  return lines;
+}
