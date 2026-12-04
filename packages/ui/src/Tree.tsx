@@ -16,8 +16,8 @@ export interface TreeNode {
   /** Right-aligned secondary content that matters at a glance (count, live state). */
   meta?: ReactNode;
   /**
-   * Right-aligned detail shown only on hover or keyboard focus (kind label). At rest it takes no
-   * space, so every row's name gets the same width.
+   * Right-aligned detail shown only on hover (kind label), beside the full name in the title. Else
+   * it takes no space, so every row's name gets the same width, focused or not.
    */
   hint?: ReactNode;
   children?: readonly TreeNode[];
@@ -210,7 +210,7 @@ export function Tree({
               {node.label}
             </span>
             {node.hint && (
-              <span className="hidden shrink-0 text-11 text-faint group-hover:inline group-focus-visible:inline">
+              <span className="hidden shrink-0 text-11 text-faint group-hover:inline">
                 {node.hint}
               </span>
             )}

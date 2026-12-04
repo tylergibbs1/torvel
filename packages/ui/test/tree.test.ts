@@ -30,6 +30,8 @@ describe("Tree rows", () => {
       expect(hint, `selected: ${selected}`).toContain("hidden");
       expect(hint).not.toContain("opacity-0");
       expect(hint).toContain("group-hover:inline");
+      // A focused row keeps its whole name: the kind does not push in on keyboard focus.
+      expect(hint.some((c) => c.includes("focus"))).toBe(false);
     }
   });
 
