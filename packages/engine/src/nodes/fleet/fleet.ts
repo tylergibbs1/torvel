@@ -4,7 +4,7 @@ import {
   type ObjectState,
   TorvelError,
 } from "@torvel/contracts";
-import { type Dispatchable, Phase, type SimContext } from "../../context.ts";
+import { type Dispatchable, Phase, type SimContext, type SimEvent } from "../../context.ts";
 import type { Decider, DecisionRequest } from "../../decisions.ts";
 import type { EngineNodeOfKind } from "../../engine-model.ts";
 import type { Entity } from "../../entity.ts";
@@ -18,6 +18,7 @@ import { FlowNode, holdsNothing, MS_TO_S } from "../flow-node.ts";
 import { chargeSeconds } from "./battery.ts";
 import type { EngineZoneSpan } from "./index.ts";
 import { Profile, secondsToTicks, sliceStretches } from "./kinematics.ts";
+import { type TurnWalk, turnTo } from "./turn.ts";
 import { Zones } from "./zones.ts";
 
 /** What a Fleet Transport asks of its fleet, and is told back. */
@@ -64,6 +65,12 @@ interface Drive {
   /** Zones taken on this drive and not yet freed. */
   held: EngineZoneSpan[];
   readonly then: () => void;
+  /** The motion log's walk for it, cut short if the vehicle is sent elsewhere. */
+  readonly walk: number | null;
+  /** The motion under way: when it started, its profile and the event that ends it. */
+  legStart: number;
+  profile: Profile | null;
+  arrival: SimEvent | null;
 }
 
 /** A place a vehicle on a job stops at, and the loads it picks up or drops off there, in order. */
@@ -209,7 +216,7 @@ export class FleetNode extends FlowNode implements Decider {
       for (const v of this.vehicles) {
         if (v.activity === "free" && v.reserved !== null) this.assign(v.reserved, v);
       }
-      const free = this.vehicles.filter((v) => v.activity === "free");
+      const free = this.vehicles.filter((v) => v.activity === "free" || this.turnable(v));
       const open = this.pending.filter((j) => j.reservedFor === null);
       if (free.length === 0 || open.length === 0) break;
       const job = this.pickJob(open);
@@ -297,7 +304,9 @@ export class FleetNode extends FlowNode implements Decider {
     const cost = (v: Vehicle) =>
       this.spec.dispatch.kind === "fifo"
         ? v.freeSince
-        : (this.emptyTicks[v.site]?.[job.hauler.pickup] ?? 0);
+        : v.drive !== null
+          ? this.turnTicks(v.drive, job.hauler.pickup)
+          : (this.emptyTicks[v.site]?.[job.hauler.pickup] ?? 0);
     for (const v of free.slice(1)) if (cost(v) < cost(best)) best = v;
     return best;
   }
@@ -437,12 +446,88 @@ export class FleetNode extends FlowNode implements Decider {
 
   // ---------------------------------------------------------------- driving
 
-  private after(ticks: number, then: () => void): void {
-    this.ctx.schedule(ticks, Phase.Departure, this, then);
+  private after(ticks: number, then: () => void): SimEvent {
+    return this.ctx.schedule(ticks, Phase.Departure, this, then);
+  }
+
+  /** Whether `v` may be sent elsewhere on its way: driving home to park, with no zones to keep. */
+  private turnable(v: Vehicle): boolean {
+    return v.activity === "parking" && v.drive !== null && this.spec.zones.length === 0;
+  }
+
+  /** Where a vehicle on drive `d` would stop if it braked now: metres along, and braking ticks. */
+  private stopping(d: Drive): { at: number; ticks: number } {
+    const route = this.spec.routes[d.from]?.[d.to];
+    const now = d.profile?.stateAt((this.ctx.now - d.legStart) / 1000) ?? { metres: 0, speed: 0 };
+    const b = this.spec.kinematics.deceleration;
+    return {
+      at: Math.min(route?.metres ?? 0, now.metres + (now.speed * now.speed) / (2 * b)),
+      ticks: secondsToTicks(now.speed / b),
+    };
+  }
+
+  /** Ticks for a turnable vehicle on drive `d` to stop and reach site `to`. */
+  private turnTicks(d: Drive, to: number): number {
+    const stop = this.stopping(d);
+    const t = turnTo(this.spec.routes, d.from, d.to, to, stop.at);
+    const k = this.spec.kinematics;
+    return (
+      stop.ticks + secondsToTicks(new Profile(t.back, k).seconds + new Profile(t.ahead, k).seconds)
+    );
+  }
+
+  /**
+   * `v`, driving home, brakes to a stop and drives to site `to` by `turnTo`: backwards first if
+   * it turns round (from rest to rest), then on in one profile.
+   */
+  private redirect(v: Vehicle, d: Drive, to: number, then: () => void): void {
+    const stop = this.stopping(d);
+    const route = this.spec.routes[d.from]?.[d.to];
+    const turn = turnTo(this.spec.routes, d.from, d.to, to, stop.at);
+    if (d.arrival) d.arrival.cancelled = true;
+    if (d.walk !== null) this.ctx.cutWalk(d.walk, stop.ticks, stop.at / (route?.metres || 1));
+    v.drive = null;
+    const k = this.spec.kinematics;
+    const sites = this.spec.sites;
+    const walk = (profile: Profile, walks: readonly TurnWalk[]) => {
+      for (const [i, w] of walks.entries()) {
+        const end = walks[i + 1]?.at ?? profile.metres;
+        const record = () =>
+          this.ctx.walked(
+            this.id,
+            sites[w.from] as string,
+            sites[w.to] as string,
+            secondsToTicks(profile.secondsAt(end)) - secondsToTicks(profile.secondsAt(w.at)),
+            { fromShare: w.fromShare, toShare: w.toShare },
+          );
+        if (w.at === 0) record();
+        else this.after(secondsToTicks(profile.secondsAt(w.at)), record);
+      }
+    };
+    const ahead = () => {
+      const p = new Profile(turn.ahead, k);
+      walk(p, turn.aheadWalks);
+      this.after(secondsToTicks(p.seconds), () =>
+        this.arrive(v, { to, then }, stop.at + turn.metres),
+      );
+    };
+    this.after(stop.ticks, () => {
+      if (turn.back.length === 0) {
+        ahead();
+        return;
+      }
+      const p = new Profile(turn.back, k);
+      walk(p, turn.backWalks);
+      this.after(secondsToTicks(p.seconds), ahead);
+    });
   }
 
   /** `v` drives from where it stands to site `to`, then `then`. */
   private go(v: Vehicle, to: number, then: () => void): void {
+    if (v.drive !== null) {
+      this.redirect(v, v.drive, to, then);
+      return;
+    }
     const from = v.site;
     const route = this.spec.routes[from]?.[to];
     if (route === undefined)
@@ -453,9 +538,20 @@ export class FleetNode extends FlowNode implements Decider {
     }
     const ticks = this.emptyTicks[from]?.[to] ?? 0;
     const sites = this.spec.sites;
-    this.ctx.walked(this.id, sites[from] as string, sites[to] as string, ticks);
+    const walk = this.ctx.walked(this.id, sites[from] as string, sites[to] as string, ticks);
     this.driving.add(this.ctx.now, 1);
-    v.drive = { from, to, pos: 0, next: 0, held: [], then };
+    v.drive = {
+      from,
+      to,
+      pos: 0,
+      next: 0,
+      held: [],
+      then,
+      walk,
+      legStart: this.ctx.now,
+      profile: null,
+      arrival: null,
+    };
     this.leg(v);
   }
 
@@ -475,7 +571,7 @@ export class FleetNode extends FlowNode implements Decider {
       reach++;
     }
     const blocked = zones[reach];
-    if (reach === d.next && blocked !== undefined) {
+    if (blocked !== undefined && blocked.at <= d.pos) {
       this.zones.wait(blocked.zone, v);
       return;
     }
@@ -496,7 +592,9 @@ export class FleetNode extends FlowNode implements Decider {
       });
     }
     d.held = keep;
-    this.after(secondsToTicks(profile.seconds), () => {
+    d.legStart = this.ctx.now;
+    d.profile = profile;
+    d.arrival = this.after(secondsToTicks(profile.seconds), () => {
       d.pos = stop;
       d.next = reach;
       if (!arrives) {
@@ -507,7 +605,7 @@ export class FleetNode extends FlowNode implements Decider {
     });
   }
 
-  private arrive(v: Vehicle, d: Drive, metres: number): void {
+  private arrive(v: Vehicle, d: Pick<Drive, "to" | "then">, metres: number): void {
     v.drive = null;
     v.site = d.to;
     this.driving.add(this.ctx.now, -1);

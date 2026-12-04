@@ -47,7 +47,7 @@
   "form.fleet.vehicles": "Vehicles",
   "form.fleet.vehicle": "Vehicle",
   "form.fleet.zoneControl": "Zone control",
-  "form.fleet.zoneControlHint": "One vehicle at a time at each network corner; a deadlock stops the run",
+  "form.fleet.zoneControlHint": "One vehicle at a time in each traffic zone and, on a network, at each corner; a deadlock stops the run",
   "form.fleet.zoneOff": "Off",
   "form.fleet.zoneOn": "On",
   "form.fleetTransport.carrying": "Carrying",

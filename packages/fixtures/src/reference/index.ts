@@ -37,9 +37,11 @@ import {
   fleetDispatchPriority,
   fleetLift,
   fleetMultiLoad,
+  fleetRedirect,
   fleetSpeedLimit,
   fleetTrapezoid,
   fleetTriangle,
+  fleetZoneArea,
   fleetZoneBlocking,
 } from "./fleets.ts";
 import { batchSplit, routing, transportBounded, transportDistance, transportPath } from "./flow.ts";
@@ -182,7 +184,9 @@ export const REFERENCE_FIXTURES: readonly ReferenceFixture[] = [
   fleetDispatchPriority,
   fleetLift,
   fleetMultiLoad,
+  fleetRedirect,
   fleetSpeedLimit,
+  fleetZoneArea,
   fleetZoneBlocking,
   fleetBattery,
   ...STORAGE_FIXTURES,

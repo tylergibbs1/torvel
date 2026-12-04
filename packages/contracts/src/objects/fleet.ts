@@ -49,13 +49,13 @@ export const vehicleKinematics = (v: Vehicle): Kinematics =>
     : { speed: v.speed, acceleration: v.acceleration, deceleration: v.deceleration };
 
 /**
- * Where vehicles drive. `network`: only along the layout's networks, by the shortest route;
- * with `zoneControl`, every network corner is a zone that holds one vehicle at a time.
- * `free`: straight across the floor, around walls and no-go areas.
+ * Where vehicles drive. `network`: only along the layout's networks, by the shortest route.
+ * `free`: straight across the floor, around walls and no-go areas. With `zoneControl`, every
+ * zone area (and, on networks, every corner) holds one vehicle at a time.
  */
 export const Guidance = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("network"), zoneControl: z.boolean().default(false) }).strict(),
-  z.object({ kind: z.literal("free") }).strict(),
+  z.object({ kind: z.literal("free"), zoneControl: z.boolean().default(false) }).strict(),
 ]);
 export type Guidance = z.infer<typeof Guidance>;
 
@@ -126,7 +126,7 @@ export const Fleet = z
         "Entities one vehicle carries at once. It takes up to this many waiting requests, visits their pickups, then their drop-offs, each in request order.",
       ),
     vehicle: Vehicle,
-    guidance: Guidance.default({ kind: "free" }),
+    guidance: Guidance.prefault({ kind: "free" }),
     dispatch: DispatchRule.default({ kind: "nearestIdle" }),
     parking: z.enum(["home", "stay"]).default("home"),
     battery: Battery.optional(),

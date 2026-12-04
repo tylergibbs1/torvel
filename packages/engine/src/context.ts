@@ -33,6 +33,14 @@ export interface EventOwner extends Mover {
 
 export const NOT_RECORDED = -1;
 
+/** The part of a walk's way a unit covers: from `fromShare` to `toShare` of it (0..1). */
+export interface WalkPart {
+  readonly fromShare: number;
+  readonly toShare: number;
+}
+
+export const WHOLE_WALK: WalkPart = { fromShare: 0, toShare: 1 };
+
 export interface SimEvent extends HeapEvent {
   /** Who scheduled the event: marked as changed by it, and named in livelock diagnostics. */
   readonly owner: EventOwner;
@@ -92,8 +100,14 @@ export interface SimContext {
    * after it took it. Feeds user tallies; never affects the simulation.
    */
   accepted(objectId: ObjectId, e: Entity): void;
-  /** A unit of `pool` walks from `from` to `to` for `ticks` from now (motion recording). */
-  walked(pool: ObjectId, from: string, to: string, ticks: number): void;
+  /**
+   * A unit of `pool` walks from `from` to `to` for `ticks` from now (motion recording), over
+   * `part` of the way (shares 0..1, the whole way by default). The walk's id, or null when
+   * motion is not recorded.
+   */
+  walked(pool: ObjectId, from: string, to: string, ticks: number, part?: WalkPart): number | null;
+  /** Walk `id` ends `ticks` from now, `toShare` of the way along, instead of as recorded. */
+  cutWalk(id: number, ticks: number, toShare: number): void;
   /**
    * `object`'s state or occupancy may have changed outside an event it owns
    * (events mark their owner already). Lets history recording look only at

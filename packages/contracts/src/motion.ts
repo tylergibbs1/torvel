@@ -9,9 +9,13 @@ const Index = z.number().int().nonnegative();
 /**
  * Walks of resource units between places (a pool's home, the objects that take
  * it): walk `id[i]` of a unit of pool `places[pool[i]]` left `places[from[i]]` at
- * `startMs[i]` and reached `places[to[i]]` at `endMs[i]`. Each walk is known
- * whole when it starts, so a window lists those overlapping it, by id.
+ * `startMs[i]` and reached `places[to[i]]` at `endMs[i]`. A vehicle sent elsewhere
+ * mid-drive covers part of a way: from `fromShare[i]` to `toShare[i]` of it (0..1;
+ * the columns are absent when every walk covers its whole way). A walk is known
+ * when it starts and only ever cut short at that instant, so a window lists those
+ * overlapping it, by id, and a later read of an id replaces an earlier one.
  */
+const Share = z.number().min(0).max(1);
 export const MotionWalks = z
   .object({
     places: z.array(ObjectId),
@@ -21,10 +25,15 @@ export const MotionWalks = z
     to: z.array(Index),
     startMs: z.array(Ms),
     endMs: z.array(Ms),
+    fromShare: z.array(Share).optional(),
+    toShare: z.array(Share).optional(),
   })
   .strict()
   .refine(
-    (w) => [w.pool, w.from, w.to, w.startMs, w.endMs].every((c) => c.length === w.id.length),
+    (w) =>
+      [w.pool, w.from, w.to, w.startMs, w.endMs, w.fromShare ?? w.id, w.toShare ?? w.id].every(
+        (c) => c.length === w.id.length,
+      ),
     { message: "every walk column must have one entry per walk" },
   );
 export type MotionWalks = z.infer<typeof MotionWalks>;

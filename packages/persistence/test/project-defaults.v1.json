@@ -53,6 +53,7 @@
     "kind": "free"
   },
   ".model.objects/fleet.guidance/network.zoneControl": false,
+  ".model.objects/fleet.guidance/free.zoneControl": false,
   ".model.objects/fleet.dispatch": {
     "kind": "nearestIdle"
   },

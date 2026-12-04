@@ -431,6 +431,105 @@ export const fleetZoneBlocking: ReferenceFixture = {
 };
 
 /**
+ * A vehicle on its way home is sent to a new pickup. Home H(0,0); part 0 at P1(10,0) for
+ * D1(30,0) at 0 s: loaded at 10.05 s, unloaded at 30.1 s, and the vehicle heads home (30 m).
+ * Part 1 appears at P2(20,0) for D2(40,0) at 40 s, 9.9 s into that drive: 0.025 + 9.85 = 9.875 m
+ * along at 1 m/s. It brakes (0.05 s, 0.025 m) to rest 9.9 m along, at (20.1,0), which is on the
+ * way from D1 to P2: 0.1 m on, 0.05 + 0.05 + 0.05 / 1 = 0.15 s. Loaded at 40.2 s; unloaded 20 m
+ * later at 60.25 s. Going home first would load at 80.2 s.
+ */
+export const fleetRedirect: ReferenceFixture = {
+  id: "fleet-redirect",
+  title: "A vehicle driving home brakes and turns to a new pickup on its way",
+  kind: "deterministic",
+  project: project(
+    "fleet redirect",
+    {
+      entityTypes: PRIO,
+      objects: [
+        { kind: "fleet", id: "fleet", name: "Fleet", vehicles: 1, vehicle: BRISK },
+        ...[1, 2].flatMap((n) => [
+          {
+            kind: "source",
+            id: `p${n}`,
+            name: `P${n}`,
+            entityType: "part",
+            interarrival: constant(1000),
+            startAt: seconds(n === 1 ? 0 : 40),
+            maxArrivals: 1,
+          },
+          { kind: "fleetTransport", id: `t${n}`, name: `T${n}`, fleet: "fleet" },
+          { kind: "sink", id: `d${n}`, name: `D${n}` },
+        ]),
+      ],
+      connections: [...chain("p1", "t1", "d1"), ...chain("p2", "t2", "d2")],
+    } as NonNullable<ProjectInput["model"]>,
+    { horizon: seconds(120), trace: TRACE },
+  ),
+  layout: floor({ fleet: at(0), p1: at(10), d1: at(30), p2: at(20), d2: at(40) }),
+  expected: {
+    completions: 2,
+    trace: {
+      kinds: ["load", "unload"],
+      rows: [
+        [10050, "load", "t1", 0],
+        [30100, "unload", "t1", 0],
+        [40200, "load", "t2", 1],
+        [60250, "unload", "t2", 1],
+      ],
+    },
+  },
+};
+
+/**
+ * Zone control in free space: a zone area spans x = 8..12 across the straight 20 m drive from
+ * P(0,0) to D(20,0); home is at P and two vehicles carry. Part 0 at 0 s: vehicle 1 takes the
+ * zone and drives 20 m (20.05 s), freeing the zone as it leaves it at 12 m, 0.05 + 11.975 =
+ * 12.025 s; unloaded at 20.05 s. Part 1 at 1 s: vehicle 2 drives 8 m to the zone's edge (8.05 s,
+ * there at 9.05 s), waits until 12.025 s, then drives the last 12 m (12.05 s): unloaded at
+ * 24.075 s. Without zone control, at 21.05 s.
+ */
+export const fleetZoneArea: ReferenceFixture = {
+  id: "fleet-zone-area",
+  title: "In free space a vehicle stops at the edge of a zone area another vehicle is in",
+  kind: "deterministic",
+  project: carry(
+    "fleet zone area",
+    { vehicles: 2, parking: "stay", guidance: { kind: "free", zoneControl: true } },
+    { interarrival: constant(1), maxArrivals: 2 },
+    60,
+  ),
+  layout: {
+    ...floor({ fleet: at(0), pickup: at(0), dropoff: at(20) }),
+    areas: [
+      {
+        id: "crossing",
+        name: "Crossing",
+        polygon: [
+          { x: 8, y: -3 },
+          { x: 12, y: -3 },
+          { x: 12, y: 3 },
+          { x: 8, y: 3 },
+        ],
+        rule: { kind: "zone" },
+      },
+    ],
+  },
+  expected: {
+    completions: 2,
+    trace: {
+      kinds: ["load", "unload"],
+      rows: [
+        [0, "load", "carry", 0],
+        [1000, "load", "carry", 1],
+        [20050, "unload", "carry", 0],
+        [24075, "unload", "carry", 1],
+      ],
+    },
+  },
+};
+
+/**
  * Battery: 0.075 % per metre (75 % per km), recharge below 20 %, charge to 90 %, linear at
  * 360 %/h (0.1 %/s) up to 80 %, one charger. Each part (every 1000 s at P(100,0)) costs a drive
  * home to P (100 m, 100.05 s), P to D(200,0) (100 m) and back home (200 m, 200.05 s): unloaded

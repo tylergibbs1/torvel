@@ -67,7 +67,7 @@ export class MotionStore {
   }
 }
 
-/** One unit on its way at some time: between which places, and how far along (0..1). */
+/** One unit on its way at some time: between which places, and how far along that way (0..1). */
 export interface WalkAt {
   readonly pool: string;
   readonly from: string;
@@ -83,6 +83,8 @@ class WalkStore {
   readonly to: number[] = [];
   readonly startMs: number[] = [];
   readonly endMs: number[] = [];
+  readonly fromShare: number[] = [];
+  readonly toShare: number[] = [];
   /** Longest walk merged: how far back a walk still under way at `t` can have started. */
   private longest = 0;
 
@@ -95,12 +97,16 @@ class WalkStore {
         for (const c of [this.pool, this.from, this.to]) c.push(-1);
         this.startMs.push(0);
         this.endMs.push(0);
+        this.fromShare.push(0);
+        this.toShare.push(1);
       }
       this.pool[id] = w.pool[i] as number;
       this.from[id] = w.from[i] as number;
       this.to[id] = w.to[i] as number;
       this.startMs[id] = w.startMs[i] as number;
       this.endMs[id] = w.endMs[i] as number;
+      this.fromShare[id] = w.fromShare?.[i] ?? 0;
+      this.toShare[id] = w.toShare?.[i] ?? 1;
       this.longest = Math.max(this.longest, (w.endMs[i] as number) - (w.startMs[i] as number));
     }
   }
@@ -120,11 +126,13 @@ class WalkStore {
       if (start < t - this.longest) break;
       const end = this.endMs[i] as number;
       if ((this.pool[i] as number) < 0 || end <= t) continue;
+      const f0 = this.fromShare[i] as number;
+      const f1 = this.toShare[i] as number;
       out.push({
         pool: this.places[this.pool[i] as number] ?? "",
         from: this.places[this.from[i] as number] ?? "",
         to: this.places[this.to[i] as number] ?? "",
-        progress: (t - start) / (end - start),
+        progress: f0 + ((f1 - f0) * (t - start)) / (end - start),
       });
     }
     return out.reverse();

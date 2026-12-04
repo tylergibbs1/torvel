@@ -568,15 +568,12 @@ const FLEET_FORM: readonly SectionSpec<"fleet">[] = [
           "segmented",
         ),
         fromModel: (b) => b.guidance.kind,
-        toCommand: (kind) => ({
-          guidance: kind === "network" ? { kind, zoneControl: false } : { kind },
-        }),
+        toCommand: (kind, b) => ({ guidance: { kind, zoneControl: b.guidance.zoneControl } }),
       }),
       fleet({
         id: "zoneControl",
         label: () => t("form.fleet.zoneControl"),
         hint: () => t("form.fleet.zoneControlHint"),
-        visible: (b) => b.guidance.kind === "network",
         control: choice(
           [
             { value: "off", label: () => t("form.fleet.zoneOff") },
@@ -584,8 +581,8 @@ const FLEET_FORM: readonly SectionSpec<"fleet">[] = [
           ],
           "segmented",
         ),
-        fromModel: (b) => (b.guidance.kind === "network" && b.guidance.zoneControl ? "on" : "off"),
-        toCommand: (z) => ({ guidance: { kind: "network", zoneControl: z === "on" } }),
+        fromModel: (b) => (b.guidance.zoneControl ? "on" : "off"),
+        toCommand: (z, b) => ({ guidance: { kind: b.guidance.kind, zoneControl: z === "on" } }),
       }),
       fleet({
         id: "parking",

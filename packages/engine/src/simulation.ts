@@ -26,6 +26,8 @@ import {
   Phase,
   type SimContext,
   type SimEvent,
+  type WalkPart,
+  WHOLE_WALK,
 } from "./context.ts";
 import type { CoupledOptions, CoupledSimulation, Coupling } from "./coupling.ts";
 import { DecisionQueue } from "./decisions.ts";
@@ -447,8 +449,18 @@ class SimulationImpl
     this.observers?.entered(objectId, e, this.now);
   }
 
-  walked(pool: ObjectId, from: string, to: string, ticks: number): void {
-    this.motionRecorder?.walked(pool, from, to, this.now, this.now + ticks);
+  walked(
+    pool: ObjectId,
+    from: string,
+    to: string,
+    ticks: number,
+    part: WalkPart = WHOLE_WALK,
+  ): number | null {
+    return this.motionRecorder?.walked(pool, from, to, this.now, this.now + ticks, part) ?? null;
+  }
+
+  cutWalk(id: number, ticks: number, toShare: number): void {
+    this.motionRecorder?.cut(id, this.now + ticks, toShare);
   }
 
   changed(object: Observed): void {

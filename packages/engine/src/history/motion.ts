@@ -5,6 +5,7 @@ import {
   type ObjectId,
   TorvelError,
 } from "@torvel/contracts";
+import type { WalkPart } from "../context.ts";
 
 export interface MotionOptions {
   /** Most stays kept; later ones are counted as dropped. About 40 bytes per stay. */
@@ -74,7 +75,9 @@ export class MotionRecorder {
     to: number[];
     startMs: number[];
     endMs: number[];
-  } = { pool: [], from: [], to: [], startMs: [], endMs: [] };
+    fromShare: number[];
+    toShare: number[];
+  } = { pool: [], from: [], to: [], startMs: [], endMs: [], fromShare: [], toShare: [] };
 
   constructor(objects: readonly ObjectId[], options: MotionOptions) {
     checkMotionOptions(options);
@@ -175,18 +178,36 @@ export class MotionRecorder {
     if (s !== undefined) this.doneMs[s] = now;
   }
 
-  /** A unit of `pool` walks from `from` to `to` over `[start, end]`. */
-  walked(pool: string, from: string, to: string, start: number, end: number): void {
+  /** A unit of `pool` walks `part` of the way from `from` to `to` over `[start, end]`; its id. */
+  walked(
+    pool: string,
+    from: string,
+    to: string,
+    start: number,
+    end: number,
+    part: WalkPart,
+  ): number | null {
     const w = this.walks;
     if (w.startMs.length + this.length >= this.capacity) {
       this.dropped++;
-      return;
+      return null;
     }
     w.pool.push(this.place(pool));
     w.from.push(this.place(from));
     w.to.push(this.place(to));
     w.startMs.push(start);
     w.endMs.push(end);
+    w.fromShare.push(part.fromShare);
+    w.toShare.push(part.toShare);
+    return w.startMs.length - 1;
+  }
+
+  /** Walk `id` stops at `end`, `toShare` of the way along (a vehicle sent elsewhere). */
+  cut(id: number, end: number, toShare: number): void {
+    const w = this.walks;
+    if (id >= w.endMs.length) return;
+    w.endMs[id] = end;
+    w.toShare[id] = toShare;
   }
 
   private place(id: string): number {
@@ -200,14 +221,16 @@ export class MotionRecorder {
   /** Walks overlapping `[from, to]`. */
   private walksIn(from: number, to: number): MotionWalks {
     const w = this.walks;
-    const out: MotionWalks = {
+    const out = {
       places: [...this.places] as ObjectId[],
-      id: [],
-      pool: [],
-      from: [],
-      to: [],
-      startMs: [],
-      endMs: [],
+      id: [] as number[],
+      pool: [] as number[],
+      from: [] as number[],
+      to: [] as number[],
+      startMs: [] as number[],
+      endMs: [] as number[],
+      fromShare: [] as number[],
+      toShare: [] as number[],
     };
     for (let i = 0; i < w.startMs.length; i++) {
       const start = w.startMs[i] as number;
@@ -220,8 +243,13 @@ export class MotionRecorder {
       out.to.push(w.to[i] as number);
       out.startMs.push(start);
       out.endMs.push(end);
+      out.fromShare.push(w.fromShare[i] as number);
+      out.toShare.push(w.toShare[i] as number);
     }
-    return out;
+    // Whole walks need no shares; the columns appear only when some walk covers part of its way.
+    const { fromShare, toShare, ...whole } = out;
+    const partial = fromShare.some((f, i) => f !== 0 || toShare[i] !== 1);
+    return partial ? out : whole;
   }
 
   /** `entity` left the system (sink, scrap, drop, consumed by a batch or split). */

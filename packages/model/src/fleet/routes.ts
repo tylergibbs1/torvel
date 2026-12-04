@@ -1,13 +1,9 @@
-import {
-  GROUND_LEVEL,
-  type Layout,
-  type Model,
-  type ObjectId,
-  type ObjectOfKind,
-} from "@torvel/contracts";
-import type { EngineFleetRoute, EngineStretch, EngineZoneSpan } from "@torvel/engine";
+import type { Layout, Model, ObjectId, ObjectOfKind } from "@torvel/contracts";
+import type { EngineFleetRoute, EngineStretch } from "@torvel/engine";
 import type { FlowGraph } from "../graph.ts";
 import { FreeSpace, type Piece, type Route, Router, spotOf } from "../space/index.ts";
+import { sameWayBack, sharedMetres } from "./turns.ts";
+import { ZoneNames } from "./zones.ts";
 
 // Where a fleet's vehicles drive: between its home and the pickups and drop-offs of the Fleet
 // Transports that use it, by the routing rules of docs/simulation-semantics.md "Space markup".
@@ -129,78 +125,38 @@ function routeFleet(
     }
     return f;
   };
-  const routes: FleetRoute[][] = [];
+  const g = fleet.guidance;
+  const ways: Route[][] = [];
   for (const [i, a] of spots.entries()) {
-    const row: FleetRoute[] = [];
+    const row: Route[] = [];
     for (const [j, b] of spots.entries()) {
-      if (i === j) {
-        row.push({ metres: 0, stretches: [], zones: [] });
-        continue;
-      }
       const route: Route | null =
-        fleet.guidance.kind === "network"
-          ? router.network(a, b)
-          : a.level === b.level
-            ? free(a.level).route(a, b)
-            : null;
+        i === j
+          ? { points: [], pieces: [], metres: 0 }
+          : g.kind === "network"
+            ? router.network(a, b)
+            : a.level === b.level
+              ? free(a.level).route(a, b)
+              : null;
       if (route === null)
         return {
           ok: false,
           problem: { kind: "noRoute", from: sites[i] as ObjectId, to: sites[j] as ObjectId },
         };
-      const controlled = fleet.guidance.kind === "network" && fleet.guidance.zoneControl;
-      row.push({
+      row.push(route);
+    }
+    ways.push(row);
+  }
+  const routes = ways.map((row, i) =>
+    row.map(
+      (route, j): FleetRoute => ({
         metres: route.metres,
         stretches: stretchesOf(route.pieces),
-        zones: controlled ? zones.along(route) : [],
-      });
-    }
-    routes.push(row);
-  }
+        zones: g.zoneControl && i !== j ? zones.along(route, g.kind === "network") : [],
+        shared: row.map((other) => sharedMetres(route, other)),
+        reversible: g.kind === "free" || sameWayBack(route, ways[j]?.[i]),
+      }),
+    ),
+  );
   return { ok: true, routing: { sites, routes, zones: zones.names } };
 }
-
-/** Numbers the network corners routes pass, naming each after a node drawn there if any. */
-class ZoneNames {
-  readonly names: string[] = [];
-  private readonly index = new Map<string, number>();
-  private readonly nodes = new Map<string, string>();
-
-  constructor(layout: Layout) {
-    for (const network of layout.networks)
-      for (const n of network.nodes) {
-        const k = key(n.level ?? GROUND_LEVEL, n.x, n.y);
-        if (!this.nodes.has(k)) this.nodes.set(k, n.id);
-      }
-  }
-
-  /**
-   * The zones of a network route's corners: each is held from the corner until the vehicle
-   * reaches the next corner, the last one until the destination.
-   */
-  along(route: Route): EngineZoneSpan[] {
-    const corners: { zone: number; at: number }[] = [];
-    let at = 0;
-    for (let i = 1; i < route.points.length - 1; i++) {
-      at += route.pieces[i - 1]?.metres ?? 0;
-      const p = route.points[i];
-      if (p === undefined) continue;
-      corners.push({ zone: this.zone(p.level, p.x, p.y), at });
-    }
-    return corners.map((c, i) => ({ ...c, until: corners[i + 1]?.at ?? route.metres }));
-  }
-
-  private zone(level: string, x: number, y: number): number {
-    const k = key(level, x, y);
-    const known = this.index.get(k);
-    if (known !== undefined) return known;
-    const n = this.names.length;
-    this.names.push(this.nodes.get(k) ?? `(${round3(x)}, ${round3(y)})`);
-    this.index.set(k, n);
-    return n;
-  }
-}
-
-const key = (level: string, x: number, y: number) =>
-  `${level} ${Math.round(x * 1000)},${Math.round(y * 1000)}`;
-const round3 = (v: number) => Math.round(v * 1000) / 1000;

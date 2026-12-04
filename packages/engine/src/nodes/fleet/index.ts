@@ -25,6 +25,10 @@ export interface EngineFleetRoute {
    * vehicle reaches `until`. Empty without zone control.
    */
   readonly zones: readonly EngineZoneSpan[];
+  /** `shared[k]`: metres this route runs together with the route from the same start to site k. */
+  readonly shared: readonly number[];
+  /** Whether a vehicle may drive it backwards (the way back is the same way). */
+  readonly reversible: boolean;
 }
 
 export interface EngineZoneSpan {

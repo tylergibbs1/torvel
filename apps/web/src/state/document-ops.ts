@@ -238,7 +238,7 @@ const DEFAULTS: { readonly [K in BlockKind]: (base: NewBlock) => BlockOfKind<K> 
     vehicles: 2,
     loads: 1,
     vehicle: { kind: "preset", preset: "forklift" },
-    guidance: { kind: "free" },
+    guidance: { kind: "free", zoneControl: false },
     dispatch: { kind: "nearestIdle" },
     parking: "home",
     battery: null,
