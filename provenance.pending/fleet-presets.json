@@ -1,0 +1,11 @@
+{
+  "original": [
+    {
+      "path": "packages/contracts/src/objects/presets/",
+      "how": "Generic forklift, AGV and AMR classes with round numbers invented for Torvel (Wave 6, 2026-12-04): a typical walking-pace AGV, a quicker AMR and a forklift near indoor speed limits, rates picked so a stop takes about a vehicle length. No maker's data sheet or vendor library was consulted.",
+      "licence": "Apache-2.0"
+    }
+  ],
+  "thirdParty": [],
+  "bundled": []
+}

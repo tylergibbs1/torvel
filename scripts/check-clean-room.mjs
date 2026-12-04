@@ -118,6 +118,8 @@ const ASSET_DIRS = new Set([
   "samples",
   "public",
   "assets",
+  // Preset numbers (vehicle classes and the like) must say they were invented, not copied.
+  "presets",
 ]);
 const VENDOR_DIRS = new Set(["vendor", "vendored", "third_party", "third-party", "external"]);
 const MEDIA =
@@ -280,6 +282,7 @@ function scan(pendingDirs) {
 const PROBES = {
   trademark: { file: `${PROBE_DIR}/probe.md`, text: "Imported from FlexSim.\n" },
   provenance: { file: `${PROBE_DIR}/icons/probe.svg`, text: "<svg/>\n" },
+  presets: { file: `${PROBE_DIR}/presets/probe.ts`, text: "export const speed = 1;\n" },
   format: { file: `${PROBE_DIR}/probe.ts`, text: 'export const ext = "model.alpx";\n' },
   bundled: {
     file: `${PROBE_DIR}/package.json`,
@@ -309,6 +312,7 @@ try {
     ["trademark", probed.trademark, PROBES.trademark.file],
     ["format", probed.format, PROBES.format.file],
     ["provenance (bundled packages)", probed.provenance, PROBES.bundled.file],
+    ["provenance (preset numbers)", probed.provenance, PROBES.presets.file],
     ["provenance (duplicate pending entry)", probed.provenance, PROBES.duplicate.file],
     [
       "notice (original entry without a licence)",
