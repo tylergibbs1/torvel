@@ -10,6 +10,11 @@ export const HEAVY = [
   "../../apps/cli/test/pipe.test.ts",
   // Monte Carlo check of Holm's family-wise error rate: about a second of pure CPU.
   "../../packages/experiments/test/holm.test.ts",
+  // Step-time budgets for thousands of walkers and vehicles.
+  "../../packages/pedestrian/test/performance.test.ts",
+  "../../packages/traffic/test/performance.test.ts",
+  // Wall-clock budget (10 000 entities placed in under 8 ms): meaningless under parallel load.
+  "../../apps/web/test/motion-budget.test.ts",
 ];
 
 export default defineConfig({

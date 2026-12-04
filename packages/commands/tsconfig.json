@@ -24,6 +24,12 @@
     },
     {
       "path": "../experiments"
+    },
+    {
+      "path": "../pedestrian"
+    },
+    {
+      "path": "../traffic"
     }
   ]
 }

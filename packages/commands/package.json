@@ -17,6 +17,8 @@
     "@torvel/model": "workspace:*",
     "@torvel/persistence": "workspace:*",
     "zod": "^4.6.7",
-    "@torvel/experiments": "workspace:*"
+    "@torvel/experiments": "workspace:*",
+    "@torvel/pedestrian": "workspace:*",
+    "@torvel/traffic": "workspace:*"
   }
 }

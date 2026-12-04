@@ -7,6 +7,8 @@ Core packages never import UI, 3D, Electron or the DOM (`scripts/check-layers.mj
 | `@torvel/contracts`   | Schemas and types for models, layouts, scenarios, run settings, manifests, metrics and errors.     |
 | `@torvel/engine`      | The discrete-event engine: integer 1 ms ticks, PCG32 random substreams, blocks, metrics, history.  |
 | `@torvel/model`       | Parses, validates and compiles projects (with scenario patches) into engine models; model hashing. |
+| `@torvel/pedestrian`  | Social force walkers on floor fields: areas, service lines, counters, density maps, track logs.    |
+| `@torvel/traffic`     | Road traffic: IDM car-following, MOBIL lane changes, signals, gap acceptance, stops, track logs.   |
 | `@torvel/experiments` | Replications on a worker pool, confidence intervals, paired comparisons, Holm-adjusted verdicts.   |
 | `@torvel/commands`    | The one command registry behind the GUI, CLI and MCP: sessions, approvals, presence, agent tokens. |
 | `@torvel/persistence` | Atomic project saves, stored results, crash-recovery copies.                                       |

@@ -14,6 +14,12 @@
       "path": "packages/fixtures"
     },
     {
+      "path": "packages/pedestrian"
+    },
+    {
+      "path": "packages/traffic"
+    },
+    {
       "path": "packages/experiments"
     },
     {

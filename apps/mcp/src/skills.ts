@@ -7,7 +7,12 @@ import { SKILL_FILES } from "./skills.generated.ts";
  * name can only pick one of these texts.
  */
 
-export const SKILL_NAMES = ["torvel-modeling", "torvel-experiments", "torvel-reporting"] as const;
+export const SKILL_NAMES = [
+  "torvel-modeling",
+  "torvel-experiments",
+  "torvel-movement",
+  "torvel-reporting",
+] as const;
 export type SkillName = (typeof SKILL_NAMES)[number];
 
 // A skill folder without a name here (or the reverse) fails to compile.
