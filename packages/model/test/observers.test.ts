@@ -1,6 +1,6 @@
 import { Model, type ModelObject, Project, type ProjectInput } from "@torvel/contracts";
 import { describe, expect, it } from "vitest";
-import { compile, hashModel, validateModel } from "../src/index.ts";
+import { compile, functionNames, hashModel, modelScope, validateModel } from "../src/index.ts";
 
 type ModelInput = NonNullable<ProjectInput["model"]>;
 
@@ -108,5 +108,14 @@ describe("old models", () => {
       }),
     );
     expect(compiled.ok && compiled.engineModel.observers).toBe(undefined);
+  });
+});
+
+describe("functions a field may call", () => {
+  it("offers state functions only where the scope reads the running model", () => {
+    const scope = modelScope(Model.parse({}));
+    expect(functionNames(scope)).not.toContain("wip");
+    expect(functionNames(scope)).toContain("sqrt");
+    expect(functionNames({ ...scope, state: new Map() })).toContain("wip");
   });
 });

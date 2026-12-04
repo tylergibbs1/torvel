@@ -9,9 +9,9 @@
   "dashboards.addDataset": "Add dataset",
   "dashboards.addDescription": "Draw a dataset over time or as a histogram, or a run's key results as figures or bars.",
   "dashboards.addSubmit": "Add",
-  "dashboards.changeNote": "Recorded at each change: replication 1, as recorded.",
-  "dashboards.barsTitle": "Key results",
   "dashboards.barsScaled": "Each unit has its own scale.",
+  "dashboards.barsTitle": "Key results",
+  "dashboards.changeNote": "Recorded at each change: replication 1, as recorded.",
   "dashboards.chartActions": "Chart actions for {name}",
   "dashboards.chartTitle": "Title",
   "dashboards.chartTitlePlaceholder": "Named after what it draws",
@@ -92,5 +92,10 @@
   "dashboards.undoFailed": "Couldn’t undo the dashboard change",
   "dashboards.width.one": "One column",
   "dashboards.width.three": "Full width",
-  "dashboards.width.two": "Two columns"
+  "dashboards.width.two": "Two columns",
+  "expr.drawInObserver": "Datasets and statistics only observe: {fn}() draws a random number",
+  "expr.noState": "{fn}() reads the running model; only datasets and statistics can",
+  "expr.notFlowObject": "{fn}() counts entities passing an object; \"{name}\" is a resource pool",
+  "expr.unknownObject": "No object \"{name}\"",
+  "expr.unknownObjectNear": "No object \"{name}\": did you mean {near}?"
 }

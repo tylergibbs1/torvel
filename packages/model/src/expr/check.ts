@@ -137,12 +137,22 @@ const FUNCTIONS: Readonly<Record<string, Signature>> = {
 };
 const LOOKUP = 'lookup("table", "key column", key, "value column"[, default])';
 
-/** Every function the language knows, for completion and the grammar doc's check. */
+/** Every function the language knows, wherever it may be called. */
 export const FUNCTION_NAMES: readonly string[] = [
   ...Object.keys(FUNCTIONS),
   "lookup",
   ...Object.keys(STATE_FUNCTIONS),
 ];
+
+/**
+ * The functions a field with `scope` may call, for completion: the state functions only where
+ * the scope reads the running model (datasets and statistics), since everywhere else rejects them.
+ */
+export function functionNames(scope: ExprScope): readonly string[] {
+  return scope.state === undefined
+    ? FUNCTION_NAMES.filter((n) => !isStateFunction(n))
+    : FUNCTION_NAMES;
+}
 
 function stringLiteral(e: Expr | undefined, fn: string, what: string, at: number): string {
   if (e?.kind !== "string")

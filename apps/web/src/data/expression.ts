@@ -12,7 +12,7 @@ import {
   type ExpressionIssueCode,
   type ExprScope,
   type ExprType,
-  FUNCTION_NAMES,
+  functionNames,
   parseExpression,
   parseGuard,
 } from "@torvel/model";
@@ -91,6 +91,13 @@ const WORDING: Wording = {
       : t("expr.guardQuantityNear", { name: i.name, near: i.near }),
   guardArgument: (i) =>
     i.fn === "similar" ? t("expr.guardArgumentSimilar") : t("expr.guardArgument", { fn: i.fn }),
+  noState: (i) => t("expr.noState", { fn: i.fn }),
+  drawInObserver: (i) => t("expr.drawInObserver", { fn: i.fn }),
+  unknownObject: (i) =>
+    i.near === null
+      ? t("expr.unknownObject", { name: i.name })
+      : t("expr.unknownObjectNear", { name: i.name, near: i.near }),
+  notFlowObject: (i) => t("expr.notFlowObject", { fn: i.fn, name: i.name }),
 };
 
 function expressionIssueText(issue: ExpressionIssue): string {
@@ -171,7 +178,7 @@ export function scopeVocabulary(scope: ExprScope): Vocabulary {
       ...[...(scope.attributes?.keys() ?? [])].map(
         (name): CompletionItem => ({ name, kind: "attribute" }),
       ),
-      ...FUNCTION_NAMES.map((name): CompletionItem => ({ name, kind: "function" })),
+      ...functionNames(scope).map((name): CompletionItem => ({ name, kind: "function" })),
       ...keywords(),
     ],
     tables: scope.tables,

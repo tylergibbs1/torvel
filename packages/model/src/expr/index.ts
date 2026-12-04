@@ -4,7 +4,7 @@ export {
   type CheckOutcome,
   checkExpression,
   type ExprScope,
-  FUNCTION_NAMES,
+  functionNames,
   modelScope,
 } from "./check.ts";
 export {
