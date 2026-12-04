@@ -21,8 +21,18 @@ export {
 export { ConveyorGap, DivertRule, MergeRule } from "./objects/conveyor.ts";
 export { TableArrivals } from "./objects/data.ts";
 export {
+  Acceleration,
+  Battery,
+  DispatchRule,
+  Fleet,
+  Guidance,
+  Vehicle,
+  vehicleKinematics,
+} from "./objects/fleet.ts";
+export {
   type ArrivalObject,
   isArrival,
+  isUnitHolder,
   ModelObject,
   OBJECT_FAMILY_KINDS,
   OBJECT_KINDS,
@@ -30,6 +40,7 @@ export {
   type ObjectKind,
   type ObjectOfFamily,
   type ObjectOfKind,
+  type UnitHolder,
 } from "./objects/index.ts";
 export {
   Batch,

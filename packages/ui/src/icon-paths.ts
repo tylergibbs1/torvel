@@ -259,6 +259,15 @@ export const ICONS = {
   "block-measure-start": { stroke: "M3.5 14.5v-13M3.5 2.5h9l-2 3 2 3h-9" },
   // A stopwatch read where it stops.
   "block-measure-end": { stroke: `${circle(8, 9, 5.5)}M8 9V6M6 1.5h4M8 1.5v2` },
+  // A low vehicle with a mast at the front, and the same vehicle carrying a load away.
+  "block-fleet": {
+    stroke: `M1.5 11.5v-4h7v4zM8.5 9.5h4l1.5 2M12.5 9.5v-7`,
+    fill: `${dot(4, 12.5, 1)}${dot(10.5, 12.5, 1)}`,
+  },
+  "block-fleet-transport": {
+    stroke: `${rect(2.5, 3.5, 5, 4)}M1.5 9.5h9v2h-9zM10.5 5.5h4M12.5 3.5l2 2-2 2`,
+    fill: `${dot(3.5, 13, 1)}${dot(8.5, 13, 1)}`,
+  },
   // Movement
   "move-wall": { stroke: "M2.5 13.5v-11h11M2.5 8.5h5" },
   "move-area": { stroke: rect(2.5, 3.5, 11, 9), dash: "M5.5 8h5" },

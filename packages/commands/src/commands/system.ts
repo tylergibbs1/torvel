@@ -49,7 +49,10 @@ export const catalogList = defineCommand({
         )} catalog.list without name lists every command.`,
       );
     }
-    const entries = commands.map((c) => catalogEntry(c, session));
+    // One command's entry writes shared schemas once; the whole catalog, which MCP builds its
+    // tool definitions from, keeps them inline.
+    const reuse = input.name === undefined ? "inline" : "ref";
+    const entries = commands.map((c) => catalogEntry(c, session, reuse));
     if (input.name === undefined && input.responseFormat === "concise") {
       return { commands: entries.map(catalogSummary) };
     }

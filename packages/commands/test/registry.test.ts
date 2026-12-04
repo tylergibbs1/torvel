@@ -87,6 +87,19 @@ describe("command registry", () => {
     expect((apply.inputSchema.required as string[]).sort()).toEqual(["expectedRevision", "ops"]);
   });
 
+  // An agent reads one command's entry (catalog.list {name}) in a single result, capped at
+  // 100 000 characters (apps/mcp/src/calls.ts). model.apply's input names every object kind, so
+  // each new kind grows it; shared schemas are written once under $defs. The MCP result adds
+  // about 7% in framing, so 85 000 here leaves room for one more family before the cap bites.
+  it("keeps every command's full entry well inside what an agent reads at once", async () => {
+    const s = createSession();
+    for (const c of COMMANDS) {
+      const r = await s.dispatch("catalog.list", { name: c.name }, { kind: "cli" });
+      expect(r.ok, c.name).toBe(true);
+      if (r.ok) expect(JSON.stringify(r.output).length, c.name).toBeLessThan(85_000);
+    }
+  });
+
   it("has unique shortcuts", () => {
     const keys = COMMANDS.flatMap((c) => (c.ui.key ? [c.ui.key] : []));
     expect(new Set(keys).size).toBe(keys.length);

@@ -267,6 +267,8 @@ export class MockSim {
     measureEnd: (b, r) => this.pushOut(b.id, r.queue, "out"),
     sink: () => {},
     resourcePool: () => {},
+    fleet: () => {},
+    fleetTransport: (b, r) => this.pushOut(b.id, r.queue, "out"),
   };
 
   private tickSource(b: Extract<Block, { kind: "source" }>, r: Runtime, t: number) {
@@ -453,6 +455,8 @@ export class MockSim {
     source: () => true,
     tableSource: () => true,
     resourcePool: () => true,
+    fleet: () => true,
+    fleetTransport: (b, _r, load) => belowCapacity(b, load),
     batch: () => true,
     split: () => true,
   };
@@ -503,6 +507,8 @@ export class MockSim {
     seize: (_b, _r, recent) => (recent ? "busy" : "idle"),
     release: (_b, _r, recent) => (recent ? "busy" : "idle"),
     gate: (_b, _r, recent) => (recent ? "busy" : "idle"),
+    fleet: () => "idle",
+    fleetTransport: (_b, _r, recent) => (recent ? "busy" : "idle"),
     match: (_b, _r, recent) => (recent ? "busy" : "idle"),
     assemble: (_b, _r, recent) => (recent ? "busy" : "idle"),
     unbatch: (_b, _r, recent) => (recent ? "busy" : "idle"),
@@ -527,7 +533,9 @@ export class MockSim {
   }
 }
 
-type Capped = BlockOfKind<"queue" | "storage" | "delay" | "transportLink" | "seize" | "match">;
+type Capped = BlockOfKind<
+  "queue" | "storage" | "delay" | "transportLink" | "seize" | "match" | "fleetTransport"
+>;
 
 const belowCapacity = (b: Capped, load: number) =>
   b.capacity.kind === "finite" ? load < b.capacity.value : true;
@@ -543,6 +551,8 @@ const uncapped = () => null;
 const CAPACITY: KindTable<Block, number | null> = {
   processor: (b) => b.servers,
   resourcePool: (b) => b.capacity,
+  fleet: (b) => b.vehicles,
+  fleetTransport: finite,
   queue: finite,
   storage: finite,
   delay: finite,

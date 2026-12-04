@@ -1079,7 +1079,112 @@ export const TASKS: readonly Task[] = [
       return verdict(reasons);
     },
   },
+  {
+    id: "fleet-dispatch-policy",
+    policy: FULL,
+    prompt: () =>
+      "In the open project the AGVs wait for a policy to pick a vehicle for each part. Play one 2-hour episode with seed 4 where every request goes to a free vehicle with the shortest empty drive to the pickup (the first vehicle when none is free), and report how many parts were delivered.",
+    setup: async ({ session }) => {
+      await gui(session, "project.new", { name: "AGV dispatch" });
+      const box = { width: 2, depth: 2, height: 1 };
+      await gui(session, "model.apply", {
+        expectedRevision: session.revision,
+        ops: [
+          { op: "add_entity_type", entityType: { id: "part", name: "Part" } },
+          {
+            op: "add_object",
+            object: {
+              kind: "Fleet",
+              id: "agvs",
+              name: "AGVs",
+              vehicles: 3,
+              vehicle: { kind: "preset", preset: "agv" },
+              dispatch: { kind: "external" },
+              parking: "stay",
+            },
+            placement: { x: 0, y: 0, size: box },
+          },
+          ...(["a", "b"] as const).flatMap((line, i) => [
+            {
+              op: "add_object",
+              object: {
+                kind: "Source",
+                id: `in_${line}`,
+                name: `Line ${line.toUpperCase()}`,
+                entityType: "part",
+                interarrival: { kind: "exponential", mean: 50, unit: "s" },
+              },
+              placement: { x: 15, y: 20 * i, size: box },
+            },
+            {
+              op: "add_object",
+              object: {
+                kind: "Fleet Transport",
+                id: `carry_${line}`,
+                name: `Carry ${line.toUpperCase()}`,
+                fleet: "agvs",
+              },
+            },
+            {
+              op: "add_object",
+              object: { kind: "Sink", id: `out_${line}`, name: `Dock ${line.toUpperCase()}` },
+              placement: { x: 40, y: 20 * i, size: box },
+            },
+            { op: "connect", from: `in_${line}`, to: `carry_${line}` },
+            { op: "connect", from: `carry_${line}`, to: `out_${line}` },
+          ]),
+        ],
+      });
+    },
+    solve: async (call) => {
+      let step = await call("env_reset", { seed: 4, horizon: { value: 2, unit: "h" } });
+      while (!step.done)
+        step = await call("env_step", { envId: step.envId, action: nearest(step) });
+      return `${step.info.completed} parts were delivered in the 2-hour episode.`;
+    },
+    verify: async ({ session }, answer, calls) => {
+      const reasons: string[] = [];
+      check(
+        reasons,
+        calls.some((c) => c.name === "env_step"),
+        "never stepped the environment",
+      );
+      // The same seed and actions replay the same episode, so the verifier plays it again.
+      let step = await as(session, COLLEAGUE, "env.reset", {
+        seed: 4,
+        horizon: { value: 2, unit: "h" },
+      });
+      while (!step.done)
+        step = await as(session, COLLEAGUE, "env.step", {
+          envId: step.envId,
+          action: nearest(step),
+        });
+      const delivered = step.info.completed as number;
+      check(
+        reasons,
+        mentions(answer, delivered, 0),
+        `answer lacks the ${delivered} parts delivered`,
+      );
+      return verdict(reasons);
+    },
+  },
 ];
+
+/** The free vehicle with the shortest empty drive to the pickup; the first one when none is free. */
+function nearest(step: Json): number {
+  const options = step.observation.options as {
+    canAccept: boolean;
+    travelSeconds: number | null;
+  }[];
+  let best = 0;
+  let bestTime = Number.POSITIVE_INFINITY;
+  for (const [i, o] of options.entries())
+    if (o.canAccept && o.travelSeconds !== null && o.travelSeconds < bestTime) {
+      best = i;
+      bestTime = o.travelSeconds;
+    }
+  return best;
+}
 
 export function taskDir(): string {
   return mkdtempSync(join(tmpdir(), "torvel-eval-"));

@@ -44,6 +44,7 @@ import {
   HistoryRecorder,
   type HistoryRequest,
 } from "./history/recorder.ts";
+import { FleetTransportNode } from "./nodes/fleet/index.ts";
 import { type FlowNode, MS_TO_S } from "./nodes/flow-node.ts";
 import { HoldingLedger } from "./nodes/holdings.ts";
 import { BUILD_NODE } from "./nodes/index.ts";
@@ -89,19 +90,24 @@ export interface SimulationOptions {
   readonly decisions?: boolean;
 }
 
-/** An external router waiting for its choice, as an outside policy sees it. */
+/** An external router or dispatching fleet waiting for its choice, as an outside policy sees it. */
 export interface DecisionPoint {
+  /** The router, or the fleet whose vehicles are the options. */
   readonly routerId: ObjectId;
+  readonly kind: "route" | "dispatch";
   readonly entity: {
     readonly id: number;
     readonly type: EntityTypeId;
     readonly attributes: Readonly<Record<string, AttributeValue>>;
   };
-  /** The router's targets in rule order; the choice is an index into this list. */
+  /** The router's targets in rule order, or the fleet's vehicles; the choice is an index. */
   readonly options: readonly {
     readonly objectId: ObjectId;
     readonly load: number;
     readonly canAccept: boolean;
+    /** Dispatch only: the vehicle's number and, while it is free, its empty drive seconds to the pickup. */
+    readonly vehicle?: number;
+    readonly travelSeconds?: number | null;
   }[];
 }
 
@@ -316,6 +322,9 @@ class SimulationImpl
       if (spec.kind === "queue" && spec.timeout?.divert != null && node instanceof QueueNode) {
         node.connectDivert(resolve(spec.timeout.divert));
       }
+      if (spec.kind === "fleetTransport" && node instanceof FleetTransportNode) {
+        node.connectFleet(resolve(spec.fleet));
+      }
     });
     this.model.nodes.forEach((spec, i) => {
       const node = this.nodes[i];
@@ -518,10 +527,13 @@ class SimulationImpl
     if (queue === null)
       throw new TorvelError("internal", "nextDecision needs a simulation created with decisions");
     while (queue.head === undefined) if (!this.step()) return null;
-    const { router, entity } = queue.head;
+    const request = queue.head;
+    const { router, entity } = request;
     const type = this.model.entityTypes[entity.type];
+    const travel = router.travelSeconds;
     return {
       routerId: router.id,
+      kind: travel === undefined ? "route" : "dispatch",
       entity: {
         id: entity.id,
         type: this.typeId(entity.type),
@@ -529,10 +541,13 @@ class SimulationImpl
           (type?.attributes ?? []).map((a, i) => [a.name, entity.attrs[i] ?? a.default]),
         ),
       },
-      options: router.options.map((o) => ({
+      options: router.options.map((o, i) => ({
         objectId: o.id,
         load: o.load(),
         canAccept: o.canAccept(entity),
+        ...(o.vehicle === undefined
+          ? {}
+          : { vehicle: o.vehicle, travelSeconds: travel?.call(router, request, i) ?? null }),
       })),
     };
   }

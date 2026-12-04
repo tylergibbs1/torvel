@@ -1007,3 +1007,82 @@ By hand: the belt fills and the transfer sets the pace, one case every 4 s. The 
   ]
 }
 ```
+
+## A forklift that carries parts
+
+A `Fleet` holds `vehicles` of one type: a preset (`forklift` 2.5 m/s, `agv` 1 m/s, `amr` 1.5 m/s, each speeding up and braking at its own rate) or `{"kind": "custom", speed, acceleration, deceleration}`. A `Fleet Transport` placed in the flow has one of the fleet's vehicles drive from wherever it is to the object feeding the transport, load (`loadTime`), drive to the object it feeds and unload (`unloadTime`). The fleet, every pickup and every drop-off need a placement. `guidance` is `{"kind": "free"}` (straight across the floor, around walls) or `{"kind": "network", "zoneControl": true}` (only along networks; with zone control one vehicle at a time at each corner, and a run whose vehicles block each other in a cycle stops with error `deadlock` naming them). `dispatch` picks the vehicle: `nearestIdle` (default), `fifo` (free longest), `priority` or `expression` (which waiting request first), or `external` for a policy through `env_reset` / `env_step` (skill `torvel-experiments`, `policies.md`). `parking` is `home` (default) or `stay`; a `battery` makes vehicles charge at home below `rechargeBelow` percent. The fleet's `utilizationCalendar` is the share of vehicle time on a job (to the unload) and `travelShare` the share spent driving.
+
+Here one forklift lives at (0, 0); parts appear every 10 minutes at (40, 0) and go to (80, 0).
+
+By hand: a forklift needs 2.5² / (2 × 0.8) + 2.5² / (2 × 1) = 7.03 m to reach 2.5 m/s and stop again, so 40 m takes 2.5 / 0.8 + 2.5 / 1 + (40 − 7.03) / 2.5 = 18.81 s and 80 m takes 34.81 s. Per part it drives 18.81 s empty and 18.81 s loaded (on the job 37.63 of 600 s, 0.063), then 34.81 s home: driving 72.44 of 600 s (`travelShare` 0.121).
+
+```json
+{
+  "example": "forklift-carry",
+  "calls": [
+    { "tool": "project_new", "arguments": { "name": "Forklift" } },
+    {
+      "tool": "model_apply",
+      "arguments": {
+        "expectedRevision": "$revision",
+        "ops": [
+          { "op": "add_entity_type", "entityType": { "id": "part", "name": "Part" } },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "forklifts",
+              "kind": "Fleet",
+              "name": "Forklifts",
+              "vehicles": 1,
+              "vehicle": { "kind": "preset", "preset": "forklift" }
+            },
+            "placement": { "x": 0, "y": 0, "size": { "width": 3, "depth": 2, "height": 2 } }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "src",
+              "kind": "Source",
+              "name": "Goods in",
+              "entityType": "part",
+              "interarrival": { "kind": "constant", "value": 10, "unit": "min" }
+            },
+            "placement": { "x": 40, "y": 0, "size": { "width": 2, "depth": 2, "height": 1 } }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "carry",
+              "kind": "Fleet Transport",
+              "name": "Carry",
+              "fleet": "forklifts"
+            }
+          },
+          {
+            "op": "add_object",
+            "object": { "id": "out", "kind": "Sink", "name": "Goods out" },
+            "placement": { "x": 80, "y": 0, "size": { "width": 2, "depth": 2, "height": 1 } }
+          },
+          { "op": "connect", "from": "src", "to": "carry" },
+          { "op": "connect", "from": "carry", "to": "out" }
+        ]
+      }
+    },
+    {
+      "tool": "simulation_start",
+      "arguments": {
+        "wait": true,
+        "replications": 2,
+        "seed": 1,
+        "horizon": { "value": 8, "unit": "h" },
+        "warmup": { "value": 1, "unit": "h" }
+      }
+    },
+    { "tool": "results_get", "arguments": { "runId": "$runId" } }
+  ],
+  "check": [
+    { "path": "objects.id=forklifts.metrics.utilizationCalendar.mean", "min": 0.062, "max": 0.064 },
+    { "path": "objects.id=forklifts.metrics.travelShare.mean", "min": 0.12, "max": 0.122 }
+  ]
+}
+```

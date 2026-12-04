@@ -102,6 +102,9 @@ const HOLDER: KindTable<Block, Holder, [fp: Footprint, infeed: boolean]> = {
   transportLink: noHolder,
   sink: noHolder,
   resourcePool: noHolder,
+  fleet: noHolder,
+  // Parts waiting for a vehicle, or riding one, show on the transport's own spot.
+  fleetTransport: floorGrid,
   router: noHolder,
 };
 

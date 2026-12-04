@@ -91,6 +91,15 @@ export const TraceKind = z.enum([
   "gateOpen",
   "gateClose",
   "timeout",
+  /** A fleet sent a vehicle for the entity (object: the Fleet Transport). */
+  "dispatch",
+  /** A vehicle took the entity on (object: the Fleet Transport). */
+  "load",
+  /** A vehicle set the entity down at the object it goes to (object: the Fleet Transport). */
+  "unload",
+  /** A fleet's vehicle started charging (object: the fleet; no entity). */
+  "chargeStart",
+  "chargeEnd",
 ]);
 export type TraceKind = z.infer<typeof TraceKind>;
 

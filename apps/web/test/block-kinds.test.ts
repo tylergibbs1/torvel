@@ -33,6 +33,8 @@ describe("block kind tables", () => {
       assign: (b, s) => `assign ${b.assign.length}${s}`,
       measureStart: (_b, s) => `mark${s}`,
       measureEnd: (b, s) => `measure ${b.starts.length}${s}`,
+      fleet: (b, s) => `fleet ${b.vehicles}${s}`,
+      fleetTransport: (_b, s) => `carry${s}`,
     };
     expect(blocks.map((b) => byKind(table, b, "!"))).toEqual([
       "source interarrival!",
@@ -57,6 +59,8 @@ describe("block kind tables", () => {
       "storage!",
       "conveyor 0.5!",
       "transfer rightAngle!",
+      "fleet 2!",
+      "carry!",
       "table source rate!",
     ]);
   });

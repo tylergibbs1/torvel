@@ -156,7 +156,7 @@ export class RunProjector {
       if (kind === "processor" && total > 0) utilizations.push(stateTime.busy);
       blocks[id] = {
         state: BLOCK_STATE[o.state],
-        contents: kind === "resourcePool" ? o.occupancy : inside.length,
+        contents: kind === "resourcePool" || kind === "fleet" ? o.occupancy : inside.length,
         queued: inside.filter((e) => e.activity === "waiting" || (e.objectId as string) !== id)
           .length,
         inUse: o.occupancy,

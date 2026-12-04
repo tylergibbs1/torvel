@@ -1,10 +1,10 @@
-import { isArrival } from "@torvel/contracts";
+import { isArrival, isUnitHolder } from "@torvel/contracts";
 import { t } from "../locales/t.ts";
 import type { Block, ModelDocument, Problem } from "./types.ts";
 import { BLOCK_LABEL } from "./types.ts";
 
-const hasInput = (b: Block) => !isArrival(b) && b.kind !== "resourcePool";
-const hasOutput = (k: Block["kind"]) => k !== "sink" && k !== "resourcePool";
+const hasInput = (b: Block) => !isArrival(b) && !isUnitHolder(b);
+const hasOutput = (b: Block) => b.kind !== "sink" && !isUnitHolder(b);
 
 /** Local stand-in for the server's model.validate. Errors block runs; warnings don't. */
 export function validateDocument(doc: ModelDocument): Problem[] {
@@ -43,7 +43,7 @@ export function validateDocument(doc: ModelDocument): Problem[] {
           });
         }
       }
-    } else if (hasOutput(b.kind) && !outs.some((c) => c.fromPort !== "outTimeout")) {
+    } else if (hasOutput(b) && !outs.some((c) => c.fromPort !== "outTimeout")) {
       problems.push({
         id: `${b.id}:out`,
         severity: "error",

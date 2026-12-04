@@ -1,7 +1,10 @@
 import {
   type AttributeAssignment,
+  type Battery,
+  type DispatchRule,
   type DivertRule,
   type EditorPort,
+  type Guidance,
   type Movement,
   OBJECT_KINDS,
   type ObjectKind,
@@ -9,6 +12,7 @@ import {
   type StudyRecord,
   type TableArrivals,
   type Timing,
+  type Vehicle,
 } from "@torvel/contracts";
 import type { BlockState, Bounded } from "@torvel/ui";
 import { t } from "../locales/t.ts";
@@ -252,12 +256,37 @@ export type Block =
   | (BlockBase & { kind: "unbatch" })
   | (BlockBase & { kind: "assign"; assign: readonly AttributeAssignment[] })
   | (BlockBase & { kind: "measureStart" })
-  | (BlockBase & { kind: "measureEnd"; starts: readonly ObjectId[] });
+  | (BlockBase & { kind: "measureEnd"; starts: readonly ObjectId[] })
+  | (BlockBase & {
+      kind: "fleet";
+      vehicles: number;
+      vehicle: Vehicle;
+      guidance: Guidance;
+      dispatch: DispatchRule;
+      /** Where a free vehicle waits: back at the fleet's home, or where it unloaded. */
+      parking: "home" | "stay";
+      battery: Battery | null;
+    })
+  | (BlockBase & {
+      kind: "fleetTransport";
+      /** The fleet whose vehicles carry; null until one is chosen. */
+      fleet: ObjectId | null;
+      capacity: Capacity;
+      loadTime: Distribution | null;
+      unloadTime: Distribution | null;
+    });
 
 /** What happens to an entity whose units a higher-ranked request takes (see the model contract). */
 export type PreemptionPolicy = "none" | "wait" | "seizeAnyOther" | "terminate";
 
 export type BlockOfKind<K extends BlockKind> = Extract<Block, { kind: K }>;
+
+/** The unit holders a block takes units from: a Service's pools, a Fleet Transport's fleet. */
+export function holdersUsedBy(b: Block): readonly ObjectId[] {
+  if (b.kind === "processor") return b.resources.map((r) => r.pool);
+  if (b.kind === "fleetTransport" && b.fleet !== null) return [b.fleet];
+  return [];
+}
 
 /** Output port names. A Select Output has a "true" and a "false" port. */
 /** The project file stores the port, so the editor's ports are the contract's. */

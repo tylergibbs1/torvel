@@ -1,0 +1,178 @@
+import { z } from "zod";
+import { Capacity } from "../capacity.ts";
+import { ExpressionText } from "../data/expression.ts";
+import { Distribution } from "../distribution.ts";
+import { ObjectId } from "../ids.ts";
+import { Speed } from "../units.ts";
+import { base, objectFamily, PriorityRule, TIMED } from "./common.ts";
+
+// The fleet family: vehicles that carry entities between objects (docs/simulation-semantics.md,
+// "Fleets"). A fleet holds vehicles and takes no connections; a Fleet Transport moves each
+// entity from the object feeding it to the one it feeds on a vehicle of its fleet.
+
+/** Speeding up and slowing down, in metres per second squared. */
+export const Acceleration = z
+  .object({ value: z.number().finite().positive().max(20), unit: z.literal("m/s2") })
+  .strict();
+export type Acceleration = z.infer<typeof Acceleration>;
+
+/** How a vehicle moves: top speed, and the constant rates it speeds up and brakes at. */
+export const Kinematics = z
+  .object({ speed: Speed, acceleration: Acceleration, deceleration: Acceleration })
+  .strict();
+export type Kinematics = z.infer<typeof Kinematics>;
+
+const VEHICLE_PRESETS = ["forklift", "agv", "amr"] as const;
+const VehiclePreset = z.enum(VEHICLE_PRESETS);
+type VehiclePreset = z.infer<typeof VehiclePreset>;
+
+const mps2 = (value: number): Acceleration => ({ value, unit: "m/s2" });
+
+/**
+ * Generic vehicle classes with round numbers invented for Torvel (docs/PLAN.md, "Fleets"):
+ * not any maker's data sheet. A model that needs real figures uses `custom`.
+ */
+const VEHICLE_PRESET_KINEMATICS: Readonly<Record<VehiclePreset, Kinematics>> = {
+  forklift: { speed: { value: 2.5, unit: "m/s" }, acceleration: mps2(0.8), deceleration: mps2(1) },
+  agv: { speed: { value: 1, unit: "m/s" }, acceleration: mps2(0.25), deceleration: mps2(0.5) },
+  amr: { speed: { value: 1.5, unit: "m/s" }, acceleration: mps2(0.5), deceleration: mps2(0.75) },
+};
+
+/** A preset vehicle class, or the vehicle's own numbers. */
+export const Vehicle = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("preset"), preset: VehiclePreset }).strict(),
+  z.object({ kind: z.literal("custom"), ...Kinematics.shape }).strict(),
+]);
+export type Vehicle = z.infer<typeof Vehicle>;
+
+/** The numbers a vehicle drives with. */
+export const vehicleKinematics = (v: Vehicle): Kinematics =>
+  v.kind === "preset"
+    ? VEHICLE_PRESET_KINEMATICS[v.preset]
+    : { speed: v.speed, acceleration: v.acceleration, deceleration: v.deceleration };
+
+/**
+ * Where vehicles drive. `network`: only along the layout's networks, by the shortest route;
+ * with `zoneControl`, every network corner is a zone that holds one vehicle at a time.
+ * `free`: straight across the floor, around walls and no-go areas.
+ */
+export const Guidance = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("network"), zoneControl: z.boolean().default(false) }).strict(),
+  z.object({ kind: z.literal("free") }).strict(),
+]);
+export type Guidance = z.infer<typeof Guidance>;
+
+/**
+ * Which waiting request and which free vehicle are paired. Requests are served oldest first,
+ * except by `priority` (an entity attribute) or `expression` (highest value first, evaluated per
+ * request when a vehicle is free); ties go to the older request. The vehicle is the nearest free
+ * one (shortest empty drive), except with `fifo`, which takes the one free longest. `external`
+ * asks an outside policy (env.step) and works as `nearestIdle` in ordinary runs.
+ */
+export const DispatchRule = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("nearestIdle") }).strict(),
+  z.object({ kind: z.literal("fifo") }).strict(),
+  z.object({ kind: z.literal("priority"), priority: PriorityRule }).strict(),
+  z
+    .object({ kind: z.literal("expression"), expr: ExpressionText })
+    .strict()
+    .describe("A number per waiting entity (docs/expressions.md), e.g. due - now; highest first."),
+  z.object({ kind: z.literal("external") }).strict(),
+]);
+export type DispatchRule = z.infer<typeof DispatchRule>;
+
+const Percent = z.number().finite().min(0).max(100);
+
+/**
+ * A battery as a charge level in percent. Driving uses `usePerKm` percent per kilometre. A
+ * vehicle that finishes a job below `rechargeBelow` drives home, waits for one of `chargers`,
+ * and charges to `chargeTo`; it takes no work meanwhile. Charging is linear at `chargeRate`
+ * percent per hour up to `taperFrom`, then slows in proportion to the charge still missing.
+ */
+export const Battery = z
+  .object({
+    usePerKm: z.number().finite().positive().max(100),
+    chargeRate: z.number().finite().positive().max(10_000),
+    taperFrom: Percent.min(1).default(80),
+    rechargeBelow: Percent.default(20),
+    chargeTo: Percent.default(90),
+    chargers: z.number().int().min(1).max(1000).default(1),
+    initial: Percent.default(100),
+  })
+  .strict()
+  .refine((b) => b.rechargeBelow < b.chargeTo, {
+    message: "rechargeBelow must be below chargeTo",
+    path: ["rechargeBelow"],
+  })
+  .refine((b) => b.chargeTo < 100 || b.taperFrom === 100, {
+    message: "a tapering charge never reaches 100; set chargeTo below 100 or taperFrom to 100",
+    path: ["chargeTo"],
+  });
+export type Battery = z.infer<typeof Battery>;
+
+/**
+ * A set of identical vehicles. They start at the fleet's own place on the floor plan (home),
+ * where they park (`parking: "home"`) or wait where they unloaded (`"stay"`), and charge.
+ */
+export const Fleet = z
+  .object({
+    ...base,
+    kind: z.literal("fleet"),
+    vehicles: z.number().int().min(1).max(500),
+    vehicle: Vehicle,
+    guidance: Guidance.default({ kind: "free" }),
+    dispatch: DispatchRule.default({ kind: "nearestIdle" }),
+    parking: z.enum(["home", "stay"]).default("home"),
+    battery: Battery.optional(),
+  })
+  .strict();
+
+/**
+ * Carries each entity from the object feeding it to the object it feeds on a vehicle of
+ * `fleet`: the vehicle drives empty to the pickup, loads (`loadTime`), drives there and unloads
+ * (`unloadTime`). The entity stays inside, up to `capacity`, from its request to its drop-off.
+ */
+const FleetTransport = z
+  .object({
+    ...base,
+    kind: z.literal("fleetTransport"),
+    fleet: ObjectId,
+    capacity: Capacity.default({ kind: "unbounded" }),
+    loadTime: Distribution.optional(),
+    unloadTime: Distribution.optional(),
+  })
+  .strict();
+
+export const FLEET_FAMILY = objectFamily({
+  objects: [Fleet, FleetTransport],
+  labels: {
+    fleet: {
+      label: "Fleet",
+      aliases: ["fleet", "transporters", "transporter fleet", "vehicles", "agvs", "amrs"],
+      basis: {
+        kind: "precedent",
+        source:
+          "SIMAN TRANSPORTERS element (Pegden, Shannon and Sadowski 1995), a set of vehicles; 'fleet' is plain English",
+      },
+    },
+    fleetTransport: {
+      label: "Fleet Transport",
+      aliases: ["fleet transport", "fleettransport", "carry", "vehicle move"],
+      basis: {
+        kind: "precedent",
+        source:
+          "SIMAN REQUEST/TRANSPORT/FREE blocks (Pegden, Shannon and Sadowski 1995) move an entity on a transporter",
+      },
+    },
+  },
+  metrics: {
+    fleet: [
+      "occupancyMean",
+      "occupancyMax",
+      "utilizationCalendar",
+      "utilizationScheduledAvailable",
+      "travelShare",
+    ],
+    fleetTransport: TIMED,
+  },
+});

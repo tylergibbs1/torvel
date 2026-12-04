@@ -128,6 +128,8 @@ export const ICON_NAMES = [
   "block-assign",
   "block-measure-start",
   "block-measure-end",
+  "block-fleet",
+  "block-fleet-transport",
   // Movement: what Layout draws for people and vehicles
   "move-wall",
   "move-area",

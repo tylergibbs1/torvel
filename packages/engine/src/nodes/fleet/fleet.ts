@@ -1,0 +1,459 @@
+import {
+  type ObjectId,
+  type ObjectMetrics,
+  type ObjectState,
+  TorvelError,
+} from "@torvel/contracts";
+import { type Dispatchable, Phase, type SimContext } from "../../context.ts";
+import type { Decider, DecisionRequest } from "../../decisions.ts";
+import type { EngineNodeOfKind } from "../../engine-model.ts";
+import type { Entity } from "../../entity.ts";
+import { evaluate, MISSING } from "../../expr/index.ts";
+import { rankOf } from "../../priority.ts";
+import type { Pcg32 } from "../../rng.ts";
+import { TimeWeighted } from "../../stats.ts";
+import { FlowNode, holdsNothing, MS_TO_S } from "../flow-node.ts";
+import { chargeSeconds } from "./battery.ts";
+import { Profile, secondsToTicks } from "./kinematics.ts";
+import { Zones } from "./zones.ts";
+
+/** What a Fleet Transport asks of its fleet, and is told back. */
+export interface Hauler extends Dispatchable {
+  readonly id: ObjectId;
+  readonly pickup: number;
+  readonly dropoff: number;
+  /** Ticks the vehicle takes to load and to unload one entity. */
+  loadTicks(e: Entity): number;
+  unloadTicks(e: Entity): number;
+  /** A vehicle took `e` on. */
+  loaded(e: Entity): void;
+  /** `e` is unloaded at the drop-off; true when the next object took it at once. */
+  unloaded(e: Entity): boolean;
+}
+
+interface Job {
+  readonly hauler: Hauler;
+  readonly entity: Entity;
+  /** Request order, for ties. */
+  readonly seq: number;
+  /** The vehicle an outside policy chose while it was busy; it serves this job next. */
+  reservedFor: Vehicle | null;
+}
+
+type Activity =
+  | "free"
+  | "toPickup"
+  | "loading"
+  | "toDropoff"
+  | "unloading"
+  | "blocked"
+  | "parking"
+  | "toCharger"
+  | "waitingCharger"
+  | "charging";
+
+/** A drive under way: how far along its route the vehicle stands and which zone it meets next. */
+interface Drive {
+  readonly from: number;
+  readonly to: number;
+  pos: number;
+  next: number;
+  readonly then: () => void;
+}
+
+class Vehicle {
+  activity: Activity = "free";
+  site = 0;
+  freeSince = 0;
+  job: Job | null = null;
+  reserved: Job | null = null;
+  drive: Drive | null = null;
+  waitingFor: number | null = null;
+  level: number;
+
+  readonly number: number;
+
+  constructor(number: number, level: number) {
+    this.number = number;
+    this.level = level;
+  }
+}
+
+type Spec = EngineNodeOfKind<"fleet">;
+
+/**
+ * A fleet's vehicles (docs/simulation-semantics.md, "Fleets"). Not a place entities enter: the
+ * Fleet Transports that use it hold their entities. It pairs requests with free vehicles at the
+ * dispatch phase, times every drive with the vehicle's motion profile, keeps zones under zone
+ * control, and charges batteries. Its occupancy is the vehicles on a job.
+ */
+export class FleetNode extends FlowNode implements Decider {
+  readonly options: Decider["options"];
+  private readonly vehicles: Vehicle[];
+  private readonly pending: Job[] = [];
+  private seq = 0;
+  /** Empty drive ticks between sites: `emptyTicks[from][to]`. */
+  private readonly emptyTicks: readonly (readonly number[])[];
+  private readonly zones: Zones<Vehicle>;
+  private readonly rng: Pcg32;
+  private chargersInUse = 0;
+  private readonly chargeQueue: Vehicle[] = [];
+  private asked = false;
+  private readonly busy = new TimeWeighted(0);
+  private readonly driving = new TimeWeighted(0);
+  /** Vehicles charging or waiting for a charger: out of service, like off shift. */
+  private readonly unavailable = new TimeWeighted(0);
+
+  private readonly spec: Spec;
+
+  constructor(ctx: SimContext, spec: Spec) {
+    super(ctx, spec.id, "fleet", false);
+    this.spec = spec;
+    const level = spec.battery?.initial ?? 100;
+    this.vehicles = Array.from({ length: spec.vehicles }, (_, i) => new Vehicle(i + 1, level));
+    this.emptyTicks = spec.routes.map((row) =>
+      row.map((r) => secondsToTicks(new Profile(r.metres, spec.kinematics).seconds)),
+    );
+    this.zones = new Zones(spec.id, spec.zones);
+    this.rng = ctx.stream(spec.id, "dispatch");
+    this.options = this.vehicles.map((v) => ({
+      id: spec.id,
+      vehicle: v.number,
+      load: () => (v.job === null ? 0 : 1) + (v.reserved === null ? 0 : 1),
+      canAccept: () => v.activity === "free",
+    }));
+  }
+
+  override start(): void {
+    for (const v of this.vehicles) if (this.low(v)) this.charge(v);
+  }
+
+  /** `e` at `hauler` needs carrying. */
+  request(hauler: Hauler, e: Entity): void {
+    this.pending.push({ hauler, entity: e, seq: this.seq++, reservedFor: null });
+    this.ctx.requestDispatch(this);
+  }
+
+  /** Withdraws `e`'s request if no vehicle was sent for it yet; whether it was waiting. */
+  withdraw(e: Entity): boolean {
+    const at = this.pending.findIndex((j) => j.entity === e);
+    if (at < 0) return false;
+    const [job] = this.pending.splice(at, 1);
+    if (job?.reservedFor) job.reservedFor.reserved = null;
+    return true;
+  }
+
+  /** Empty drive seconds from where vehicle `option` stands to the request's pickup, if it is free. */
+  travelSeconds(request: DecisionRequest, option: number): number | null {
+    const v = this.vehicles[option];
+    const job = this.pending.find((j) => j.entity === request.entity);
+    if (v === undefined || job === undefined || v.activity !== "free") return null;
+    return (this.emptyTicks[v.site]?.[job.hauler.pickup] ?? 0) / 1000;
+  }
+
+  override dispatch(): void {
+    if (this.asked) return;
+    for (;;) {
+      for (const v of this.vehicles) {
+        if (v.activity === "free" && v.reserved !== null) this.assign(v.reserved, v);
+      }
+      const free = this.vehicles.filter((v) => v.activity === "free");
+      const open = this.pending.filter((j) => j.reservedFor === null);
+      if (free.length === 0 || open.length === 0) break;
+      const job = this.pickJob(open);
+      const decisions = this.ctx.decisions;
+      if (this.spec.dispatch.kind === "external" && decisions !== null) {
+        this.asked = true;
+        decisions.ask({ router: this, from: job.hauler, entity: job.entity });
+        return;
+      }
+      this.assign(job, this.pickVehicle(job, free));
+    }
+    if (this.spec.parkHome) {
+      for (const v of this.vehicles) if (v.activity === "free" && v.site !== 0) this.park(v);
+    }
+  }
+
+  /** An outside policy's choice for the oldest request (`decisions`). */
+  choose(request: DecisionRequest, option: number): void {
+    this.asked = false;
+    const job = this.pending.find((j) => j.entity === request.entity);
+    const v = this.vehicles[option];
+    if (job === undefined || v === undefined) return;
+    if (v.activity === "free") this.assign(job, v);
+    else if (v.reserved === null) {
+      v.reserved = job;
+      job.reservedFor = v;
+    }
+    this.ctx.requestDispatch(this);
+  }
+
+  /** The waiting entity `e` was taken by the next object: its vehicle's job is done. */
+  delivered(e: Entity): void {
+    const v = this.vehicles.find((x) => x.job?.entity === e);
+    if (v === undefined)
+      throw new TorvelError("internal", `${this.id}: no vehicle carries ${e.id}`);
+    this.finish(v);
+  }
+
+  // ---------------------------------------------------------------- dispatch rules
+
+  private pickJob(open: readonly Job[]): Job {
+    const d = this.spec.dispatch;
+    if (d.kind !== "priority" && d.kind !== "expression") return open[0] as Job;
+    let best = open[0] as Job;
+    let bestRank = this.rank(best);
+    for (const j of open.slice(1)) {
+      const r = this.rank(j);
+      if (r > bestRank) {
+        best = j;
+        bestRank = r;
+      }
+    }
+    return best;
+  }
+
+  private rank(j: Job): number {
+    const d = this.spec.dispatch;
+    if (d.kind === "priority") return rankOf(d.priority, j.entity);
+    if (d.kind !== "expression") return 0;
+    const v = evaluate(
+      d.field.expr,
+      { entity: j.entity, now: this.ctx.now, rng: this.rng },
+      d.field.where,
+    );
+    return v === MISSING || typeof v !== "number" ? Number.NEGATIVE_INFINITY : v;
+  }
+
+  private pickVehicle(job: Job, free: readonly Vehicle[]): Vehicle {
+    let best = free[0] as Vehicle;
+    const cost = (v: Vehicle) =>
+      this.spec.dispatch.kind === "fifo"
+        ? v.freeSince
+        : (this.emptyTicks[v.site]?.[job.hauler.pickup] ?? 0);
+    for (const v of free.slice(1)) if (cost(v) < cost(best)) best = v;
+    return best;
+  }
+
+  // ---------------------------------------------------------------- jobs
+
+  private assign(job: Job, v: Vehicle): void {
+    const at = this.pending.indexOf(job);
+    if (at >= 0) this.pending.splice(at, 1);
+    if (v.reserved === job) v.reserved = null;
+    job.reservedFor = null;
+    v.job = job;
+    this.entered++;
+    this.adjustOccupancy(1);
+    this.busy.add(this.ctx.now, 1);
+    this.ctx.record("dispatch", job.hauler.id, job.entity);
+    v.activity = "toPickup";
+    this.go(v, job.hauler.pickup, () => this.pickUp(v, job));
+  }
+
+  private pickUp(v: Vehicle, job: Job): void {
+    v.activity = "loading";
+    this.after(job.hauler.loadTicks(job.entity), () => {
+      job.hauler.loaded(job.entity);
+      v.activity = "toDropoff";
+      this.go(v, job.hauler.dropoff, () => this.dropOff(v, job));
+    });
+  }
+
+  private dropOff(v: Vehicle, job: Job): void {
+    v.activity = "unloading";
+    this.after(job.hauler.unloadTicks(job.entity), () => {
+      if (job.hauler.unloaded(job.entity)) this.finish(v);
+      else v.activity = "blocked";
+    });
+  }
+
+  private finish(v: Vehicle): void {
+    v.job = null;
+    this.exited++;
+    this.adjustOccupancy(-1);
+    this.busy.add(this.ctx.now, -1);
+    this.free(v);
+  }
+
+  /** `v` has nothing to do: charge if low, else wait for the next dispatch round. */
+  private free(v: Vehicle): void {
+    if (this.low(v)) {
+      this.charge(v);
+      return;
+    }
+    v.activity = "free";
+    v.freeSince = this.ctx.now;
+    this.ctx.changed(this);
+    this.ctx.requestDispatch(this);
+  }
+
+  private park(v: Vehicle): void {
+    v.activity = "parking";
+    this.go(v, 0, () => this.free(v));
+  }
+
+  // ---------------------------------------------------------------- battery
+
+  private low(v: Vehicle): boolean {
+    const b = this.spec.battery;
+    return b !== null && v.level < b.rechargeBelow;
+  }
+
+  private charge(v: Vehicle): void {
+    v.activity = "toCharger";
+    this.go(v, 0, () => {
+      this.unavailable.add(this.ctx.now, 1);
+      v.activity = "waitingCharger";
+      this.chargeQueue.push(v);
+      this.nextCharge();
+    });
+  }
+
+  private nextCharge(): void {
+    const b = this.spec.battery;
+    if (b === null) return;
+    while (this.chargersInUse < b.chargers) {
+      const v = this.chargeQueue.shift();
+      if (v === undefined) return;
+      this.chargersInUse++;
+      v.activity = "charging";
+      this.ctx.record("chargeStart", this.id, null);
+      this.after(secondsToTicks(chargeSeconds(v.level, b.chargeTo, b)), () => {
+        v.level = b.chargeTo;
+        this.chargersInUse--;
+        this.unavailable.add(this.ctx.now, -1);
+        this.ctx.record("chargeEnd", this.id, null);
+        this.nextCharge();
+        this.free(v);
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------- driving
+
+  private after(ticks: number, then: () => void): void {
+    this.ctx.schedule(ticks, Phase.Departure, this, then);
+  }
+
+  /** `v` drives from where it stands to site `to`, then `then`. */
+  private go(v: Vehicle, to: number, then: () => void): void {
+    const from = v.site;
+    const route = this.spec.routes[from]?.[to];
+    if (route === undefined)
+      throw new TorvelError("internal", `${this.id}: no route ${from}-${to}`);
+    if (from === to || route.metres === 0) {
+      then();
+      return;
+    }
+    const ticks = this.emptyTicks[from]?.[to] ?? 0;
+    const sites = this.spec.sites;
+    this.ctx.walked(this.id, sites[from] as string, sites[to] as string, ticks);
+    this.driving.add(this.ctx.now, 1);
+    v.drive = { from, to, pos: 0, next: 0, then };
+    this.leg(v);
+  }
+
+  /**
+   * One motion from rest to rest: through every zone ahead that `v` can take now, to its
+   * destination or to the edge of the first zone another vehicle holds, where it waits.
+   */
+  private leg(v: Vehicle): void {
+    const d = v.drive;
+    if (d === null) return;
+    const route = this.spec.routes[d.from]?.[d.to];
+    if (route === undefined) return;
+    const zones = route.zones;
+    let reach = d.next;
+    while (reach < zones.length && this.zones.take((zones[reach] as { zone: number }).zone, v))
+      reach++;
+    if (reach === d.next && reach < zones.length) {
+      this.zones.wait((zones[reach] as { zone: number }).zone, v);
+      return;
+    }
+    const arrives = reach === zones.length;
+    const stop = arrives ? route.metres : (zones[reach] as { at: number }).at;
+    const profile = new Profile(stop - d.pos, this.spec.kinematics);
+    // Each zone is freed when the vehicle reaches the next one; the last at the destination.
+    for (let j = Math.max(0, d.next - 1); j < reach; j++) {
+      const zone = (zones[j] as { zone: number }).zone;
+      const exit = j + 1 < zones.length ? (zones[j + 1] as { at: number }).at : route.metres;
+      if (j + 1 === reach && !arrives) break;
+      const t = secondsToTicks(profile.secondsAt(exit - d.pos));
+      this.after(t, () => {
+        const next = this.zones.release(zone);
+        if (next !== null) this.leg(next);
+      });
+    }
+    this.after(secondsToTicks(profile.seconds), () => {
+      d.pos = stop;
+      d.next = reach;
+      if (!arrives) {
+        this.leg(v);
+        return;
+      }
+      this.arrive(v, d, route.metres);
+    });
+  }
+
+  private arrive(v: Vehicle, d: Drive, metres: number): void {
+    v.drive = null;
+    v.site = d.to;
+    this.driving.add(this.ctx.now, -1);
+    const b = this.spec.battery;
+    if (b !== null) v.level = Math.max(0, v.level - metres * b.usePerMetre);
+    d.then();
+  }
+
+  // ---------------------------------------------------------------- FlowNode
+
+  canAccept(): boolean {
+    return false;
+  }
+
+  protected accept(e: Entity): void {
+    holdsNothing(this, e);
+  }
+
+  protected remove(e: Entity): never {
+    holdsNothing(this, e);
+  }
+
+  contents(): void {}
+
+  capacity(): number | null {
+    return this.spec.vehicles;
+  }
+
+  state(): ObjectState {
+    if (this.occupancyNow > 0) return "busy";
+    return this.unavailable.current >= this.spec.vehicles ? "offShift" : "idle";
+  }
+
+  override resetStats(t: number): void {
+    super.resetStats(t);
+    this.busy.reset(t);
+    this.driving.reset(t);
+    this.unavailable.reset(t);
+  }
+
+  override metrics(now: number, windowMs: number): ObjectMetrics {
+    const base = super.metrics(now, windowMs);
+    const n = this.spec.vehicles;
+    const unitMs = n * windowMs;
+    const busyMs = this.busy.integral(now);
+    const inServiceMs = unitMs - this.unavailable.integral(now);
+    return {
+      ...base,
+      timeInObject: null,
+      utilization: {
+        capacity: n,
+        busyUnitSeconds: busyMs * MS_TO_S,
+        availableSeconds: (inServiceMs / n) * MS_TO_S,
+        calendar: unitMs > 0 ? busyMs / unitMs : null,
+        scheduledAvailable: inServiceMs > 0 ? busyMs / inServiceMs : null,
+        travel: unitMs > 0 ? this.driving.integral(now) / unitMs : null,
+      },
+    };
+  }
+}

@@ -1,6 +1,7 @@
 import {
   type EntityTypeMetric,
   type EntityTypeMetrics,
+  isUnitHolder,
   type MetricRef,
   type Model,
   type ObjectMetric,
@@ -101,13 +102,9 @@ export function checkMetricRefs(model: Model, refs: readonly MetricRef[]): Valid
           `"${ref.metric}" is reported for processors only, not ${obj.kind} "${obj.id}"`,
           obj.id,
         );
-      } else if (
-        UTILIZATION.has(ref.metric) &&
-        obj.kind !== "processor" &&
-        obj.kind !== "resourcePool"
-      ) {
+      } else if (UTILIZATION.has(ref.metric) && obj.kind !== "processor" && !isUnitHolder(obj)) {
         fail(
-          `"${ref.metric}" is reported for processors and resource pools only, not ${obj.kind} "${obj.id}"`,
+          `"${ref.metric}" is reported for processors, resource pools and fleets only, not ${obj.kind} "${obj.id}"`,
           obj.id,
         );
       }

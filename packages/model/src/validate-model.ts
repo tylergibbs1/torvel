@@ -2,6 +2,7 @@ import {
   type AttributeAssignment,
   type AttributeValue,
   isArrival,
+  isUnitHolder,
   type Layout,
   type Model,
   type ModelObject,
@@ -104,8 +105,11 @@ function connectionIssues(model: Model): ValidationIssue[] {
     if (!from || !to) return;
     const bad = (msg: string) =>
       issues.push(error("invalid_connection", msg, { objectId: c.from, path }));
-    if (from.kind === "resourcePool" || to.kind === "resourcePool") {
-      bad(`Connection "${c.id}" links resource pool; pools are used by processors, not connected`);
+    const holder = isUnitHolder(from) ? from : isUnitHolder(to) ? to : null;
+    if (holder !== null) {
+      bad(
+        `Connection "${c.id}" links ${holder.kind} "${holder.id}"; it holds units other objects use and takes no connections`,
+      );
     } else if (from.kind === "sink")
       bad(`Connection "${c.id}" leaves sink "${from.id}"; sinks have no outputs`);
     else if (isArrival(to))

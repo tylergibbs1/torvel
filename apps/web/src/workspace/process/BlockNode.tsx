@@ -1,4 +1,4 @@
-import { isArrival } from "@torvel/contracts";
+import { isArrival, isUnitHolder } from "@torvel/contracts";
 import { cx, FloatingCard, Input, StatusDot } from "@torvel/ui";
 import {
   Handle,
@@ -41,7 +41,7 @@ export const BlockNode = memo(function BlockNode({ data, selected }: NodeProps<B
   const renaming = useUi((s) => s.renaming === block.id);
   const pending = usePendingBlockIds().has(block.id);
   const [hovered, setHovered] = useState(false);
-  const isPool = block.kind === "resourcePool";
+  const isPool = isUnitHolder(block);
   const hasIn = !isArrival(block) && !isPool;
   const hasOut = block.kind !== "sink" && !isPool;
   const interaction = useInteraction("process");
@@ -124,7 +124,7 @@ export const BlockNode = memo(function BlockNode({ data, selected }: NodeProps<B
           className="!pointer-events-none !opacity-0"
         />
       )}
-      {block.kind === "processor" && (
+      {(block.kind === "processor" || block.kind === "fleetTransport") && (
         <Handle
           type="target"
           position={Position.Bottom}
@@ -273,6 +273,8 @@ const LIVE_METRICS: KindTable<Block, ReactNode> = {
   assign: passed,
   measureStart: passed,
   measureEnd: passed,
+  fleet: (block) => <PoolMetrics id={block.id} />,
+  fleetTransport: (block) => <QueueMetrics id={block.id} />,
 };
 
 function LiveMetrics({ block }: { block: Block }) {
@@ -401,6 +403,8 @@ const SUMMARY: KindTable<Block, string> = {
   measureStart: () => t("node.measureStart"),
   measureEnd: (block) => t("node.measureEnd", { count: block.starts.length }),
   sink: () => t("node.sink"),
+  fleet: (block) => t("node.vehicles", { count: block.vehicles }),
+  fleetTransport: (block) => (block.fleet === null ? t("node.noFleet") : t("node.byFleet")),
 };
 
 export function summary(block: Block): string {

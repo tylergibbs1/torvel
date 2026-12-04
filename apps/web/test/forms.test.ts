@@ -1,6 +1,9 @@
 import {
+  Acceleration,
   Batch,
+  Battery,
   ConveyorGap,
+  Fleet,
   GateTakt,
   Length,
   numberBounds,
@@ -158,6 +161,15 @@ describe("number fields and the contract", () => {
     "conveyor.itemLength": Length.shape.value,
     "conveyor.gap": ConveyorGap.shape.value,
     "resourcePool.movement.speed": Speed.shape.value,
+    "fleet.vehicles": Fleet.shape.vehicles,
+    "fleet.vehicle.speed": Speed.shape.value,
+    "fleet.vehicle.acceleration": Acceleration.shape.value,
+    "fleet.vehicle.deceleration": Acceleration.shape.value,
+    "fleet.battery.usePerKm": Battery.shape.usePerKm,
+    "fleet.battery.chargeRate": Battery.shape.chargeRate,
+    "fleet.battery.rechargeBelow": Battery.shape.rechargeBelow,
+    "fleet.battery.chargeTo": Battery.shape.chargeTo,
+    "fleet.battery.chargers": Battery.shape.chargers,
   } as const;
 
   it("every number field is listed here or is a converted value", () => {
@@ -195,7 +207,10 @@ describe("number fields and the contract", () => {
 
 describe("message catalogue", () => {
   /** Units a field may show. Anything else under `unit.` is a fake unit ("true", "×", "parallel"). */
-  const REAL_UNITS = new Set(["entities", "per hour", "m/s", "km/h", "s", "slots", "m", "runs"]);
+  const REAL_UNITS = new Set([
+    ...["entities", "per hour", "m/s", "km/h", "s", "slots", "m", "runs", "vehicles"],
+    ...["m/s²", "%", "% per hour", "% per km"],
+  ]);
 
   it("holds only real units under unit.", () => {
     for (const [key, value] of Object.entries(en))

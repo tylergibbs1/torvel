@@ -16,6 +16,7 @@ import { resolveBeltLengths } from "./compile/conveyor.ts";
 import { compileNode } from "./compile/index.ts";
 import { checkExpression, modelScope } from "./expr/check.ts";
 import { type Lowering, lowerExpression, lowerTiming } from "./expr/lower.ts";
+import { type FleetRoutes, resolveFleetRoutes } from "./fleet/routes.ts";
 import { flowGraph } from "./graph.ts";
 import { hashModel } from "./hash.ts";
 import { applyScenario } from "./scenario.ts";
@@ -57,18 +58,25 @@ export function compile(
   if (issues.some((i) => i.severity === "error")) return { ok: false, issues };
   // Drawn belt lengths become metres here, so the engine and the hash see the resolved value.
   const belted = resolveBeltLengths(applied.model, options.layout);
-  const travels = resolveTravels(belted, options.layout, flowGraph(belted));
+  const graph = flowGraph(belted);
+  const travels = resolveTravels(belted, options.layout, graph);
   const walks = walkDistances(belted, options.layout).byPool;
+  const fleets = resolveFleetRoutes(belted, options.layout, graph);
   const resolved = resolvePaths(belted, travels);
+  // Walking distances and fleet routes come from the layout, so moving the floor plan changes
+  // the hash; a model with neither keeps the hash of the model alone.
+  const fromLayout = {
+    ...(walks.size === 0 ? {} : { walks: Object.fromEntries(walks) }),
+    ...(fleets.size === 0 ? {} : { fleets: Object.fromEntries(fleets) }),
+  };
   return {
     ok: true,
-    engineModel: toEngineModel(belted, travels, walks),
+    engineModel: toEngineModel(belted, travels, walks, fleets),
     model: applied.model,
-    // Walking distances come from the layout, so moving the floor plan changes the hash.
     modelHash:
-      walks.size === 0
+      Object.keys(fromLayout).length === 0
         ? hashModel(resolved)
-        : sha256Hex(canonicalJson({ model: resolved, walks: Object.fromEntries(walks) })),
+        : sha256Hex(canonicalJson({ model: resolved, ...fromLayout })),
     warnings: issues,
   };
 }
@@ -77,6 +85,7 @@ function toEngineModel(
   model: Model,
   travels: Travels,
   walks: ReadonlyMap<string, WalkDistances>,
+  fleets: FleetRoutes,
 ): EngineModel {
   const graph = flowGraph(model);
   const flow = model.objects.filter((o) => o.kind !== "resourcePool");
@@ -126,6 +135,7 @@ function toEngineModel(
     model,
     graph,
     travels,
+    fleets,
     entityTypes,
     attrIndex,
     node,
