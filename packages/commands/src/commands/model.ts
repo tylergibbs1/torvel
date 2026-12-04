@@ -326,6 +326,65 @@ export const modelApply = defineEdit({
         ],
       },
     },
+    {
+      title: "Lay a rail line with a train that carries parts from one end to the other",
+      input: {
+        expectedRevision: 1,
+        ops: [
+          {
+            op: "add_object",
+            object: {
+              kind: "railYard",
+              id: "yard",
+              name: "Yard",
+              nodes: [
+                { id: "dock", x: 0, y: 0 },
+                { id: "a", x: 200, y: 0 },
+                { id: "far", x: 800, y: 0 },
+              ],
+              tracks: [
+                { id: "load", from: "dock", to: "a" },
+                { id: "unload", from: "a", to: "far" },
+              ],
+            },
+          },
+          {
+            op: "add_object",
+            object: {
+              kind: "railTransport",
+              id: "carry",
+              name: "By rail",
+              yard: "yard",
+              loadTrack: "load",
+              unloadTrack: "unload",
+            },
+          },
+          {
+            op: "add_object",
+            object: {
+              kind: "train",
+              id: "shuttle",
+              name: "Shuttle",
+              yard: "yard",
+              locomotive: {
+                speed: { value: 10, unit: "m/s" },
+                acceleration: { value: 0.5, unit: "m/s2" },
+                deceleration: { value: 1, unit: "m/s2" },
+              },
+              cars: [{ count: 3, capacity: 4 }],
+              start: { track: "load", facing: "a" },
+              itinerary: [
+                { kind: "load", transport: "carry", until: "available" },
+                { kind: "unload", transport: "carry" },
+              ],
+              repeat: true,
+            },
+          },
+          { op: "connect", from: "src", to: "carry" },
+          { op: "connect", from: "carry", to: "sink" },
+        ],
+      },
+    },
   ],
   preview: (input, session) => {
     const files = currentFiles(session);

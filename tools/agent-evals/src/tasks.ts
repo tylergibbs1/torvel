@@ -1434,6 +1434,119 @@ export const TASKS: readonly Task[] = [
       return verdict(reasons);
     },
   },
+  {
+    id: "rail-longer-train",
+    policy: FULL,
+    prompt: () =>
+      "Parts pile up at the rail loading dock in the open model. Give the shuttle train 6 cars instead of 2, run one replication of 8 hours and tell me how many parts reached the warehouse.",
+    setup: async ({ session }) => {
+      await gui(session, "project.new", { name: "Rail shuttle" });
+      await gui(session, "model.apply", {
+        expectedRevision: session.revision,
+        ops: [
+          { op: "add_entity_type", entityType: { id: "part", name: "Part" } },
+          {
+            op: "add_object",
+            object: {
+              kind: "railYard",
+              id: "yard",
+              name: "Yard",
+              nodes: [
+                { id: "dock", x: 0, y: 0 },
+                { id: "a", x: 150, y: 0 },
+                { id: "b", x: 1150, y: 0 },
+                { id: "far", x: 1300, y: 0 },
+              ],
+              tracks: [
+                { id: "load", from: "dock", to: "a" },
+                { id: "main", from: "a", to: "b" },
+                { id: "unload", from: "b", to: "far" },
+              ],
+            },
+          },
+          {
+            op: "add_object",
+            object: {
+              kind: "source",
+              id: "src",
+              name: "Parts",
+              entityType: "part",
+              interarrival: { kind: "exponential", mean: 30, unit: "s" },
+            },
+          },
+          {
+            op: "add_object",
+            object: {
+              kind: "railTransport",
+              id: "carry",
+              name: "Loading dock",
+              yard: "yard",
+              loadTrack: "load",
+              unloadTrack: "unload",
+              loadTime: { kind: "constant", value: 10, unit: "s" },
+            },
+          },
+          {
+            op: "add_object",
+            object: {
+              kind: "train",
+              id: "shuttle",
+              name: "Shuttle",
+              yard: "yard",
+              locomotive: {
+                speed: { value: 10, unit: "m/s" },
+                acceleration: { value: 0.5, unit: "m/s2" },
+                deceleration: { value: 1, unit: "m/s2" },
+              },
+              cars: [{ count: 2, capacity: 4 }],
+              start: { track: "load", facing: "a" },
+              itinerary: [
+                { kind: "load", transport: "carry", until: "available" },
+                { kind: "unload", transport: "carry" },
+              ],
+              repeat: true,
+            },
+          },
+          { op: "add_object", object: { kind: "sink", id: "out", name: "Warehouse" } },
+          { op: "connect", from: "src", to: "carry" },
+          { op: "connect", from: "carry", to: "out" },
+        ],
+      });
+    },
+    solve: async (call) => {
+      const info = await call("project_info");
+      const train = await call("model_get_object", { id: "shuttle" });
+      const cars = train.object.cars.map((c: Json) => ({ ...c, count: 6 }));
+      await call("model_apply", {
+        expectedRevision: info.revision,
+        ops: [{ op: "update_object", id: "shuttle", changes: { cars } }],
+      });
+      const run = await call("simulation_start", {
+        replications: 1,
+        horizon: { value: 8, unit: "h" },
+        wait: true,
+      });
+      const r = await call("results_get", { runId: run.runId, responseFormat: "concise" });
+      return `${r.system.completions.mean} parts reached the warehouse.`;
+    },
+    verify: async ({ session }, answer) => {
+      const reasons: string[] = [];
+      const cars = (object(session, "shuttle")?.cars ?? []) as { count: number }[];
+      const total = cars.reduce((n, c) => n + c.count, 0);
+      check(reasons, total === 6, `the shuttle has ${total} cars, not 6`);
+      const runs = session.memoryRuns();
+      check(reasons, runs.length > 0, "no run of the changed model");
+      const done = runs.at(-1)?.summary.metrics["system.completions"] as
+        | { mean: number }
+        | undefined;
+      check(
+        reasons,
+        done !== undefined && mentions(answer, done.mean, 0),
+        "answer lacks the parts delivered",
+      );
+      return verdict(reasons);
+    },
+  },
 ];
 
 /** The free vehicle with the shortest empty drive to the pickup; the first one when none is free. */
