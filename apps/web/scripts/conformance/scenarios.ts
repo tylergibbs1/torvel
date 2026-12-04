@@ -177,6 +177,7 @@ export const KIT_FIXTURES_SCANNED = [
   "changeDiff",
   "taskNotice",
   "working",
+  "swapLabel",
   "askBusy",
   "askSettled",
   "stepsLong",

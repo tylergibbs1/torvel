@@ -222,6 +222,7 @@ export function AssumptionControl({
               className={cx("mt-0.5 size-3.5 shrink-0", s === status ? "text-fg" : "invisible")}
             />
             <span className="flex min-w-0 flex-col">
+              {/* ui-discipline-ignore: one fixed label per option in the list; it never swaps */}
               <span className="text-13 text-fg">{t(`assumption.${s}`)}</span>
               <span className="text-12 whitespace-normal text-faint">
                 {t(`assumption.${s}.meaning`)}

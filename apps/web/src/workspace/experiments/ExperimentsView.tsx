@@ -6,6 +6,7 @@ import {
   Icon,
   NumberInput,
   Select,
+  SwapLabel,
   Table,
   TableBody,
   TableCell,
@@ -170,7 +171,10 @@ export function ExperimentsView() {
                 onClick={() => setEditing(!editing)}
                 data-handle="experiments:edit-settings"
               >
-                {editing ? t("experiments.editDone") : t("experiments.edit")}
+                <SwapLabel
+                  labels={{ done: t("experiments.editDone"), edit: t("experiments.edit") }}
+                  show={editing ? "done" : "edit"}
+                />
               </Button>
             )
           )}

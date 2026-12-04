@@ -24,6 +24,9 @@
  *  - a wheel handler (`onWheel`, `addEventListener("wheel"`) in a file that does not map the
  *    event through `wheelIntent` / `FLOW_WHEEL` from workspace/canvas/wheel.ts: every canvas pans
  *    and zooms the same way (UI-ARCHITECTURE §11, shared controls)
+ *  - a button whose text swaps with state (`t(`run.${x}`)`, `a ? t("x") : t("y")`): in a fixed
+ *    width the longer label clips ("Resume" did), without one the button moves; use the kit
+ *    `SwapLabel`, which reserves the widest
  *  - a focus ring other than the focus-ring token (`focus-visible:ring-*`), `transition-all`,
  *    Tailwind's default type and shadow scales and the `dark:` variant; these also run over every
  *    file in packages/ui/src, vendored shadcn components included
@@ -223,6 +226,33 @@ export const OWN_WHEEL = {
 const WHEEL_HOME = /(^|\/)workspace\/canvas\/wheel\.ts$/;
 const USES_SHARED_WHEEL = /\b(?:wheelIntent|FLOW_WHEEL)\b/;
 
+/**
+ * A button-like element whose children pick their text at run time. Read over the whole file,
+ * since a button's children span lines; the opening tag may hold arrow functions (`=>`).
+ */
+export const SWAPPED_BUTTON_LABEL = {
+  rule: "swapped-button-label",
+  use: "`<SwapLabel labels={{...}} show={key} />` from packages/ui/src/SwapLabel.tsx, which reserves the widest label",
+  re: /<(Button|Pressable|CommandTextButton)\b(?:=>|[^>])*>([\s\S]*?)<\/\1>/g,
+} satisfies Rule;
+/** Text children only: `{t(`…${x}`)}` or `{a ? t(…) : t(…)}`, not an attribute's `={…}`. */
+const SWAPPED_TEXT = /(?<!=)\{\s*t\(\s*`[^`]*\$\{|(?<!=)\{[^{}=]*\?\s*t\([^)]*\)\s*:\s*t\(/;
+
+function swappedButtonLabels(file: string, source: string): Violation[] {
+  const out: Violation[] = [];
+  for (const m of source.matchAll(SWAPPED_BUTTON_LABEL.re)) {
+    const body = m[2] ?? "";
+    const hit = SWAPPED_TEXT.exec(body);
+    if (hit === null) continue;
+    const at = (m.index ?? 0) + m[0].indexOf(body) + hit.index;
+    const line = source.slice(0, at).split("\n").length;
+    if (IGNORE.test(source.split("\n")[line - 2] ?? "")) continue;
+    const { rule, use } = SWAPPED_BUTTON_LABEL;
+    out.push({ file, line, rule, text: hit[0].trim(), use });
+  }
+  return out;
+}
+
 /** A line may opt out with `// ui-discipline-ignore: <reason>` on the line above. */
 const IGNORE = /ui-discipline-ignore:\s*\S/;
 
@@ -232,7 +262,8 @@ export function checkSource(
   rules: readonly Rule[] = RULES,
 ): Violation[] {
   const lines = source.split("\n");
-  const out: Violation[] = [];
+  const out: Violation[] =
+    rules === RULES && file.endsWith(".tsx") ? swappedButtonLabels(file, source) : [];
   const ownWheel =
     rules === RULES && !WHEEL_HOME.test(file) && !USES_SHARED_WHEEL.test(source) ? [OWN_WHEEL] : [];
   lines.forEach((text, i) => {

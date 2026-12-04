@@ -117,6 +117,7 @@ export {
   StatusDot,
 } from "./StatusDot.tsx";
 export { type Step, StepGroup, type StepOutcome } from "./StepGroup.tsx";
+export { SwapLabel } from "./SwapLabel.tsx";
 export { Switch } from "./Switch.tsx";
 export {
   inkColorFor,

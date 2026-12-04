@@ -81,6 +81,7 @@ import {
   StatusDot,
   type Step,
   StepGroup,
+  SwapLabel,
   showTaskNotice,
   showToast,
   Tab,
@@ -916,6 +917,18 @@ export const SPECIMENS: Record<SpecimenId, () => ReactNode> = {
       <Working label={demo.agentWorking} />
       <span aria-hidden>{demo.agentWorking}</span>
     </span>
+  ),
+  swapLabel: () => (
+    <div className="flex items-center gap-2">
+      {(["run", "resume"] as const).map((show) => (
+        <Button key={show} size="sm">
+          <SwapLabel
+            labels={{ run: demo.swapRun, pause: demo.swapPause, resume: demo.swapResume }}
+            show={show}
+          />
+        </Button>
+      ))}
+    </div>
   ),
   colourRamps: () => (
     <div className="flex w-80 flex-col gap-3">
