@@ -2,6 +2,7 @@ import type { ObjectState } from "@torvel/contracts";
 import type { SimContext } from "../../context.ts";
 import type { EngineNodeOfKind } from "../../engine-model.ts";
 import type { Entity } from "../../entity.ts";
+import type { Waits } from "../../waits-for.ts";
 import { FlowNode, holdsNothing } from "../flow-node.ts";
 
 /** Removes entities from the system, recording completion (and cycle time) or scrap. */
@@ -43,6 +44,11 @@ export class SinkNode extends FlowNode {
   }
 
   capacity(): number | null {
+    return null;
+  }
+
+  /** A sink takes every entity: nothing waits for it. */
+  waitsFor(): Waits {
     return null;
   }
 }

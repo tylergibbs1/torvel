@@ -16,6 +16,7 @@ import {
 import type { Entity } from "../entity.ts";
 import { SampleAccumulator, TimeWeighted } from "../stats.ts";
 import { WaitList } from "../wait-list.ts";
+import type { Wait, Waits } from "../waits-for.ts";
 import type { Resident } from "./resident.ts";
 
 export const MS_TO_S = 1 / 1000;
@@ -59,7 +60,24 @@ export abstract class FlowNode implements Dispatchable, Observed, Resident {
     this.id = id;
     this.kind = kind;
     this.timeIn = tracksTimeIn ? new SampleAccumulator() : null;
-    this.lines = Array.from({ length: lineCount }, () => new WaitList(ctx));
+    this.lines = Array.from({ length: lineCount }, () => new WaitList(ctx, this));
+  }
+
+  get label(): string {
+    return `"${this.id}"`;
+  }
+
+  /**
+   * What this object waits for when it cannot take an entity and no event of its own can change
+   * that: the objects whose room its blocked entities wait for, the holders of units it needs.
+   * Null while anything here can still move by itself. Read by the wait-for graph when an
+   * instant ends (docs/simulation-semantics.md, "Deadlock").
+   */
+  abstract waitsFor(): Waits;
+
+  /** Room wherever `e`'s refused offers wait; null when it was never refused (it can move). */
+  protected roomFor(e: Entity | undefined): readonly Wait[] | null {
+    return e === undefined ? null : WaitList.roomFor(e);
   }
 
   /** The line `e` waits in when refused: always 0 for an object with one line. */
@@ -181,7 +199,10 @@ export abstract class FlowNode implements Dispatchable, Observed, Resident {
     // An entity waiting to get preempted units back stays where it is.
     if (e.reseizing !== null) return false;
     const enteredAt = e.enteredAt;
-    if (!to.receive(this, e)) return false;
+    if (!to.receive(this, e)) {
+      this.ctx.stalled(this);
+      return false;
+    }
     this.markLeave(enteredAt);
     return true;
   }

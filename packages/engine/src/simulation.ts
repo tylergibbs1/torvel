@@ -62,6 +62,7 @@ import { BucketSeries } from "./stats.ts";
 import { SystemStats } from "./system-stats.ts";
 import { TraceRecorder } from "./trace-recorder.ts";
 import { WaitList } from "./wait-list.ts";
+import { WaitGraph, type WaitsFor } from "./waits-for.ts";
 
 export const DEFAULT_MAX_EVENTS_PER_INSTANT = 100_000;
 
@@ -246,6 +247,7 @@ class SimulationImpl
   private instant = -1;
   private instantCount = 0;
   private readonly recentOwners: string[] = new Array(1024);
+  private readonly waits = new WaitGraph();
 
   private readonly model: EngineModel;
   private readonly options: SimulationOptions;
@@ -422,6 +424,10 @@ class SimulationImpl
     if (object.historySlot !== NOT_RECORDED) this.recorder?.flag(object.historySlot);
   }
 
+  stalled(w: WaitsFor): void {
+    this.waits.stall(w);
+  }
+
   // ---------------------------------------------------------------- execution
 
   private processNext(limit: number): boolean {
@@ -459,6 +465,9 @@ class SimulationImpl
   }
 
   private moveClock(t: number): void {
+    // Every event of the instant has run: whatever is stuck now stays stuck unless it waits
+    // for something that can still move.
+    if (t > this.now) this.waits.settle();
     if (t > this.now) this.recorder?.observe(this.now);
     this.wipSeries?.add(this.now, t, this.system.wip.current);
     const observed = this.observed;

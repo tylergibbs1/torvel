@@ -6,6 +6,7 @@ import type { HoldingLedger } from "./nodes/holdings.ts";
 import type { Resident } from "./nodes/resident.ts";
 import type { Pcg32 } from "./rng.ts";
 import type { SystemStats } from "./system-stats.ts";
+import type { WaitsFor } from "./waits-for.ts";
 
 /**
  * Event phases: at equal times, lower phases run first, then insertion order.
@@ -77,6 +78,11 @@ export interface SimContext {
    * objects that changed; never affects the simulation.
    */
   changed(object: Observed): void;
+  /**
+   * `w` may have just stopped for good (an offer refused, a vehicle stopped for a zone). When
+   * the instant ends the wait-for graph checks it, and stops the run if it is in a deadlock.
+   */
+  stalled(w: WaitsFor): void;
 }
 
 /** Anything with a state and an occupancy that history records: flow nodes and resource pools. */

@@ -6,6 +6,7 @@ import type { Entity } from "../../entity.ts";
 import { rankOf } from "../../priority.ts";
 import type { Pcg32 } from "../../rng.ts";
 import { sampleTicks } from "../../sampling.ts";
+import { either, type Waits } from "../../waits-for.ts";
 import { FlowNode, finiteOrNull } from "../flow-node.ts";
 
 /** Waiting entities in release order: `head` is the next to leave. */
@@ -253,5 +254,14 @@ export class QueueNode extends FlowNode {
 
   capacity(): number | null {
     return finiteOrNull(this.spec.capacity);
+  }
+
+  /** Its head and first timed-out entity wait for room; a running timeout can still free a place. */
+  waitsFor(): Waits {
+    if (this.timers.size > 0) return null;
+    const parts = [];
+    if (this.items.length > 0) parts.push(this.roomFor(this.items.head()));
+    if (this.overdue.length > 0) parts.push(this.roomFor(this.overdue.peekFront()));
+    return either(...parts);
   }
 }

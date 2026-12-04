@@ -128,6 +128,7 @@ export class HoldingLedger implements PreemptionHandler {
         origin,
       };
       hold(e, h);
+      n.pool.holdings.add(h);
       taken.push(h);
     }
     return taken;
@@ -160,6 +161,7 @@ export class HoldingLedger implements PreemptionHandler {
     for (const h of held) {
       if (which(h)) {
         h.pool.preemptible.delete(h);
+        h.pool.holdings.delete(h);
         give(h);
       } else kept.push(h);
     }

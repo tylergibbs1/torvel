@@ -1,12 +1,23 @@
 import type { ObjectId } from "@torvel/contracts";
 import { type EventOwner, NOT_RECORDED, Phase, type SimContext } from "../context.ts";
 import type { Entity } from "../entity.ts";
+import type { Wait, WaitsFor } from "../waits-for.ts";
 import type { Holding } from "./holdings.ts";
 import type { PoolRuntime } from "./pool.ts";
 
 export interface Need {
   readonly pool: PoolRuntime;
   readonly quantity: number;
+}
+
+/**
+ * The holders of units `set` lacks now, any one of whom may free them; null when no pool of
+ * it is short (only the order of requests holds it back) or the short one can free units by
+ * itself. The first short pool stands for all: the set needs every one.
+ */
+export function shortOf(set: readonly Need[]): readonly Wait[] | null {
+  const short = set.find((n) => n.pool.free() < n.quantity);
+  return short === undefined ? null : short.pool.holders();
 }
 
 declare const leaseBrand: unique symbol;
@@ -21,7 +32,7 @@ export type Lease = {
 };
 
 /** A station that asks for units on behalf of the entity waiting in front of it. */
-export interface Claimant extends EventOwner {
+export interface Claimant extends EventOwner, WaitsFor {
   readonly id: ObjectId;
   /** Units are reserved for this claimant until the end of the current instant. */
   granted(): void;
@@ -280,6 +291,7 @@ export class ResourceClaim {
     for (const n of this.needs) {
       if (reserved) n.pool.unreserve(n.quantity);
       n.pool.acquire(n.quantity);
+      n.pool.lend(this.claimant, n.quantity);
       travel = Math.max(travel, n.pool.dispatch(n.quantity, this.claimant.id));
     }
     this.moveTo({ kind: "none" });
@@ -337,7 +349,10 @@ export class ResourceClaim {
 
   release(lease: Lease): void {
     if (lease.needs.length === 0) return;
-    for (const n of lease.needs) n.pool.releaseFrom(n.quantity, this.claimant.id);
+    for (const n of lease.needs) {
+      n.pool.takeBack(this.claimant, n.quantity);
+      n.pool.releaseFrom(n.quantity, this.claimant.id);
+    }
     this.arbiter.grant();
   }
 

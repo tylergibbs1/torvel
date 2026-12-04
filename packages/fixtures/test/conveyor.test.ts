@@ -252,7 +252,7 @@ describe("conveyors", () => {
       ),
       ['"a" waits for "b"', '"b" waits for "turn"', '"turn" waits for "a"'],
     ],
-  ])("stops with a gridlock naming the loop: %s", (_name, input, waits) => {
+  ])("stops with a deadlock naming the loop: %s", (_name, input, waits) => {
     const { sim } = simulate(input, 600_000);
     let thrown: unknown;
     try {
@@ -262,7 +262,7 @@ describe("conveyors", () => {
     }
     expect(thrown).toBeInstanceOf(TorvelError);
     const error = thrown as TorvelError;
-    expect(error.code).toBe("gridlock");
+    expect(error.code).toBe("deadlock");
     for (const w of waits) expect(error.message).toContain(w);
     expect(sim.results().objects[ObjectId.parse("exit")]?.entered ?? 0).toBe(0);
   });

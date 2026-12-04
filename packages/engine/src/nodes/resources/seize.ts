@@ -4,10 +4,11 @@ import { Deque } from "../../deque.ts";
 import type { EngineNodeOfKind } from "../../engine-model.ts";
 import type { Entity } from "../../entity.ts";
 import { rankOf } from "../../priority.ts";
+import { either, type Waits } from "../../waits-for.ts";
 import { FlowNode, finiteOrNull } from "../flow-node.ts";
 import { EntityRequest, type SeizeOrigin } from "../holdings.ts";
 import type { PoolRuntime } from "../pool.ts";
-import type { Need, ResourceArbiter } from "../resource-arbiter.ts";
+import { type Need, type ResourceArbiter, shortOf } from "../resource-arbiter.ts";
 
 /**
  * Entities wait here, each with its own request, until one of the Seize's
@@ -71,6 +72,7 @@ export class SeizeNode extends FlowNode implements SeizeOrigin {
     this.waiting.set(e, request);
     this.arbiter.enqueue(request);
     this.arbiter.grant();
+    if (this.waiting.has(e)) ctx.stalled(this);
   }
 
   /** `e` has its units here and may leave. */
@@ -131,5 +133,16 @@ export class SeizeNode extends FlowNode implements SeizeOrigin {
 
   capacity(): number | null {
     return finiteOrNull(this.spec.capacity);
+  }
+
+  /**
+   * Room frees only when the first granted entity leaves: it waits for room for that one, or,
+   * with none granted, for the units its entities lack. Units still walking here can move it.
+   */
+  waitsFor(): Waits {
+    if (this.arriving.size > 0) return null;
+    const head = this.granted.peekFront();
+    if (head !== undefined) return either(this.roomFor(head));
+    return this.waiting.size === 0 ? null : either(...this.sets.map(shortOf));
   }
 }

@@ -1,5 +1,6 @@
 import type { Dispatchable, SimContext } from "./context.ts";
 import type { Entity } from "./entity.ts";
+import type { Wait, WaitsFor } from "./waits-for.ts";
 
 interface Offer {
   readonly from: Dispatchable;
@@ -22,9 +23,19 @@ export class WaitList {
   private offers: Offer[] = [];
 
   private readonly ctx: SimContext;
+  /** The object whose line this is. */
+  private readonly owner: WaitsFor;
 
-  constructor(ctx: SimContext) {
+  constructor(ctx: SimContext, owner: WaitsFor) {
     this.ctx = ctx;
+    this.owner = owner;
+  }
+
+  /** Room in every object holding an offer of `e`; null when it was never refused. */
+  static roomFor(e: Entity): readonly Wait[] | null {
+    const lists = e.offeredAt;
+    if (lists === null || lists.length === 0) return null;
+    return lists.map((l) => ({ kind: "room", on: l.owner }));
   }
 
   /** Whether an offer from `from` would not jump the line. */
