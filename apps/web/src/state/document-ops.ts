@@ -276,6 +276,7 @@ const DEFAULTS: { readonly [K in BlockKind]: (base: NewBlock) => BlockOfKind<K> 
     },
     putAway: { kind: "nearest" },
     pick: { kind: "fifo" },
+    blocked: "wait",
   }),
   // Picks on the rack and table named here once they exist; validation names them until then.
   pickTour: (base) => ({

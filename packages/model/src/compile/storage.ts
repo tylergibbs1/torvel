@@ -86,6 +86,15 @@ export const STORAGE_COMPILERS: NodeCompilers<FamilyFlowObject<"storage">> = {
           ? { kind: "attribute", priority: cx.priority(o.pick) }
           : { kind: o.pick.kind },
       dwell: o.dwell === undefined ? null : cx.dist(o.dwell, `${o.id}.dwell`),
+      relocate:
+        o.blocked === "relocate"
+          ? {
+              places: slots.map(({ x, y, z }) => ({ x, y, z })),
+              horizontal: mps(o.handling.horizontal),
+              vertical: mps(o.handling.vertical),
+              simultaneous: o.handling.motion === "simultaneous",
+            }
+          : null,
     };
   },
   pickTour: (o, cx) => {

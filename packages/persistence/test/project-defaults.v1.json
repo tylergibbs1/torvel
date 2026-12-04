@@ -83,6 +83,7 @@
     "kind": "fifo"
   },
   ".model.objects/rack.pick/attribute.order": "highestFirst",
+  ".model.objects/rack.blocked": "wait",
   ".model.objects/pickTour.routing": "sShape",
   ".model.objects/pickTour.batch": {
     "size": 1

@@ -233,6 +233,21 @@ const RACK_FORM: readonly SectionSpec<"rack">[] = [
         fromModel: () => "attribute" as const,
         readOnly: () => t("form.storage.byModel"),
       }),
+      rack({
+        id: "blocked",
+        label: () => t("form.rack.blocked"),
+        hint: () => t("form.rack.blockedHint"),
+        visible: (b) => b.structure.kind === "floor" || b.structure.deep === "double",
+        control: choice(
+          [
+            { value: "wait", label: () => t("form.rack.blockedWait") },
+            { value: "relocate", label: () => t("form.rack.blockedRelocate") },
+          ],
+          "segmented",
+        ),
+        fromModel: (b) => b.blocked,
+        toCommand: (blocked) => ({ blocked }),
+      }),
     ],
   },
 ];

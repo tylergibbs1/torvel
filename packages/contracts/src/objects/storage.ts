@@ -130,6 +130,12 @@ const Rack = z
     handling: RackHandling,
     putAway: PutAwayRule.default({ kind: "nearest" }),
     pick: PickRule.default({ kind: "fifo" }),
+    blocked: z
+      .enum(["wait", "relocate"])
+      .default("wait")
+      .describe(
+        "A load behind others in its slot: wait until they leave (only front loads are picked), or relocate them to the nearest free slot first.",
+      ),
     /** Least time a load stays stored before it may be retrieved. */
     dwell: Distribution.optional(),
   })

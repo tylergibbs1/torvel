@@ -351,6 +351,68 @@ const tour = (routing: string, expectSeconds: number, pickTime = 0): ReferenceFi
   },
 });
 
+/**
+ * Double-deep slots, FIFO, one unit, 1 s handling, simultaneous axes at 1 m/s. One aisle, two
+ * bays, one level: slots b1 L/R at y = 1 (trips 1 s) and b2 L/R at y = 3 (3 s), two loads deep.
+ * Parts at 0, 1, 2, 3 take slots 0, 0, 1, 1 (p0 behind p1, p2 behind p3). One job per slot:
+ * p0 stored 2 (back 3), p1 5 (6), p2 8 (9), p3 11 (12). A 20 s dwell: ready 22, 25, 28, 31.
+ *
+ * `relocate`: at 22 FIFO wants p0, behind p1. p1 goes to the nearest free slot by move time,
+ * slot 2 (2 m along the aisle, 2 s; slot 1 is full, slot 3 ties and loses on address): trip
+ * 22-23, pick p1 23-24, move 24-26, set down 26-27, back 27-29, take p0 29-30, trip back 30-31.
+ * At 31 the oldest ready load is p1 (it keeps its storage time), now in slot 2: 31-38. At 38
+ * p2, behind p3: p3 goes to slot 0 (no travel), 38-39, 39-40, 40-41, take p2 41-42, back 42-43.
+ * p3 from slot 0: 43-46.
+ *
+ * `wait`: only front loads go. At 25 p1 (front of slot 0) 25-28, then p0 28-31; p3 is ready at
+ * 31, 31-34, then p2 34-37.
+ */
+const blocked = (rule: "relocate" | "wait", rows: readonly (readonly [number, number])[]) => ({
+  id: `storage-blocked-${rule}`,
+  title:
+    rule === "relocate"
+      ? "FIFO in double-deep slots relocates the loads in front of the one it wants"
+      : "FIFO in double-deep slots takes only front loads",
+  kind: "deterministic" as const,
+  project: project(
+    `blocked ${rule}`,
+    {
+      entityTypes: PART,
+      objects: [
+        source("src", 1, 4),
+        {
+          ...smallRack(2, 1, {
+            handling: { horizontal: mps(1), vertical: mps(1), handleTime: seconds(1) },
+            dwell: constant(20),
+            blocked: rule,
+          }),
+          structure: {
+            kind: "rack",
+            aisles: 1,
+            bays: 2,
+            levels: 1,
+            deep: "double",
+            bayWidth: m(2),
+            levelHeight: m(2),
+            aisleWidth: m(3),
+            faceDepth: m(1),
+          },
+        },
+        sink("exit"),
+      ] as Objects,
+      connections: chain("src", "rack", "exit"),
+    },
+    traced(100),
+  ),
+  expected: {
+    completions: 4,
+    trace: {
+      kinds: ["finish" as const],
+      rows: rows.map(([s, e]) => [s * 1000, "finish" as const, "rack", e] as const),
+    },
+  },
+});
+
 // ---------------------------------------------------------------- cranes and lifts
 
 const BOX = { width: 2, depth: 2, height: 1 };
@@ -572,6 +634,18 @@ export const STORAGE_FIXTURES: readonly ReferenceFixture[] = [
   putAwaySequential,
   putAwayClass,
   pickLifo,
+  blocked("relocate", [
+    [31, 0],
+    [38, 1],
+    [43, 2],
+    [46, 3],
+  ]),
+  blocked("wait", [
+    [28, 1],
+    [31, 0],
+    [34, 3],
+    [37, 2],
+  ]),
   tour("sShape", 59),
   tour("largestGap", 53),
   tour("nearestNeighbour", 55),

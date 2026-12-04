@@ -10,7 +10,7 @@ import { roundHalfEven } from "../../rounding.ts";
 import { sampleTicks, type TickDistribution } from "../../sampling.ts";
 import { either, type Waits } from "../../waits-for.ts";
 import { FlowNode } from "../flow-node.ts";
-import { UnitUse } from "./units.ts";
+import { type Leg, UnitUse } from "./units.ts";
 
 /** Which free slot a load takes (docs/simulation-semantics.md, "Storage and lifting"). */
 export type EnginePutAway =
@@ -29,6 +29,16 @@ export type EnginePick =
   | { readonly kind: "fifo" | "lifo" | "nearest" }
   | { readonly kind: "attribute"; readonly priority: EnginePriority };
 
+/** Where each slot is and how fast a unit moves, so blockers can be moved slot to slot. */
+export interface EngineRelocate {
+  /** Every slot's place in address order, metres: x across aisles, y along, z up. */
+  readonly places: readonly { readonly x: number; readonly y: number; readonly z: number }[];
+  /** Metres per second. */
+  readonly horizontal: number;
+  readonly vertical: number;
+  readonly simultaneous: boolean;
+}
+
 export interface EngineRack {
   readonly id: ObjectId;
   readonly next: number;
@@ -41,11 +51,14 @@ export interface EngineRack {
   readonly putAway: EnginePutAway;
   readonly pick: EnginePick;
   readonly dwell: TickDistribution | null;
+  /** Null: a load behind others waits until they leave. */
+  readonly relocate: EngineRelocate | null;
 }
 
 interface Load {
   readonly entity: Entity;
-  readonly slot: number;
+  /** Its slot; a relocated blocker changes it. */
+  slot: number;
   storedAt: number;
   readyAt: number;
 }
@@ -156,49 +169,79 @@ export class RackNode extends FlowNode {
     this.ctx.requestDispatch(this);
   }
 
-  /** Recomputes whether `slot` offers its top load. */
+  /** Loads of `s` a retrieval may take: the front one, or any when blockers are relocated. */
+  private takeable(s: Slot): readonly Load[] {
+    if (this.spec.relocate !== null) return s.stack;
+    const top = s.stack[s.stack.length - 1];
+    return top === undefined ? [] : [top];
+  }
+
+  /** Recomputes whether `slot` offers a ready load. */
   private refresh(slot: number): void {
     const s = this.slots[slot] as Slot;
-    const top = s.stack[s.stack.length - 1];
-    if (s.active === 0 && top !== undefined && top.readyAt <= this.ctx.now) this.offered.add(slot);
+    const ready = s.active === 0 && this.takeable(s).some((l) => l.readyAt <= this.ctx.now);
+    if (ready) this.offered.add(slot);
     else this.offered.delete(slot);
+  }
+
+  /** Free positions in slots no unit is working at. */
+  private idleRoom(slot: number): number {
+    const s = this.slots[slot] as Slot;
+    if (s.active > 0) return 0;
+    return (this.spec.slots[slot]?.capacity ?? 0) - s.stack.length - s.incoming;
   }
 
   /** The load the pick rule takes next, or null. */
   private candidate(): Load | null {
     let best: Load | null = null;
     let bestKey = 0;
-    const pick = this.spec.pick;
+    let room = -1;
     for (const slot of this.offered) {
       const s = this.slots[slot] as Slot;
-      const load = s.stack[s.stack.length - 1] as Load;
-      let key: number;
-      switch (pick.kind) {
-        case "fifo":
-          key = load.storedAt;
-          break;
-        case "lifo":
-          key = -load.storedAt;
-          break;
-        case "nearest":
-          key = this.spec.slots[slot]?.trip ?? 0;
-          break;
-        case "attribute":
-          key = -rankOf(pick.priority, load.entity);
-          break;
-      }
-      if (
-        best === null ||
-        key < bestKey ||
-        (key === bestKey &&
-          (load.storedAt < best.storedAt ||
-            (load.storedAt === best.storedAt && load.slot < best.slot)))
-      ) {
-        best = load;
-        bestKey = key;
+      for (const [at, load] of this.takeable(s).entries()) {
+        if (load.readyAt > this.ctx.now) continue;
+        const blockers = this.spec.relocate === null ? 0 : s.stack.length - 1 - at;
+        if (blockers > 0) {
+          if (room < 0) {
+            room = 0;
+            for (let i = 0; i < this.spec.slots.length; i++) room += this.idleRoom(i);
+          }
+          if (room - this.idleRoom(slot) < blockers) continue;
+        }
+        const key = this.keyOf(load, slot);
+        if (
+          best === null ||
+          key < bestKey ||
+          (key === bestKey &&
+            (load.storedAt < best.storedAt ||
+              (load.storedAt === best.storedAt && load.slot < best.slot)))
+        ) {
+          best = load;
+          bestKey = key;
+        }
       }
     }
     return best;
+  }
+
+  private keyOf(load: Load, slot: number): number {
+    const pick = this.spec.pick;
+    let key: number;
+    switch (pick.kind) {
+      case "fifo":
+        key = load.storedAt;
+        break;
+      case "lifo":
+        key = -load.storedAt;
+        break;
+      case "nearest":
+        key = this.spec.slots[slot]?.trip ?? 0;
+        break;
+      case "attribute":
+        key = -rankOf(pick.priority, load.entity);
+        break;
+    }
+    return key;
   }
 
   override dispatch(): void {
@@ -267,6 +310,69 @@ export class RackNode extends FlowNode {
     );
   }
 
+  /** Ticks between two slots: back to the front cross aisle when they are in different aisles. */
+  private between(r: EngineRelocate, a: number, b: number): number {
+    const p = r.places[a];
+    const q = r.places[b];
+    if (p === undefined || q === undefined) return 0;
+    const along = p.x === q.x ? Math.abs(p.y - q.y) : p.y + q.y;
+    const across = (Math.abs(p.x - q.x) + along) / r.horizontal;
+    const up = Math.abs(p.z - q.z) / r.vertical;
+    return roundHalfEven((r.simultaneous ? Math.max(across, up) : across + up) * 1000);
+  }
+
+  /** The free slot nearest `from` by move time that no unit works at; ties to address order. */
+  private relocationTarget(r: EngineRelocate, from: number): number {
+    let best = -1;
+    let bestTicks = 0;
+    for (let j = 0; j < this.spec.slots.length; j++) {
+      if (j === from || this.idleRoom(j) <= 0) continue;
+      const t = this.between(r, from, j);
+      if (best < 0 || t < bestTicks) {
+        best = j;
+        bestTicks = t;
+      }
+    }
+    if (best < 0) throw new Error(`${this.id}: no free slot to relocate to`);
+    return best;
+  }
+
+  /** Moves each load in front of `load`, front first, to its own target slot. */
+  private relocations(load: Load): Leg[] {
+    const r = this.spec.relocate;
+    const s = this.slots[load.slot] as Slot;
+    const front = s.stack.slice(s.stack.indexOf(load) + 1).reverse();
+    if (r === null || front.length === 0) return [];
+    const from = load.slot;
+    return front.flatMap((blocker): Leg[] => {
+      const to = this.relocationTarget(r, from);
+      const target = this.slots[to] as Slot;
+      target.incoming++;
+      target.active++;
+      this.refresh(to);
+      const move = this.between(r, from, to);
+      return [
+        { ticks: this.spec.handle, travel: false },
+        { ticks: move, travel: true },
+        {
+          ticks: this.spec.handle,
+          travel: false,
+          after: () => {
+            s.stack.splice(s.stack.indexOf(blocker), 1);
+            target.incoming--;
+            target.active--;
+            target.stack.push(blocker);
+            blocker.slot = to;
+            this.ctx.entered(this.id, blocker.entity);
+            this.ctx.placed(this.id, blocker.entity, to);
+            this.refresh(to);
+          },
+        },
+        { ticks: move, travel: true },
+      ];
+    });
+  }
+
   private retrieve(load: Load): void {
     const s = this.slots[load.slot] as Slot;
     s.active++;
@@ -277,6 +383,7 @@ export class RackNode extends FlowNode {
     this.handlers.run(
       [
         { ticks: trip, travel: true },
+        ...this.relocations(load),
         { ticks: this.spec.handle, travel: false },
         { ticks: trip, travel: true },
       ],

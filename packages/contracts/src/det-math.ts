@@ -222,7 +222,7 @@ const AT9 = bits(0xbfa2b444, 0x2c6a6c2f);
 const AT10 = bits(0x3f90ad3a, 0xe322da11);
 
 /** Arc tangent in radians (fdlibm s_atan.c). */
-export function atan(x: number): number {
+function atan(x: number): number {
   const hx = highWord(x);
   const ix = hx & 0x7fffffff;
   if (ix >= 0x44100000) {
