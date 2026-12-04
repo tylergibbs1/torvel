@@ -58,6 +58,7 @@ export const DATA_FAMILY = objectFamily({
   labels: {
     tableSource: {
       label: "Table source",
+      summary: "Creates entities from the rows of a table: arrival times or rates by period.",
       aliases: ["table source", "arrival table", "trace arrivals", "rate table"],
       basis: {
         kind: "precedent",

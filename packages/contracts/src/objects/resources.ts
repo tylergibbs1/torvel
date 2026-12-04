@@ -91,11 +91,13 @@ export const RESOURCES_FAMILY = objectFamily({
   labels: {
     resourcePool: {
       label: "ResourcePool",
+      summary: "Units (operators, tools) that Seize and Service take and give back.",
       aliases: ["resourcepool", "resource pool", "pool"],
       basis: { kind: "precedent", source: "JaamSim ResourcePool (Apache-2.0); SimPy Resource" },
     },
     seize: {
       label: "Seize",
+      summary: "Takes units from resource pools for an entity, waiting until they are free.",
       aliases: ["seize", "acquire", "request"],
       basis: {
         kind: "precedent",
@@ -104,6 +106,7 @@ export const RESOURCES_FAMILY = objectFamily({
     },
     release: {
       label: "Release",
+      summary: "Gives back units an entity took with a Seize.",
       aliases: ["release", "free"],
       basis: {
         kind: "precedent",

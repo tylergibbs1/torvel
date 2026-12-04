@@ -266,6 +266,7 @@ export const STORAGE_FAMILY = objectFamily({
   labels: {
     rack: {
       label: "Rack",
+      summary: "Stores loads in addressed slots, with put-away and pick rules and handling units.",
       aliases: ["rack", "racking", "pallet rack", "warehouse", "slots", "floor storage", "lanes"],
       basis: {
         kind: "precedent",
@@ -275,6 +276,7 @@ export const STORAGE_FAMILY = objectFamily({
     },
     pickTour: {
       label: "Order Picking",
+      summary: "Picks order lines from a rack's aisles along a routed tour.",
       aliases: ["order picking", "picking", "pick tour", "picker", "pick list"],
       basis: {
         kind: "precedent",
@@ -284,6 +286,7 @@ export const STORAGE_FAMILY = objectFamily({
     },
     crane: {
       label: "Crane",
+      summary: "An overhead bridge crane on a runway that moves loads between points.",
       aliases: ["crane", "bridge crane", "overhead crane", "gantry"],
       basis: {
         kind: "precedent",
@@ -292,6 +295,7 @@ export const STORAGE_FAMILY = objectFamily({
     },
     jib: {
       label: "Jib Crane",
+      summary: "A crane on a slewing arm about a fixed post that moves loads within its reach.",
       aliases: ["jib", "jib crane", "slewing crane", "luffing crane", "pillar crane", "wall crane"],
       basis: {
         kind: "precedent",
@@ -301,6 +305,7 @@ export const STORAGE_FAMILY = objectFamily({
     },
     lift: {
       label: "Lift",
+      summary: "Carries entities between floor levels in a cabin.",
       aliases: ["lift", "elevator", "vertical lift", "hoist"],
       basis: { kind: "precedent", source: "Plain English for a cabin moving loads between floors" },
     },

@@ -154,6 +154,7 @@ export const FLEET_FAMILY = objectFamily({
   labels: {
     fleet: {
       label: "Fleet",
+      summary: "Vehicles (forklifts, AGVs) on a path network or free floor, with dispatch rules.",
       aliases: ["fleet", "transporters", "transporter fleet", "vehicles", "agvs", "amrs"],
       basis: {
         kind: "precedent",
@@ -163,6 +164,7 @@ export const FLEET_FAMILY = objectFamily({
     },
     fleetTransport: {
       label: "Fleet Transport",
+      summary: "Has a fleet vehicle carry each entity to the next object.",
       aliases: ["fleet transport", "fleettransport", "carry", "vehicle move"],
       basis: {
         kind: "precedent",

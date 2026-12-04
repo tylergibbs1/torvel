@@ -73,6 +73,8 @@ export type LabelBasis =
 export interface ObjectKindLabel {
   /** Display label, chosen under docs/CLEAN-ROOM.md "Vocabulary". */
   readonly label: string;
+  /** What the kind does, in one line (catalog.list lists the kinds with it). */
+  readonly summary: string;
   /** Names accepted (case-insensitive) as aliases of the kind in commands and search. */
   readonly aliases: readonly string[];
   readonly basis: LabelBasis;

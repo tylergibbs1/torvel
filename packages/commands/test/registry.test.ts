@@ -1,7 +1,7 @@
-import { OBJECT_KINDS } from "@torvel/contracts";
+import { ModelObject, OBJECT_KINDS } from "@torvel/contracts";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { opList } from "../src/catalog-split.ts";
+import { cutToKinds, opList, opSchema } from "../src/catalog-split.ts";
 import { defineCommand } from "../src/command.ts";
 import { COMMANDS, catalogEntry, createSession } from "../src/index.ts";
 
@@ -56,6 +56,14 @@ const UNREVISIONED_WRITES = new Set([
 
 /** Largest edit-command entry, op or object kind: a sixth of the 100 000-character MCP cap. */
 const CEILING = 16_000;
+
+/**
+ * Largest single op's entry, its kind lines included. An op's schema no longer grows with the
+ * object kinds; only its kind lines do, one short line per kind.
+ */
+const OP_CEILING = 12_000;
+/** Longest kind line in an op's list, as JSON. */
+const KIND_LINE = 140;
 
 describe("command registry", () => {
   it("has every required command", () => {
@@ -135,7 +143,7 @@ describe("command registry", () => {
       const one = await s.dispatch("catalog.list", { name: "model.apply", op }, { kind: "cli" });
       if (!one.ok) throw new Error(one.error.message);
       expect(one.output).toMatchObject({ command: "model.apply", op, summary });
-      expect(JSON.stringify(one.output).length, op).toBeLessThan(CEILING);
+      expect(JSON.stringify(one.output).length, op).toBeLessThan(OP_CEILING);
     }
   });
 
@@ -155,8 +163,68 @@ describe("command registry", () => {
       { kind: "cli" },
     );
     expect(JSON.stringify(add.ok && add.output)).toContain(
-      'catalog.list {\\"kind\\":\\"<kind>\\"}',
+      'catalog.list {\\"name\\":\\"model.apply\\",\\"op\\":\\"add_object\\"}',
     );
+  });
+
+  it("lists the kinds an op takes, one line each, and gives one kind with name and op", async () => {
+    const s = createSession();
+    const r = await s.dispatch(
+      "catalog.list",
+      { name: "model.apply", op: "add_object" },
+      { kind: "cli" },
+    );
+    if (!r.ok) throw new Error(r.error.message);
+    const { kinds, inputSchema } = r.output as {
+      kinds: { kind: string; label: string; summary: string }[];
+      inputSchema: unknown;
+    };
+    expect(kinds.map((k) => k.kind)).toEqual([...OBJECT_KINDS]);
+    for (const line of kinds) {
+      expect(line.summary.length, line.kind).toBeGreaterThan(20);
+      expect(JSON.stringify(line).length, line.kind).toBeLessThan(KIND_LINE);
+    }
+    // No kind reaches the op's schema, not even by name.
+    for (const kind of OBJECT_KINDS)
+      expect(JSON.stringify(inputSchema), kind).not.toContain(`"${kind}"`);
+    const tank = await s.dispatch(
+      "catalog.list",
+      { name: "model.apply", op: "add_object", kind: "Tank" },
+      { kind: "cli" },
+    );
+    expect(tank.ok && tank.output).toMatchObject({ command: "model.apply", kind: "tank" });
+    const noObject = await s.dispatch(
+      "catalog.list",
+      { name: "model.apply", op: "connect", kind: "tank" },
+      { kind: "cli" },
+    );
+    expect(noObject.ok).toBe(false);
+  });
+
+  it("keeps an op that takes objects byte for byte the same when a kind family is added", () => {
+    // A new family: ten kinds with fields of their own, in a union cut like ModelObject.
+    const family = Array.from({ length: 10 }, (_, i) =>
+      z.object({ kind: z.literal(`fake${i}`), size: z.number().max(i), tag: z.string() }).strict(),
+    );
+    const grown = cutToKinds(z.discriminatedUnion("kind", [...ModelObject.options, ...family]));
+    const op = (object: z.ZodType) =>
+      z.discriminatedUnion("op", [z.object({ op: z.literal("add"), object }).strict()]);
+    const command = (object: z.ZodType) =>
+      defineCommand({
+        name: "fake.apply",
+        title: "Fake",
+        use: "Use in tests.",
+        description: "Fake edits.",
+        scope: "read",
+        ui: { label: "Fake", icon: "edit" },
+        input: { ops: opList(op(object), { add: "Adds an object." }) },
+        output: z.object({}),
+        examples: [],
+        handler: () => ({}),
+      });
+    const before = opSchema(command(ModelObject), "add");
+    const after = opSchema(command(grown), "add");
+    expect(JSON.stringify(after?.inputSchema)).toBe(JSON.stringify(before?.inputSchema));
   });
 
   it("refuses an op the command does not have, naming the ones it does", async () => {

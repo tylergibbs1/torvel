@@ -21,7 +21,7 @@ export const catalogList = defineCommand({
   title: "Command catalog",
   use: "Use to discover commands, or with name to read one command's full input and output schema.",
   description:
-    "Every command with its scope, effects and whether it can run right now. responseFormat \"detailed\" adds JSON Schemas for input and output, examples and GUI metadata (about 300 kB for all commands, so prefer name). With name, the full entry for that command, with model objects and edits cut to their names: a command that takes a list of edits (model.apply, model.diff) lists its ops one line each, name with op gives one op's fields, and kind gives one model object kind's fields.",
+    "Every command with its scope, effects and whether it can run right now. responseFormat \"detailed\" adds JSON Schemas for input and output, examples and GUI metadata (about 300 kB for all commands, so prefer name). With name, the full entry for that command, with model objects and edits cut short: a command that takes a list of edits (model.apply, model.diff) lists its ops one line each; name with op gives one op's fields and, for an op that takes an object (add_object), every object kind one line each; adding kind gives that kind's fields. kind alone works too.",
   scope: "read",
   ui: { label: "Command Catalog", icon: "book" },
   input: {
@@ -33,7 +33,9 @@ export const catalogList = defineCommand({
     kind: z
       .string()
       .optional()
-      .describe('One model object kind, e.g. "fleet" or "Service", with its fields.'),
+      .describe(
+        'One model object kind, e.g. "fleet" or "Service", with its fields; alone or with name and op.',
+      ),
     responseFormat: ResponseFormat,
   },
   output: z.union([
@@ -45,19 +47,33 @@ export const catalogList = defineCommand({
         op: z.string(),
         summary: z.string(),
         inputSchema: z.record(z.string(), z.unknown()),
+        kinds: z
+          .array(z.object({ kind: z.string(), label: z.string(), summary: z.string() }).strict())
+          .optional(),
       })
       .strict(),
-    z.object({ kind: z.string(), inputSchema: z.record(z.string(), z.unknown()) }).strict(),
+    z
+      .object({
+        command: z.string().optional(),
+        op: z.string().optional(),
+        kind: z.string(),
+        inputSchema: z.record(z.string(), z.unknown()),
+      })
+      .strict(),
   ]),
   examples: [
     { title: "All commands, concise", input: { responseFormat: "concise" } },
     { title: "One command with schemas", input: { name: "model.apply" } },
     { title: "One edit op's fields", input: { name: "model.apply", op: "add_object" } },
     { title: "One object kind's fields", input: { kind: "fleet" } },
+    {
+      title: "The kinds an op takes, then one",
+      input: { name: "model.apply", op: "add_object", kind: "tank" },
+    },
   ],
   agentDefaults: { responseFormat: "concise" },
   handler: (input, { session }) => {
-    if (input.kind !== undefined) {
+    if (input.kind !== undefined && input.op === undefined) {
       const one = kindSchema(input.kind);
       if (one === null) throw new TorvelError("invalid_input", unknownKindMessage(input.kind));
       return one;
@@ -89,7 +105,16 @@ export const catalogList = defineCommand({
             : `${command.name} has no op "${input.op}"; its ops: ${ops.join(", ")}.`,
         );
       }
-      return { command: command.name, op: input.op, ...one };
+      if (input.kind === undefined) return { command: command.name, op: input.op, ...one };
+      if (one.kinds === undefined) {
+        throw new TorvelError(
+          "invalid_input",
+          `${command.name} op "${input.op}" takes no model object, so it has no kinds.`,
+        );
+      }
+      const kind = kindSchema(input.kind);
+      if (kind === null) throw new TorvelError("invalid_input", unknownKindMessage(input.kind));
+      return { command: command.name, op: input.op, ...kind };
     }
     // One command's entry writes shared schemas once and names its ops; the whole catalog,
     // which MCP builds its tool definitions from, keeps them inline.

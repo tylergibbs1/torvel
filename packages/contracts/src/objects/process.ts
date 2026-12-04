@@ -384,6 +384,7 @@ export const PROCESS_FAMILY = objectFamily({
   labels: {
     source: {
       label: "Source",
+      summary: "Creates entities of one type, one per sampled interarrival time.",
       aliases: ["source"],
       basis: {
         kind: "precedent",
@@ -392,6 +393,7 @@ export const PROCESS_FAMILY = objectFamily({
     },
     sink: {
       label: "Sink",
+      summary: "Removes entities from the model and counts them as completed.",
       aliases: ["sink", "exit"],
       basis: {
         kind: "precedent",
@@ -400,6 +402,8 @@ export const PROCESS_FAMILY = objectFamily({
     },
     queue: {
       label: "Queue",
+      summary:
+        "A buffer that holds entities until the next object takes them; blocks or drops when full.",
       aliases: ["queue", "buffer"],
       basis: {
         kind: "precedent",
@@ -408,11 +412,14 @@ export const PROCESS_FAMILY = objectFamily({
     },
     delay: {
       label: "Delay",
+      summary: "Holds each entity for a time, with any number at once.",
       aliases: ["delay"],
       basis: { kind: "precedent", source: "SIMAN DELAY; JaamSim EntityDelay; SimPy timeout" },
     },
     processor: {
       label: "Service",
+      summary:
+        "Works on entities in its slots for a sampled time, with failures, setups and shifts.",
       aliases: ["service", "processor"],
       basis: {
         kind: "precedent",
@@ -421,16 +428,20 @@ export const PROCESS_FAMILY = objectFamily({
     },
     router: {
       label: "Select Output",
+      summary:
+        "Sends each entity to one of its outputs by probability, attribute, condition or rule.",
       aliases: ["selectoutput", "select output", "router"],
       basis: FAMILIAR_NAME,
     },
     gate: {
       label: "Gate",
+      summary: "Lets entities through only while open, by a schedule or a takt.",
       aliases: ["gate", "hold", "takt"],
       basis: { kind: "precedent", source: "GPSS (1961) GATE, JaamSim EntityGate" },
     },
     batch: {
       label: "Batch",
+      summary: "Collects a number of entities into one batch entity.",
       aliases: ["batch"],
       basis: {
         kind: "precedent",
@@ -439,21 +450,25 @@ export const PROCESS_FAMILY = objectFamily({
     },
     split: {
       label: "Split",
+      summary: "Replaces each entity with a number of new entities of another type.",
       aliases: ["split", "copies"],
       basis: { kind: "precedent", source: "GPSS SPLIT, SIMAN SPLIT" },
     },
     match: {
       label: "Match",
+      summary: "Pairs an entity of one type with one of another by an equal key; both then leave.",
       aliases: ["match", "pair"],
       basis: { kind: "precedent", source: "GPSS (1961) MATCH, SIMAN MATCH" },
     },
     assemble: {
       label: "Assemble",
+      summary: "Combines parts from several inputs, by a bill of materials, into one new entity.",
       aliases: ["assemble", "assembly", "combine", "bom"],
       basis: { kind: "precedent", source: "GPSS (1961) ASSEMBLE; bill of materials (APICS)" },
     },
     unbatch: {
       label: "Unbatch",
+      summary: "Replaces a batched or assembled entity with the members it was made from.",
       aliases: ["unbatch", "separate", "disassemble"],
       basis: {
         kind: "precedent",
@@ -462,16 +477,19 @@ export const PROCESS_FAMILY = objectFamily({
     },
     assign: {
       label: "Assign",
+      summary: "Sets attributes of each entity that passes.",
       aliases: ["assign", "set attribute", "set"],
       basis: { kind: "precedent", source: "SIMAN ASSIGN, GPSS (1961) ASSIGN, JaamSim Assign" },
     },
     measureStart: {
       label: "Measure start",
+      summary: "Marks the start of a stretch whose time is measured at a Measure end.",
       aliases: ["measure start", "time start", "timer start", "mark"],
       basis: { kind: "precedent", source: "GPSS (1961) MARK, SIMAN MARK and TALLY interval" },
     },
     measureEnd: {
       label: "Measure end",
+      summary: "Records the time since an entity passed its Measure start.",
       aliases: ["measure end", "time end", "timer end", "tally"],
       basis: {
         kind: "precedent",
