@@ -1168,6 +1168,94 @@ export const TASKS: readonly Task[] = [
       return verdict(reasons);
     },
   },
+  {
+    id: "rack-before-conveyor",
+    policy: FULL,
+    prompt: () =>
+      "In the open production line, store cut parts in a rack before they go on 'Conveyor to assembly': one aisle of ten 1.5 m bays and four 1.5 m levels, a 3 m aisle and 1 m deep shelves, one stacker crane at 2 m/s along the aisle and 0.5 m/s up that moves both ways at once, putting each part in the nearest free slot and sending out the one stored longest. Make sure the model still validates.",
+    setup: async ({ session }) => {
+      await gui(session, "sample.open", { name: "production-line" });
+    },
+    solve: async (call) => {
+      const info = await call("project_info");
+      const m = (value: number) => ({ value, unit: "m" });
+      await call("model_apply", {
+        expectedRevision: info.revision,
+        ops: [
+          {
+            op: "add_object",
+            object: {
+              id: "rack",
+              kind: "Rack",
+              name: "Rack",
+              structure: {
+                kind: "rack",
+                aisles: 1,
+                bays: 10,
+                levels: 4,
+                bayWidth: m(1.5),
+                levelHeight: m(1.5),
+                aisleWidth: m(3),
+                faceDepth: m(1),
+              },
+              handling: {
+                horizontal: { value: 2, unit: "m/s" },
+                vertical: { value: 0.5, unit: "m/s" },
+                motion: "simultaneous",
+              },
+              putAway: { kind: "nearest" },
+              pick: { kind: "fifo" },
+            },
+          },
+          { op: "disconnect", from: "proc_cutting", to: "conv_to_assembly" },
+          { op: "connect", from: "proc_cutting", to: "rack" },
+          { op: "connect", from: "rack", to: "conv_to_assembly" },
+        ],
+      });
+      const v = await call("model_validate");
+      return `Added a 1-aisle, 10-bay, 4-level rack between Cutting and the conveyor; validation ok: ${v.ok}.`;
+    },
+    verify: async ({ session }) => {
+      const reasons: string[] = [];
+      const rack = objects(session).find((o) => o.kind === "rack");
+      check(reasons, rack !== undefined, "no rack in the model");
+      if (rack?.kind === "rack") {
+        const s = rack.structure;
+        check(
+          reasons,
+          s.kind === "rack" && s.aisles === 1 && s.bays === 10 && s.levels === 4,
+          "the rack is not one aisle of 10 bays and 4 levels",
+        );
+        check(
+          reasons,
+          s.kind === "rack" && s.bayWidth.value === 1.5 && s.levelHeight.value === 1.5,
+          "bays and levels are not 1.5 m",
+        );
+        const h = rack.handling;
+        check(
+          reasons,
+          h.units === 1 && h.horizontal.value === 2 && h.vertical.value === 0.5,
+          "the stacker crane is not one unit at 2 and 0.5 m/s",
+        );
+        check(reasons, h.motion === "simultaneous", "the crane does not move both ways at once");
+        check(
+          reasons,
+          rack.putAway.kind === "nearest" && rack.pick.kind === "fifo",
+          "put-away is not nearest free or retrieval not first stored",
+        );
+        const conns = session.requireDoc().files.project.model.connections;
+        const has = (from: string, to: string) => conns.some((c) => c.from === from && c.to === to);
+        check(
+          reasons,
+          has("proc_cutting", rack.id) && has(rack.id, "conv_to_assembly"),
+          "the rack is not between Cutting and the conveyor",
+        );
+      }
+      const v = await gui(session, "model.validate");
+      check(reasons, v.ok === true, "model does not validate");
+      return verdict(reasons);
+    },
+  },
 ];
 
 /** The free vehicle with the shortest empty drive to the pickup; the first one when none is free. */
