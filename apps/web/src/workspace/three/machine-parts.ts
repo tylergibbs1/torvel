@@ -93,6 +93,14 @@ const PARTS: KindTable<Block, Part[], [w: number, d: number]> = {
   measureStart: (_b, w, d) => handover(w, d),
   measureEnd: (_b, w, d) => handover(w, d),
   transportLink: generic,
+  // A belt is drawn by its layout belt; without one, a short belt on legs.
+  conveyor: (_b, w, d) => rollerTable(w, d),
+  transfer: (block, w) => [
+    box("machineShade", [0, 0.35, 0], [w * 0.8, 0.7, w * 0.8]),
+    block.device === "turntable"
+      ? cyl("machine", [0, 0.78, 0], [w * 0.9, 0.12, w * 0.9])
+      : box("machine", [0, 0.78, 0], [w * 0.9, 0.12, w * 0.9]),
+  ],
 };
 
 export function machineParts(block: Block, w: number, d: number): Part[] {
@@ -240,6 +248,8 @@ const HEIGHT: Readonly<Record<Block["kind"], number>> = {
   batch: 0.8,
   split: 0.8,
   transportLink: 0.8,
+  conveyor: 0.8,
+  transfer: 0.84,
   seize: 0.05,
   release: 0.05,
   gate: 1,

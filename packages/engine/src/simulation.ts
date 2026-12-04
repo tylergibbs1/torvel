@@ -51,7 +51,6 @@ import { PoolRuntime } from "./nodes/pool.ts";
 import { GateNode } from "./nodes/process/gate.ts";
 import { ProcessorNode } from "./nodes/process/processor.ts";
 import { QueueNode } from "./nodes/process/queue.ts";
-import { RouterNode } from "./nodes/process/router.ts";
 import { SourceNode } from "./nodes/process/source.ts";
 import type { Resident } from "./nodes/resident.ts";
 import { ResourceArbiter } from "./nodes/resource-arbiter.ts";
@@ -312,8 +311,8 @@ class SimulationImpl
     };
     this.model.nodes.forEach((spec, i) => {
       const node = resolve(i);
-      if (node instanceof RouterNode) node.connectTargets(resolve);
-      else if ("next" in spec) node.connect(resolve(spec.next));
+      node.connectTargets(resolve);
+      if ("next" in spec) node.connect(resolve(spec.next));
       if (spec.kind === "queue" && spec.timeout?.divert != null && node instanceof QueueNode) {
         node.connectDivert(resolve(spec.timeout.divert));
       }

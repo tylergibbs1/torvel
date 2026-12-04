@@ -12,6 +12,7 @@ import {
 } from "@torvel/contracts";
 import type { EngineEntityType, EngineModel, EngineMovement, FieldExpr } from "@torvel/engine";
 import { type CompileContext, must } from "./compile/context.ts";
+import { resolveBeltLengths } from "./compile/conveyor.ts";
 import { compileNode } from "./compile/index.ts";
 import { checkExpression, modelScope } from "./expr/check.ts";
 import { type Lowering, lowerExpression, lowerTiming } from "./expr/lower.ts";
@@ -54,12 +55,14 @@ export function compile(
   if (!applied.ok) return { ok: false, issues: applied.issues };
   const issues = validateModel(applied.model, options.layout);
   if (issues.some((i) => i.severity === "error")) return { ok: false, issues };
-  const travels = resolveTravels(applied.model, options.layout, flowGraph(applied.model));
-  const walks = walkDistances(applied.model, options.layout).byPool;
-  const resolved = resolvePaths(applied.model, travels);
+  // Drawn belt lengths become metres here, so the engine and the hash see the resolved value.
+  const belted = resolveBeltLengths(applied.model, options.layout);
+  const travels = resolveTravels(belted, options.layout, flowGraph(belted));
+  const walks = walkDistances(belted, options.layout).byPool;
+  const resolved = resolvePaths(belted, travels);
   return {
     ok: true,
-    engineModel: toEngineModel(applied.model, travels, walks),
+    engineModel: toEngineModel(belted, travels, walks),
     model: applied.model,
     // Walking distances come from the layout, so moving the floor plan changes the hash.
     modelHash:

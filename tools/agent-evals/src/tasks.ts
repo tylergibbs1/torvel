@@ -1011,6 +1011,74 @@ export const TASKS: readonly Task[] = [
       return verdict(reasons);
     },
   },
+  {
+    id: "move-to-belt",
+    policy: FULL,
+    prompt: () =>
+      "In the open production line, replace 'Conveyor to assembly' with a real accumulating conveyor belt of the same length and speed, for 0.4 m parts with 0.1 m between them. Keep it between Cutting and the buffer, and make sure the model still validates.",
+    setup: async ({ session }) => {
+      await gui(session, "sample.open", { name: "production-line" });
+    },
+    solve: async (call) => {
+      const info = await call("project_info");
+      await call("model_apply", {
+        expectedRevision: info.revision,
+        ops: [
+          { op: "remove_object", id: "conv_to_assembly" },
+          {
+            op: "add_object",
+            object: {
+              id: "belt_to_assembly",
+              kind: "Conveyor",
+              name: "Belt to assembly",
+              length: { value: 3, unit: "m" },
+              speed: { value: 0.1, unit: "m/s" },
+              itemLength: { value: 0.4, unit: "m" },
+              gap: { value: 0.1, unit: "m" },
+            },
+          },
+          { op: "connect", from: "proc_cutting", to: "belt_to_assembly" },
+          { op: "connect", from: "belt_to_assembly", to: "q_buffer" },
+        ],
+      });
+      const v = await call("model_validate");
+      return `Replaced with a 3 m belt at 0.1 m/s; validation ok: ${v.ok}.`;
+    },
+    verify: async ({ session }) => {
+      const reasons: string[] = [];
+      const all = objects(session);
+      const belt = all.find((o) => o.kind === "conveyor");
+      check(reasons, belt !== undefined, "no conveyor in the model");
+      check(
+        reasons,
+        !all.some((o) => o.id === "conv_to_assembly"),
+        "the Move To is still in the model",
+      );
+      if (belt?.kind === "conveyor") {
+        check(
+          reasons,
+          belt.length !== "drawn" && belt.length.value === 3 && belt.speed.value === 0.1,
+          "the belt is not 3 m at 0.1 m/s",
+        );
+        check(reasons, belt.belt.kind === "accumulating", "the belt does not accumulate");
+        check(
+          reasons,
+          belt.itemLength.value === 0.4 && belt.gap.value === 0.1,
+          "the belt's items are not 0.4 m with 0.1 m gaps",
+        );
+        const conns = session.requireDoc().files.project.model.connections;
+        const has = (from: string, to: string) => conns.some((c) => c.from === from && c.to === to);
+        check(
+          reasons,
+          has("proc_cutting", belt.id) && has(belt.id, "q_buffer"),
+          "the belt is not between Cutting and the buffer",
+        );
+      }
+      const v = await gui(session, "model.validate");
+      check(reasons, v.ok === true, "model does not validate");
+      return verdict(reasons);
+    },
+  },
 ];
 
 export function taskDir(): string {

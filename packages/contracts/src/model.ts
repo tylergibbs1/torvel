@@ -18,6 +18,7 @@ export {
   PriorityRule,
   ResourceRequirement,
 } from "./objects/common.ts";
+export { ConveyorGap, DivertRule, MergeRule } from "./objects/conveyor.ts";
 export { TableArrivals } from "./objects/data.ts";
 export {
   type ArrivalObject,

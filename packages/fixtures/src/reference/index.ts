@@ -20,6 +20,7 @@ import {
   taktGate,
   unbatchPassesSingles,
 } from "./combining.ts";
+import { CONVEYOR_FIXTURES } from "./conveyors.ts";
 import {
   availabilityBusyLight,
   availabilityCalendarLight,
@@ -158,6 +159,7 @@ export const REFERENCE_FIXTURES: readonly ReferenceFixture[] = [
   networkTieBreak,
   liftToMezzanine,
   moveAlongNetwork,
+  ...CONVEYOR_FIXTURES,
   ...lineSweep,
   ...mmckSweep,
 ];

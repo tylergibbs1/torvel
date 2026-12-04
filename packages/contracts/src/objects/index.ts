@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ObjectMetric } from "../metric-info.ts";
 import type { ObjectKindLabel } from "./common.ts";
+import { CONVEYOR_FAMILY } from "./conveyor.ts";
 import { DATA_FAMILY } from "./data.ts";
 import { PROCESS_FAMILY } from "./process.ts";
 import { RESOURCES_FAMILY } from "./resources.ts";
@@ -16,6 +17,7 @@ const OBJECT_FAMILIES = {
   process: PROCESS_FAMILY,
   resources: RESOURCES_FAMILY,
   space: SPACE_FAMILY,
+  conveyor: CONVEYOR_FAMILY,
   data: DATA_FAMILY,
 } as const;
 export type ObjectFamilyName = keyof typeof OBJECT_FAMILIES;

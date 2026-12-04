@@ -155,3 +155,98 @@ it("a network run on two levels reproduces its golden", () => {
     "1b5fb22d018cd81a8b7b6159c7700029a6d84a8a991befc23472f07c15ddb2ac",
   );
 });
+
+// Wave 7: a conveyor network with random arrivals, a drawn curved belt, a station timed by an
+// expression, a merge, and a turntable diverting by a drawn weight. Belt positions are integer
+// ticks and a drawn length needs only multiplication by pi, so the hash is the same anywhere.
+const CONVEYORS: ProjectInput = {
+  schemaVersion: 1,
+  name: "conveyor network",
+  model: {
+    entityTypes: [{ id: "case", name: "Case", attributes: { w: { type: "number", default: 0 } } }],
+    objects: [
+      ...(["a", "b"] as const).map((s, i) => ({
+        kind: "source" as const,
+        id: `src_${s}`,
+        name: `Source ${s}`,
+        entityType: "case",
+        interarrival: exponential(4 + i),
+        assign: [{ attribute: "w", value: { kind: "expression" as const, expr: "uniform(1, 3)" } }],
+      })),
+      {
+        kind: "conveyor",
+        id: "feed_a",
+        name: "Feed A",
+        length: "drawn",
+        speed: { value: 0.5, unit: "m/s" },
+      },
+      {
+        kind: "conveyor",
+        id: "feed_b",
+        name: "Feed B",
+        length: { value: 6, unit: "m" },
+        speed: { value: 0.4, unit: "m/s" },
+        belt: {
+          kind: "nonAccumulating",
+          stations: [
+            {
+              position: { value: 3, unit: "m" },
+              time: { kind: "expression", expr: "uniform(1, 2) * 1 s", unit: "s" },
+            },
+          ],
+        },
+      },
+      {
+        kind: "conveyor",
+        id: "main",
+        name: "Main",
+        length: { value: 12, unit: "m" },
+        speed: { value: 0.6, unit: "m/s" },
+        gap: { value: 0.3, unit: "m" },
+      },
+      {
+        kind: "transfer",
+        id: "turn",
+        name: "Turntable",
+        device: "turntable",
+        passTime: { value: 1.2, unit: "s" },
+        turnTime: { value: 2.5, unit: "s" },
+        straight: [{ from: "main", to: "heavy" }],
+        divert: { kind: "condition", cases: [{ when: "w > 2", to: "heavy" }], default: "light" },
+      },
+      { kind: "sink", id: "heavy", name: "Heavy" },
+      { kind: "sink", id: "light", name: "Light" },
+    ],
+    connections: [
+      { id: "c1", from: "src_a", to: "feed_a" },
+      { id: "c2", from: "src_b", to: "feed_b" },
+      { id: "c3", from: "feed_a", to: "main" },
+      { id: "c4", from: "feed_b", to: "main" },
+      { id: "c5", from: "main", to: "turn" },
+      { id: "c6", from: "turn", to: "heavy" },
+      { id: "c7", from: "turn", to: "light" },
+    ],
+  },
+  runSettings: { horizon: { value: 8, unit: "h" } },
+};
+
+it("a conveyor network reproduces its golden", () => {
+  const layout = Layout.parse({
+    schemaVersion: 2,
+    units: "m",
+    belts: [
+      {
+        id: "feed_a",
+        start: { x: 0, y: 0 },
+        pieces: [
+          { kind: "straight", length: 3 },
+          { kind: "curve", radius: 1.5, angle: 90 },
+          { kind: "straight", length: 2 },
+        ],
+      },
+    ],
+  });
+  expect(goldenHash(Project.parse(CONVEYORS), layout)).toBe(
+    "66d4f75582f593211535170af524cba5a10e811c341034fd5761b5fa1c959e9f",
+  );
+});

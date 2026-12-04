@@ -914,3 +914,96 @@ By hand: each way is 10 + 8 + 6 = 24 s. Per part the operator is in use 24 + 120
   ]
 }
 ```
+
+## A belt that feeds a right-angle transfer
+
+A `conveyor` is a belt: `length` (or `"drawn"` to take it from the belt drawn in the layout), `speed`, and the `itemLength` and `gap` that set how close items ride. It accumulates by default: a stopped item holds only the items that reach it, one item length plus gap apart. `belt: {"kind": "nonAccumulating"}` keeps every item's spacing, so a blocked front stops the whole belt. `belt.stations` stop an item at a `position` for a `time` (on an accumulating belt `stop: "belt"` halts everything behind instead). A belt or a `transfer` with several inputs merges them by `merge` (`firstCome`, or `priority` with an `order`); with several outputs it needs a `divert` (`roundRobin`, `condition` on the item, or `destination` read from a text attribute). A `transfer` holds one item: `passTime` for an input and output pair listed in `straight`, `turnTime` otherwise; a `turntable` also turns back empty.
+
+Belts are drawn with `model_apply` op `set_markup` kind `belt`: a `start`, a `heading` in degrees and `pieces`, straights by `length` and curves by `radius` and `angle`. The drawn length is the straights plus radius × angle in radians, so redrawing a belt changes its length and the model hash.
+
+Here a 3 m straight and a quarter turn of radius 1 m (4.571 m) run at 0.5 m/s into a right-angle transfer that turns each case in 4 s, with a case offered every second.
+
+By hand: the belt fills and the transfer sets the pace, one case every 4 s. The first leaves at 9.142 + 4 = 13.142 s and one more every 4 s after, so 750 leave in the 50 min after the warm-up: 900 an hour, 3600 / 4, however long the belt. The belt holds floor(4.571 / 0.6) + 1 = 8 cases (item 0.5 m plus gap 0.1 m), and stays full.
+
+```json
+{
+  "example": "belt-into-transfer",
+  "calls": [
+    { "tool": "project_new", "arguments": { "name": "Case line" } },
+    {
+      "tool": "model_apply",
+      "arguments": {
+        "expectedRevision": "$revision",
+        "ops": [
+          {
+            "op": "set_markup",
+            "item": {
+              "kind": "belt",
+              "belt": {
+                "id": "infeed",
+                "start": { "x": 0, "y": 0 },
+                "pieces": [
+                  { "kind": "straight", "length": 3 },
+                  { "kind": "curve", "radius": 1, "angle": 90 }
+                ]
+              }
+            }
+          },
+          { "op": "add_entity_type", "entityType": { "id": "case", "name": "Case" } },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "src",
+              "kind": "Source",
+              "name": "Cases",
+              "entityType": "case",
+              "interarrival": { "kind": "constant", "value": 1, "unit": "s" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "infeed",
+              "kind": "Conveyor",
+              "name": "Infeed",
+              "length": "drawn",
+              "speed": { "value": 0.5, "unit": "m/s" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "turn",
+              "kind": "Transfer",
+              "name": "Right angle",
+              "device": "rightAngle",
+              "passTime": { "value": 1, "unit": "s" },
+              "turnTime": { "value": 4, "unit": "s" }
+            }
+          },
+          { "op": "add_object", "object": { "id": "out", "kind": "Sink", "name": "Dispatch" } },
+          { "op": "connect", "from": "src", "to": "infeed" },
+          { "op": "connect", "from": "infeed", "to": "turn" },
+          { "op": "connect", "from": "turn", "to": "out" }
+        ]
+      }
+    },
+    {
+      "tool": "simulation_start",
+      "arguments": {
+        "wait": true,
+        "replications": 1,
+        "seed": 1,
+        "horizon": { "value": 1, "unit": "h" },
+        "warmup": { "value": 10, "unit": "min" }
+      }
+    },
+    { "tool": "results_get", "arguments": { "runId": "$runId" } }
+  ],
+  "check": [
+    { "path": "system.throughputPerHour.mean", "min": 899, "max": 901 },
+    { "path": "objects.id=turn.metrics.timeInObjectMean.mean", "equals": 4 },
+    { "path": "objects.id=infeed.metrics.occupancyMean.mean", "min": 7.5, "max": 8 }
+  ]
+}
+```

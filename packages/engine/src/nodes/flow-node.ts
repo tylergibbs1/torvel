@@ -78,6 +78,14 @@ export abstract class FlowNode implements Dispatchable, Observed, Resident {
     return this.line(e).isTurn(from);
   }
 
+  /** When the first offer waiting in `line` was first refused; null when that line is empty. */
+  protected lineHeadSince(line: number): number | null {
+    return this.lines[line]?.headSince() ?? null;
+  }
+
+  /** Wire the nodes an object with several outputs chooses among (routers, diverts). */
+  connectTargets(_resolve: (nodeIndex: number) => FlowNode): void {}
+
   /** Wire the single downstream node (not used by sinks and routers). */
   connect(next: FlowNode): void {
     this.nextNode = next;

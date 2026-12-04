@@ -68,5 +68,7 @@ const ExpressionTime = z
 export type ExpressionTime = z.infer<typeof ExpressionTime>;
 
 /** A time field that takes a distribution or an expression. */
-export const Timing = z.discriminatedUnion("kind", [...Distribution.options, ExpressionTime]);
+export const Timing = z
+  .discriminatedUnion("kind", [...Distribution.options, ExpressionTime])
+  .meta({ id: "Timing" });
 export type Timing = z.infer<typeof Timing>;

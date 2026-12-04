@@ -33,6 +33,11 @@ export class WaitList {
     return head === undefined || head.from === from;
   }
 
+  /** When the first in line was first refused (its block time); null when nobody waits. */
+  headSince(): number | null {
+    return this.offers[0]?.since ?? null;
+  }
+
   /** Records that `from`'s offer of `e` was refused now. */
   add(from: Dispatchable, e: Entity): void {
     e.blockedSince ??= this.ctx.now;

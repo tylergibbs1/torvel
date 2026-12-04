@@ -1,4 +1,4 @@
-import { Batch, GateTakt, Processor, ResourcePool, Split } from "@torvel/contracts";
+import { Batch, ConveyorGap, GateTakt, Processor, ResourcePool, Split } from "@torvel/contracts";
 import type { ReactNode } from "react";
 import type { Distribution } from "../../data/distribution.ts";
 import type {
@@ -53,6 +53,8 @@ const PREEMPTION = [
 const ARRIVAL_RATE: NumberRange = { integer: false, min: 0.01, max: null };
 const PROBABILITY: NumberRange = { integer: false, min: 0, max: 1 };
 const SPEED: NumberRange = { integer: false, min: 0.01, max: null };
+const METRES: NumberRange = { integer: false, min: 0.01, max: null };
+const GAP = contractRange(ConveyorGap.shape.value);
 
 /**
  * Properties forms, declared per block kind. Each field reads its value from the model
@@ -234,6 +236,8 @@ const batch = fieldsFor<"batch">();
 const split = fieldsFor<"split">();
 const transport = fieldsFor<"transportLink">();
 const storage = fieldsFor<"storage">();
+const conveyor = fieldsFor<"conveyor">();
+const transfer = fieldsFor<"transfer">();
 const tableSource = fieldsFor<"tableSource">();
 const sink = fieldsFor<"sink">();
 const seize = fieldsFor<"seize">();
@@ -817,6 +821,102 @@ export const FORMS: FormRegistry = {
           ]),
           fromModel: (b) => b.arrivals.kind,
           readOnly: (b) => t("form.tableSource.readOnly", { table: b.arrivals.table }),
+        }),
+      ],
+    },
+  ],
+  conveyor: [
+    {
+      id: "belt",
+      disclosure: "essential",
+      title: () => t("props.belt"),
+      fields: [
+        conveyor({
+          id: "accumulating",
+          label: () => t("props.beltKind"),
+          control: choice(
+            [
+              { value: "accumulating", label: () => t("props.beltAccumulating") },
+              { value: "fixed", label: () => t("props.beltFixed") },
+            ],
+            "segmented",
+          ),
+          hint: () => t("props.beltAgentHint"),
+          fromModel: (b) => (b.accumulating ? "accumulating" : "fixed"),
+          toCommand: (kind) => ({ accumulating: kind === "accumulating" }),
+        }),
+        conveyor({
+          id: "length",
+          label: () => t("props.length"),
+          visible: (b) => b.length !== "drawn",
+          control: number(METRES, { step: 0.5, unit: "unit.m" }),
+          fromModel: (b) => (b.length === "drawn" ? 0 : b.length),
+          toCommand: (length) => ({ length }),
+        }),
+        conveyor({
+          id: "length.drawn",
+          label: () => t("props.length"),
+          visible: (b) => b.length === "drawn",
+          control: choice([{ value: "drawn", label: () => t("props.lengthDrawn") }]),
+          fromModel: () => "drawn" as const,
+          readOnly: () => t("props.lengthDrawnHint"),
+        }),
+        conveyor({
+          id: "speed",
+          label: () => t("props.speed"),
+          control: number(SPEED, { step: 0.1, unit: "unit.mps" }),
+          fromModel: (b) => b.speed,
+          toCommand: (speed) => ({ speed }),
+        }),
+        conveyor({
+          id: "itemLength",
+          label: () => t("props.itemLength"),
+          control: number(METRES, { step: 0.1, unit: "unit.m" }),
+          fromModel: (b) => b.itemLength,
+          toCommand: (itemLength) => ({ itemLength }),
+        }),
+        conveyor({
+          id: "gap",
+          label: () => t("props.gap"),
+          control: number(GAP, { step: 0.1, unit: "unit.m" }),
+          fromModel: (b) => b.gap,
+          toCommand: (gap) => ({ gap }),
+        }),
+      ],
+    },
+  ],
+  transfer: [
+    {
+      id: "movement",
+      disclosure: "essential",
+      title: () => t("props.movement"),
+      fields: [
+        transfer({
+          id: "device",
+          label: () => t("props.device"),
+          control: choice(
+            [
+              { value: "rightAngle", label: () => t("props.rightAngle") },
+              { value: "turntable", label: () => t("props.turntable") },
+            ],
+            "segmented",
+          ),
+          fromModel: (b) => b.device,
+          toCommand: (device) => ({ device }),
+        }),
+        transfer({
+          id: "passTime",
+          label: () => t("props.passTime"),
+          control: duration(),
+          fromModel: (b) => b.passTime,
+          toCommand: (passTime) => ({ passTime }),
+        }),
+        transfer({
+          id: "turnTime",
+          label: () => t("props.turnTime"),
+          control: duration(),
+          fromModel: (b) => b.turnTime,
+          toCommand: (turnTime) => ({ turnTime }),
         }),
       ],
     },

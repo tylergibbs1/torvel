@@ -1,4 +1,5 @@
 import type { ActiveStays, MotionIndex } from "@torvel/contracts";
+import { beltPolyline } from "../../../data/belt-geometry.ts";
 import { byKind, type KindTable } from "../../../data/block-kinds.ts";
 import { pathPoints } from "../../../data/geometry.ts";
 import type { Block, Footprint, ModelDocument, XY } from "../../../data/types.ts";
@@ -61,6 +62,10 @@ export function holders(
       if (!path) return fp ? { kind: "grid", fp, top: SURFACE.floor, pitch: GRID_PITCH } : none;
       return route(pathPoints(doc.layout, path), path.speed, path.via.length === 0);
     }
+    if (block.kind === "conveyor") {
+      const drawn = doc.space.belts.find((b) => b.id === blockId);
+      if (drawn) return route(beltPolyline(drawn), block.speed, true);
+    }
     if (!fp) return none;
     return byKind(HOLDER, block, fp, blockId !== id);
   });
@@ -76,6 +81,9 @@ const HOLDER: KindTable<Block, Holder, [fp: Footprint, infeed: boolean]> = {
   processor: (_b, fp, infeed) => ({ kind: "station", fp, top: SURFACE.table, infeed }),
   queue: (_b, fp) => grid(fp, SURFACE.conveyor),
   storage: (_b, fp) => grid(fp, SURFACE.conveyor),
+  // Belts drawn in Layout are routes (above); an undrawn belt holds items on its footprint.
+  conveyor: (_b, fp) => grid(fp, SURFACE.conveyor),
+  transfer: (_b, fp) => grid(fp, SURFACE.conveyor),
   source: (_b, fp) => grid(fp, SURFACE.dock),
   tableSource: (_b, fp) => grid(fp, SURFACE.dock),
   delay: floorGrid,

@@ -262,6 +262,8 @@ const LIVE_METRICS: KindTable<Block, ReactNode> = {
   split: passed,
   transportLink: passed,
   storage: passed,
+  conveyor: passed,
+  transfer: passed,
   seize: (block) => <QueueMetrics id={block.id} />,
   release: passed,
   gate: passed,
@@ -370,6 +372,13 @@ const SUMMARY: KindTable<Block, string> = {
   batch: (block) => t("node.batch", { n: block.size }),
   split: (block) => t("node.split", { count: block.copies }),
   transportLink: (block) => t("node.speed", { n: block.speed }),
+  conveyor: (block) =>
+    t(block.accumulating ? "node.beltAccumulating" : "node.belt", { n: block.speed }),
+  transfer: (block) =>
+    t(block.device === "turntable" ? "node.turntable" : "node.transfer", {
+      dist: block.turnTime.value,
+      unit: block.turnTime.unit,
+    }),
   seize: (block) => t("node.seize", { count: block.resources.reduce((n, r) => n + r.quantity, 0) }),
   release: (block) =>
     block.pools.length === 0

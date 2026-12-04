@@ -1,6 +1,8 @@
 import {
   Batch,
+  ConveyorGap,
   GateTakt,
+  Length,
   numberBounds,
   Processor,
   ResourcePool,
@@ -151,6 +153,10 @@ describe("number fields and the contract", () => {
     "split.copies": Split.shape.count,
     "gate.count": GateTakt.shape.count,
     "transportLink.speed": Speed.shape.value,
+    "conveyor.speed": Speed.shape.value,
+    "conveyor.length": Length.shape.value,
+    "conveyor.itemLength": Length.shape.value,
+    "conveyor.gap": ConveyorGap.shape.value,
     "resourcePool.movement.speed": Speed.shape.value,
   } as const;
 

@@ -88,6 +88,7 @@ export function filesToDocument(files: ServerFiles): ModelDocument {
       walls: files.layout.walls,
       areas: files.layout.areas,
       underlays: files.layout.underlays,
+      belts: files.layout.belts,
     },
     schedules: model.schedules.map(scheduleOf),
     entityTypes: model.entityTypes.map((t) => ({
@@ -263,6 +264,26 @@ const TO_BLOCK: KindTable<C.ModelObject, Block, [base: BaseFields, ctx: BlockCon
     path: o.travel.kind === "path" ? o.travel.path : null,
   }),
   storage: (o, base) => ({ ...base, kind: "storage", capacity: o.capacity }),
+  conveyor: (o, base) => ({
+    ...base,
+    kind: "conveyor",
+    length:
+      o.length === "drawn"
+        ? "drawn"
+        : round12(o.length.value * METRES_PER_LENGTH_UNIT[o.length.unit]),
+    speed: round12(o.speed.value * METRES_PER_SECOND_PER_SPEED_UNIT[o.speed.unit]),
+    accumulating: o.belt.kind === "accumulating",
+    itemLength: round12(o.itemLength.value * METRES_PER_LENGTH_UNIT[o.itemLength.unit]),
+    gap: round12(o.gap.value * METRES_PER_LENGTH_UNIT[o.gap.unit]),
+    divert: o.divert?.kind ?? null,
+  }),
+  transfer: (o, base) => ({
+    ...base,
+    kind: "transfer",
+    device: o.device,
+    passTime: o.passTime,
+    turnTime: o.turnTime,
+  }),
   tableSource: (o, base) => ({ ...base, kind: "tableSource", arrivals: o.arrivals }),
   seize: (o, base) => ({
     ...base,

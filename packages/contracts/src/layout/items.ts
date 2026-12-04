@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Belt } from "./belt.ts";
 import {
   GROUND_LEVEL,
   Level,
@@ -19,10 +20,14 @@ export const MarkupItem = z.discriminatedUnion("kind", [
     .object({ kind: z.literal("underlay"), underlay: Underlay })
     .strict()
     .describe("One underlay per level; it replaces the level's underlay."),
+  z
+    .object({ kind: z.literal("belt"), belt: Belt })
+    .strict()
+    .describe("The belt drawn for the conveyor with the same id."),
 ]);
 export type MarkupItem = z.infer<typeof MarkupItem>;
 export type MarkupKind = MarkupItem["kind"];
-export const MARKUP_KINDS = ["level", "network", "wall", "area", "underlay"] as const;
+export const MARKUP_KINDS = ["level", "network", "wall", "area", "underlay", "belt"] as const;
 
 const FIELD = {
   level: "levels",
@@ -30,6 +35,7 @@ const FIELD = {
   wall: "walls",
   area: "areas",
   underlay: "underlays",
+  belt: "belts",
 } as const satisfies Record<MarkupKind, keyof SpaceMarkup>;
 
 /** The key of an item within its kind: its id, or for an underlay its level ("ground" when absent). */
@@ -50,6 +56,8 @@ function itemValue(item: MarkupItem): unknown {
       return item.area;
     case "underlay":
       return item.underlay;
+    case "belt":
+      return item.belt;
   }
 }
 

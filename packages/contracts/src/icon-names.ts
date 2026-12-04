@@ -117,6 +117,8 @@ export const ICON_NAMES = [
   "block-split",
   "block-transport-link",
   "block-storage",
+  "block-conveyor",
+  "block-transfer",
   "block-seize",
   "block-release",
   "block-gate",

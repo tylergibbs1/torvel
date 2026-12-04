@@ -15,6 +15,8 @@ const BLOCK_ICON: Readonly<Record<BlockKind, IconName>> = {
   split: "block-split",
   transportLink: "block-transport-link",
   storage: "block-storage",
+  conveyor: "block-conveyor",
+  transfer: "block-transfer",
   seize: "block-seize",
   release: "block-release",
   gate: "block-gate",

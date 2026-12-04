@@ -179,7 +179,8 @@ describe("object kind labels", () => {
     expect(resolveObjectKind("unbatch")).toBe("unbatch");
     expect(resolveObjectKind("Hold")).toBe("gate");
     expect(resolveObjectKind("combine")).toBe("assemble");
-    expect(resolveObjectKind("conveyor belt")).toBeNull();
+    expect(resolveObjectKind("conveyor belt")).toBe("conveyor");
+    expect(resolveObjectKind("turntable")).toBe("transfer");
   });
 
   // docs/CLEAN-ROOM.md "Vocabulary": every label names a precedent or a maintainer decision.

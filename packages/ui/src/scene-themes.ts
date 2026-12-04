@@ -69,6 +69,9 @@ export interface SceneTheme {
     readonly aisleEdge: string;
     readonly lift: string;
     readonly slab: string;
+    /** A conveyor belt's running surface and the frame along its sides. */
+    readonly belt: string;
+    readonly beltFrame: string;
     readonly area: Readonly<Record<SpaceAreaRole, string>>;
   };
 }
@@ -141,6 +144,8 @@ export const SCENE_THEMES: Readonly<Record<ThemeName, SceneTheme>> = {
       aisleEdge: "#7a7a83",
       lift: "#8a8f99",
       slab: "#45454d",
+      belt: "#2b2b30",
+      beltFrame: "#8f949c",
       area: { noGo: "#a04a44", speedLimit: "#b08d3c", service: "#4f86b8", parking: "#7d8a96" },
     },
   },
@@ -192,6 +197,8 @@ export const SCENE_THEMES: Readonly<Record<ThemeName, SceneTheme>> = {
       aisleEdge: "#6c6c73",
       lift: "#5f6670",
       slab: "#d8d6d1",
+      belt: "#3a3a40",
+      beltFrame: "#7f858e",
       area: { noGo: "#a8463f", speedLimit: "#9c7a2a", service: "#3b72a6", parking: "#66727e" },
     },
   },
