@@ -341,7 +341,7 @@ export const resultsExport = defineCommand({
   title: "Export results",
   use: "Use when the user wants a file: CSV for spreadsheets, JSON for tools, HTML for a shareable report.",
   description:
-    "Exports a run or experiment as csv (per-replication table), json (manifest + summary + replications) or html (report with inputs, run configuration, uncertainty, limitations and provenance). Returns the content; with path, also writes the file.",
+    "Exports a run or experiment as csv (per-replication table), json (manifest + summary + replications) or html (one self-contained page: key results, the project's dashboards drawn as charts for a run, user statistics, inputs and assumptions, run configuration, uncertainty, limitations and provenance). Returns the content; with path, also writes the file.",
   scope: "export",
   effects: { destructive: true, idempotent: true, openWorld: true },
   ui: { label: "Export", icon: "download", toolbar: { group: "file", order: 4 }, key: "Mod+E" },
