@@ -52,6 +52,8 @@ export interface Waiter {
   readonly entity: Entity | null;
   /** Whether it may take units from preemptible holders of strictly lower rank. */
   readonly preempts: boolean;
+  /** Where it waits: its entity's object, or the station; null for an entity outside. */
+  readonly at: WaitsFor | null;
   /** The units of `sets[index]` are free now: take or reserve them. */
   serve(index: number): void;
 }
@@ -191,6 +193,20 @@ export class ResourceArbiter implements EventOwner {
     else this.queue.splice(at, 0, w);
   }
 
+  /** Where the requests needing units of `pool` wait. */
+  waitingFor(pool: PoolRuntime): WaitsFor[] {
+    const out: WaitsFor[] = [];
+    for (const w of this.queue) {
+      if (w.at !== null && w.sets.some((s) => s.some((n) => n.pool === pool))) out.push(w.at);
+    }
+    return out;
+  }
+
+  /** Grants and preemptions can move any waiter. */
+  waiters(): null {
+    return null;
+  }
+
   dequeue(w: Waiter): void {
     if (!this.order.delete(w)) return;
     this.queue.splice(this.queue.indexOf(w), 1);
@@ -325,6 +341,7 @@ export class ResourceClaim {
       sets: [this.needs],
       entity: null,
       preempts: false,
+      at: this.claimant,
       serve: () => this.arbiter.reserve(this),
     };
     this.arbiter.enqueue(waiter);

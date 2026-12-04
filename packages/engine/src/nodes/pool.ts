@@ -2,7 +2,7 @@ import type { ObjectMetrics, ObjectState } from "@torvel/contracts";
 import { NOT_RECORDED, type Observed, Phase, type SimContext } from "../context.ts";
 import type { EnginePool } from "../engine-model.ts";
 import { TimeWeighted } from "../stats.ts";
-import type { Wait } from "../waits-for.ts";
+import type { Wait, WaitsFor } from "../waits-for.ts";
 import { MS_TO_S } from "./flow-node.ts";
 import type { Holding } from "./holdings.ts";
 import type { Claimant, ResourceArbiter } from "./resource-arbiter.ts";
@@ -123,6 +123,11 @@ export class PoolRuntime implements ShiftListener, Observed {
     this.acquisitions++;
     this.busy.set(this.ctx.now, this.inUse);
     this.ctx.changed(this);
+  }
+
+  /** Units coming back or a new count move whoever waits for them. */
+  waiters(): readonly WaitsFor[] {
+    return this.arbiter.waitingFor(this);
   }
 
   /** `quantity` units go to `station` for the entity it works on, until `takeBack`. */

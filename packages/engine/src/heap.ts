@@ -24,6 +24,11 @@ export class EventHeap<E extends HeapEvent> {
     return this.items[0];
   }
 
+  /** Whether any event not cancelled matches `test`, in no particular order. */
+  some(test: (event: E) => boolean): boolean {
+    return this.items.some((e) => !e.cancelled && test(e));
+  }
+
   push(event: E): void {
     const items = this.items;
     let i = items.length;

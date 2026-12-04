@@ -65,51 +65,82 @@ const WORDING: KindTable<Wait, { readonly says: string; readonly remedy: string 
 };
 
 /**
- * The run's wait-for graph. Waiters that may have just stopped for good report it (`stall`);
- * when an instant ends, so no event left at it can move anything, each one is checked: if it
- * and everything it waits for, followed to the end, are all stuck, nothing can ever move them
- * again and the run stops with error `deadlock`, naming a loop of waits.
+ * What an event can change. Every event owner names the waiters its events may move: a flow
+ * object itself, a fleet its vehicles too, a calendar its listeners, a pool whoever waits for
+ * its units; null when that cannot be told, so any waiter may have moved.
+ */
+export interface Mover {
+  waiters(): readonly WaitsFor[] | null;
+}
+
+/** Whether something not yet known to the graph may still move any of `stuck`. */
+export type StillMoves = (stuck: ReadonlySet<WaitsFor>) => boolean;
+
+/**
+ * The run's wait-for graph. Reporting is structural: after every event, whatever its owner may
+ * have moved is reported (`moved`), as is every object that refused an offer or took an entity
+ * (FlowNode's `forward` and `receive`), so no stop goes unchecked. When an instant ends each
+ * reported waiter is checked: if it and everything it waits for, followed to the end, are all
+ * stuck, and no pending event or outside party (`stillMoves`) may change any of the loop, the
+ * run stops with error `deadlock`, naming a loop of waits.
  */
 export class WaitGraph {
   private readonly stalled = new Set<WaitsFor>();
+  /** Every waiter ever reported: what an event that may move anyone sends back for a check. */
+  private readonly known = new Set<WaitsFor>();
+  private everyone = false;
+
+  private readonly stillMoves: StillMoves;
+
+  constructor(stillMoves: StillMoves) {
+    this.stillMoves = stillMoves;
+  }
 
   stall(w: WaitsFor): void {
     this.stalled.add(w);
+    this.known.add(w);
+  }
+
+  /** An event of `owner` ran. */
+  moved(owner: Mover): void {
+    const waiters = owner.waiters();
+    if (waiters === null) this.everyone = true;
+    else for (const w of waiters) this.stall(w);
   }
 
   /** Called when the clock is about to leave an instant; throws on a deadlock. */
   settle(): void {
-    if (this.stalled.size === 0) return;
+    if (this.stalled.size === 0 && !this.everyone) return;
+    const check = this.everyone ? this.known : this.stalled;
     const waits = new Map<WaitsFor, Waits>();
     const of = (w: WaitsFor): Waits => {
       if (!waits.has(w)) waits.set(w, w.waitsFor());
       return waits.get(w) ?? null;
     };
     try {
-      for (const w of this.stalled) {
-        const loop = deadlocked(w, of);
-        if (loop !== null) throw deadlock(loop);
+      for (const w of check) {
+        const found = deadlocked(w, of);
+        if (found !== null && !this.stillMoves(found.stuck)) throw deadlock(found.loop);
       }
     } finally {
       this.stalled.clear();
+      this.everyone = false;
     }
   }
 }
 
 type Step = readonly [WaitsFor, Wait];
 
-/** A loop of stuck waits reached from `start`, or null when `start` can still be freed. */
-function deadlocked(start: WaitsFor, of: (w: WaitsFor) => Waits): readonly Step[] | null {
+/**
+ * A loop of stuck waits reached from `start`, with everything the loop waits for (`stuck`), or
+ * null when `start` can still be freed.
+ */
+function deadlocked(
+  start: WaitsFor,
+  of: (w: WaitsFor) => Waits,
+): { readonly loop: readonly Step[]; readonly stuck: ReadonlySet<WaitsFor> } | null {
   if (of(start) === null) return null;
-  const reached = [start];
-  const seen = new Set(reached);
-  for (let i = 0; i < reached.length; i++) {
-    for (const w of of(reached[i] as WaitsFor) ?? []) {
-      if (seen.has(w.on)) continue;
-      seen.add(w.on);
-      reached.push(w.on);
-    }
-  }
+  const reached = closure(start, of, () => true);
   // Free: can move by itself, or waits for something free.
   const free = new Set(reached.filter((w) => of(w) === null));
   for (let grew = true; grew; ) {
@@ -132,7 +163,27 @@ function deadlocked(start: WaitsFor, of: (w: WaitsFor) => Waits): readonly Step[
     path.push([at, next]);
     at = next.on;
   }
-  return path.slice(index.get(at));
+  const loop = path.slice(index.get(at));
+  // What the loop depends on, without the waiters queued into it from outside.
+  return { loop, stuck: new Set(closure(at, of, (w) => !free.has(w))) };
+}
+
+/** `from` and everything its waits lead to through waiters `keep` accepts. */
+function closure(
+  from: WaitsFor,
+  of: (w: WaitsFor) => Waits,
+  keep: (w: WaitsFor) => boolean,
+): WaitsFor[] {
+  const reached = [from];
+  const seen = new Set(reached);
+  for (let i = 0; i < reached.length; i++) {
+    for (const w of of(reached[i] as WaitsFor) ?? []) {
+      if (seen.has(w.on) || !keep(w.on)) continue;
+      seen.add(w.on);
+      reached.push(w.on);
+    }
+  }
+  return reached;
 }
 
 function deadlock(loop: readonly Step[]): TorvelError {

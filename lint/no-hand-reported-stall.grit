@@ -1,0 +1,11 @@
+language js
+
+// The wait-for graph hears of every stop structurally (docs/simulation-semantics.md, "Deadlock"):
+// the event loop reports whatever each event's owner may have moved, and FlowNode's forward and
+// receive report refusals and arrivals made in other objects' events. A node reporting its own
+// stops by hand is the old way, where a forgotten report left a deadlock running in silence; a
+// new kind of stop belongs in its owner's `waiters()` instead.
+`$_.stalled($_)` as $call where {
+  $filename <: not includes "packages/engine/src/nodes/flow-node.ts",
+  register_diagnostic(span=$call, message="Stall reported by hand: return the waiter from its event owner's waiters() in packages/engine/src (FlowNode forward and receive report the rest).")
+}

@@ -1,6 +1,7 @@
 import { type PreemptionPolicy, TorvelError } from "@torvel/contracts";
 import { type EventOwner, Phase, type SimContext, type SimEvent } from "../context.ts";
 import type { Entity } from "../entity.ts";
+import type { WaitsFor } from "../waits-for.ts";
 import type { Need, PreemptionHandler, ResourceArbiter, Waiter } from "./resource-arbiter.ts";
 
 /** What the ledger needs to know about the Seize where units were taken. */
@@ -48,6 +49,10 @@ export class EntityRequest implements Waiter {
     this.since = since;
     this.sets = sets;
     this.onServe = onServe;
+  }
+
+  get at(): WaitsFor | null {
+    return this.entity.location;
   }
 
   serve(index: number): void {

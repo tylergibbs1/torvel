@@ -26,15 +26,30 @@ const SOURCE = {
   interarrival: constant(1),
 };
 
-const loop = (objects: object[], connections: object[]) =>
+const loop = (objects: object[], connections: object[], schedules: object[] = []) =>
   project(
     "loop",
     {
       entityTypes: PART,
       objects: [SOURCE, ...objects, { kind: "sink", id: "exit", name: "Exit" }] as Objects,
       connections: connections as Connections,
+      ...(schedules.length === 0
+        ? {}
+        : { schedules: schedules as NonNullable<ProjectInput["model"]>["schedules"] }),
     },
     { horizon: seconds(600) },
+  );
+
+/** The queue and Service of the first loop, with `svc` extended: the loop locks at 4 s. */
+const serviceLoop = (svc: object, q: object = {}, schedules: object[] = []) =>
+  loop(
+    [
+      { kind: "queue", id: "q", name: "q", capacity: finite(3), ...q },
+      { kind: "processor", id: "svc", name: "svc", processTime: constant(1), ...svc },
+      back("again", "q"),
+    ],
+    [...chain("src", "q", "svc", "again"), ...chain("again", "q"), ...chain("again", "exit")],
+    schedules,
   );
 
 /** Every entity goes back round the loop; the default output is never taken. */
@@ -191,5 +206,47 @@ describe("deadlock", () => {
     );
     const { thrown } = runToError(input);
     expect(thrown).toBeUndefined();
+  });
+
+  // Anything ahead that may change a member keeps the loop running: a run stops only when
+  // nothing can ever move again. These loops lock as the first one does, yet run to the end.
+  it.each([
+    [
+      "a breakdown whose repair is ahead",
+      serviceLoop({
+        downtime: {
+          timeBetweenFailures: constant(30),
+          timeToRepair: constant(5),
+          clock: "calendar",
+          preemption: "resume",
+        },
+      }),
+    ],
+    [
+      "a calendar whose next shift change is ahead",
+      serviceLoop({ schedule: "day" }, {}, [
+        {
+          id: "day",
+          name: "Day",
+          cycle: seconds(60),
+          shifts: [{ start: seconds(0), end: seconds(50) }],
+          breaks: [],
+          exceptions: [],
+        },
+      ]),
+    ],
+    [
+      "a queue timeout that is still running",
+      serviceLoop({}, { timeout: { kind: "leave", after: constant(20) } }),
+    ],
+  ])("runs on while something may still change the loop: %s", (_name, input) => {
+    const { thrown, sim } = runToError(input);
+    expect((thrown as Error | undefined)?.message).toBeUndefined();
+    expect(sim.now).toBe(600_000);
+  });
+
+  it("stops the same loop once nothing ahead can change it", () => {
+    const { thrown } = runToError(serviceLoop({}));
+    expect((thrown as TorvelError).message).toMatch(/"svc" waits for "q"|"q" waits for "svc"/);
   });
 });

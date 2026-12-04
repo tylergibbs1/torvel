@@ -109,6 +109,7 @@ type Spec = EngineNodeOfKind<"fleet">;
 export class FleetNode extends FlowNode implements Decider {
   readonly options: Decider["options"];
   private readonly vehicles: Vehicle[];
+  private readonly movers: readonly WaitsFor[];
   private readonly pending: Job[] = [];
   private seq = 0;
   /** Empty drive ticks between sites: `emptyTicks[from][to]`. */
@@ -138,6 +139,7 @@ export class FleetNode extends FlowNode implements Decider {
       row.map((r) => secondsToTicks(new Profile(r.metres, spec.kinematics).seconds)),
     );
     this.rng = ctx.stream(spec.id, "dispatch");
+    this.movers = [this, ...this.vehicles];
     this.options = this.vehicles.map((v) => ({
       id: spec.id,
       vehicle: v.number,
@@ -402,7 +404,6 @@ export class FleetNode extends FlowNode implements Decider {
       reach++;
     if (reach === d.next && reach < zones.length) {
       this.zones.wait((zones[reach] as { zone: number }).zone, v);
-      this.ctx.stalled(v);
       return;
     }
     const arrives = reach === zones.length;
@@ -494,5 +495,10 @@ export class FleetNode extends FlowNode implements Decider {
   /** Entities ride in Fleet Transports, never here (vehicles wait for themselves). */
   waitsFor(): Waits {
     return null;
+  }
+
+  /** Its events drive, load and park the vehicles: they move every vehicle and itself. */
+  override waiters(): readonly WaitsFor[] {
+    return this.movers;
   }
 }

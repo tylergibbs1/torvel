@@ -16,7 +16,7 @@ import {
 import type { Entity } from "../entity.ts";
 import { SampleAccumulator, TimeWeighted } from "../stats.ts";
 import { WaitList } from "../wait-list.ts";
-import type { Wait, Waits } from "../waits-for.ts";
+import type { Wait, Waits, WaitsFor } from "../waits-for.ts";
 import type { Resident } from "./resident.ts";
 
 export const MS_TO_S = 1 / 1000;
@@ -65,6 +65,13 @@ export abstract class FlowNode implements Dispatchable, Observed, Resident {
 
   get label(): string {
     return `"${this.id}"`;
+  }
+
+  private readonly self: readonly FlowNode[] = [this];
+
+  /** Its own events move only itself. */
+  waiters(): readonly WaitsFor[] | null {
+    return this.self;
   }
 
   /**
@@ -149,6 +156,8 @@ export abstract class FlowNode implements Dispatchable, Observed, Resident {
     if (this.admits(from, e)) {
       WaitList.admitted(e);
       this.accept(e);
+      // An entity that cannot go on (a Seize short of units) may have just stopped this object.
+      this.ctx.stalled(this);
       return true;
     }
     this.refuse(from, e);

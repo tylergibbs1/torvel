@@ -72,7 +72,6 @@ export class SeizeNode extends FlowNode implements SeizeOrigin {
     this.waiting.set(e, request);
     this.arbiter.enqueue(request);
     this.arbiter.grant();
-    if (this.waiting.has(e)) ctx.stalled(this);
   }
 
   /** `e` has its units here and may leave. */

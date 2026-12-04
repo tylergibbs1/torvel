@@ -109,6 +109,7 @@
   "plugins": [
     "./lint/no-nested-async-promise.grit",
     "./lint/no-block-kind-switch.grit",
-    "./lint/no-inline-status-set.grit"
+    "./lint/no-inline-status-set.grit",
+    "./lint/no-hand-reported-stall.grit"
   ]
 }

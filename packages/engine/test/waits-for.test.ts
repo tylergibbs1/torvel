@@ -33,7 +33,7 @@ describe("wait-for graph", () => {
     a.on = [b];
     b.on = [c];
     c.on = [a];
-    const graph = new WaitGraph();
+    const graph = new WaitGraph(() => false);
     graph.stall(b);
     const error = settle(graph);
     expect(error).toBeInstanceOf(TorvelError);
@@ -50,7 +50,7 @@ describe("wait-for graph", () => {
     tail.on = [a];
     a.on = [b];
     b.on = [a];
-    const graph = new WaitGraph();
+    const graph = new WaitGraph(() => false);
     graph.stall(tail);
     expect((settle(graph) as TorvelError).message).toMatch(
       /^Deadlock: "a" waits for "b"; "b" waits for "a"\./,
@@ -61,7 +61,7 @@ describe("wait-for graph", () => {
     const [a, b, way] = [new Stub("a"), new Stub("b"), new Stub("way out")];
     a.on = [b, way];
     b.on = [a];
-    const graph = new WaitGraph();
+    const graph = new WaitGraph(() => false);
     graph.stall(a);
     expect(settle(graph)).toBeUndefined();
     // Once the way out is stuck on the loop too, nothing can move.
@@ -70,10 +70,42 @@ describe("wait-for graph", () => {
     expect(settle(graph)).toBeInstanceOf(TorvelError);
   });
 
+  it("leaves a loop alone while something may still move it, and checks it again after", () => {
+    const [a, b, tail] = [new Stub("a"), new Stub("b"), new Stub("tail")];
+    a.on = [b];
+    b.on = [a];
+    tail.on = [a];
+    let pending = true;
+    const seen: ReadonlySet<WaitsFor>[] = [];
+    const graph = new WaitGraph((stuck) => {
+      seen.push(stuck);
+      return pending;
+    });
+    graph.stall(tail);
+    expect(settle(graph)).toBeUndefined();
+    // Only the loop counts: a future event of the waiter queued into it frees nothing.
+    expect([...(seen[0] ?? [])]).toEqual([a, b]);
+    pending = false;
+    // An event of an owner that moves `b` sends it back for a check.
+    graph.moved({ waiters: () => [b] });
+    expect(settle(graph)).toBeInstanceOf(TorvelError);
+  });
+
+  it("checks every waiter it knows after an event that may move any", () => {
+    const [a, b] = [new Stub("a"), new Stub("b")];
+    a.on = [b];
+    const graph = new WaitGraph(() => false);
+    graph.stall(a);
+    expect(settle(graph)).toBeUndefined();
+    b.on = [a];
+    graph.moved({ waiters: () => null });
+    expect(settle(graph)).toBeInstanceOf(TorvelError);
+  });
+
   it("checks only waiters that stalled since the last instant", () => {
     const [a, b] = [new Stub("a"), new Stub("b")];
     a.on = [b];
-    const graph = new WaitGraph();
+    const graph = new WaitGraph(() => false);
     graph.stall(a);
     expect(settle(graph)).toBeUndefined();
     b.on = [a];

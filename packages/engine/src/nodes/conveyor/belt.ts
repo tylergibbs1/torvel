@@ -108,7 +108,6 @@ export abstract class BeltNode extends JunctionNode {
     this.entryClear = false;
     if (!t.moving || !this.running) {
       this.cancelEntry();
-      this.ctx.stalled(this);
       return;
     }
     const at = this.ctx.now + (this.belt.pitch - t.position);
