@@ -41,7 +41,16 @@ export const MotionLog = z
   )
   .refine((m) => m.object.every((o) => o < m.objects.length), {
     message: "object must index objects",
-  });
+  })
+  .refine(
+    (m) =>
+      m.id.every(
+        (s, i) => i === 0 || (s > (m.id[i - 1] ?? s) && (m.inMs[i] ?? 0) >= (m.inMs[i - 1] ?? 0)),
+      ),
+    {
+      message: "stays must be listed by id, and begin in time order",
+    },
+  );
 export type MotionLog = z.infer<typeof MotionLog>;
 
 /** Which stays to read, as command input fields: those overlapping `[fromMs, toMs]`. */

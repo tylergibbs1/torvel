@@ -14,6 +14,7 @@ import {
   ExperimentResult,
   Layout,
   type MetricRef,
+  MotionLog,
   Project,
   RunHistory,
   SimSnapshot,
@@ -113,6 +114,7 @@ export const OUTPUTS = {
   "simulation.step": Playback,
   "simulation.advance": Playback,
   "simulation.history": RunHistory,
+  "simulation.motion": MotionLog,
   "simulation.cancel": JobStatus,
   "simulation.status": JobStatus,
   "experiment.run": z
@@ -175,6 +177,7 @@ export interface CommandInputs {
   "simulation.step": JobRef & { count?: number };
   "simulation.advance": JobRef & ({ byMs: number } | { toMs: number });
   "simulation.history": JobRef & { fromMs?: number; toMs?: number; maxSegments?: number };
+  "simulation.motion": JobRef & { fromMs?: number; toMs?: number };
   "simulation.cancel": JobRef;
   "simulation.status": JobRef;
   "experiment.run": { definition: ExperimentDefinitionInput; wait?: boolean };
