@@ -27,6 +27,7 @@ export function validateModel(model: Model, layout?: Layout): ValidationIssue[] 
     ...topologyIssues(graph),
     ...referenceIssues(model),
     ...routerIssues(model, graph),
+    ...timeoutIssues(model, graph),
     ...attributeIssues(model),
     ...entityTypeFlowIssues(model, graph),
     ...pathIssues(model, layout),
@@ -124,7 +125,7 @@ function topologyIssues(graph: FlowGraph): ValidationIssue[] {
           { objectId: id },
         ),
       );
-    } else if (outs > 1 && o.kind !== "router") {
+    } else if (outs > 1 + extraOutputs(o) && o.kind !== "router") {
       issues.push(
         error(
           "multiple_outputs",
@@ -268,6 +269,28 @@ function referenceIssues(model: Model): ValidationIssue[] {
   for (const s of model.schedules) {
     if (!usedSchedules.has(s.id))
       issues.push(warning("unused", `Schedule "${s.id}" is not used`, { objectId: s.id }));
+  }
+  return issues;
+}
+
+/** Outputs an object has besides its main one: a queue's divert target. */
+function extraOutputs(o: ModelObject): number {
+  return o.kind === "queue" && o.timeout?.kind === "divert" ? 1 : 0;
+}
+
+/** A diverting queue's target must be one of its outputs, and not its only one. */
+function timeoutIssues(model: Model, graph: FlowGraph): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  for (const o of model.objects) {
+    if (o.kind !== "queue" || o.timeout?.kind !== "divert") continue;
+    const to = o.timeout.to;
+    const outs = graph.outputs.get(o.id) ?? [];
+    const problem = !outs.includes(to)
+      ? `${label(o)} diverts timed-out entities to "${to}", which is not one of its connected outputs`
+      : outs.length < 2
+        ? `${label(o)} diverts timed-out entities to "${to}", its only output; connect a main output too`
+        : null;
+    if (problem !== null) issues.push(error("invalid_timeout", problem, { objectId: o.id }));
   }
   return issues;
 }
@@ -516,6 +539,10 @@ export function nodeDurations(
     }
     case "storage":
       return o.dwell ? [{ field: "dwell", ticks: distributionTicks(o.dwell) }] : [];
+    case "queue":
+      return o.timeout
+        ? [{ field: "timeout.after", ticks: distributionTicks(o.timeout.after) }]
+        : [];
     case "gate": {
       if (o.control.kind === "schedule") return [];
       const ticks = durationTicks(o.control.interval);
@@ -527,7 +554,6 @@ export function nodeDurations(
       ];
     }
     case "sink":
-    case "queue":
     case "resourcePool":
     case "router":
     case "batch":
@@ -587,7 +613,8 @@ function durationIssues(model: Model, lengths: PathLengths): ValidationIssue[] {
 function zeroDurationCycles(graph: FlowGraph, lengths: PathLengths): ValidationIssue[] {
   const alwaysZero = (o: ModelObject) =>
     nodeDurations(o, lengths)
-      .filter((d) => !d.field.startsWith("downtime"))
+      // Failures and timeouts do not hold up the entities that pass through.
+      .filter((d) => !d.field.startsWith("downtime") && d.field !== "timeout.after")
       .every((d) => d.ticks !== null && maxTicks(d.ticks) === 0);
   return cycles(graph)
     .filter((comp) =>

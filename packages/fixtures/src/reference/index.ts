@@ -42,6 +42,7 @@ import {
   resourcePriorityCobham,
   resourcePriorityOrder,
 } from "./queue-rules.ts";
+import { queueTimeoutDiverts, queueTimeoutLeaves } from "./queue-timeouts.ts";
 import {
   blockedSourcePauses,
   blockedSourceQueues,
@@ -133,6 +134,8 @@ export const REFERENCE_FIXTURES: readonly ReferenceFixture[] = [
   matchLinesPerType,
   assembleAndUnbatch,
   unbatchPassesSingles,
+  queueTimeoutLeaves,
+  queueTimeoutDiverts,
   ...lineSweep,
   ...mmckSweep,
 ];

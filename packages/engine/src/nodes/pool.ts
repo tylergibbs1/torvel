@@ -129,6 +129,7 @@ export class PoolRuntime implements ShiftListener, Observed {
         scheduledAvailable: dutyMs > 0 ? busyMs / dutyMs : null,
       },
       dropped: 0,
+      timedOut: 0,
     };
   }
 }

@@ -66,7 +66,9 @@ export function flowEdges(doc: ModelDocument, selected: ReadonlySet<string>): Ed
               (c.fromPort === "outT" ? from.probabilityTrue : 1 - from.probabilityTrue) * 100,
             ),
           })
-        : undefined;
+        : c.fromPort === "outTimeout"
+          ? t("edge.timedOut")
+          : undefined;
     return {
       id: c.id,
       type: "flow",

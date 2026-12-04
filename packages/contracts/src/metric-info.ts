@@ -45,7 +45,8 @@ export const OBJECT_METRIC_INFO = {
   setupFraction: { label: "Setup (share of time)", quantity: "ratio" },
   entered: { label: "Entered", quantity: "count" },
   exited: { label: "Exited", quantity: "count" },
-  dropped: { label: "Dropped (queue full)", quantity: "count" },
+  dropped: { label: "Dropped (full or timed out)", quantity: "count" },
+  timedOut: { label: "Timed out", quantity: "count" },
   occupancyMean: { label: "Occupancy (mean)", quantity: "level" },
   occupancyMax: { label: "Occupancy (max)", quantity: "level" },
   timeInObjectMean: { label: "Time in object (mean)", quantity: "duration" },
@@ -71,7 +72,7 @@ export const OBJECT_METRICS_BY_KIND = {
   source: ["exited"],
   sink: ["entered"],
   router: FLOW,
-  queue: [...TIMED, "dropped"],
+  queue: [...TIMED, "dropped", "timedOut"],
   processor: [
     ...TIMED,
     "utilizationCalendar",

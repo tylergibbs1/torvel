@@ -109,6 +109,9 @@ export const BlockNode = memo(function BlockNode({ data, selected }: NodeProps<B
           <Handle type="source" position={Position.Right} id="outF" style={{ top: ROUTER_F }} />
         </>
       )}
+      {block.kind === "queue" && block.timeout?.action === "divert" && (
+        <Handle type="source" position={Position.Bottom} id="outTimeout" />
+      )}
       {/* Hidden anchors for the dashed "uses resource" links; not user-connectable. */}
       {isPool && (
         <Handle

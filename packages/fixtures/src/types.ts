@@ -6,6 +6,7 @@ export interface ObjectExpectation {
   readonly entered?: number;
   readonly exited?: number;
   readonly dropped?: number;
+  readonly timedOut?: number;
   readonly finalOccupancy?: number;
   readonly meanOccupancy?: number;
   readonly meanTimeInObjectSeconds?: number;

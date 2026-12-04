@@ -52,7 +52,9 @@ export function embeddedQueues(files: ServerFiles): ReadonlyMap<string, string> 
     const q = objects.get(queue);
     const p = objects.get(proc);
     const linked = files.project.model.connections.some((c) => c.from === queue && c.to === proc);
-    if (q?.kind === "queue" && p?.kind === "processor" && linked) out.set(queue, proc);
+    // A queue with a timeout has a second output, so it is drawn on its own.
+    const plain = q?.kind === "queue" && q.timeout === undefined;
+    if (plain && p?.kind === "processor" && linked) out.set(queue, proc);
   }
   return out;
 }

@@ -25,6 +25,7 @@ export function connectionName(doc: ModelDocument, c: Connection): string {
   const from = doc.blocks[c.from];
   const to = doc.blocks[c.to];
   const names = { from: from?.name ?? "", to: to?.name ?? "" };
+  if (c.fromPort === "outTimeout") return t("a11y.edgeTimedOut", names);
   if (from?.kind !== "router") return t("a11y.edge", names);
   const yes = c.fromPort === "outT";
   return t("a11y.edgeBranch", {

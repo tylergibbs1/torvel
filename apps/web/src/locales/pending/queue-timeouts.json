@@ -1,0 +1,12 @@
+{
+  "a11y.edgeTimedOut": "{from} to {to}, timed out",
+  "edge.timedOut": "Timed out",
+  "problem.timeoutOpen": "{name}: timeout output is not connected",
+  "props.timeout": "Timeout",
+  "props.timeoutAfter": "Waits up to",
+  "props.timeoutAfterHint": "Time from entering the queue; an entity still waiting then gives up",
+  "props.timeoutDivert": "Move on",
+  "props.timeoutLeave": "Leave",
+  "props.timeoutOff": "Entities wait as long as it takes",
+  "props.timeoutThen": "Then"
+}

@@ -57,7 +57,7 @@ export class WaitList {
     if (head !== undefined) this.ctx.requestDispatch(head.from);
   }
 
-  /** `e` entered an object: withdraw its offers everywhere and wake whoever is now first. */
+  /** `e` entered an object or left the system: withdraw its offers everywhere and wake whoever is now first. */
   static admitted(e: Entity): void {
     const lists = e.offeredAt;
     e.offeredAt = null;

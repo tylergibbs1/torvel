@@ -445,3 +445,78 @@ More on joining and parting: a `Match` pairs two entity types (optionally on an 
   ]
 }
 ```
+
+## Callers who hang up
+
+Callers ring every minute and one agent takes 2 minutes per call, so the line can never keep up. A caller who has waited 3 minutes hangs up: the queue's `timeout` of kind `leave`. With `{"kind": "divert", "after": ..., "to": "<id>"}` instead, they move to that object, which must also be connected from the queue.
+
+By hand: the agent takes a call every 2 minutes, the oldest waiting. Each one has waited 2 minutes, so the caller behind it reaches 3 minutes first and hangs up. Half get through: 30 calls an hour answered, 30 an hour timed out, about 210 in the 7 hours after warm-up.
+
+```json
+{
+  "example": "queue-timeout",
+  "calls": [
+    { "tool": "project_new", "arguments": { "name": "Help line" } },
+    {
+      "tool": "model_apply",
+      "arguments": {
+        "expectedRevision": "$revision",
+        "ops": [
+          { "op": "add_entity_type", "entityType": { "id": "call", "name": "Call" } },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "calls",
+              "kind": "Source",
+              "name": "Calls",
+              "entityType": "call",
+              "interarrival": { "kind": "constant", "value": 1, "unit": "min" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "hold",
+              "kind": "Queue",
+              "name": "On hold",
+              "capacity": { "kind": "unbounded" },
+              "timeout": {
+                "kind": "leave",
+                "after": { "kind": "constant", "value": 3, "unit": "min" }
+              }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "agent",
+              "kind": "Service",
+              "name": "Agent",
+              "processTime": { "kind": "constant", "value": 2, "unit": "min" }
+            }
+          },
+          { "op": "add_object", "object": { "id": "done", "kind": "Sink", "name": "Done" } },
+          { "op": "connect", "from": "calls", "to": "hold" },
+          { "op": "connect", "from": "hold", "to": "agent" },
+          { "op": "connect", "from": "agent", "to": "done" }
+        ]
+      }
+    },
+    {
+      "tool": "simulation_start",
+      "arguments": {
+        "wait": true,
+        "replications": 2,
+        "seed": 1,
+        "horizon": { "value": 8, "unit": "h" },
+        "warmup": { "value": 1, "unit": "h" }
+      }
+    },
+    { "tool": "results_get", "arguments": { "runId": "$runId" } }
+  ],
+  "check": [
+    { "path": "system.throughputPerHour.mean", "min": 29.5, "max": 30.5 },
+    { "path": "objects.id=hold.metrics.timedOut.mean", "min": 205, "max": 215 }
+  ]
+}
+```

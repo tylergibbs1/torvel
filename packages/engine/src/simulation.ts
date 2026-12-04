@@ -66,6 +66,7 @@ import { type Pcg32, substream } from "./rng.ts";
 import { BucketSeries } from "./stats.ts";
 import { SystemStats } from "./system-stats.ts";
 import { TraceRecorder } from "./trace-recorder.ts";
+import { WaitList } from "./wait-list.ts";
 
 export const DEFAULT_MAX_EVENTS_PER_INSTANT = 100_000;
 
@@ -335,6 +336,9 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
       const node = resolve(i);
       if (node instanceof RouterNode) node.connectTargets(resolve);
       else if ("next" in spec) node.connect(resolve(spec.next));
+      if (spec.kind === "queue" && spec.timeout?.divert != null && node instanceof QueueNode) {
+        node.connectDivert(resolve(spec.timeout.divert));
+      }
     });
     this.model.nodes.forEach((spec, i) => {
       const node = this.nodes[i];
@@ -404,6 +408,7 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
   }
 
   retire(e: Entity): void {
+    WaitList.admitted(e);
     this.holdings.discard(e);
     e.location = null;
     this.system.wip.add(this.now, -1);

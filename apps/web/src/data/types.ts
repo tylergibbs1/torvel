@@ -1,4 +1,4 @@
-import type { Movement, StudyRecord } from "@torvel/contracts";
+import type { EditorPort, Movement, StudyRecord } from "@torvel/contracts";
 import type { BlockState, Bounded } from "@torvel/ui";
 import { t } from "../locales/t.ts";
 import type { Distribution, TimeUnit } from "./distribution.ts";
@@ -164,6 +164,8 @@ export type Block =
       discipline: "fifo" | "lifo" | "priority";
       /** What a full queue does with an arriving entity: refuse it, or drop it. */
       whenFull: "block" | "drop";
+      /** How long an entity waits before it leaves, or moves on through the timeout port. */
+      timeout: QueueTimeout | null;
     })
   | (BlockBase & { kind: "delay"; duration: Distribution; capacity: Capacity })
   | (BlockBase & {
@@ -227,7 +229,13 @@ export type PreemptionPolicy = "none" | "wait" | "seizeAnyOther" | "terminate";
 export type BlockOfKind<K extends BlockKind> = Extract<Block, { kind: K }>;
 
 /** Output port names. A Select Output has a "true" and a "false" port. */
-export type PortId = "out" | "outT" | "outF";
+/** The project file stores the port, so the editor's ports are the contract's. */
+export type PortId = EditorPort;
+
+export interface QueueTimeout {
+  after: Distribution;
+  action: "leave" | "divert";
+}
 
 export interface Connection {
   id: string;

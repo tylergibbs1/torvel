@@ -599,3 +599,52 @@ describe("compile", () => {
     });
   });
 });
+
+describe("queue timeouts", () => {
+  /** A queue between the source and the processor, timing out with `then`, its outputs `outs`. */
+  const withTimeout =
+    (then: { kind: "leave" } | { kind: "divert"; to: string }, outs: string[]): Mutator =>
+    (p) => {
+      p.model.objects?.push({
+        kind: "queue",
+        id: "q",
+        name: "Q",
+        capacity: { kind: "unbounded" },
+        timeout: { ...then, after: c(2) },
+      });
+      p.model.connections = [
+        { id: "c1", from: "src", to: "q" },
+        ...outs.map((to, i) => ({ id: `q${i}`, from: "q", to })),
+        { id: "c2", from: "proc", to: "exit" },
+      ];
+    };
+
+  it("lets a diverting queue have its divert target as a second output", () => {
+    const issues = issuesAfter(withTimeout({ kind: "divert", to: "exit" }, ["proc", "exit"]));
+    expect(issues.filter((i) => i.severity === "error")).toEqual([]);
+  });
+
+  it("rejects a divert target that is not an output, or is the only one", () => {
+    const notOutput = issuesAfter(withTimeout({ kind: "divert", to: "exit" }, ["proc"]));
+    expect(codes(notOutput)).toContain("error:invalid_timeout");
+    const only = issuesAfter(withTimeout({ kind: "divert", to: "proc" }, ["proc"]));
+    expect(codes(only)).toContain("error:invalid_timeout");
+  });
+
+  it("keeps one output for a queue whose timed-out entities leave", () => {
+    const issues = issuesAfter(withTimeout({ kind: "leave" }, ["proc", "exit"]));
+    expect(codes(issues)).toContain("error:multiple_outputs");
+  });
+
+  it("warns about a timeout that rounds to 0 ms", () => {
+    const issues = issuesAfter((p) => {
+      withTimeout({ kind: "leave" }, ["proc"])(p);
+      const q = p.model.objects?.find((o) => o.id === "q");
+      if (q?.kind === "queue" && q.timeout) q.timeout.after = c(0);
+    });
+    expect(issues.find((i) => i.code === "zero_duration")).toMatchObject({
+      severity: "warning",
+      objectId: "q",
+    });
+  });
+});

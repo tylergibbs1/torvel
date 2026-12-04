@@ -58,6 +58,7 @@ const blocks: Block[] = [
     capacity: { kind: "finite", value: 8 },
     discipline: "fifo",
     whenFull: "block",
+    timeout: null,
     assumptions: { capacity: { status: "measured" } },
   },
   {

@@ -203,6 +203,17 @@ export const QueueDiscipline = z.union([
 export type QueueDiscipline = z.infer<typeof QueueDiscipline>;
 
 /**
+ * How long an entity waits in a queue before giving up (`after`), and where it
+ * goes then: it leaves the system (`leave`, counted as dropped) or moves to
+ * `to` (`divert`), a connected output other than the queue's main one. The
+ * clock starts when the entity enters the queue; leaving normally cancels it.
+ */
+const QueueTimeout = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("leave"), after: Distribution }).strict(),
+  z.object({ kind: z.literal("divert"), after: Distribution, to: ObjectId }).strict(),
+]);
+
+/**
  * Buffer. Holds entities until downstream accepts them. `whenFull` says what a
  * full queue does with an entity offered to it: `block` refuses it, so it
  * waits upstream (blocked feeders get in by block time, first come first
@@ -218,6 +229,7 @@ export const Queue = z
     capacity: QueueCapacity,
     discipline: QueueDiscipline.default("fifo"),
     whenFull: z.enum(["block", "drop"]).default("block"),
+    timeout: QueueTimeout.optional(),
   })
   .strict()
   .refine((q) => q.whenFull === "drop" || q.capacity.kind === "unbounded" || q.capacity.value > 0, {

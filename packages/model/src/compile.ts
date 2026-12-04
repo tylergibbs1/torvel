@@ -181,15 +181,25 @@ function toEngineModel(model: Model, lengths: PathLengths): EngineModel {
       }
       case "sink":
         return { kind: "sink", id: o.id, disposition: o.disposition };
-      case "queue":
+      case "queue": {
+        const divert = o.timeout?.kind === "divert" ? o.timeout.to : null;
+        const main = graph.outputs.get(o.id)?.find((to) => to !== divert);
         return {
           kind: "queue",
           id: o.id,
-          next: next(o),
+          next: node(must(main, `${o.id} has no output`)),
           capacity: cap(o.capacity),
           discipline: discipline(o.discipline),
           whenFull: o.whenFull,
+          timeout:
+            o.timeout === undefined
+              ? null
+              : {
+                  after: dist(o.timeout.after, `${o.id}.timeout.after`),
+                  divert: divert === null ? null : node(divert),
+                },
         };
+      }
       case "processor":
         return {
           kind: "processor",

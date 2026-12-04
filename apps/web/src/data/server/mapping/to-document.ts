@@ -189,6 +189,7 @@ const TO_BLOCK: KindTable<C.ModelObject, Block, [base: BaseFields, ctx: BlockCon
     capacity: o.capacity,
     discipline: typeof o.discipline === "string" ? o.discipline : "priority",
     whenFull: o.whenFull,
+    timeout: o.timeout === undefined ? null : { after: o.timeout.after, action: o.timeout.kind },
   }),
   delay: (o, base) => ({ ...base, kind: "delay", duration: o.duration, capacity: o.capacity }),
   processor: (o, base, ctx) => {
@@ -302,12 +303,19 @@ function probabilityTrue(
   return 0.5;
 }
 
-/** Port of a connection the editor never drew: a router's first branch is "true", the rest "false". */
+/**
+ * Port of a connection the editor never drew: a router's first branch is
+ * "true", the rest "false"; a queue's divert target takes its timeout port.
+ */
 function derivedPort(
   c: C.Connection,
   from: C.ModelObject | undefined,
   all: readonly C.Connection[],
 ): PortId {
+  if (from?.kind === "queue") {
+    const timeout = from.timeout;
+    return timeout?.kind === "divert" && timeout.to === c.to ? "outTimeout" : "out";
+  }
   if (from?.kind !== "router") return "out";
   const first =
     from.rule.kind === "probability"

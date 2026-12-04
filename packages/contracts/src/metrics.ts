@@ -75,8 +75,10 @@ export const ObjectMetrics = z
     /** Seconds spent in each station state (processors only). */
     states: StateSeconds.nullable(),
     utilization: Utilization.nullable(),
-    /** Entities a full queue with `whenFull: "drop"` removed during the window. */
+    /** Entities a queue removed during the window: full with `whenFull: "drop"`, or timed out to leave. */
     dropped: count.default(0),
+    /** Entities whose queue timeout ran out during the window, whether they left or were diverted. */
+    timedOut: count.default(0),
   })
   .strict();
 export type ObjectMetrics = z.infer<typeof ObjectMetrics>;

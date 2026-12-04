@@ -362,10 +362,27 @@ const TO_OBJECT: KindTable<Block, Json | null, [draft: ObjectDraft]> = {
     out.disposition = prev?.kind === "sink" ? prev.disposition : "completed";
     return out;
   },
-  queue: (block, { out, prev }) => {
+  queue: (block, { out, prev, set, ctx }) => {
     out.capacity = block.capacity;
     out.discipline = block.discipline === "priority" ? priorityDiscipline(prev) : block.discipline;
     out.whenFull = block.whenFull;
+    const timeout = block.timeout;
+    if (timeout === null) {
+      set("timeout", undefined);
+      return out;
+    }
+    if (timeout.action === "leave") {
+      set("timeout", { kind: "leave", after: timeout.after });
+      return out;
+    }
+    const divert = ctx.doc.connections.find(
+      (c) => c.from === block.id && c.fromPort === "outTimeout",
+    );
+    if (divert === undefined) {
+      ctx.problem(block.id, `${block.name}: connect its timeout output before saving.`);
+      return null;
+    }
+    set("timeout", { kind: "divert", after: timeout.after, to: ctx.modelTarget(divert.to) });
     return out;
   },
   delay: (block, { out }) => {

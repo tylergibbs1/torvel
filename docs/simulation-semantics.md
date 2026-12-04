@@ -51,3 +51,13 @@ Each contract below is pinned by the reference fixtures named after it (`package
 - **Unbatch** (`unbatch`) replaces an entity made by a Batch or an Assemble with its members, in the order they were collected, each keeping its own type, attributes, creation time and members (so cycle time runs from when the part was made). The first member takes over the units the whole held. An entity made of nothing passes unchanged. It accepts the next entity once every member has left (trace `unbatch`).
 - Validation warns when an entity type that a Match or Assemble does not take can reach it; it cannot tell after an Unbatch or an attribute-based router.
 - Fixtures: `takt-gate`, `schedule-gate`, `match-by-key`, `match-lines-per-type`, `assemble-and-unbatch`, `unbatch-passes-singles`.
+
+### Queue timeouts
+
+- A queue with a `timeout` starts a clock for each entity when it enters, sampled from `after` on the queue's own stream. Leaving the queue the normal way stops the clock. The timeout runs in the departure phase, so an entity still waiting when its time runs out gives up even if a place frees downstream at that same instant (trace `timeout`).
+- `leave` (`{"kind": "leave", "after": ...}`): the entity leaves the queue and the system, counted in the queue's `dropped` and the system's `dropped`, and gives back any units it holds.
+- `divert`: the entity moves to `to`, a connected output other than the queue's main one. If that object refuses it, the entity waits for it inside the queue, still taking a place and no longer eligible for the main output; timed-out entities move on in the order they timed out.
+- The queue counts both kinds in `timedOut` and both as exits. Queue wait (`queueWaitMean`) covers only entities released to the main output. Discipline (`fifo`, `lifo`, `priority` by an attribute) decides only who goes next to the main output; it does not change any clock.
+- A queue drawn inside a Service in the editor has no timeout; one with a timeout is drawn on its own with a timeout port.
+- Results stored before `timedOut` existed read 0 for it.
+- Fixtures: `queue-timeout-leaves`, `queue-timeout-diverts`.

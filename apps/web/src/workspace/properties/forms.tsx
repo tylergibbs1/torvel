@@ -8,6 +8,7 @@ import type {
   Maintenance,
   ModelDocument,
   ObjectId,
+  QueueTimeout,
 } from "../../data/types.ts";
 import { t } from "../../locales/t.ts";
 import { defaultBlock } from "../../state/document-ops.ts";
@@ -248,6 +249,10 @@ const DEFAULT_MTTR: Duration = { value: 10, unit: "min" };
 const DEFAULT_MAINTENANCE: Maintenance = {
   every: { value: 8, unit: "h" },
   duration: { value: 30, unit: "min" },
+};
+const DEFAULT_TIMEOUT: QueueTimeout = {
+  after: { kind: "constant", value: 10, unit: "min" },
+  action: "leave",
 };
 
 const routeTarget = (b: BlockOfKind<"router">, doc: ModelDocument, port: "outT" | "outF") => {
@@ -512,6 +517,38 @@ export const FORMS: FormRegistry = {
           ]),
           fromModel: (b) => b.whenFull,
           toCommand: (whenFull) => ({ whenFull }),
+        }),
+      ],
+    },
+    {
+      id: "timeout",
+      disclosure: "more",
+      title: () => t("props.timeout"),
+      toggle: {
+        fromModel: (b) => b.timeout !== null,
+        off: () => t("props.timeoutOff"),
+        toCommand: (on) => ({ timeout: on ? DEFAULT_TIMEOUT : null }),
+      },
+      fields: [
+        queue({
+          id: "timeout.after",
+          label: () => t("props.timeoutAfter"),
+          hint: () => t("props.timeoutAfterHint"),
+          visible: (b) => b.timeout !== null,
+          control: distribution(),
+          fromModel: (b) => (b.timeout ?? DEFAULT_TIMEOUT).after,
+          toCommand: (after, b) => ({ timeout: { ...(b.timeout ?? DEFAULT_TIMEOUT), after } }),
+        }),
+        queue({
+          id: "timeout.action",
+          label: () => t("props.timeoutThen"),
+          visible: (b) => b.timeout !== null,
+          control: choice([
+            { value: "leave", label: () => t("props.timeoutLeave") },
+            { value: "divert", label: () => t("props.timeoutDivert") },
+          ]),
+          fromModel: (b) => (b.timeout ?? DEFAULT_TIMEOUT).action,
+          toCommand: (action, b) => ({ timeout: { ...(b.timeout ?? DEFAULT_TIMEOUT), action } }),
         }),
       ],
     },

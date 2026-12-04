@@ -139,6 +139,11 @@ export type EngineNode =
         readonly capacity: number;
         readonly discipline: EngineQueueDiscipline;
         readonly whenFull: "block" | "drop";
+        /** Node a timed-out entity moves to, or null when it leaves the system. */
+        readonly timeout: {
+          readonly after: TickDistribution;
+          readonly divert: number | null;
+        } | null;
       })
   | (NodeBase<"processor"> &
       Forwarding & {

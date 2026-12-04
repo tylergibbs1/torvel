@@ -39,6 +39,7 @@ export abstract class FlowNode implements Dispatchable, Observed, Resident {
   protected exited = 0;
   /** Entities this object removed because it was full (queues set to drop). */
   protected dropped = 0;
+  protected timedOut = 0;
   /** Private so every change goes through `adjustOccupancy`, which history sees. */
   private readonly occupancy = new TimeWeighted(0);
   protected readonly timeIn: SampleAccumulator | null;
@@ -167,16 +168,21 @@ export abstract class FlowNode implements Dispatchable, Observed, Resident {
    * Offer `e` downstream. On success the leave is recorded here (exit count,
    * occupancy, time in object), measured before the receiver restamps the entity.
    */
-  protected forward(e: Entity): boolean {
-    if (this.nextNode === null) throw new Error(`${this.id} has no downstream connection`);
+  protected forward(e: Entity, to: FlowNode | null = this.nextNode): boolean {
+    if (to === null) throw new Error(`${this.id} has no downstream connection`);
     // An entity waiting to get preempted units back stays where it is.
     if (e.reseizing !== null) return false;
     const enteredAt = e.enteredAt;
-    if (!this.nextNode.receive(this, e)) return false;
+    if (!to.receive(this, e)) return false;
+    this.markLeave(enteredAt);
+    return true;
+  }
+
+  /** Records that an entity which entered at `enteredAt` left this object now. */
+  protected markLeave(enteredAt: number): void {
     this.exited++;
     this.adjustOccupancy(-1);
     this.timeIn?.add(this.ctx.now - enteredAt);
-    return true;
   }
 
   protected markEnter(e: Entity): void {
@@ -221,6 +227,7 @@ export abstract class FlowNode implements Dispatchable, Observed, Resident {
     this.entered = 0;
     this.exited = 0;
     this.dropped = 0;
+    this.timedOut = 0;
     this.occupancy.reset(t);
     this.timeIn?.reset();
   }
@@ -235,6 +242,7 @@ export abstract class FlowNode implements Dispatchable, Observed, Resident {
       states: null,
       utilization: null,
       dropped: this.dropped,
+      timedOut: this.timedOut,
     };
   }
 }

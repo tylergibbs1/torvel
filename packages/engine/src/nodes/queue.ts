@@ -1,9 +1,11 @@
 import type { ObjectState } from "@torvel/contracts";
-import type { EntityView, SimContext } from "../context.ts";
+import { type EntityView, Phase, type SimContext, type SimEvent } from "../context.ts";
 import { Deque } from "../deque.ts";
 import type { EngineNodeOfKind, EngineQueueDiscipline } from "../engine-model.ts";
 import type { Entity } from "../entity.ts";
 import { rankOf } from "../priority.ts";
+import type { Pcg32 } from "../rng.ts";
+import { sampleTicks } from "../sampling.ts";
 import { FlowNode, finiteOrNull } from "./flow-node.ts";
 
 /** Waiting entities in release order: `head` is the next to leave. */
@@ -89,10 +91,17 @@ function lineFor(d: EngineQueueDiscipline): Line {
  * Buffer releasing entities by its discipline when downstream accepts. Full,
  * it refuses (`block`) or takes and removes the entity (`drop`); a dropping
  * queue with no places passes an entity straight on when the next object
- * admits it.
+ * admits it. With a timeout, an entity still waiting when its time runs out
+ * leaves the system or moves to the divert object; one the divert object
+ * refuses waits for it, out of the line for the main output, holding its place.
  */
 export class QueueNode extends FlowNode {
   private readonly items: Line;
+  /** Timed-out entities the divert object has not taken yet, first timed out first. */
+  private readonly overdue = new Deque<Entity>();
+  private readonly timers = new Map<Entity, SimEvent>();
+  private readonly timeoutRng: Pcg32 | null;
+  private divertTo: FlowNode | null = null;
   private blocked = false;
 
   private readonly spec: EngineNodeOfKind<"queue">;
@@ -101,10 +110,16 @@ export class QueueNode extends FlowNode {
     super(ctx, spec.id, "queue", true);
     this.spec = spec;
     this.items = lineFor(spec.discipline);
+    this.timeoutRng = spec.timeout === null ? null : ctx.stream(spec.id, "timeout");
+  }
+
+  /** Where timed-out entities go; wired once, for a queue whose timeout diverts. */
+  connectDivert(node: FlowNode): void {
+    this.divertTo = node;
   }
 
   private get full(): boolean {
-    return this.items.length >= this.spec.capacity;
+    return this.items.length + this.overdue.length >= this.spec.capacity;
   }
 
   canAccept(): boolean {
@@ -127,6 +142,43 @@ export class QueueNode extends FlowNode {
     this.markEnter(e);
     this.items.add(e);
     ctx.record("enter", this.id, e);
+    this.startTimer(e);
+    ctx.requestDispatch(this);
+  }
+
+  private startTimer(e: Entity): void {
+    const timeout = this.spec.timeout;
+    if (timeout === null || this.timeoutRng === null) return;
+    const wait = sampleTicks(timeout.after, this.timeoutRng);
+    this.timers.set(
+      e,
+      this.ctx.schedule(wait, Phase.Departure, this, () => this.expire(e)),
+    );
+  }
+
+  private stopTimer(e: Entity): void {
+    const timer = this.timers.get(e);
+    if (timer === undefined) return;
+    timer.cancelled = true;
+    this.timers.delete(e);
+  }
+
+  /** `e` waited its whole timeout: out of the line, then out of the system or to the divert object. */
+  private expire(e: Entity): void {
+    const ctx = this.ctx;
+    this.timers.delete(e);
+    this.items.remove(e);
+    this.timedOut++;
+    ctx.record("timeout", this.id, e);
+    if (this.spec.timeout?.divert === null) {
+      this.markLeave(e.enteredAt);
+      this.dropped++;
+      ctx.system.dropped++;
+      ctx.retire(e);
+      this.wakeUpstream();
+    } else {
+      this.overdue.pushBack(e);
+    }
     ctx.requestDispatch(this);
   }
 
@@ -139,7 +191,7 @@ export class QueueNode extends FlowNode {
   }
 
   override dispatch(): void {
-    let freed = false;
+    let freed = this.divert();
     for (;;) {
       const e = this.items.head();
       if (e === undefined) break;
@@ -149,11 +201,23 @@ export class QueueNode extends FlowNode {
         break;
       }
       this.items.removeHead();
+      this.stopTimer(e);
       this.ctx.system.queueWait.add(this.ctx.now - enteredAt);
       freed = true;
     }
     if (this.items.length === 0) this.blocked = false;
     if (freed) this.wakeUpstream();
+  }
+
+  /** Hands timed-out entities to the divert object in the order they timed out; true if any left. */
+  private divert(): boolean {
+    let moved = false;
+    for (;;) {
+      const e = this.overdue.peekFront();
+      if (e === undefined || !this.forward(e, this.divertTo)) return moved;
+      this.overdue.popFront();
+      moved = true;
+    }
   }
 
   /** A queue's load includes the station it feeds, so an idle station attracts work. */
@@ -167,7 +231,7 @@ export class QueueNode extends FlowNode {
    * never merely because the next station is busy, down or off shift.
    */
   state(): ObjectState {
-    if (this.items.length === 0) return "idle";
+    if (this.items.length === 0) return this.overdue.length === 0 ? "idle" : "busy";
     return this.blocked && this.downstream?.blocksUpstream() === true ? "blocked" : "busy";
   }
 
@@ -178,9 +242,12 @@ export class QueueNode extends FlowNode {
 
   contents(out: EntityView[]): void {
     for (const entity of this.items) out.push({ entity, activity: "waiting", progress: null });
+    for (const entity of this.overdue) out.push({ entity, activity: "waiting", progress: null });
   }
 
   protected remove(e: Entity): void {
+    this.stopTimer(e);
+    if (this.overdue.remove(e)) return;
     this.items.remove(e);
   }
 

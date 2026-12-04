@@ -56,13 +56,17 @@ export const FloorRoute = z
   .strict();
 export type FloorRoute = z.infer<typeof FloorRoute>;
 
+/** Output ports of editor blocks: a router's true and false, a queue's timeout. */
+export const EditorPort = z.enum(["out", "outT", "outF", "outTimeout"]);
+export type EditorPort = z.infer<typeof EditorPort>;
+
 /**
  * How the editor draws one connection: the output port it leaves from and the
  * floor route it follows. `editorId` keeps the editor's own id when it is not a slug.
  */
 export const ConnectionView = z
   .object({
-    port: z.enum(["out", "outT", "outF"]).optional(),
+    port: EditorPort.optional(),
     route: EditorId.optional(),
     editorId: EditorId.optional(),
   })

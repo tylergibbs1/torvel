@@ -102,6 +102,7 @@ const DEFAULTS: { readonly [K in BlockKind]: (base: NewBlock) => BlockOfKind<K> 
     capacity: { kind: "finite", value: 10 },
     discipline: "fifo",
     whenFull: "block",
+    timeout: null,
   }),
   delay: (base) => ({
     ...base,

@@ -90,6 +90,7 @@ export const TraceKind = z.enum([
   "unbatch",
   "gateOpen",
   "gateClose",
+  "timeout",
 ]);
 export type TraceKind = z.infer<typeof TraceKind>;
 

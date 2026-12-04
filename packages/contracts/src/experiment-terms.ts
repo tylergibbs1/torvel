@@ -40,6 +40,7 @@ export const OBJECT_METRICS = [
   "entered",
   "exited",
   "dropped",
+  "timedOut",
   "occupancyMean",
   "occupancyMax",
   "timeInObjectMean",

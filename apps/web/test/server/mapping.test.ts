@@ -9,7 +9,7 @@ import { diffToOps } from "../../src/data/server/mapping/to-ops.ts";
 import { documentToFiles } from "../../src/data/server/mapping/to-project.ts";
 import type { SampleName } from "../../src/data/server/protocol.ts";
 import type { Block, ModelDocument, ObjectId } from "../../src/data/types.ts";
-import { addBlock } from "../../src/state/document-ops.ts";
+import { addBlock, connect } from "../../src/state/document-ops.ts";
 
 const empty: ServerFiles = {
   project: Project.parse({
@@ -309,6 +309,37 @@ describe("editor document ⇄ project files", () => {
     const back = filesToDocument(files);
     for (const b of set) expect(back.blocks[b.id]).toEqual(b);
     expect(back.entityTypes).toContainEqual(lid);
+  });
+
+  it("a queue timeout diverts through its timeout port, and needs it connected to save", () => {
+    const base = loadSample("production-line");
+    let doc = filesToDocument(base);
+    const q = addBlock(doc, "queue", { x: 0, y: 0 });
+    const lost = addBlock(q.doc, "sink", { x: 0, y: 0 });
+    doc = lost.doc;
+    const proc = doc.order.find((id) => doc.blocks[id]?.kind === "processor") ?? "";
+    const main = connect(doc, q.id, "out", proc);
+    if (!main.ok) throw new Error("not connected");
+    const queue = main.doc.blocks[q.id];
+    if (queue?.kind !== "queue") throw new Error("queue not added");
+    const timeout = {
+      after: { kind: "constant", value: 5, unit: "min" },
+      action: "divert",
+    } as const;
+    doc = { ...main.doc, blocks: { ...main.doc.blocks, [q.id]: { ...queue, timeout } } };
+    const unset = documentToFiles(doc, base);
+    expect(unset.ok === false && unset.problems.map((p) => p.object)).toEqual([q.id]);
+
+    const wired = connect(doc, q.id, "outTimeout", lost.id);
+    if (!wired.ok) throw new Error("not connected");
+    const files = toFiles(wired.doc, base);
+    const saved = files.project.model.objects.find((o) => o.id === (q.id as string));
+    expect(saved?.kind === "queue" && saved.timeout).toMatchObject({ kind: "divert", to: lost.id });
+    const back = filesToDocument(files);
+    expect(back.blocks[q.id]).toEqual({ ...queue, timeout });
+    expect(back.connections.find((c) => c.from === q.id && c.to === lost.id)?.fromPort).toBe(
+      "outTimeout",
+    );
   });
 
   it("reports what the model cannot hold instead of saving it", () => {
