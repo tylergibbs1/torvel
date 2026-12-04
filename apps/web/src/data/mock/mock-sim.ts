@@ -275,6 +275,15 @@ export class MockSim {
     crane: (b, r) => this.pushOut(b.id, r.queue, "out"),
     jib: (b, r) => this.pushOut(b.id, r.queue, "out"),
     lift: (b, r) => this.pushOut(b.id, r.queue, "out"),
+    // The preview moves no fluid; a filler or discharger passes its entities straight on.
+    bulkSupply: () => {},
+    tank: () => {},
+    pipe: () => {},
+    valve: () => {},
+    blender: () => {},
+    bulkDrain: () => {},
+    filler: (b, r) => this.pushOut(b.id, r.queue, "out"),
+    discharger: (b, r) => this.pushOut(b.id, r.queue, "out"),
   };
 
   private tickSource(b: Extract<Block, { kind: "source" }>, r: Runtime, t: number) {
@@ -470,6 +479,14 @@ export class MockSim {
     lift: (b, _r, load) => load < b.cabin,
     batch: () => true,
     split: () => true,
+    bulkSupply: () => false,
+    tank: () => false,
+    pipe: () => false,
+    valve: () => false,
+    blender: () => false,
+    bulkDrain: () => false,
+    filler: (_b, _r, load) => load < 1,
+    discharger: (_b, _r, load) => load < 1,
   };
 
   private canSeize(b: Extract<Block, { kind: "processor" }>): boolean {
@@ -537,6 +554,14 @@ export class MockSim {
     transportLink: (_b, _r, recent) => (recent ? "busy" : "idle"),
     conveyor: (_b, _r, recent) => (recent ? "busy" : "idle"),
     transfer: (_b, _r, recent) => (recent ? "busy" : "idle"),
+    bulkSupply: () => "idle",
+    tank: () => "idle",
+    pipe: () => "idle",
+    valve: () => "idle",
+    blender: () => "idle",
+    bulkDrain: () => "idle",
+    filler: (_b, _r, recent) => (recent ? "busy" : "idle"),
+    discharger: (_b, _r, recent) => (recent ? "busy" : "idle"),
   };
 
   private expDuration(d: { value: number; unit: "ms" | "s" | "min" | "h" }): number {
@@ -595,6 +620,14 @@ const CAPACITY: KindTable<Block, number | null> = {
   router: uncapped,
   batch: uncapped,
   split: uncapped,
+  bulkSupply: uncapped,
+  tank: uncapped,
+  pipe: uncapped,
+  valve: uncapped,
+  blender: uncapped,
+  bulkDrain: uncapped,
+  filler: () => 1,
+  discharger: () => 1,
 };
 
 function capacityOf(b: Block): number | null {

@@ -82,6 +82,10 @@ export function expressionFields(o: ModelObject, model: Model): ExpressionField[
       return o.putAway.kind === "expression"
         ? [{ path: ["putAway", "expr"], text: o.putAway.expr, expected: ["number"], entity: true }]
         : [];
+    case "valve":
+      return o.control.kind === "expression"
+        ? [{ path: ["control", "expr"], text: o.control.expr, expected: ["number"], entity: false }]
+        : [];
     default:
       return [];
   }

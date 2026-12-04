@@ -49,6 +49,14 @@ const ROLE: KindTable<ModelObject, ReplayRole> = {
   release: () => "other",
   measureStart: () => "other",
   measureEnd: () => "other",
+  bulkSupply: () => "source",
+  tank: () => "queue",
+  pipe: () => "transport",
+  valve: () => "other",
+  blender: () => "station",
+  bulkDrain: () => "sink",
+  filler: () => "station",
+  discharger: () => "station",
 };
 
 const FLOOR_MARGIN_M = 2;

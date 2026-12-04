@@ -2,6 +2,7 @@ import type { NodeBuilders } from "./build.ts";
 import { CONVEYOR_NODES, type ConveyorNode } from "./conveyor/index.ts";
 import { DATA_NODES, type DataNode } from "./data/index.ts";
 import { FLEET_NODES, type FleetFamilyNode } from "./fleet/index.ts";
+import { FLUID_NODES, type FluidNode } from "./fluid/index.ts";
 import { PROCESS_NODES, type ProcessNode } from "./process/index.ts";
 import { RESOURCES_NODES, type ResourcesNode } from "./resources/index.ts";
 import { SPACE_NODES, type SpaceNode } from "./space/index.ts";
@@ -18,6 +19,7 @@ export type EngineNode =
   | ConveyorNode
   | FleetFamilyNode
   | StorageNode
+  | FluidNode
   | DataNode;
 
 /** Builds each kind's runtime node; a node kind without its builder fails to compile. */
@@ -28,6 +30,7 @@ export const BUILD_NODE: NodeBuilders<EngineNode> = {
   ...CONVEYOR_NODES,
   ...FLEET_NODES,
   ...STORAGE_NODES,
+  ...FLUID_NODES,
   ...DATA_NODES,
 };
 

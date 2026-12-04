@@ -11,6 +11,8 @@ export const ErrorCode = z.enum([
    * again; the message names each wait of the loop.
    */
   "deadlock",
+  /** A tank or pipe received a second product while it held another; the message names both. */
+  "fluid_mixed",
   /** An expression failed during a run (a negative duration, a value the entity lacks). */
   "expression_failed",
   "cancelled",

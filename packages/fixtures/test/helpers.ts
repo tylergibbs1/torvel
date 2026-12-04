@@ -77,6 +77,17 @@ export function expectDeterministic(
     if (oe.utilizationCalendar !== undefined) {
       close(m.utilization?.calendar, oe.utilizationCalendar, `${id}.utilization.calendar`);
     }
+    const fe = oe.fluid;
+    if (fe !== undefined) {
+      const f = m.fluid;
+      if (fe.amountIn !== undefined) close(f?.amountIn, fe.amountIn, `${id}.fluid.amountIn`);
+      if (fe.amountOut !== undefined) close(f?.amountOut, fe.amountOut, `${id}.fluid.amountOut`);
+      if (fe.finalLevel !== undefined) close(f?.level?.final, fe.finalLevel, `${id}.level.final`);
+      if (fe.meanLevel !== undefined) close(f?.level?.mean, fe.meanLevel, `${id}.level.mean`);
+      if (fe.maxLevel !== undefined) close(f?.level?.max, fe.maxLevel, `${id}.level.max`);
+      for (const [product, amount] of Object.entries(fe.byProduct ?? {}))
+        close(f?.byProduct?.[product], amount, `${id}.byProduct.${product}`);
+    }
     if (oe.utilizationScheduled !== undefined) {
       close(
         m.utilization?.scheduledAvailable,

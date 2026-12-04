@@ -10,6 +10,7 @@ import type { ColourField } from "../colour-by/field.ts";
 import { watchColourField } from "../colour-by/live.ts";
 import { editPose } from "./agent-edits.ts";
 import { editAnimation } from "./agent-fx.ts";
+import { FluidLevels } from "./FluidLevels.tsx";
 import { floorToWorld } from "./framing.ts";
 import { lightPole, lightPosition, machineParts, type Part, type Shape } from "./machine-parts.ts";
 import {
@@ -235,6 +236,7 @@ export function Machines({
       })}
       <StateLights ids={lights.ids} matrices={lights.matrices} theme={theme} paint={paint} />
       <Stacks doc={doc} theme={theme} paint={paint} />
+      <FluidLevels doc={doc} theme={theme} />
       {[...released].map((id) => {
         const fp = doc.layout.footprints[id];
         const block = doc.blocks[id];

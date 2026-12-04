@@ -33,6 +33,14 @@ const BLOCK_ICON: Readonly<Record<BlockKind, IconName>> = {
   crane: "block-crane",
   jib: "block-jib",
   lift: "block-lift",
+  bulkSupply: "block-bulk-supply",
+  tank: "block-tank",
+  pipe: "block-pipe",
+  valve: "block-valve",
+  blender: "block-blender",
+  bulkDrain: "block-bulk-drain",
+  filler: "block-filler",
+  discharger: "block-discharger",
 };
 
 export function BlockIcon({

@@ -13,6 +13,7 @@ import { memo, type ReactNode, type RefObject, useMemo, useRef, useState } from 
 import { byKind, type KindTable } from "../../data/block-kinds.ts";
 import { formatTiming } from "../../data/distribution.ts";
 import { BLOCK_LABEL, type Block, type BlockOfKind } from "../../data/types.ts";
+import { trimmed } from "../../lib/format.ts";
 import { t } from "../../locales/t.ts";
 import { useDoc, useModelStore } from "../../state/model-store.ts";
 import { useBlockLive } from "../../state/run-store.ts";
@@ -42,8 +43,8 @@ export const BlockNode = memo(function BlockNode({ data, selected }: NodeProps<B
   const pending = usePendingBlockIds().has(block.id);
   const [hovered, setHovered] = useState(false);
   const isPool = isUnitHolder(block);
-  const hasIn = !isArrival(block) && !isPool;
-  const hasOut = block.kind !== "sink" && !isPool;
+  const hasIn = !isArrival(block) && !isPool && block.kind !== "bulkSupply";
+  const hasOut = block.kind !== "sink" && block.kind !== "bulkDrain" && !isPool;
   const interaction = useInteraction("process");
   const detailShown = detailCardShown({ hovered, selected, renaming }, interaction);
   const root = useRef<HTMLDivElement>(null);
@@ -249,6 +250,7 @@ function BlockDetail({ block, live }: { block: Block; live: boolean }) {
 
 /** Live counts for one block; each reads only the fields it shows. */
 const passed = (block: Block) => <PassedMetric id={block.id} />;
+const fluid = (block: Block) => <FluidMetrics id={block.id} />;
 const LIVE_METRICS: KindTable<Block, ReactNode> = {
   processor: (block) => <ProcessorMetrics id={block.id} />,
   queue: (block) => <QueueMetrics id={block.id} />,
@@ -280,6 +282,14 @@ const LIVE_METRICS: KindTable<Block, ReactNode> = {
   crane: passed,
   jib: passed,
   lift: passed,
+  bulkSupply: fluid,
+  tank: fluid,
+  pipe: fluid,
+  valve: fluid,
+  blender: fluid,
+  bulkDrain: fluid,
+  filler: fluid,
+  discharger: fluid,
 };
 
 function LiveMetrics({ block }: { block: Block }) {
@@ -321,6 +331,31 @@ function PoolMetrics({ id }: { id: string }) {
   const capacity = useBlockLive(id, (b) => b.capacity) ?? 0;
   return <span>{t("node.inUse", { used, capacity })}</span>;
 }
+
+/** A fluid block's amount (against its capacity, with a level bar) and its flow now. */
+function FluidMetrics({ id }: { id: string }) {
+  const unit = useBlockLive(id, (b) => b.fluid?.unit);
+  const level = useBlockLive(id, (b) => b.fluid?.amount) ?? 0;
+  const capacity = useBlockLive(id, (b) => b.fluid?.capacity) ?? null;
+  const flow = useBlockLive(id, (b) => b.fluid?.rate) ?? 0;
+  if (unit === undefined || unit === null) return null;
+  const amount = trimmed(round(level));
+  return (
+    <>
+      <span>
+        {capacity === null
+          ? t("node.fluidAmount", { amount, unit })
+          : t("node.fluidLevel", { amount, capacity: trimmed(capacity), unit })}
+      </span>
+      {capacity !== null && <QueueBar value={level / capacity} />}
+      <span className="text-faint">
+        {t("node.fluidRate", { rate: trimmed(round(flow)), unit })}
+      </span>
+    </>
+  );
+}
+
+const round = (x: number) => Math.round(x * 100) / 100;
 
 function PassedMetric({ id }: { id: string }) {
   const n = useBlockLive(id, (b) => b.entered) ?? 0;
@@ -417,7 +452,23 @@ const SUMMARY: KindTable<Block, string> = {
   crane: (block) => t("node.cranes", { count: block.cranes }),
   jib: (block) => t(block.reach.kind === "luff" ? "node.jibLuff" : "node.jibTrolley"),
   lift: (block) => t("node.cabin", { count: block.cabin }),
+  bulkSupply: (block) => t("node.supplies", { product: block.spec.product }),
+  tank: (block) => t("node.holds", { amount: quantityText(block.spec.capacity) }),
+  pipe: (block) => t("node.upTo", { rate: quantityText(block.spec.maxRate) }),
+  valve: (block) =>
+    block.spec.control.kind === "fixed"
+      ? t("node.valveOpen", { percent: Math.round(block.spec.control.opening * 100) })
+      : t("node.valveExpression"),
+  blender: (block) => t("node.blends", { product: block.spec.product }),
+  bulkDrain: (block) =>
+    block.spec.rate === undefined
+      ? t("node.takesAll")
+      : t("node.upTo", { rate: quantityText(block.spec.rate) }),
+  filler: (block) => t("node.fills", { amount: quantityText(block.spec.amount) }),
+  discharger: (block) => t("node.discharges", { product: block.spec.product }),
 };
+
+const quantityText = (q: { value: number; unit: string }) => `${trimmed(q.value)} ${q.unit}`;
 
 export function summary(block: Block): string {
   return byKind(SUMMARY, block);

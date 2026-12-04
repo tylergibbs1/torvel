@@ -56,6 +56,14 @@ const ID_PREFIX: Record<BlockKind, string> = {
   crane: "crane",
   jib: "jib",
   lift: "lift",
+  bulkSupply: "supply",
+  tank: "tank",
+  pipe: "pipe",
+  valve: "valve",
+  blender: "blend",
+  bulkDrain: "drain",
+  filler: "fill",
+  discharger: "discharge",
 };
 
 const FOOTPRINT: Record<BlockKind, { w: number; d: number }> = {
@@ -90,6 +98,14 @@ const FOOTPRINT: Record<BlockKind, { w: number; d: number }> = {
   crane: { w: 20, d: 10 },
   jib: { w: 12, d: 12 },
   lift: { w: 3, d: 3 },
+  bulkSupply: { w: 2, d: 2 },
+  tank: { w: 3, d: 3 },
+  pipe: { w: 4, d: 0.6 },
+  valve: { w: 1, d: 1 },
+  blender: { w: 2.5, d: 2.5 },
+  bulkDrain: { w: 1.5, d: 1.5 },
+  filler: { w: 2.5, d: 2.5 },
+  discharger: { w: 3, d: 2.5 },
 };
 
 export function slug(s: string): string {
@@ -326,6 +342,53 @@ const DEFAULTS: { readonly [K in BlockKind]: (base: NewBlock) => BlockOfKind<K> 
     cabin: 1,
     speed: { value: 0.5, unit: "m/s" },
     doorTime: { value: 3, unit: "s" },
+  }),
+  // Fluid blocks start valid where they can; a blender's recipe names its inputs once connected.
+  bulkSupply: (base) => ({ ...base, kind: "bulkSupply", spec: { product: "water" } }),
+  tank: (base) => ({
+    ...base,
+    kind: "tank",
+    spec: { capacity: { value: 1000, unit: "L" }, thresholds: [] },
+  }),
+  pipe: (base) => ({
+    ...base,
+    kind: "pipe",
+    spec: { maxRate: { value: 10, unit: "L/s" }, priority: 0 },
+  }),
+  valve: (base) => ({
+    ...base,
+    kind: "valve",
+    spec: {
+      maxRate: { value: 10, unit: "L/s" },
+      priority: 0,
+      control: { kind: "fixed", opening: 1 },
+    },
+  }),
+  blender: (base) => ({
+    ...base,
+    kind: "blender",
+    spec: {
+      product: "blend",
+      recipe: [
+        { input: ContractObjectId.parse("input_a"), parts: 1 },
+        { input: ContractObjectId.parse("input_b"), parts: 1 },
+      ],
+    },
+  }),
+  bulkDrain: (base) => ({ ...base, kind: "bulkDrain", spec: {} }),
+  filler: (base) => ({
+    ...base,
+    kind: "filler",
+    spec: { amount: { value: 100, unit: "L" }, rate: { value: 5, unit: "L/s" } },
+  }),
+  discharger: (base) => ({
+    ...base,
+    kind: "discharger",
+    spec: {
+      amount: { kind: "fixed", amount: { value: 100, unit: "L" } },
+      rate: { value: 5, unit: "L/s" },
+      product: "water",
+    },
   }),
 };
 

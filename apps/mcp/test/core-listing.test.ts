@@ -62,6 +62,17 @@ describe("the core listing", () => {
     );
   });
 
+  it("keeps every metric name in the all-tools listing however many there are", () => {
+    const start = core.find((e) => e.name === "simulation.start");
+    if (!start) throw new Error("no simulation.start");
+    let schema: unknown = start.inputSchema;
+    for (let i = 0; i < 40; i += 1) schema = grown(schema);
+    const bigger = { ...start, inputSchema: schema as typeof start.inputSchema };
+    expect(JSON.stringify(toolInputSchema(bigger, undefined, "all"))).toContain(
+      '"throughputPerHour"',
+    );
+  });
+
   it("names the valid metrics when a core caller sends an unknown one", async () => {
     const agent = createSession({ agentPolicy: policy(["write", "run", "export"], []) });
     await agent.dispatch("sample.open", { name: "production-line" }, { kind: "gui" });

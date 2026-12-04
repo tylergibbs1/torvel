@@ -18,9 +18,10 @@ export type EntityTypeMetric = (typeof ENTITY_TYPE_METRICS)[number];
  * What a metric measures, which fixes its unit and display precision:
  * `count` entities counted, `level` a time-weighted number of entities,
  * `rate` entities per hour, `duration` seconds, `ratio` a 0..1 fraction, `value` a user
- * statistic's own number (seconds when its expression is a duration).
+ * statistic's own number (seconds when its expression is a duration), `amount` fluid in the
+ * object's base unit (litres or kilograms).
  */
-export type MetricQuantity = "count" | "level" | "rate" | "duration" | "ratio" | "value";
+export type MetricQuantity = "count" | "level" | "rate" | "duration" | "ratio" | "value" | "amount";
 
 export interface MetricInfo {
   readonly label: string;
@@ -57,6 +58,9 @@ export const OBJECT_METRIC_INFO = {
   utilizationCalendar: { label: "Utilization", quantity: "ratio" },
   utilizationScheduledAvailable: { label: "Utilization (available time)", quantity: "ratio" },
   travelShare: { label: "Walking (share of time)", quantity: "ratio" },
+  amountIn: { label: "Amount in", quantity: "amount" },
+  amountOut: { label: "Amount out", quantity: "amount" },
+  levelMean: { label: "Level (mean)", quantity: "amount" },
 } as const satisfies Record<ObjectMetric, MetricInfo>;
 
 export const ENTITY_TYPE_METRIC_INFO = {

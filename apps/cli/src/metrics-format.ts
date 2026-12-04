@@ -19,6 +19,7 @@ const DISPLAY: Record<MetricQuantity, { unit: string; scale: number; decimals: n
   duration: { unit: "s", scale: 1, decimals: 1 },
   ratio: { unit: "%", scale: 100, decimals: 1 },
   value: { unit: "", scale: 1, decimals: 3 },
+  amount: { unit: "L or kg", scale: 1, decimals: 2 },
 };
 
 interface Cells {

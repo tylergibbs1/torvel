@@ -1,6 +1,6 @@
 import { applyEdits, EditOpSchema } from "@torvel/commands";
 import { boundPaths, EntityType, Layout, Project, Table } from "@torvel/contracts";
-import { loadSample, SAMPLE_NAMES } from "@torvel/fixtures";
+import { FLUID_NETWORK, loadSample, SAMPLE_NAMES } from "@torvel/fixtures";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { sampleDocument } from "../../src/data/mock/sample-line.ts";
 import type { ServerFiles } from "../../src/data/server/mapping/shared.ts";
@@ -120,6 +120,12 @@ describe("editor document ⇄ project files", () => {
       expect(diffToOps(base, back).map((o) => o.op)).toEqual(["set_editor_layout"]);
     });
   }
+
+  it("a network with every fluid kind: project → UI → project keeps the model exactly", () => {
+    const base: ServerFiles = { ...empty, project: Project.parse(FLUID_NETWORK) };
+    const back = toFiles(filesToDocument(base), base);
+    expect(back.project.model).toEqual(base.project.model);
+  });
 
   it("a drawn wall is one set_pedestrian_space op; erasing the last of it removes the space", () => {
     const base = loadSample("shift-change");

@@ -25,18 +25,38 @@ export function shareFrame(prev: RunFrame | null, next: RunFrame): RunFrame {
   return { ...next, blocks, entities, kpis };
 }
 
+const same = <T>(a: T, b: T) => a === b;
+
+/**
+ * How each field of a block is compared. Every key of BlockLive must be listed, so a field added
+ * there does not compile until it is compared here (a missing one would freeze on screen).
+ */
+const BLOCK_FIELDS: {
+  readonly [K in keyof Required<BlockLive>]: (a: BlockLive[K], b: BlockLive[K]) => boolean;
+} = {
+  state: same,
+  contents: same,
+  queued: same,
+  inUse: same,
+  capacity: same,
+  entered: same,
+  stateTime: (a, b) => shallowEqual(a, b),
+  fluid: (a, b) =>
+    a === undefined || b === undefined
+      ? a === b
+      : shallowEqual({ ...a, slugs: null }, { ...b, slugs: null }) &&
+        JSON.stringify(a.slugs) === JSON.stringify(b.slugs),
+};
+
+const BLOCK_KEYS = Object.keys(BLOCK_FIELDS) as (keyof BlockLive)[];
+
+function fieldSame<K extends keyof BlockLive>(k: K, a: BlockLive, b: BlockLive): boolean {
+  return (BLOCK_FIELDS[k] as (x: BlockLive[K], y: BlockLive[K]) => boolean)(a[k], b[k]);
+}
+
 function shareBlock(prev: BlockLive, next: BlockLive): BlockLive {
+  if (BLOCK_KEYS.every((k) => fieldSame(k, prev, next))) return prev;
   const stateTime = shallowEqual(prev.stateTime, next.stateTime) ? prev.stateTime : next.stateTime;
-  if (
-    stateTime === prev.stateTime &&
-    prev.state === next.state &&
-    prev.contents === next.contents &&
-    prev.queued === next.queued &&
-    prev.inUse === next.inUse &&
-    prev.capacity === next.capacity &&
-    prev.entered === next.entered
-  )
-    return prev;
   return stateTime === next.stateTime ? next : { ...next, stateTime };
 }
 

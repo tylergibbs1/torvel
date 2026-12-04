@@ -163,6 +163,7 @@ export class RunProjector {
         capacity: o.capacity,
         stateTime,
         entered: this.entered.get(id) ?? 0,
+        ...(o.fluid === undefined ? {} : { fluid: o.fluid }),
       };
     }
     const entities: EntityLive[] = [];

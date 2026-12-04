@@ -1,3 +1,4 @@
+import { isFluidOnlyObject } from "@torvel/contracts";
 import {
   Field,
   FieldPair,
@@ -262,7 +263,11 @@ function LiveLine({ block }: { block: Block | null }) {
             </Pressable>
           </>
         ) : block ? (
-          <BlockCounts id={block.id} live={live} counts={block.kind !== "sink"} />
+          <BlockCounts
+            id={block.id}
+            live={live}
+            counts={block.kind !== "sink" && !isFluidOnlyObject(block)}
+          />
         ) : (
           <span>{RUN_WORD[status]()}</span>
         )}
@@ -277,6 +282,10 @@ function BlockCounts({ id, live, counts }: { id: string; live: boolean; counts: 
   const state = useBlockLive(id, (b) => b.state);
   const contents = useBlockLive(id, (b) => b.contents) ?? 0;
   const entered = useBlockLive(id, (b) => b.entered) ?? 0;
+  const unit = useBlockLive(id, (b) => b.fluid?.unit);
+  const level = useBlockLive(id, (b) => b.fluid?.amount) ?? 0;
+  const capacity = useBlockLive(id, (b) => b.fluid?.capacity) ?? null;
+  const rate = useBlockLive(id, (b) => b.fluid?.rate) ?? 0;
   const status = useRunStatus();
   const parts: { key: string; node: ReactNode }[] = [];
   if (live && state !== undefined)
@@ -291,6 +300,10 @@ function BlockCounts({ id, live, counts }: { id: string; live: boolean; counts: 
     });
   else if (status !== null && status !== "ready")
     parts.push({ key: "end", node: RUN_WORD[status]() });
+  if (live) {
+    const fluid = fluidParts(level, capacity, rate, unit);
+    for (const [i, node] of fluid.entries()) parts.push({ key: `fluid${i}`, node });
+  }
   if (counts && live) parts.push({ key: "inside", node: t("props.inside", { n: contents }) });
   if (counts) parts.push({ key: "entered", node: t("props.entered", { n: entered }) });
   return parts.map((p, i) => (
@@ -303,6 +316,22 @@ function BlockCounts({ id, live, counts }: { id: string; live: boolean; counts: 
       {p.node}
     </span>
   ));
+}
+
+/** A fluid object's content (of its capacity, for a tank) and the rate through it. */
+function fluidParts(
+  level: number,
+  capacity: number | null,
+  rate: number,
+  unit: "L" | "kg" | undefined,
+): string[] {
+  if (unit === undefined) return [];
+  const amount = trimmed(Math.round(level * 100) / 100);
+  const held =
+    capacity === null
+      ? t("props.fluidAmount", { amount, unit })
+      : t("props.fluidLevel", { amount, capacity: trimmed(capacity), unit });
+  return [held, t("props.fluidRate", { rate: trimmed(Math.round(rate * 100) / 100), unit })];
 }
 
 /* ------------------------------------------------------------------ block form */

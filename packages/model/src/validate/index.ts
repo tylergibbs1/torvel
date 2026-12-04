@@ -3,6 +3,7 @@ import type { Travels } from "../space/index.ts";
 import { CONVEYOR_CHECKS, CONVEYOR_DURATIONS } from "./conveyor.ts";
 import { DATA_CHECKS, DATA_DURATIONS } from "./data.ts";
 import { FLEET_CHECKS, FLEET_DURATIONS } from "./fleet.ts";
+import { FLUID_CHECKS, FLUID_DURATIONS } from "./fluid.ts";
 import { PROCESS_DURATIONS } from "./process.ts";
 import { RESOURCES_DURATIONS } from "./resources.ts";
 import type { FamilyCheck, TimedField } from "./shared.ts";
@@ -19,6 +20,7 @@ const DURATIONS: KindTable<ModelObject, TimedField[], [travels: Travels]> = {
   ...CONVEYOR_DURATIONS,
   ...FLEET_DURATIONS,
   ...STORAGE_DURATIONS,
+  ...FLUID_DURATIONS,
   ...DATA_DURATIONS,
 };
 
@@ -32,5 +34,6 @@ export const FAMILY_CHECKS: readonly FamilyCheck[] = [
   ...CONVEYOR_CHECKS,
   ...FLEET_CHECKS,
   ...STORAGE_CHECKS,
+  ...FLUID_CHECKS,
   ...DATA_CHECKS,
 ];

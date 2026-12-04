@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { isFluidOnlyObject } from "@torvel/contracts";
 import { FieldMessagesProvider, ToastProvider, TooltipProvider } from "@torvel/ui";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { sampleDocument, sampleProject } from "../src/data/mock/sample-line.ts";
@@ -90,6 +91,7 @@ function emit(status: RunFrame["status"] | null) {
                 capacity: 1,
                 stateTime: {},
                 entered: 7,
+                fluid: { unit: "L", amount: 820, capacity: 2000, rate: 4, product: "syrup" },
               },
             ]),
           ),
@@ -166,10 +168,14 @@ describe("Properties anatomy", () => {
     const { panel } = renderPanel([ids[kind]]);
     assertAnatomy(panel, kind);
     const live = panel.querySelector('[data-handle="props:live"]');
-    // A Sink's count lives in its form; every other kind's in the live line.
+    // A Sink's count lives in its form; a fluid object counts litres, not entities; every other
+    // kind's count is in the live line.
     const counts =
       kind === "sink" ? panel.querySelector('[data-handle="props:sink.exited:row"]') : live;
-    expect(counts?.textContent).toContain("7");
+    if (isFluidOnlyObject({ kind })) {
+      expect(live?.textContent).toContain("4 L/s");
+      expect(live?.textContent).not.toContain(en["props.inside"].replace("{n} ", ""));
+    } else expect(counts?.textContent).toContain("7");
     expect(live?.textContent).toContain(en["props.live.nextRun"]);
     emit(null);
   });

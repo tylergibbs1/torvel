@@ -3,7 +3,7 @@ import { Layout, Project, type ProjectInput } from "@torvel/contracts";
 import { executeRun, planRun } from "@torvel/model";
 import { describe, expect, it } from "vitest";
 import { exponential } from "../src/dsl.ts";
-import { loadSample, REFERENCE_FIXTURES, type SampleName } from "../src/index.ts";
+import { FLUID_NETWORK, loadSample, REFERENCE_FIXTURES, type SampleName } from "../src/index.ts";
 
 // Same seed ⇒ same bits, on Node (V8) and Bun (JavaScriptCore) alike. CI runs
 // the suite under both runtimes, so a golden that only one of them produces
@@ -421,5 +421,14 @@ it("observers on the expression-draws line reproduce their golden", () => {
   });
   expect(goldenHash(project)).toBe(
     "e42f1bc233e4492ed4f2308f980df2ee96dfefd223f4d35ba8b41cd608d95983",
+  );
+});
+
+// Wave 14: a fluid network with random truck loads and arrivals, a valve opened by a random
+// expression, thresholds switching a valve, a blender, a line of product, a filler and a
+// discharger. Fluid time is a double, so this pins the order of every + − × ÷ in the network.
+it("a fluid network reproduces its golden", () => {
+  expect(goldenHash(Project.parse(FLUID_NETWORK))).toBe(
+    "f11496544d2a70ad5d7aab1797dfe3818b7a5e39131cfaac53261cacfa418452",
   );
 });

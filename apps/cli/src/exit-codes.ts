@@ -43,6 +43,7 @@ export const EXIT_CODE_FOR: Readonly<Record<ErrorCode, number>> = {
   cancelled: EXIT.run,
   livelock: EXIT.run,
   deadlock: EXIT.run,
+  fluid_mixed: EXIT.run,
   expression_failed: EXIT.run,
   not_available: EXIT.internal,
   io_error: EXIT.internal,

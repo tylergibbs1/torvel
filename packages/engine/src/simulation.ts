@@ -34,6 +34,7 @@ import type { CoupledOptions, CoupledSimulation, Coupling } from "./coupling.ts"
 import { DecisionQueue } from "./decisions.ts";
 import type { EngineModel } from "./engine-model.ts";
 import type { Entity } from "./entity.ts";
+import { wireFluid } from "./fluid/index.ts";
 import { EventHeap } from "./heap.ts";
 import {
   checkMotionOptions,
@@ -357,6 +358,7 @@ class SimulationImpl
       const pool = this.pools[i];
       if (pool && spec.schedule !== null) this.schedules[spec.schedule]?.subscribe(pool);
     });
+    wireFluid(this, this.model.nodes, this.nodes, (i) => this.changed(resolve(i)));
   }
 
   // ---------------------------------------------------------------- SimContext
@@ -745,7 +747,13 @@ class SimulationImpl
   snapshot(): SimSnapshot {
     const objects: SimSnapshot["objects"] = {};
     for (const n of this.nodes) {
-      objects[n.id] = { state: n.state(), occupancy: n.occupancyNow, capacity: n.capacity() };
+      const fluid = n.fluidView();
+      objects[n.id] = {
+        state: n.state(),
+        occupancy: n.occupancyNow,
+        capacity: n.capacity(),
+        ...(fluid === null ? {} : { fluid }),
+      };
     }
     for (const p of this.pools) {
       objects[p.id] = { state: p.state(), occupancy: p.inUseNow, capacity: p.spec.capacity };

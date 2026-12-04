@@ -136,6 +136,15 @@ const HOLDER: KindTable<Block, Holder, [fp: Footprint, infeed: boolean]> = {
   crane: floorGrid,
   jib: floorGrid,
   lift: floorGrid,
+  // Fluid holds no entities; a filler or discharger holds the one it is working on.
+  bulkSupply: noHolder,
+  tank: noHolder,
+  pipe: noHolder,
+  valve: noHolder,
+  blender: noHolder,
+  bulkDrain: noHolder,
+  filler: floorGrid,
+  discharger: floorGrid,
 };
 
 function route(points: readonly XY[], speed: number, conveyor: boolean): Holder {

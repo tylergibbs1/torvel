@@ -1,4 +1,5 @@
 import {
+  type FluidView,
   type ObjectId,
   type ObjectKind,
   type ObjectMetrics,
@@ -200,6 +201,11 @@ export abstract class FlowNode implements Dispatchable, Observed, Resident {
 
   /** Schedule initial events. */
   start(): void {}
+
+  /** What a fluid object holds and moves now; null for every other object. */
+  fluidView(): FluidView | null {
+    return null;
+  }
 
   /** Retry pushing waiting entities downstream. */
   dispatch(): void {}

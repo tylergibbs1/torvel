@@ -44,6 +44,18 @@ const base: RunFrame = {
 };
 
 describe("shareFrame", () => {
+  it("sees a change in every block field, a fluid level too", () => {
+    // A tank's level once froze on screen: the comparison listed fields by hand and fluid was
+    // added to BlockLive without it. Every field is now compared through a table of all keys.
+    const fluid = { unit: "L" as const, amount: 2, capacity: 10, rate: 1, product: "w" };
+    const prev = structuredClone(base);
+    (prev.blocks.a as { fluid?: object }).fluid = fluid;
+    const next = structuredClone(prev);
+    (next.blocks.a as { fluid?: object }).fluid = { ...fluid, amount: 3 };
+    expect(shareFrame(prev, next).blocks.a?.fluid?.amount).toBe(3);
+    expect(shareFrame(prev, structuredClone(prev))).toBe(prev);
+  });
+
   it("returns the previous frame itself when a server-like copy is equal", () => {
     expect(shareFrame(base, structuredClone(base))).toBe(base);
   });

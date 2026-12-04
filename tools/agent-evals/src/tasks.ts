@@ -1344,6 +1344,96 @@ export const TASKS: readonly Task[] = [
       return verdict(reasons);
     },
   },
+  {
+    id: "syrup-buffer-tank",
+    policy: FULL,
+    prompt: () =>
+      "Model a syrup buffer: an unlimited syrup supply feeds a 2,000 L tank (empty at the start) through an inlet valve that passes up to 5 L/s, and the tank feeds the bottling line (a bulk drain) through a pipe of 4 L/s. When the tank reaches 1,800 L the inlet valve closes; when it falls to 200 L it opens again. Run it for one hour and tell me how many litres the bottling line took.",
+    setup: async ({ session }) => {
+      await gui(session, "project.new", { name: "Syrup" });
+    },
+    solve: async (call) => {
+      const info = await call("project_info");
+      const L = (value: number) => ({ value, unit: "L" });
+      const lps = (value: number) => ({ value, unit: "L/s" });
+      await call("model_apply", {
+        expectedRevision: info.revision,
+        ops: [
+          {
+            op: "add_object",
+            object: { id: "syrup", kind: "Bulk supply", name: "Syrup", product: "syrup" },
+          },
+          {
+            op: "add_object",
+            object: { id: "inlet", kind: "Valve", name: "Inlet", maxRate: lps(5) },
+          },
+          {
+            op: "add_object",
+            object: {
+              id: "buffer",
+              kind: "Tank",
+              name: "Buffer",
+              capacity: L(2000),
+              thresholds: [
+                { kind: "high", level: L(1800), actions: [{ valve: "inlet", opening: 0 }] },
+                { kind: "low", level: L(200), actions: [{ valve: "inlet", opening: 1 }] },
+              ],
+            },
+          },
+          {
+            op: "add_object",
+            object: { id: "feed", kind: "Pipe", name: "Line feed", maxRate: lps(4) },
+          },
+          { op: "add_object", object: { id: "line", kind: "Bulk drain", name: "Bottling" } },
+          { op: "connect", from: "syrup", to: "inlet" },
+          { op: "connect", from: "inlet", to: "buffer" },
+          { op: "connect", from: "buffer", to: "feed" },
+          { op: "connect", from: "feed", to: "line" },
+        ],
+      });
+      const run = await call("simulation_start", {
+        horizon: { value: 1, unit: "h" },
+        replications: 1,
+        wait: true,
+      });
+      const r = await call("results_get", { runId: run.runId, responseFormat: "concise" });
+      const took = r.objects.find((o: Json) => o.id === "line").metrics.amountIn;
+      return `The bottling line took ${took.mean} ${took.unit} in the hour.`;
+    },
+    verify: async ({ session }, answer) => {
+      const reasons: string[] = [];
+      const model = session.requireDoc().files.project.model;
+      const tank = model.objects.find((o) => o.kind === "tank");
+      check(reasons, tank?.kind === "tank" && tank.capacity.value === 2000, "no 2,000 L tank");
+      if (tank?.kind === "tank") {
+        const at = (kind: "high" | "low", level: number, opening: number) =>
+          tank.thresholds.some(
+            (t) =>
+              t.kind === kind &&
+              "level" in t &&
+              t.level.value === level &&
+              t.actions.some((a) => a.opening === opening),
+          );
+        check(
+          reasons,
+          at("high", 1800, 0) && at("low", 200, 1),
+          "the tank does not close its inlet at 1,800 L and open it at 200 L",
+        );
+      }
+      check(
+        reasons,
+        model.objects.some((o) => o.kind === "bulkDrain") &&
+          model.objects.some((o) => o.kind === "valve"),
+        "no inlet valve or bottling drain",
+      );
+      const run = runsOf(session, "baseline", 1).at(-1);
+      check(reasons, run !== undefined, "no run of the syrup model");
+      // The tank never runs dry (it cycles between 200 and 1,800 L), so the line takes its
+      // full 4 L/s for 3,600 s: 14,400 L.
+      check(reasons, mentions(answer, 14_400, 0.001), "answer lacks the 14,400 L the line took");
+      return verdict(reasons);
+    },
+  },
 ];
 
 /** The free vehicle with the shortest empty drive to the pickup; the first one when none is free. */
