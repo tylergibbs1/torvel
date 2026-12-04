@@ -133,7 +133,7 @@ export const railLoadRunUnload: ReferenceFixture = {
  * 401.889568 - 96.220864 - 50 = 255.668704 m in 25.5668704 s, braking 10 s: 51.6788704 s, so it
  * arrives at 103678.87, 103679 ms. It never stopped at the signal.
  */
-export const railHeadway: ReferenceFixture = {
+const railHeadway: ReferenceFixture = {
   id: "rail-headway",
   title:
     "A following train is held at red and runs on from its braking speed when the block clears",
@@ -177,7 +177,7 @@ export const railHeadway: ReferenceFixture = {
  * run: 20 s to 100 m and 22 s more, at 47 s. T2 gets main, the switch throws back to normal (47
  * to 52 s), and T2 runs to the end of main, since T1 stands on far: 300 m, 45 s, held at 97 s.
  */
-export const railSwitchConflict: ReferenceFixture = {
+const railSwitchConflict: ReferenceFixture = {
   id: "rail-switch-conflict",
   title: "Routes through a switch are set in the order asked, each after the switch throws",
   kind: "deterministic",

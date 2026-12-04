@@ -11,7 +11,6 @@ import { RailYardNode } from "./yard.ts";
 
 export type { RailKinematics } from "./motion.ts";
 export type { EngineSwitch, EngineTrack, EngineYardNet } from "./net.ts";
-export { RailYardNode } from "./yard.ts";
 
 /** One itinerary step, with tracks and transports as indices. */
 export type EngineTrainStep =

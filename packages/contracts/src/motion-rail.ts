@@ -14,7 +14,7 @@ export interface RailBodyAt {
  * Where a pose's front is `t` ms: at rest before its first phase and after its last, moving by
  * each phase's constant acceleration in between (phase times are ms after `atMs`).
  */
-export function railFrontAt(pose: RailPose, t: number): { front: number; moving: boolean } {
+function railFrontAt(pose: RailPose, t: number): { front: number; moving: boolean } {
   const dt = t - pose.atMs;
   const phases = pose.phases;
   const first = phases[0];
