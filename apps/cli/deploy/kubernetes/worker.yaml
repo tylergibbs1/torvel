@@ -1,0 +1,92 @@
+# A Torvel remote worker on Kubernetes: one Deployment and one Service.
+# docs/PACKAGING.md has the steps: build the image, create the torvel-worker Secret from
+# worker.key and worker.identity, apply this file, then workers.connect with the fingerprint.
+# apps/cli/test/kubernetes.test.ts checks it against the schema and the worker's own flags.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: torvel-worker
+  labels:
+    app.kubernetes.io/name: torvel-worker
+spec:
+  # One pod: a coordinator sizes its work from one worker's thread count, so scale up with
+  # --threads and the CPU request rather than with replicas.
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: torvel-worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: torvel-worker
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: worker
+          image: torvel-cli:local
+          imagePullPolicy: IfNotPresent
+          args:
+            - worker
+            - --key-file
+            - /keys/worker.key
+            - --identity
+            - /keys/worker.identity
+            - --host
+            - 0.0.0.0
+            - --port
+            - "7341"
+            - --threads
+            - "4"
+          ports:
+            - name: worker
+              containerPort: 7341
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: worker
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "4"
+              memory: 2Gi
+            limits:
+              memory: 4Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: keys
+              mountPath: /keys
+              readOnly: true
+      volumes:
+        - name: keys
+          secret:
+            secretName: torvel-worker
+            # 0440 written in decimal: YAML 1.1 and 1.2 read a leading zero differently.
+            defaultMode: 288
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: torvel-worker
+  labels:
+    app.kubernetes.io/name: torvel-worker
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: torvel-worker
+  ports:
+    - name: worker
+      port: 7341
+      targetPort: worker
+      protocol: TCP

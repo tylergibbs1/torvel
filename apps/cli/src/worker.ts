@@ -86,49 +86,33 @@ export async function runWorker(
     io.out(JSON.stringify({ identityFile: file, fingerprint: identity.pin }));
     return EXIT.ok;
   }
-  let values: {
-    "key-file"?: string;
-    identity?: string;
-    "insecure-local"?: boolean;
-    host?: string;
-    port?: string;
-    threads?: string;
-  };
-  try {
-    ({ values } = parseArgs({
-      args: [...argv],
-      options: {
-        "key-file": { type: "string" },
-        identity: { type: "string" },
-        "insecure-local": { type: "boolean" },
-        host: { type: "string" },
-        port: { type: "string" },
-        threads: { type: "string" },
-      },
-    }));
-  } catch (err) {
-    io.err(`${err instanceof Error ? err.message : String(err)}\n${WORKER_USAGE}`);
+  const flags = parseWorkerFlags(argv);
+  if (!flags.ok) {
+    io.err(flags.message);
     return EXIT.usage;
   }
-  const port = Number(values.port ?? "7341");
-  const threads = values.threads === undefined ? undefined : Number(values.threads);
-  if (
-    values["key-file"] === undefined ||
-    !Number.isInteger(port) ||
-    port < 0 ||
-    port > 65_535 ||
-    (threads !== undefined && (!Number.isInteger(threads) || threads < 1))
-  ) {
-    io.err(WORKER_USAGE);
-    return EXIT.usage;
-  }
-  const key = parseWorkerKey(await readFile(values["key-file"], "utf8").catch(() => ""));
+  const { keyFile, listen, port, threads } = flags.value;
+  const key = parseWorkerKey(await readFile(keyFile, "utf8").catch(() => ""));
   if (key === null) {
-    io.err(`${values["key-file"]} is not a worker key; make one with torvel worker key <file>.`);
+    io.err(`${keyFile} is not a worker key; make one with torvel worker key <file>.`);
     return EXIT.usage;
   }
-  const channel = await channelOf(values, io);
-  if (channel === null) return EXIT.usage;
+  let channel: ServerChannel;
+  if (listen.kind === "insecure-local") channel = listen;
+  else {
+    const identity = parseTlsIdentity(await readFile(listen.identityFile, "utf8").catch(() => ""));
+    if (identity === null) {
+      io.err(
+        `${listen.identityFile} is not a worker identity; make one with torvel worker identity <file>.`,
+      );
+      return EXIT.usage;
+    }
+    channel = {
+      kind: "tls",
+      identity,
+      ...(listen.host === undefined ? {} : { host: listen.host }),
+    };
+  }
   const executor =
     options.executor?.(threads) ??
     createThreadExecutor(threads === undefined ? {} : { size: threads });
@@ -152,32 +136,79 @@ export async function runWorker(
   return EXIT.ok;
 }
 
-/** TLS with the identity file, or plaintext on loopback with --insecure-local; nothing else. */
-async function channelOf(
-  values: { identity?: string; "insecure-local"?: boolean; host?: string },
-  io: Io,
-): Promise<ServerChannel | null> {
+/** How `torvel worker` was asked to run, before any file is read. */
+export interface WorkerFlags {
+  readonly keyFile: string;
+  readonly listen:
+    | { readonly kind: "tls"; readonly identityFile: string; readonly host?: string }
+    | { readonly kind: "insecure-local" };
+  readonly port: number;
+  readonly threads: number | undefined;
+}
+
+/** Parses `torvel worker` flags: TLS with --identity, or plaintext on loopback with --insecure-local. */
+export function parseWorkerFlags(
+  argv: readonly string[],
+): { ok: true; value: WorkerFlags } | { ok: false; message: string } {
+  let values: {
+    "key-file"?: string;
+    identity?: string;
+    "insecure-local"?: boolean;
+    host?: string;
+    port?: string;
+    threads?: string;
+  };
+  try {
+    ({ values } = parseArgs({
+      args: [...argv],
+      options: {
+        "key-file": { type: "string" },
+        identity: { type: "string" },
+        "insecure-local": { type: "boolean" },
+        host: { type: "string" },
+        port: { type: "string" },
+        threads: { type: "string" },
+      },
+    }));
+  } catch (err) {
+    return {
+      ok: false,
+      message: `${err instanceof Error ? err.message : String(err)}\n${WORKER_USAGE}`,
+    };
+  }
+  const port = Number(values.port ?? "7341");
+  const threads = values.threads === undefined ? undefined : Number(values.threads);
+  const keyFile = values["key-file"];
+  if (
+    keyFile === undefined ||
+    !Number.isInteger(port) ||
+    port < 0 ||
+    port > 65_535 ||
+    (threads !== undefined && (!Number.isInteger(threads) || threads < 1))
+  ) {
+    return { ok: false, message: WORKER_USAGE };
+  }
+  let listen: WorkerFlags["listen"];
   if (values["insecure-local"] === true) {
     if (values.identity !== undefined || values.host !== undefined) {
-      io.err(
-        "--insecure-local listens on 127.0.0.1 only, without TLS: it takes neither --host nor --identity.",
-      );
-      return null;
+      return {
+        ok: false,
+        message:
+          "--insecure-local listens on 127.0.0.1 only, without TLS: it takes neither --host nor --identity.",
+      };
     }
-    return { kind: "insecure-local" };
+    listen = { kind: "insecure-local" };
+  } else if (values.identity === undefined) {
+    return {
+      ok: false,
+      message: `A worker needs --identity <file> for TLS (torvel worker identity <file> makes one), or --insecure-local for plaintext on this machine only.\n${WORKER_USAGE}`,
+    };
+  } else {
+    listen = {
+      kind: "tls",
+      identityFile: values.identity,
+      ...(values.host === undefined ? {} : { host: values.host }),
+    };
   }
-  if (values.identity === undefined) {
-    io.err(
-      `A worker needs --identity <file> for TLS (torvel worker identity <file> makes one), or --insecure-local for plaintext on this machine only.\n${WORKER_USAGE}`,
-    );
-    return null;
-  }
-  const identity = parseTlsIdentity(await readFile(values.identity, "utf8").catch(() => ""));
-  if (identity === null) {
-    io.err(
-      `${values.identity} is not a worker identity; make one with torvel worker identity <file>.`,
-    );
-    return null;
-  }
-  return { kind: "tls", identity, ...(values.host === undefined ? {} : { host: values.host }) };
+  return { ok: true, value: { keyFile, listen, port, threads } };
 }
