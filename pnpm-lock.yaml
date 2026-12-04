@@ -512,6 +512,9 @@ importers:
       '@torvel/persistence':
         specifier: workspace:*
         version: link:../persistence
+      '@torvel/replay':
+        specifier: workspace:*
+        version: link:../replay
       '@torvel/sd':
         specifier: workspace:*
         version: link:../sd
@@ -650,6 +653,8 @@ importers:
       '@torvel/fixtures':
         specifier: workspace:*
         version: link:../fixtures
+
+  packages/replay: {}
 
   packages/sd:
     dependencies:

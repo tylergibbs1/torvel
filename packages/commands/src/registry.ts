@@ -42,6 +42,7 @@ import {
   sampleOpen,
 } from "./commands/project.ts";
 import { resultsQuery } from "./commands/query.ts";
+import { replayExport } from "./commands/replay.ts";
 import { resultsCompare, resultsExport, resultsGet, resultsList } from "./commands/results.ts";
 import {
   scenarioCreate,
@@ -125,6 +126,7 @@ export const COMMANDS: readonly Command[] = [
   resultsGet,
   resultsCompare,
   resultsExport,
+  replayExport,
   resultsSeries,
   envReset,
   envStep,

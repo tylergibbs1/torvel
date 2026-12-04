@@ -1,3 +1,6 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { CallToolResultSchema, ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
@@ -423,6 +426,35 @@ describe("the core tool listing", () => {
     });
     expect(good.isError).toBeFalsy();
     expect(session.revision).toBe(before);
+  });
+
+  it("reaches replay export, viewer mode and workers through call_command, not new core tools", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "torvel-mcp-replay-"));
+    const session = createSession({
+      agentPolicy: policy(["write", "run", "export"], []),
+      fileRoots: [dir],
+    });
+    await session.dispatch("sample.open", { name: "warehouse" }, { kind: "gui" });
+    await session.dispatch("project.save", { path: dir }, { kind: "gui" });
+    const client = await connect(session);
+    const call = async (command: string, params: unknown) =>
+      body(await client.callTool({ name: "call_command", arguments: { command, params } }));
+    expect(await call("project_open", { path: dir, readOnly: true })).toMatchObject({
+      name: "Warehouse",
+    });
+    const refused = await call("scenario_delete", { id: "x", expectedRevision: session.revision });
+    expect(refused.error).toMatchObject({ code: "read_only", retry: "ask_user" });
+    const run = await call("simulation_start", {
+      replications: 1,
+      horizon: { value: 1, unit: "h" },
+      warmup: { value: 0, unit: "s" },
+      wait: true,
+    });
+    const replay = await call("replay_export", { runId: run.runId, path: join(dir, "r.html") });
+    expect(replay).toMatchObject({ complete: true, unplaced: [] });
+    expect(await call("workers_list", {})).toMatchObject({ workers: [], runsOn: "local" });
+    const { tools } = await client.listTools();
+    expect(tools.map((t) => t.name)).not.toContain("replay_export");
   });
 
   it("names the closest tool for a typo, called directly or through call_command", async () => {
