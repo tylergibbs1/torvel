@@ -341,6 +341,7 @@ const TO_BLOCK: KindTable<C.ModelObject, Block, [base: BaseFields, ctx: BlockCon
     ...base,
     kind: "fleet",
     vehicles: o.vehicles,
+    loads: o.loads,
     vehicle: o.vehicle,
     guidance: o.guidance,
     dispatch: o.dispatch,

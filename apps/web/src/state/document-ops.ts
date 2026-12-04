@@ -236,6 +236,7 @@ const DEFAULTS: { readonly [K in BlockKind]: (base: NewBlock) => BlockOfKind<K> 
     ...base,
     kind: "fleet",
     vehicles: 2,
+    loads: 1,
     vehicle: { kind: "preset", preset: "forklift" },
     guidance: { kind: "free" },
     dispatch: { kind: "nearestIdle" },

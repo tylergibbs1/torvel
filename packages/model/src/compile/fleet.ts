@@ -41,6 +41,7 @@ export const FLEET_COMPILERS: NodeCompilers<FamilyFlowObject<"fleet">> = {
       kind: "fleet",
       id: o.id,
       vehicles: o.vehicles,
+      loads: o.loads,
       kinematics: {
         speed: k.speed.value * METRES_PER_SECOND_PER_SPEED_UNIT[k.speed.unit],
         acceleration: k.acceleration.value,

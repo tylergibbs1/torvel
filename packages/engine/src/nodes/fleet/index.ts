@@ -41,6 +41,8 @@ export type EngineDispatch =
 export type FleetFamilyNode =
   | (NodeBase<"fleet"> & {
       readonly vehicles: number;
+      /** Entities one vehicle carries at once. */
+      readonly loads: number;
       readonly kinematics: EngineKinematics;
       /** Where vehicles stop: `sites[0]` is home (the fleet), then pickups and drop-offs. */
       readonly sites: readonly ObjectId[];

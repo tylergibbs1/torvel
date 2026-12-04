@@ -241,6 +241,65 @@ export const fleetDispatchFifo: ReferenceFixture = {
 };
 
 /**
+ * One vehicle that carries two loads, home H(0,0), staying where it unloads. Part 0 appears at
+ * P1(10,0) for D1(30,0) and part 1 at P2(20,0) for D2(40,0), both at 0 s. The vehicle takes both
+ * requests, oldest first, and visits the pickups and then the drop-offs in that order, each leg
+ * 10 m (10.05 s): loads at 10.05 and 20.1 s, unloads at 30.15 and 40.2 s. One load at a time
+ * would deliver part 0 at 30.1 s, drive back to P2 (40.15 s) and deliver part 1 at 60.2 s.
+ */
+export const fleetMultiLoad: ReferenceFixture = {
+  id: "fleet-multi-load",
+  title: "A vehicle with room for two loads picks both up, then drops both off, in request order",
+  kind: "deterministic",
+  project: project(
+    "fleet multi load",
+    {
+      entityTypes: PRIO,
+      objects: [
+        {
+          kind: "fleet",
+          id: "fleet",
+          name: "Fleet",
+          vehicles: 1,
+          loads: 2,
+          vehicle: BRISK,
+          parking: "stay",
+        },
+        ...[1, 2].flatMap((n) => [
+          {
+            kind: "source",
+            id: `p${n}`,
+            name: `P${n}`,
+            entityType: "part",
+            interarrival: constant(1000),
+            maxArrivals: 1,
+          },
+          { kind: "fleetTransport", id: `t${n}`, name: `T${n}`, fleet: "fleet" },
+          { kind: "sink", id: `d${n}`, name: `D${n}` },
+        ]),
+      ],
+      connections: [...chain("p1", "t1", "d1"), ...chain("p2", "t2", "d2")],
+    } as NonNullable<ProjectInput["model"]>,
+    { horizon: seconds(100), trace: TRACE },
+  ),
+  layout: floor({ fleet: at(0), p1: at(10), p2: at(20), d1: at(30), d2: at(40) }),
+  expected: {
+    completions: 2,
+    trace: {
+      kinds: ["dispatch", "load", "unload"],
+      rows: [
+        [0, "dispatch", "t1", 0],
+        [0, "dispatch", "t2", 1],
+        [10050, "load", "t1", 0],
+        [20100, "load", "t2", 1],
+        [30150, "unload", "t1", 0],
+        [40200, "unload", "t2", 1],
+      ],
+    },
+  },
+};
+
+/**
  * One vehicle, home H(0,0), staying where it unloads; a queue Q(10,0) feeds the transport to
  * D(20,0). Low-priority parts (prio 1) arrive at 0 and 2 s, a high-priority one (prio 5) at 3 s.
  * Part 0 is dispatched at once: 10.05 s to Q, 10.05 s to D, unloaded at 20.1 s. Then parts 1

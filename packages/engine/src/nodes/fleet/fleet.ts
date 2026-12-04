@@ -66,12 +66,36 @@ interface Drive {
   readonly then: () => void;
 }
 
+/** A place a vehicle on a job stops at, and the loads it picks up or drops off there, in order. */
+interface Stop {
+  readonly site: number;
+  readonly pickup: boolean;
+  readonly jobs: Job[];
+}
+
+/** The pickups, then the drop-offs, of `jobs`: each place once, in the order its first job came. */
+function planStops(jobs: readonly Job[]): Stop[] {
+  const stops: Stop[] = [];
+  const add = (site: number, pickup: boolean, job: Job) => {
+    const known = stops.find((s) => s.site === site && s.pickup === pickup);
+    if (known) known.jobs.push(job);
+    else stops.push({ site, pickup, jobs: [job] });
+  };
+  for (const j of jobs) add(j.hauler.pickup, true, j);
+  for (const j of jobs) add(j.hauler.dropoff, false, j);
+  return stops;
+}
+
 /** A vehicle of a fleet; stopped for a zone or blocked at a drop-off, it waits in the graph. */
 class Vehicle implements WaitsFor {
   activity: Activity = "free";
   site = 0;
   freeSince = 0;
-  job: Job | null = null;
+  /** The loads of the job under way, from dispatch until the last is dropped off. */
+  jobs: readonly Job[] = [];
+  stops: Stop[] = [];
+  /** The load the vehicle waits with at a full drop-off, and the rest still to unload there. */
+  blocked: { readonly stop: Stop; readonly at: number } | null = null;
   reserved: Job | null = null;
   drive: Drive | null = null;
   waitingFor: number | null = null;
@@ -95,8 +119,9 @@ class Vehicle implements WaitsFor {
       const zone = this.zones.name(this.waitingFor);
       return holder === null ? null : [{ kind: "zone", on: holder, zone }];
     }
-    return this.activity === "blocked" && this.job !== null
-      ? either(WaitList.roomFor(this.job.entity))
+    const load = this.blocked?.stop.jobs[this.blocked.at];
+    return this.activity === "blocked" && load !== undefined
+      ? either(WaitList.roomFor(load.entity))
       : null;
   }
 }
@@ -146,7 +171,7 @@ export class FleetNode extends FlowNode implements Decider {
     this.options = this.vehicles.map((v) => ({
       id: spec.id,
       vehicle: v.number,
-      load: () => (v.job === null ? 0 : 1) + (v.reserved === null ? 0 : 1),
+      load: () => v.jobs.length + (v.reserved === null ? 0 : 1),
       canAccept: () => v.activity === "free",
     }));
   }
@@ -219,7 +244,9 @@ export class FleetNode extends FlowNode implements Decider {
   carrying(hauler: Hauler, entities: Iterable<Entity>): readonly Wait[] {
     const out: Wait[] = [];
     for (const e of entities) {
-      const v = this.vehicles.find((x) => x.job?.hauler === hauler && x.job.entity === e);
+      const v = this.vehicles.find((x) =>
+        x.jobs.some((j) => j.hauler === hauler && j.entity === e),
+      );
       if (v !== undefined) out.push({ kind: "vehicle", on: v });
       else for (const any of this.vehicles) out.push({ kind: "vehicle", on: any });
     }
@@ -228,10 +255,12 @@ export class FleetNode extends FlowNode implements Decider {
 
   /** The waiting entity `e` was taken by the next object: its vehicle's job is done. */
   delivered(e: Entity): void {
-    const v = this.vehicles.find((x) => x.job?.entity === e);
-    if (v === undefined)
+    const v = this.vehicles.find((x) => x.blocked?.stop.jobs[x.blocked.at]?.entity === e);
+    const blocked = v?.blocked;
+    if (v === undefined || blocked == null)
       throw new TorvelError("internal", `${this.id}: no vehicle carries ${e.id}`);
-    this.finish(v);
+    v.blocked = null;
+    this.unloadAt(v, blocked.stop, blocked.at + 1);
   }
 
   // ---------------------------------------------------------------- dispatch rules
@@ -275,39 +304,77 @@ export class FleetNode extends FlowNode implements Decider {
 
   // ---------------------------------------------------------------- jobs
 
+  /** `v` takes `job` and, with room for more loads, the next waiting requests by the rule. */
   private assign(job: Job, v: Vehicle): void {
-    const at = this.pending.indexOf(job);
-    if (at >= 0) this.pending.splice(at, 1);
     if (v.reserved === job) v.reserved = null;
-    job.reservedFor = null;
-    v.job = job;
+    const jobs = [job];
+    this.take(job);
+    for (;;) {
+      const open = this.pending.filter((j) => j.reservedFor === null);
+      if (jobs.length >= this.spec.loads || open.length === 0) break;
+      const next = this.pickJob(open);
+      this.take(next);
+      jobs.push(next);
+    }
+    v.jobs = jobs;
+    v.stops = planStops(jobs);
     this.entered++;
     this.adjustOccupancy(1);
     this.busy.add(this.ctx.now, 1);
-    this.ctx.record("dispatch", job.hauler.id, job.entity);
-    v.activity = "toPickup";
-    this.go(v, job.hauler.pickup, () => this.pickUp(v, job));
+    for (const j of jobs) this.ctx.record("dispatch", j.hauler.id, j.entity);
+    this.next(v);
   }
 
-  private pickUp(v: Vehicle, job: Job): void {
+  private take(job: Job): void {
+    const at = this.pending.indexOf(job);
+    if (at >= 0) this.pending.splice(at, 1);
+    job.reservedFor = null;
+  }
+
+  /** `v` drives to its next stop, or is done when none is left. */
+  private next(v: Vehicle): void {
+    const stop = v.stops.shift();
+    if (stop === undefined) {
+      this.finish(v);
+      return;
+    }
+    v.activity = stop.pickup ? "toPickup" : "toDropoff";
+    this.go(v, stop.site, () =>
+      stop.pickup ? this.loadAt(v, stop, 0) : this.unloadAt(v, stop, 0),
+    );
+  }
+
+  private loadAt(v: Vehicle, stop: Stop, at: number): void {
+    const job = stop.jobs[at];
+    if (job === undefined) {
+      this.next(v);
+      return;
+    }
     v.activity = "loading";
     this.after(job.hauler.loadTicks(job.entity), () => {
       job.hauler.loaded(job.entity);
-      v.activity = "toDropoff";
-      this.go(v, job.hauler.dropoff, () => this.dropOff(v, job));
+      this.loadAt(v, stop, at + 1);
     });
   }
 
-  private dropOff(v: Vehicle, job: Job): void {
+  private unloadAt(v: Vehicle, stop: Stop, at: number): void {
+    const job = stop.jobs[at];
+    if (job === undefined) {
+      this.next(v);
+      return;
+    }
     v.activity = "unloading";
     this.after(job.hauler.unloadTicks(job.entity), () => {
-      if (job.hauler.unloaded(job.entity)) this.finish(v);
-      else v.activity = "blocked";
+      if (job.hauler.unloaded(job.entity)) this.unloadAt(v, stop, at + 1);
+      else {
+        v.activity = "blocked";
+        v.blocked = { stop, at };
+      }
     });
   }
 
   private finish(v: Vehicle): void {
-    v.job = null;
+    v.jobs = [];
     this.exited++;
     this.adjustOccupancy(-1);
     this.busy.add(this.ctx.now, -1);

@@ -843,6 +843,8 @@ export const en = {
   "form.fleet.free": "Free space",
   "form.fleet.guidance": "Drives",
   "form.fleet.highestFirst": "Highest first",
+  "form.fleet.loads": "Loads per vehicle",
+  "form.fleet.loadsHint": "Picks up this many waiting entities, then drops each off",
   "form.fleet.lowestFirst": "Lowest first",
   "form.fleet.network": "On networks",
   "form.fleet.parkHome": "Back home",

@@ -116,6 +116,15 @@ export const Fleet = z
     ...base,
     kind: z.literal("fleet"),
     vehicles: z.number().int().min(1).max(500),
+    loads: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .default(1)
+      .describe(
+        "Entities one vehicle carries at once. It takes up to this many waiting requests, visits their pickups, then their drop-offs, each in request order.",
+      ),
     vehicle: Vehicle,
     guidance: Guidance.default({ kind: "free" }),
     dispatch: DispatchRule.default({ kind: "nearestIdle" }),

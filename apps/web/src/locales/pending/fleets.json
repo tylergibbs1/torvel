@@ -13,6 +13,8 @@
   "form.fleet.count": "Count",
   "form.fleet.custom": "Custom",
   "form.fleet.deceleration": "Deceleration",
+  "form.fleet.loads": "Loads per vehicle",
+  "form.fleet.loadsHint": "Picks up this many waiting entities, then drops each off",
   "form.fleet.dispatch": "Dispatch",
   "form.fleet.dispatchAttribute": "Attribute",
   "form.fleet.dispatchExpr": "Expression",

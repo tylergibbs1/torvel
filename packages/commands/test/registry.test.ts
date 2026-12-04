@@ -108,6 +108,20 @@ describe("command registry", () => {
     }
   });
 
+  it("writes no shared part that nothing in the entry points to", () => {
+    // Parts shared inside object kinds outlived the kinds being cut to names: model.get_object
+    // grew with every new field of any kind.
+    const session = createSession();
+    for (const c of COMMANDS) {
+      const entry = catalogEntry(c, session, "ref");
+      for (const schema of [entry.inputSchema, entry.outputSchema]) {
+        const text = JSON.stringify(schema);
+        for (const name of Object.keys((schema.$defs ?? {}) as object))
+          expect(text, `${c.name} ${name}`).toContain(`"#/$defs/${name}"`);
+      }
+    }
+  });
+
   it("gives each edit op's schema on its own, inside the same ceiling", async () => {
     const s = createSession();
     const r = await s.dispatch("catalog.list", { name: "model.apply" }, { kind: "cli" });

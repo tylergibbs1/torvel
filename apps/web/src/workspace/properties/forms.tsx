@@ -474,6 +474,14 @@ const FLEET_FORM: readonly SectionSpec<"fleet">[] = [
         toCommand: (vehicles) => ({ vehicles }),
       }),
       fleet({
+        id: "loads",
+        label: () => t("form.fleet.loads"),
+        hint: () => t("form.fleet.loadsHint"),
+        control: number(contractRange(Fleet.shape.loads), { unit: "unit.entities" }),
+        fromModel: (b) => b.loads,
+        toCommand: (loads) => ({ loads }),
+      }),
+      fleet({
         id: "vehicle",
         label: () => t("form.fleet.vehicle"),
         control: choice<VehicleChoice>(PRESETS),

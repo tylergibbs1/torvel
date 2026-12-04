@@ -287,6 +287,8 @@ export type Block =
   | (BlockBase & {
       kind: "fleet";
       vehicles: number;
+      /** Entities one vehicle carries at once. */
+      loads: number;
       vehicle: Vehicle;
       guidance: Guidance;
       dispatch: DispatchRule;

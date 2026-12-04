@@ -62,12 +62,43 @@ const cutObjectKinds = (ctx: { zodSchema: unknown; jsonSchema: Record<string, un
 
 /** A schema as one entry writes it: shared parts once, object kinds by name. */
 export const splitJson = (schema: z.ZodType, io: "input" | "output") =>
-  z.toJSONSchema(schema, {
-    io,
-    unrepresentable: "any",
-    reused: "ref",
-    override: cutObjectKinds,
-  }) as Record<string, unknown>;
+  withoutUnusedDefs(
+    z.toJSONSchema(schema, {
+      io,
+      unrepresentable: "any",
+      reused: "ref",
+      override: cutObjectKinds,
+    }) as Record<string, unknown>,
+  );
+
+/**
+ * Drops the `$defs` nothing points to. The parts shared inside the object kinds are collected
+ * before the kinds are cut to their names, so without this they would stay, one per kind.
+ */
+function withoutUnusedDefs(json: Record<string, unknown>): Record<string, unknown> {
+  const defs = (json.$defs ?? {}) as Record<string, unknown>;
+  const used = new Set<string>();
+  const visit = (node: unknown): void => {
+    if (Array.isArray(node)) {
+      for (const n of node) visit(n);
+      return;
+    }
+    if (node === null || typeof node !== "object") return;
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "$ref" && typeof value === "string" && value.startsWith("#/$defs/")) {
+        const name = value.slice("#/$defs/".length);
+        if (!used.has(name)) {
+          used.add(name);
+          visit(defs[name]);
+        }
+      } else if (key !== "$defs") visit(value);
+    }
+  };
+  visit(json);
+  const kept = Object.entries(defs).filter(([name]) => used.has(name));
+  const { $defs: _, ...rest } = json;
+  return kept.length === 0 ? rest : { ...rest, $defs: Object.fromEntries(kept) };
+}
 
 /** The input with each edit list cut to its op names. */
 export function withOpNames(command: Command): z.ZodType {

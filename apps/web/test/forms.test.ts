@@ -202,6 +202,7 @@ describe("number fields and the contract", () => {
     "conveyor.gap": ConveyorGap.shape.value,
     "resourcePool.movement.speed": Speed.shape.value,
     "fleet.vehicles": Fleet.shape.vehicles,
+    "fleet.loads": Fleet.shape.loads,
     "fleet.vehicle.speed": Speed.shape.value,
     "fleet.vehicle.acceleration": Acceleration.shape.value,
     "fleet.vehicle.deceleration": Acceleration.shape.value,
