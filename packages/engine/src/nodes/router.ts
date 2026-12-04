@@ -5,7 +5,30 @@ import type { EngineNodeOfKind, EngineRouterRule } from "../engine-model.ts";
 import type { Entity } from "../entity.ts";
 import type { Pcg32 } from "../rng.ts";
 import { pickIndex } from "../sampling.ts";
-import { FlowNode } from "./flow-node.ts";
+import { FlowNode, holdsNothing } from "./flow-node.ts";
+
+type ConditionCase = Extract<EngineRouterRule, { kind: "condition" }>["cases"][number];
+
+/** Whether `e` satisfies the case; never when its type lacks the attribute. */
+function holds(c: ConditionCase, e: Entity): boolean {
+  const at = c.attributeIndexByType[e.type];
+  const v = at === null || at === undefined ? undefined : e.attrs[at];
+  if (v === undefined) return false;
+  switch (c.op) {
+    case "=":
+      return v === c.value;
+    case "!=":
+      return v !== c.value;
+    case "<":
+      return v < c.value;
+    case "<=":
+      return v <= c.value;
+    case ">":
+      return v > c.value;
+    case ">=":
+      return v >= c.value;
+  }
+}
 
 /**
  * Zero-time, zero-capacity decision point. Probability, round-robin and
@@ -32,8 +55,8 @@ export class RouterNode extends FlowNode implements Decider {
   }
 
   static targetIndices(rule: EngineRouterRule): readonly number[] {
-    return rule.kind === "byAttribute"
-      ? [...rule.cases.map((c) => c.target), rule.defaultTarget]
+    return rule.kind === "byAttribute" || rule.kind === "condition"
+      ? [...new Set([...rule.cases.map((c) => c.target), rule.defaultTarget])]
       : rule.targets;
   }
 
@@ -131,6 +154,8 @@ export class RouterNode extends FlowNode implements Decider {
         const value = attr === null || attr === undefined ? undefined : e.attrs[attr];
         return r.cases.find((c) => c.equals === value)?.target ?? r.defaultTarget;
       }
+      case "condition":
+        return r.cases.find((c) => holds(c, e))?.target ?? r.defaultTarget;
       case "shortestQueue":
         return -1;
     }
@@ -141,6 +166,10 @@ export class RouterNode extends FlowNode implements Decider {
   }
 
   contents(): void {}
+
+  protected remove(e: Entity): never {
+    holdsNothing(this, e);
+  }
 
   capacity(): number | null {
     return null;

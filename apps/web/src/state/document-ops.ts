@@ -9,6 +9,7 @@ import type {
   ModelDocument,
   ObjectId,
   PortId,
+  WorkSchedule,
   XY,
 } from "../data/types.ts";
 import { BLOCK_LABEL, objectId } from "../data/types.ts";
@@ -28,6 +29,15 @@ const ID_PREFIX: Record<BlockKind, string> = {
   split: "split",
   transportLink: "move",
   storage: "store",
+  seize: "seize",
+  release: "release",
+  gate: "gate",
+  match: "match",
+  assemble: "asm",
+  unbatch: "unbatch",
+  assign: "assign",
+  measureStart: "mark",
+  measureEnd: "measure",
 };
 
 const FOOTPRINT: Record<BlockKind, { w: number; d: number }> = {
@@ -42,6 +52,15 @@ const FOOTPRINT: Record<BlockKind, { w: number; d: number }> = {
   split: { w: 2.5, d: 2.5 },
   transportLink: { w: 4, d: 1 },
   storage: { w: 6, d: 2 },
+  seize: { w: 2, d: 2 },
+  release: { w: 2, d: 2 },
+  gate: { w: 2, d: 1 },
+  match: { w: 2.5, d: 2.5 },
+  assemble: { w: 3, d: 3 },
+  unbatch: { w: 2.5, d: 2.5 },
+  assign: { w: 1.5, d: 1.5 },
+  measureStart: { w: 1.5, d: 1.5 },
+  measureEnd: { w: 1.5, d: 1.5 },
 };
 
 export function slug(s: string): string {
@@ -89,6 +108,7 @@ const DEFAULTS: { readonly [K in BlockKind]: (base: NewBlock) => BlockOfKind<K> 
     capacity: { kind: "finite", value: 10 },
     discipline: "fifo",
     whenFull: "block",
+    timeout: null,
   }),
   delay: (base) => ({
     ...base,
@@ -104,9 +124,18 @@ const DEFAULTS: { readonly [K in BlockKind]: (base: NewBlock) => BlockOfKind<K> 
     queueCapacity: { kind: "finite", value: 0 },
     resources: [],
     downtime: null,
+    maintenance: null,
+    setup: null,
+    schedule: null,
   }),
-  resourcePool: (base) => ({ ...base, kind: "resourcePool", capacity: 1 }),
-  router: (base) => ({ ...base, kind: "router", probabilityTrue: 0.5 }),
+  resourcePool: (base) => ({
+    ...base,
+    kind: "resourcePool",
+    capacity: 1,
+    schedule: null,
+    movement: null,
+  }),
+  router: (base) => ({ ...base, kind: "router", probabilityTrue: 0.5, condition: null }),
   batch: (base) => ({ ...base, kind: "batch", size: 4 }),
   split: (base) => ({ ...base, kind: "split", copies: 2 }),
   transportLink: (base) => ({
@@ -117,6 +146,32 @@ const DEFAULTS: { readonly [K in BlockKind]: (base: NewBlock) => BlockOfKind<K> 
     path: null,
   }),
   storage: (base) => ({ ...base, kind: "storage", capacity: { kind: "finite", value: 24 } }),
+  seize: (base) => ({
+    ...base,
+    kind: "seize",
+    resources: [],
+    alternatives: 0,
+    capacity: { kind: "unbounded" },
+    preemption: "none",
+  }),
+  release: (base) => ({ ...base, kind: "release", pools: [] }),
+  gate: (base) => ({
+    ...base,
+    kind: "gate",
+    control: { mode: "takt", interval: { value: 1, unit: "min" }, count: 1 },
+  }),
+  match: (base) => ({
+    ...base,
+    kind: "match",
+    types: [null, null],
+    key: null,
+    capacity: { kind: "unbounded" },
+  }),
+  assemble: (base) => ({ ...base, kind: "assemble", parts: [], output: null }),
+  unbatch: (base) => ({ ...base, kind: "unbatch" }),
+  assign: (base) => ({ ...base, kind: "assign", assign: [] }),
+  measureStart: (base) => ({ ...base, kind: "measureStart" }),
+  measureEnd: (base) => ({ ...base, kind: "measureEnd", starts: [] }),
 };
 
 export function defaultBlock<K extends BlockKind>(
@@ -260,6 +315,26 @@ export function copyBlocks(
     doc: { ...next, connections: [...next.connections, ...copied] },
     ids: [...map.values()],
   };
+}
+
+/**
+ * Replaces the shift calendars. A Service or pool on a schedule that is gone falls back to
+ * always on, so no block is left naming a missing schedule.
+ */
+export function setSchedules(
+  doc: ModelDocument,
+  schedules: readonly WorkSchedule[],
+): ModelDocument {
+  const ids = new Set(schedules.map((s) => s.id));
+  const blocks: Record<string, Block> = {};
+  for (const [id, b] of Object.entries(doc.blocks)) {
+    const stale =
+      (b.kind === "processor" || b.kind === "resourcePool") &&
+      b.schedule !== null &&
+      !ids.has(b.schedule);
+    blocks[id] = stale ? { ...b, schedule: null } : b;
+  }
+  return { ...doc, blocks, schedules };
 }
 
 export function renameBlock(doc: ModelDocument, id: string, name: string): ModelDocument {

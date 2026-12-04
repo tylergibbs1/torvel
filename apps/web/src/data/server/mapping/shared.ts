@@ -27,7 +27,7 @@ export const msOf = (d: { value: number; unit: C.TimeUnit }) => d.value * MS_PER
 const FIELD_NAMES: Partial<Record<BlockKind, Readonly<Record<string, string>>>> = {
   source: { arrivals: "interarrival", limit: "maxArrivals" },
   processor: { duration: "processTime", servers: "capacity" },
-  router: { probabilityTrue: "rule" },
+  router: { probabilityTrue: "rule", condition: "rule" },
   split: { copies: "count" },
   transportLink: { speed: "travel" },
 };
@@ -52,7 +52,9 @@ export function embeddedQueues(files: ServerFiles): ReadonlyMap<string, string> 
     const q = objects.get(queue);
     const p = objects.get(proc);
     const linked = files.project.model.connections.some((c) => c.from === queue && c.to === proc);
-    if (q?.kind === "queue" && p?.kind === "processor" && linked) out.set(queue, proc);
+    // A queue with a timeout has a second output, so it is drawn on its own.
+    const plain = q?.kind === "queue" && q.timeout === undefined;
+    if (plain && p?.kind === "processor" && linked) out.set(queue, proc);
   }
   return out;
 }

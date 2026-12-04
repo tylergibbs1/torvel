@@ -29,8 +29,8 @@ Run the model and read `results_get`. A queue that keeps growing sits in front o
 - Capacity on a station that is not the bottleneck changes nothing. If the line is limited by arrivals, no capacity edit raises throughput.
 - Object kinds accept display labels and aliases (`Service`, `Queue`, `Source`, `Sink`, `Select Output`); the reply shows the stored kind.
 - Every edit needs the current `expectedRevision`. A `conflict` error means someone else (often the user in the app) changed the model: re-read with `model_inspect`, check your edit still makes sense, then retry with the new revision.
-- `utilizationCalendar` counts off-shift time as idle, so a two-shift station looks less busy than it is while on shift.
+- `utilizationCalendar` counts off-shift time and breaks as idle, so a two-shift station looks less busy than it is on shift.
 
 ## Finding other commands
 
-`find_commands {query}` lists matching commands with their parameters; `call_command {command, params}` runs any of them. `reference.md` in this skill has worked examples that are executed in Torvel's tests.
+`find_commands {query}` lists matching commands with their parameters; `call_command {command, params}` runs any of them. `reference.md` in this skill has worked examples (Seize and Release, `set_schedule` shifts), run in Torvel's tests.

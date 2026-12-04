@@ -1,25 +1,34 @@
 import type { ObjectMetrics, ObjectState } from "@torvel/contracts";
-import { NOT_RECORDED, type Observed, type SimContext } from "../context.ts";
+import { NOT_RECORDED, type Observed, Phase, type SimContext } from "../context.ts";
 import type { EnginePool } from "../engine-model.ts";
 import { TimeWeighted } from "../stats.ts";
 import { MS_TO_S } from "./flow-node.ts";
+import type { Holding } from "./holdings.ts";
 import type { ResourceArbiter } from "./resource-arbiter.ts";
 import type { ShiftListener } from "./schedule.ts";
+import { Walks } from "./walks.ts";
 
 /**
- * Shared resource units, handed out by a `ResourceArbiter`. Off shift no new
- * units can be acquired; units in use stay with their holder until released.
- * Reserved units are granted but not yet taken (never longer than an instant).
+ * Shared resource units, handed out by a `ResourceArbiter`. Only units on duty
+ * can be acquired: all of them on shift unless the shift says fewer, none off
+ * shift. Units in use stay with their holder until released, even past the
+ * end of a shift. Reserved units are granted but not yet taken (never longer
+ * than an instant). Units of a pool with movement walk to the Service that
+ * takes them, and stay in use while they walk home afterwards.
  */
 export class PoolRuntime implements ShiftListener, Observed {
   historySlot = NOT_RECORDED;
   private inUse = 0;
   private reserved = 0;
-  private onShift = true;
+  private onDuty: number;
+  /** Holdings taken at a Seize that allows preemption, which a higher-ranked request may take. */
+  readonly preemptible = new Set<Holding>();
   private acquisitions = 0;
   private releases = 0;
   private readonly busy = new TimeWeighted(0);
   private readonly available = new TimeWeighted(0, 1);
+  private readonly dutyUnits: TimeWeighted;
+  private readonly walks: Walks | null;
 
   private readonly ctx: SimContext;
   private readonly arbiter: ResourceArbiter;
@@ -29,6 +38,9 @@ export class PoolRuntime implements ShiftListener, Observed {
     this.ctx = ctx;
     this.spec = spec;
     this.arbiter = arbiter;
+    this.onDuty = spec.capacity;
+    this.dutyUnits = new TimeWeighted(0, spec.capacity);
+    this.walks = spec.movement === null ? null : new Walks(spec.movement, spec.capacity);
   }
 
   get id() {
@@ -44,9 +56,13 @@ export class PoolRuntime implements ShiftListener, Observed {
     return this.inUse;
   }
 
+  get onShiftNow(): boolean {
+    return this.onDuty > 0;
+  }
+
   /** Units that can be acquired right now. */
   free(): number {
-    return this.onShift ? this.spec.capacity - this.inUse - this.reserved : 0;
+    return Math.max(0, this.onDuty - this.inUse - this.reserved);
   }
 
   reserve(quantity: number): void {
@@ -64,6 +80,49 @@ export class PoolRuntime implements ShiftListener, Observed {
     this.ctx.changed(this);
   }
 
+  /** Sends `quantity` units just acquired for `at` there; the ticks until the last arrives. */
+  dispatch(quantity: number, at: string): number {
+    if (this.walks === null) return 0;
+    let longest = 0;
+    for (const ticks of this.walks.send(quantity, at)) {
+      longest = Math.max(longest, ticks);
+      this.walk(ticks, () => {});
+    }
+    return longest;
+  }
+
+  /** Gives back `quantity` units used at `at`; with movement they may walk home first. */
+  releaseFrom(quantity: number, at: string): void {
+    const back = this.walks?.leave(quantity, at) ?? 0;
+    if (back === 0) {
+      this.release(quantity);
+      return;
+    }
+    this.walk(
+      back,
+      () => {
+        this.walks?.home(quantity);
+        this.release(quantity);
+        this.arbiter.grant();
+      },
+      quantity,
+    );
+  }
+
+  /** `units` walk for `ticks`, then `arrive`. */
+  private walk(ticks: number, arrive: () => void, units = 1): void {
+    if (ticks === 0 || this.walks === null) {
+      arrive();
+      return;
+    }
+    const walking = this.walks.walking;
+    walking.add(this.ctx.now, units);
+    this.ctx.schedule(ticks, Phase.Departure, this, () => {
+      walking.add(this.ctx.now, -units);
+      arrive();
+    });
+  }
+
   release(quantity: number): void {
     this.inUse -= quantity;
     this.releases++;
@@ -71,18 +130,22 @@ export class PoolRuntime implements ShiftListener, Observed {
     this.ctx.changed(this);
   }
 
-  setShift(on: boolean): void {
-    if (on === this.onShift) return;
-    this.onShift = on;
-    this.available.set(this.ctx.now, on ? 1 : 0);
+  setShift(on: boolean, capacity: number | null): void {
+    const duty = on ? (capacity ?? this.spec.capacity) : 0;
+    if (duty === this.onDuty) return;
+    const was = this.onDuty;
+    this.onDuty = duty;
+    const now = this.ctx.now;
+    this.available.set(now, on ? 1 : 0);
+    this.dutyUnits.set(now, duty);
     this.ctx.changed(this);
-    this.ctx.record(on ? "shiftOn" : "shiftOff", this.id, null);
-    if (on) this.arbiter.grant();
+    if (was > 0 !== on) this.ctx.record(on ? "shiftOn" : "shiftOff", this.id, null);
+    if (duty > was) this.arbiter.grant();
   }
 
   state(): ObjectState {
     if (this.inUse > 0) return "busy";
-    return this.onShift ? "idle" : "offShift";
+    return this.onDuty > 0 ? "idle" : "offShift";
   }
 
   resetStats(t: number): void {
@@ -90,12 +153,15 @@ export class PoolRuntime implements ShiftListener, Observed {
     this.releases = 0;
     this.busy.reset(t);
     this.available.reset(t);
+    this.dutyUnits.reset(t);
+    this.walks?.walking.reset(t);
   }
 
   metrics(now: number, windowMs: number): ObjectMetrics {
     const cap = this.spec.capacity;
     const busyMs = this.busy.integral(now);
     const availableMs = this.available.integral(now);
+    const dutyMs = this.dutyUnits.integral(now);
     return {
       kind: "resourcePool",
       entered: this.acquisitions,
@@ -108,9 +174,15 @@ export class PoolRuntime implements ShiftListener, Observed {
         busyUnitSeconds: busyMs * MS_TO_S,
         availableSeconds: availableMs * MS_TO_S,
         calendar: windowMs > 0 ? busyMs / (cap * windowMs) : null,
-        scheduledAvailable: availableMs > 0 ? busyMs / (cap * availableMs) : null,
+        scheduledAvailable: dutyMs > 0 ? busyMs / dutyMs : null,
+        ...(this.walks === null
+          ? {}
+          : {
+              travel: windowMs > 0 ? this.walks.walking.integral(now) / (cap * windowMs) : null,
+            }),
       },
       dropped: 0,
+      timedOut: 0,
     };
   }
 }

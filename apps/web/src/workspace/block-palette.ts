@@ -8,9 +8,25 @@ import { type PlainMessageId, t } from "../locales/t.ts";
 export const BLOCK_PALETTE = [
   {
     group: "palette.process",
-    kinds: ["source", "sink", "queue", "delay", "processor", "router", "batch", "split"],
+    kinds: [
+      "source",
+      "sink",
+      "queue",
+      "delay",
+      "processor",
+      "router",
+      "gate",
+      "batch",
+      "split",
+      "match",
+      "assemble",
+      "unbatch",
+      "assign",
+      "measureStart",
+      "measureEnd",
+    ],
   },
-  { group: "palette.resources", kinds: ["resourcePool"] },
+  { group: "palette.resources", kinds: ["resourcePool", "seize", "release"] },
   { group: "palette.space", kinds: ["transportLink", "storage"] },
 ] as const satisfies readonly { group: PlainMessageId; kinds: readonly BlockKind[] }[];
 

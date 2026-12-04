@@ -12,17 +12,21 @@ import {
 import type { ReactNode } from "react";
 import { type Distribution, formatDistribution } from "../../data/distribution.ts";
 import type {
+  Block,
   BlockOfKind,
+  BomLine,
   Capacity,
   Duration,
   ModelDocument,
   ObjectId,
   ResourceNeed,
+  Setup,
 } from "../../data/types.ts";
 import { trimmed } from "../../lib/format.ts";
 import { type PlainMessageId, t } from "../../locales/t.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { BlockIcon } from "../BlockIcon.tsx";
+import { ChangeoverGrid } from "./ChangeoverGrid.tsx";
 import { DistributionField, DurationField } from "./fields.tsx";
 
 /**
@@ -193,8 +197,8 @@ export const floorPath = (none: () => string): Control<string | null> => {
 };
 
 /** Blocks that link to this one, each selecting its block. Read-only by nature. */
-export const blockLinks = (empty: () => string): Control<readonly BlockOfKind<"processor">[]> => {
-  const links = (value: readonly BlockOfKind<"processor">[], handle?: string) =>
+export const blockLinks = (empty: () => string): Control<readonly Block[]> => {
+  const links = (value: readonly Block[], handle?: string) =>
     value.length === 0 ? (
       <span className="text-faint">{empty()}</span>
     ) : (
@@ -295,4 +299,207 @@ export const resources = (): Control<readonly ResourceNeed[]> => ({
     value.length === 0
       ? t("props.noResources")
       : value.map((r) => `${doc.blocks[r.pool]?.name ?? r.pool} ${r.quantity}`).join(", "),
+});
+
+/** Changeover times between entity types, as a table. */
+export const changeovers = (): Control<Setup> => ({
+  render: ({ value, onChange, handle, doc }) =>
+    doc.entityTypes.length === 0 ? (
+      <span className="block text-12 text-muted-foreground">{t("props.setupNoTypes")}</span>
+    ) : (
+      <ChangeoverGrid value={value} onChange={onChange} types={doc.entityTypes} handle={handle} />
+    ),
+  display: (value) => t("props.changeoverCount", { count: value.changeovers.length }),
+});
+
+const NONE = "";
+
+/** One of the model's schedules, or none (null), which `none` names ("Always on"). */
+export const scheduleChoice = (none: () => string): Control<string | null> => ({
+  render: ({ value, onChange, label, handle, doc }) => (
+    <Select<string>
+      aria-label={label}
+      data-handle={handle}
+      value={value ?? NONE}
+      onValueChange={(id) => onChange(id === NONE ? null : id)}
+      items={[
+        { value: NONE, label: none() },
+        ...doc.schedules.map((s) => ({ value: s.id, label: s.name })),
+      ]}
+    />
+  ),
+  display: (value, doc) =>
+    value === null ? none() : (doc.schedules.find((s) => s.id === value)?.name ?? value),
+});
+
+/** Any block of the model, by name. */
+export const blockChoice = (): Control<ObjectId> => ({
+  render: ({ value, onChange, label, handle, doc }) => (
+    <Select<string>
+      aria-label={label}
+      data-handle={handle}
+      value={value}
+      onValueChange={(id) => onChange(id as ObjectId)}
+      items={doc.order.flatMap((id) => {
+        const b = doc.blocks[id];
+        return b ? [{ value: id as string, label: b.name }] : [];
+      })}
+    />
+  ),
+  display: (value, doc) => doc.blocks[value]?.name ?? value,
+});
+
+const typeName = (doc: ModelDocument, id: string) =>
+  doc.entityTypes.find((x) => x.id === id)?.name ?? id;
+
+/** One of the model's entity types, or none yet (null), which `none` names. */
+export const entityTypeChoice = (none: () => string): Control<string | null> => ({
+  render: ({ value, onChange, label, handle, doc }) => (
+    <Select<string>
+      aria-label={label}
+      data-handle={handle}
+      value={value ?? NONE}
+      onValueChange={(id) => onChange(id === NONE ? null : id)}
+      items={[
+        { value: NONE, label: none() },
+        ...doc.entityTypes.map((x) => ({ value: x.id, label: x.name })),
+      ]}
+    />
+  ),
+  display: (value, doc) => (value === null ? none() : typeName(doc, value)),
+});
+
+/** A Match's key with the two types it pairs, which decide the attributes offered. */
+export interface MatchKey {
+  readonly types: readonly [string | null, string | null];
+  readonly key: string | null;
+}
+
+/** An attribute both chosen types define, or none (pair in arrival order). */
+export const matchKey = (): Control<MatchKey> => ({
+  render: ({ value, onChange, label, handle, doc }) => {
+    const attrs = value.types.map(
+      (id) => doc.entityTypes.find((x) => x.id === id)?.attributes ?? [],
+    );
+    const shared = (attrs[0] ?? []).filter((a) => attrs[1]?.includes(a));
+    const offered =
+      value.key === null || shared.includes(value.key) ? shared : [value.key, ...shared];
+    return (
+      <Select<string>
+        aria-label={label}
+        data-handle={handle}
+        value={value.key ?? NONE}
+        onValueChange={(k) => onChange({ ...value, key: k === NONE ? null : k })}
+        items={[
+          { value: NONE, label: t("props.matchKeyNone") },
+          ...offered.map((a) => ({ value: a, label: a })),
+        ]}
+      />
+    );
+  },
+  display: (value) => value.key ?? t("props.matchKeyNone"),
+});
+
+/** A bill of materials: one row per entity type with a quantity. */
+export const billOfMaterials = (): Control<readonly BomLine[]> => ({
+  render: ({ value, onChange, handle, doc }) => {
+    const unused = doc.entityTypes.filter((x) => !value.some((p) => p.entityType === x.id));
+    return (
+      <div className="flex flex-col gap-1" data-handle={handle}>
+        {value.map((p, i) => {
+          const known = doc.entityTypes.some((x) => x.id === p.entityType);
+          const name = known ? typeName(doc, p.entityType) : t("props.missingType");
+          return (
+            <div key={p.entityType} data-reveal-scope className="flex items-center gap-1">
+              <span className="flex h-7 min-w-0 flex-1 items-center text-13">
+                <span className={known ? "truncate" : "truncate text-danger"}>{name}</span>
+              </span>
+              <NumberInput
+                aria-label={t("props.bomQty", { name })}
+                className="w-16"
+                value={p.quantity}
+                min={1}
+                integer
+                onChange={(quantity) =>
+                  onChange(value.map((x, j) => (j === i ? { ...x, quantity } : x)))
+                }
+              />
+              <Tooltip content={t("props.bomRemove", { name })}>
+                <IconButton
+                  size="sm"
+                  data-reveal
+                  label={t("props.bomRemove", { name })}
+                  icon={<Icon name="trash" />}
+                  onClick={() => onChange(value.filter((_, j) => j !== i))}
+                />
+              </Tooltip>
+            </div>
+          );
+        })}
+        <Select<string>
+          aria-label={t("props.bomAdd")}
+          value=""
+          placeholder={t("props.bomAdd")}
+          disabled={unused.length === 0}
+          onValueChange={(id) => onChange([...value, { entityType: id, quantity: 1 }])}
+          items={unused.map((x) => ({ value: x.id, label: x.name }))}
+          leading={<Icon name="plus" className="text-faint" />}
+          data-handle={`${handle}:add`}
+        />
+      </div>
+    );
+  },
+  display: (value, doc) =>
+    value.length === 0
+      ? t("props.bomNone")
+      : value.map((p) => `${typeName(doc, p.entityType)} ${p.quantity}`).join(", "),
+});
+
+/** Resource pools by name, added from a list and removed one by one (a Release's pools). */
+export const poolList = (empty: () => string): Control<readonly ObjectId[]> => ({
+  render: ({ value, onChange, handle, doc }) => {
+    const pools = doc.order
+      .map((id) => doc.blocks[id])
+      .filter((b): b is BlockOfKind<"resourcePool"> => b?.kind === "resourcePool");
+    const unused = pools.filter((p) => !value.includes(p.id));
+    return (
+      <div className="flex flex-col gap-1" data-handle={handle}>
+        {value.map((id) => {
+          const name = doc.blocks[id]?.name ?? t("props.missingPool");
+          return (
+            <div key={id} data-reveal-scope className="flex items-center gap-1">
+              <span className="flex h-7 min-w-0 flex-1 items-center gap-2 text-13">
+                <BlockIcon kind="resourcePool" className="text-faint" />
+                <span className="truncate">{name}</span>
+              </span>
+              <Tooltip content={t("props.removeResource", { name })}>
+                <IconButton
+                  size="sm"
+                  data-reveal
+                  label={t("props.removeResource", { name })}
+                  icon={<Icon name="trash" />}
+                  onClick={() => onChange(value.filter((x) => x !== id))}
+                />
+              </Tooltip>
+            </div>
+          );
+        })}
+        <Select<string>
+          aria-label={t("props.addResource")}
+          value=""
+          placeholder={t("props.addResource")}
+          disabled={unused.length === 0}
+          onValueChange={(id) => {
+            const pool = unused.find((p) => p.id === id);
+            if (pool) onChange([...value, pool.id]);
+          }}
+          items={unused.map((p) => ({ value: p.id, label: p.name }))}
+          leading={<Icon name="plus" className="text-faint" />}
+          data-handle={`${handle}:add`}
+        />
+      </div>
+    );
+  },
+  display: (value, doc) =>
+    value.length === 0 ? empty() : value.map((id) => doc.blocks[id]?.name ?? id).join(", "),
 });

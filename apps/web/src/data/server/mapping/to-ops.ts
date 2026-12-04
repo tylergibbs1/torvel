@@ -15,7 +15,8 @@ const assumptionsAbout = (files: ServerFiles, id: string) =>
  * The `model.apply` ops that turn `before` into `after`, in an order the
  * server accepts: connections go before the objects they name are removed,
  * objects exist before they are connected or placed. Empty when nothing changed.
- * Project-level fields (scenarios, settings, schedules) are never touched.
+ * Schedules are added or replaced before any object names them and removed last. Other
+ * project-level fields (scenarios, settings) are never touched.
  */
 export function diffToOps(before: ServerFiles, after: ServerFiles): EditOpInput[] {
   const ops: EditOpInput[] = [];
@@ -26,6 +27,15 @@ export function diffToOps(before: ServerFiles, after: ServerFiles): EditOpInput[
   const beforeConns = new Map(b.connections.map((c) => [c.id as string, c]));
   const afterConns = new Map(a.connections.map((c) => [c.id as string, c]));
 
+  for (const s of a.schedules) {
+    if (
+      !same(
+        b.schedules.find((x) => x.id === s.id),
+        s,
+      )
+    )
+      ops.push({ op: "set_schedule", schedule: s });
+  }
   for (const t of a.entityTypes) {
     if (!b.entityTypes.some((x) => x.id === t.id))
       ops.push({ op: "add_entity_type", entityType: t });
@@ -86,6 +96,9 @@ export function diffToOps(before: ServerFiles, after: ServerFiles): EditOpInput[
     ops.push({ op: "set_road_network", network: now?.traffic ?? null });
   if (!same(before.layout.editor, after.layout.editor)) {
     ops.push({ op: "set_editor_layout", editor: after.layout.editor ?? null });
+  }
+  for (const s of b.schedules) {
+    if (!a.schedules.some((x) => x.id === s.id)) ops.push({ op: "remove_schedule", id: s.id });
   }
   return ops;
 }

@@ -353,6 +353,131 @@ describe("validateProject", () => {
   });
 });
 
+describe("Gate, Match, Assemble and Unbatch", () => {
+  /** Puts `object` between the source and the processor. */
+  const between =
+    (object: NonNullable<NonNullable<ProjectInput["model"]>["objects"]>[number]): Mutator =>
+    (p) => {
+      p.model.entityTypes?.push({
+        id: "lid",
+        name: "Lid",
+        attributes: { size: { type: "string", default: "s" } },
+      });
+      p.model.objects?.push(object);
+      p.model.connections = [
+        { id: "c1", from: "src", to: object.id },
+        { id: "c3", from: object.id, to: "proc" },
+        { id: "c2", from: "proc", to: "exit" },
+      ];
+    };
+
+  it("warns when an entity type reaches a Match or Assemble that does not take it", () => {
+    const issues = issuesAfter(
+      between({
+        kind: "assemble",
+        id: "asm",
+        name: "Asm",
+        parts: [{ entityType: "lid", quantity: 2 }],
+        outputEntityType: "part",
+      }),
+    );
+    expect(issues.find((i) => i.code === "unaccepted_entity_type")).toMatchObject({
+      severity: "warning",
+      objectId: "asm",
+    });
+  });
+
+  it("does not warn after an Unbatch, whose output types are not known", () => {
+    const issues = issuesAfter((p) => {
+      between({ kind: "unbatch", id: "apart", name: "Apart" })(p);
+      p.model.objects?.push({
+        kind: "assemble",
+        id: "asm",
+        name: "Asm",
+        parts: [{ entityType: "lid", quantity: 2 }],
+        outputEntityType: "part",
+      });
+      p.model.connections = [
+        { id: "c1", from: "src", to: "apart" },
+        { id: "c3", from: "apart", to: "asm" },
+        { id: "c4", from: "asm", to: "proc" },
+        { id: "c2", from: "proc", to: "exit" },
+      ];
+    });
+    expect(codes(issues)).not.toContain("warning:unaccepted_entity_type");
+  });
+
+  it.each<[string, Mutator, string]>([
+    [
+      "a match key of different types",
+      between({ kind: "match", id: "m", name: "M", entityTypes: ["part", "lid"], key: "size" }),
+      "error:attribute_mismatch",
+    ],
+    [
+      "a match key one type lacks",
+      between({ kind: "match", id: "m", name: "M", entityTypes: ["part", "lid"], key: "colour" }),
+      "error:attribute_mismatch",
+    ],
+    [
+      "an unknown part type",
+      between({
+        kind: "assemble",
+        id: "asm",
+        name: "Asm",
+        parts: [
+          { entityType: "part", quantity: 1 },
+          { entityType: "axle", quantity: 1 },
+        ],
+        outputEntityType: "part",
+      }),
+      "error:missing_entity_type",
+    ],
+    [
+      "a gate on an unknown schedule",
+      between({
+        kind: "gate",
+        id: "g",
+        name: "G",
+        control: { kind: "schedule", schedule: "night" },
+      }),
+      "error:unknown_reference",
+    ],
+    [
+      "a takt shorter than a tick",
+      between({
+        kind: "gate",
+        id: "g",
+        name: "G",
+        control: { kind: "takt", interval: { value: 0.1, unit: "ms" }, count: 1 },
+      }),
+      "error:zero_duration",
+    ],
+  ])("reports %s", (_name, mutate, code) => {
+    expect(codes(issuesAfter(mutate))).toContain(code);
+  });
+
+  it.each([
+    ["a Match of one type twice", { entityTypes: ["part", "part"] }],
+    [
+      "a bill of materials naming a type twice",
+      {
+        parts: [
+          { entityType: "part", quantity: 1 },
+          { entityType: "part", quantity: 2 },
+        ],
+      },
+    ],
+  ])("refuses %s at parse time", (_name, fields) => {
+    const object =
+      "parts" in fields
+        ? { kind: "assemble", id: "x", name: "X", outputEntityType: "part", ...fields }
+        : { kind: "match", id: "x", name: "X", ...fields };
+    expect(
+      Project.safeParse({ ...base(), model: { ...base().model, objects: [object] } }).success,
+    ).toBe(false);
+  });
+});
+
 describe("Move To along a layout path", () => {
   const pathLayout = (
     paths: { id: string; transportLink: string; points: { x: number; y: number }[] }[],
@@ -472,5 +597,177 @@ describe("compile", () => {
       interarrival: { kind: "constant", ticks: 5000 },
       next: 1,
     });
+  });
+});
+
+describe("queue timeouts", () => {
+  /** A queue between the source and the processor, timing out with `then`, its outputs `outs`. */
+  const withTimeout =
+    (then: { kind: "leave" } | { kind: "divert"; to: string }, outs: string[]): Mutator =>
+    (p) => {
+      p.model.objects?.push({
+        kind: "queue",
+        id: "q",
+        name: "Q",
+        capacity: { kind: "unbounded" },
+        timeout: { ...then, after: c(2) },
+      });
+      p.model.connections = [
+        { id: "c1", from: "src", to: "q" },
+        ...outs.map((to, i) => ({ id: `q${i}`, from: "q", to })),
+        { id: "c2", from: "proc", to: "exit" },
+      ];
+    };
+
+  it("lets a diverting queue have its divert target as a second output", () => {
+    const issues = issuesAfter(withTimeout({ kind: "divert", to: "exit" }, ["proc", "exit"]));
+    expect(issues.filter((i) => i.severity === "error")).toEqual([]);
+  });
+
+  it("rejects a divert target that is not an output, or is the only one", () => {
+    const notOutput = issuesAfter(withTimeout({ kind: "divert", to: "exit" }, ["proc"]));
+    expect(codes(notOutput)).toContain("error:invalid_timeout");
+    const only = issuesAfter(withTimeout({ kind: "divert", to: "proc" }, ["proc"]));
+    expect(codes(only)).toContain("error:invalid_timeout");
+  });
+
+  it("keeps one output for a queue whose timed-out entities leave", () => {
+    const issues = issuesAfter(withTimeout({ kind: "leave" }, ["proc", "exit"]));
+    expect(codes(issues)).toContain("error:multiple_outputs");
+  });
+
+  it("warns about a timeout that rounds to 0 ms", () => {
+    const issues = issuesAfter((p) => {
+      withTimeout({ kind: "leave" }, ["proc"])(p);
+      const q = p.model.objects?.find((o) => o.id === "q");
+      if (q?.kind === "queue" && q.timeout) q.timeout.after = c(0);
+    });
+    expect(issues.find((i) => i.code === "zero_duration")).toMatchObject({
+      severity: "warning",
+      objectId: "q",
+    });
+  });
+});
+
+describe("Assign, condition routing and Measure end", () => {
+  /** Puts `object` between the source and the processor. */
+  const between =
+    (object: NonNullable<NonNullable<ProjectInput["model"]>["objects"]>[number]): Mutator =>
+    (p) => {
+      p.model.objects?.push(object);
+      p.model.connections = [
+        { id: "c1", from: "src", to: object.id },
+        { id: "c3", from: object.id, to: "proc" },
+        { id: "c2", from: "proc", to: "exit" },
+      ];
+    };
+
+  it("rejects an Assign of an attribute no type defines, or of the wrong type", () => {
+    const unknown = issuesAfter(
+      between({
+        kind: "assign",
+        id: "tag",
+        name: "Tag",
+        assign: [{ attribute: "colour", value: { kind: "fixed", value: "red" } }],
+      }),
+    );
+    expect(codes(unknown)).toContain("error:attribute_mismatch");
+    const wrong = issuesAfter(
+      between({
+        kind: "assign",
+        id: "tag",
+        name: "Tag",
+        assign: [{ attribute: "size", value: { kind: "fixed", value: "big" } }],
+      }),
+    );
+    expect(codes(wrong)).toContain("error:attribute_mismatch");
+  });
+
+  it("needs a number for an ordered comparison", () => {
+    const issues = issuesAfter((p) => {
+      p.model.objects?.push({
+        kind: "router",
+        id: "r",
+        name: "R",
+        rule: {
+          kind: "condition",
+          cases: [{ when: { attribute: "size", op: ">", value: "big" }, to: "proc" }],
+          default: "exit",
+        },
+      });
+      p.model.connections = [
+        { id: "c1", from: "src", to: "r" },
+        { id: "c3", from: "r", to: "proc" },
+        { id: "c4", from: "r", to: "exit" },
+        { id: "c2", from: "proc", to: "exit" },
+      ];
+    });
+    expect(issues.filter((i) => i.objectId === "r").map((i) => i.code)).toContain(
+      "attribute_mismatch",
+    );
+  });
+
+  it("rejects a Measure end whose start is not a Measure start", () => {
+    const issues = issuesAfter(
+      between({ kind: "measureEnd", id: "tally", name: "Tally", starts: ["proc"] }),
+    );
+    expect(issues.find((i) => i.objectId === "tally")).toMatchObject({
+      severity: "error",
+      code: "unknown_reference",
+    });
+  });
+});
+
+describe("Walking resources", () => {
+  const SIZE = { width: 1, depth: 1, height: 1 };
+  const walking =
+    (home: string, seize = false): Mutator =>
+    (p) => {
+      p.model.objects?.push({
+        kind: "resourcePool",
+        id: "op",
+        name: "Op",
+        capacity: 1,
+        movement: { home, speed: { value: 1, unit: "m/s" } },
+      });
+      const proc = p.model.objects?.find((o) => o.id === "proc");
+      if (proc?.kind === "processor") proc.resources = [{ pool: "op", quantity: 1 }];
+      if (seize) {
+        p.model.objects?.push({
+          kind: "seize",
+          id: "grab",
+          name: "Grab",
+          resourceSets: [[{ pool: "op", quantity: 1 }]],
+        });
+        p.model.connections = [
+          { id: "c1", from: "src", to: "grab" },
+          { id: "c3", from: "grab", to: "proc" },
+          { id: "c2", from: "proc", to: "exit" },
+        ];
+      }
+    };
+  const placed = (ids: string[]) =>
+    Layout.parse({
+      schemaVersion: 1,
+      units: "m",
+      objects: Object.fromEntries(ids.map((id, i) => [id, { x: i * 10, y: 0, size: SIZE }])),
+    });
+
+  it("accepts a pool whose home and Services are on the floor plan", () => {
+    const issues = issuesAfter(walking("op"), placed(["op", "proc"]));
+    expect(issues.filter((i) => i.severity === "error")).toEqual([]);
+  });
+
+  it("needs a placement for home and every Service, and a home in the model", () => {
+    expect(codes(issuesAfter(walking("op"), placed(["op"])))).toContain("error:moving_resource");
+    expect(codes(issuesAfter(walking("op")))).toContain("error:moving_resource");
+    expect(codes(issuesAfter(walking("nowhere"), placed(["op", "proc"])))).toContain(
+      "error:unknown_reference",
+    );
+  });
+
+  it("refuses walking units at a Seize", () => {
+    const issues = issuesAfter(walking("op", true), placed(["op", "proc", "grab"]));
+    expect(issues.find((i) => i.code === "moving_resource")).toMatchObject({ objectId: "grab" });
   });
 });

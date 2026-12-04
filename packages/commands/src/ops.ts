@@ -12,6 +12,8 @@ import {
   RoadNetwork,
   RunSettings,
   resolveObjectKind,
+  Schedule,
+  ScheduleId,
   TorvelError,
   type ValidationIssue,
 } from "@torvel/contracts";
@@ -102,6 +104,9 @@ export const EditOp = z.discriminatedUnion("op", [
     })
     .strict(),
   z.object({ op: z.literal("set_run_settings"), runSettings: RunSettings }).strict(),
+  /** Adds the schedule, or replaces the one with its id. */
+  z.object({ op: z.literal("set_schedule"), schedule: Schedule }).strict(),
+  z.object({ op: z.literal("remove_schedule"), id: ScheduleId }).strict(),
   z
     .object({
       op: z.literal("set_pedestrian_space"),
@@ -265,6 +270,21 @@ export function applyEdits(files: ProjectFiles, ops: readonly EditOp[]): Project
       }
       case "set_run_settings": {
         draft.project.runSettings = op.runSettings;
+        return;
+      }
+      case "set_schedule": {
+        const schedules = model.schedules as { id: string }[];
+        const at = schedules.findIndex((s) => s.id === op.schedule.id);
+        if (at === -1) schedules.push(op.schedule);
+        else schedules[at] = op.schedule;
+        return;
+      }
+      case "remove_schedule": {
+        const schedules = model.schedules as { id: string }[];
+        if (!schedules.some((s) => s.id === op.id)) {
+          throw new OpError(`no schedule "${op.id}"`);
+        }
+        model.schedules = schedules.filter((s) => s.id !== op.id);
         return;
       }
       case "set_pedestrian_space":

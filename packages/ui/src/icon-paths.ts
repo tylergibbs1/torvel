@@ -225,6 +225,33 @@ export const ICONS = {
     fill: dot(3, 12.5, 1.5),
   },
   "block-storage": { stroke: "M2.5 1.5v13M13.5 1.5v13M2.5 5.5h11M2.5 9.5h11M2.5 13.5h11" },
+  // A unit (head and shoulders) taken in from the left, or handed back to the right.
+  "block-seize": {
+    stroke: `M1.5 8h5M4.5 6l2 2-2 2${circle(11, 5.5, 1.75)}M8 12.5c0-1.7 1.3-3 3-3s3 1.3 3 3`,
+  },
+  "block-release": {
+    stroke: `${circle(5, 5.5, 1.75)}M2 12.5c0-1.7 1.3-3 3-3s3 1.3 3 3M9.5 8h5M12.5 6l2 2-2 2`,
+  },
+  // Two posts with a bar across the way.
+  "block-gate": { stroke: "M3 2.5v11M13 2.5v11M3 6.5h10M3 9.5h10" },
+  // Two arrivals meeting, leaving as a pair.
+  "block-match": {
+    stroke: `${circle(3.5, 4, 1.5)}${circle(3.5, 12, 1.5)}M5 4.5l3.5 3.5L5 11.5M8.5 8h6M12.5 6l2 2-2 2`,
+  },
+  // Small parts into one larger whole.
+  "block-assemble": {
+    stroke: `${rect(1.5, 2, 3, 3)}${rect(1.5, 11, 3, 3)}M4.5 3.5l4 3M4.5 12.5l4-3${rect(8.5, 5, 6, 6)}`,
+  },
+  // One whole back into its parts.
+  "block-unbatch": {
+    stroke: `${rect(1.5, 5, 6, 6)}M7.5 6.5l4-3M7.5 9.5l4 3${rect(11.5, 2, 3, 3)}${rect(11.5, 11, 3, 3)}`,
+  },
+  // A tag with a value written on it.
+  "block-assign": { stroke: `M1.5 3.5h8l5 4.5-5 4.5h-8z${circle(5, 8, 1.25)}` },
+  // A flag planted where the clock starts.
+  "block-measure-start": { stroke: "M3.5 14.5v-13M3.5 2.5h9l-2 3 2 3h-9" },
+  // A stopwatch read where it stops.
+  "block-measure-end": { stroke: `${circle(8, 9, 5.5)}M8 9V6M6 1.5h4M8 1.5v2` },
   // Movement
   "move-wall": { stroke: "M2.5 13.5v-11h11M2.5 8.5h5" },
   "move-area": { stroke: rect(2.5, 3.5, 11, 9), dash: "M5.5 8h5" },

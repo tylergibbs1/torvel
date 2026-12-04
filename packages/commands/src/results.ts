@@ -25,6 +25,10 @@ const OBJECT_SUMMARY_METRICS = [
   "utilizationCalendar",
   "occupancyMean",
   "timeInObjectMean",
+  "dropped",
+  "timedOut",
+  "measuredMean",
+  "travelShare",
 ] as const;
 
 export const RunSummary = z

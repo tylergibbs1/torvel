@@ -43,6 +43,9 @@ const blocks: Block[] = [
     queueCapacity: { kind: "finite", value: 6 },
     resources: [],
     downtime: { mtbf: { value: 90, unit: "min" }, mttr: { value: 4, unit: "min" } },
+    maintenance: null,
+    setup: null,
+    schedule: null,
     assumptions: {
       duration: { status: "measured", source: "Time study, November 2026" },
       downtime: { status: "estimated" },
@@ -55,6 +58,7 @@ const blocks: Block[] = [
     capacity: { kind: "finite", value: 8 },
     discipline: "fifo",
     whenFull: "block",
+    timeout: null,
     assumptions: { capacity: { status: "measured" } },
   },
   {
@@ -66,6 +70,9 @@ const blocks: Block[] = [
     queueCapacity: { kind: "finite", value: 0 },
     resources: [{ pool: id.operators, quantity: 1 }],
     downtime: { mtbf: { value: 4, unit: "h" }, mttr: { value: 8, unit: "min" } },
+    maintenance: null,
+    setup: null,
+    schedule: null,
     assumptions: { duration: { status: "estimated" }, downtime: { status: "unknown" } },
   },
   {
@@ -77,6 +84,9 @@ const blocks: Block[] = [
     queueCapacity: { kind: "finite", value: 4 },
     resources: [],
     downtime: null,
+    maintenance: null,
+    setup: null,
+    schedule: null,
     assumptions: { duration: { status: "imported" } },
   },
   {
@@ -84,6 +94,7 @@ const blocks: Block[] = [
     kind: "router",
     name: "Pass?",
     probabilityTrue: 0.88,
+    condition: null,
     assumptions: { probabilityTrue: { status: "estimated" } },
   },
   { id: id.sink, kind: "sink", name: "Exit", assumptions: {} },
@@ -91,6 +102,8 @@ const blocks: Block[] = [
     id: id.operators,
     kind: "resourcePool",
     name: "Operators",
+    schedule: null,
+    movement: null,
     capacity: 2,
     assumptions: { capacity: { status: "measured" } },
   },
@@ -161,6 +174,8 @@ export function sampleDocument(): ModelDocument {
     diagram,
     layout,
     movement: {},
+    schedules: [],
+    entityTypes: [{ id: "part", name: "Part", attributes: [], numbers: [] }],
   };
 }
 

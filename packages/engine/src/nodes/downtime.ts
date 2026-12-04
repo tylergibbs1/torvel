@@ -4,6 +4,14 @@ import type { EngineDowntime } from "../engine-model.ts";
 import type { Pcg32 } from "../rng.ts";
 import { sampleTicks } from "../sampling.ts";
 
+/** Why a station stops: a random failure or planned maintenance. */
+export type StopCause = "failure" | "maintenance";
+
+const STREAMS: Readonly<Record<StopCause, readonly [string, string]>> = {
+  failure: ["failure", "repair"],
+  maintenance: ["maintenance", "maintenanceDuration"],
+};
+
 /** The station a failure process breaks and repairs. */
 export interface FailureHost extends EventOwner {
   readonly id: ObjectId;
@@ -12,8 +20,8 @@ export interface FailureHost extends EventOwner {
   /** A failure is due but work in progress may finish first; start no new work. */
   failurePending(): void;
   /** The station goes down. With `preempt`, work in progress is interrupted. */
-  breakDown(preempt: boolean): void;
-  repaired(): void;
+  breakDown(preempt: boolean, cause: StopCause): void;
+  repaired(cause: StopCause): void;
 }
 
 type Clock =
@@ -39,13 +47,16 @@ export class FailureProcess {
   private readonly spec: EngineDowntime;
   private readonly failureRng: Pcg32;
   private readonly repairRng: Pcg32;
+  private readonly cause: StopCause;
 
-  constructor(ctx: SimContext, host: FailureHost, spec: EngineDowntime) {
+  constructor(ctx: SimContext, host: FailureHost, spec: EngineDowntime, cause: StopCause) {
     this.ctx = ctx;
     this.host = host;
     this.spec = spec;
-    this.failureRng = ctx.stream(host.id, "failure");
-    this.repairRng = ctx.stream(host.id, "repair");
+    this.cause = cause;
+    const [due, repair] = STREAMS[cause];
+    this.failureRng = ctx.stream(host.id, due);
+    this.repairRng = ctx.stream(host.id, repair);
   }
 
   start(): void {
@@ -103,11 +114,11 @@ export class FailureProcess {
     this.condition = { kind: "down" };
     const ttr = sampleTicks(this.spec.timeToRepair, this.repairRng);
     this.ctx.schedule(ttr, Phase.Failure, this.host, () => this.repair());
-    this.host.breakDown(preempt);
+    this.host.breakDown(preempt, this.cause);
   }
 
   private repair(): void {
     this.condition = { kind: "up", clock: this.freshClock() };
-    this.host.repaired();
+    this.host.repaired(this.cause);
   }
 }

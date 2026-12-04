@@ -5,14 +5,16 @@ import { loadSample, type SampleName } from "../src/index.ts";
 
 // Same seed ⇒ same bits, on Node (V8) and Bun (JavaScriptCore) alike. CI runs
 // the suite under both runtimes, so a golden that only one of them produces
-// fails there. Update a golden only for an intended engine or sample change. Last update: the
-// production-line sample gained a belt and a rework cart aisle (Move To objects with layout
-// paths); arrivals and completions are unchanged, WIP and queue waits move slightly.
+// fails there. Update a golden only for an intended engine or sample change. Last update:
+// station states gained `setup` (every processor's `states` carries `"setup": 0`) and object
+// metrics gained `timedOut` (every object carries `"timedOut": 0`); with those two keys removed
+// all four samples hash to the previous goldens (e2081e81…, b93ee981…, c29c874e…, fdec082a…),
+// bit for bit.
 const GOLDEN: Record<SampleName, string> = {
-  "production-line": "e2081e812c0bcb60f0ec0fe1c1b74000a2752e18c70496dda21b866e099bc2e7",
-  warehouse: "b93ee98136d3632417dcab1ffa9776b1835d2e3d297cc42c4f27deea3e035704",
-  "shift-change": "c29c874ef89f50954417a1d7b56dc9188beb88ebfd069113bde4b442539df587",
-  "site-entrance": "fdec082a0a8643688fc3852534350411643c642936eee74e7e030e794a57f2ed",
+  "production-line": "ddf66cbcf1f340477d293dfb1ea0cf495ef666d9b85973cdb5a8e0ca3c4511ba",
+  warehouse: "23c0ccc110e7e0d515db1d1fe59ebb15d20ce14686f40af5da732933b953350f",
+  "shift-change": "4b2c76b9bc88e9702d90c495530e3091c5bb90a7eff158dd8defc1f6201bf6b6",
+  "site-entrance": "9d82bad4b7fcc256ef71da6a17d4530a019ded66459aee309ac1bc2fb87c6119",
 };
 
 describe.each(Object.keys(GOLDEN) as SampleName[])("sample %s", (name) => {

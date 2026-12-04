@@ -1,5 +1,5 @@
 import { applyEdits, EditOpSchema } from "@torvel/commands";
-import { Layout, Project } from "@torvel/contracts";
+import { EntityType, Layout, Project } from "@torvel/contracts";
 import { loadSample, SAMPLE_NAMES } from "@torvel/fixtures";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { sampleDocument } from "../../src/data/mock/sample-line.ts";
@@ -9,6 +9,7 @@ import { diffToOps } from "../../src/data/server/mapping/to-ops.ts";
 import { documentToFiles } from "../../src/data/server/mapping/to-project.ts";
 import type { SampleName } from "../../src/data/server/protocol.ts";
 import type { Block, ModelDocument, ObjectId } from "../../src/data/types.ts";
+import { addBlock, connect } from "../../src/state/document-ops.ts";
 
 const empty: ServerFiles = {
   project: Project.parse({
@@ -195,6 +196,275 @@ describe("editor document ⇄ project files", () => {
     );
     const cut = apply(base, next).project.model.objects.find((o) => o.id === "proc_cutting");
     expect(cut && "downtime" in cut).toBe(false);
+  });
+
+  it("a schedule made in the editor reaches the server and the Service on it", () => {
+    const base = loadSample("production-line");
+    const doc = filesToDocument(base);
+    const cutting = doc.blocks.proc_cutting;
+    if (cutting?.kind !== "processor") throw new Error("sample changed");
+    const h = (value: number) => ({ value, unit: "h" as const });
+    const day = {
+      id: "day",
+      name: "Day",
+      cycle: h(24),
+      shifts: [{ start: h(6), end: h(14), capacity: null }],
+      breaks: [{ start: h(10), end: h(10.5) }],
+      exceptions: [{ start: h(48), end: h(72) }],
+    };
+    const edited: ModelDocument = {
+      ...doc,
+      schedules: [...doc.schedules, day],
+      blocks: { ...doc.blocks, proc_cutting: { ...cutting, schedule: "day" } },
+    };
+    const next = toFiles(edited, base);
+    const ops = diffToOps(base, next).filter((o) => o.op !== "set_editor_layout");
+    expect(ops.map((o) => o.op)).toEqual(["set_schedule", "update_object"]);
+    const served = apply(base, next);
+    expect(served.project.model.schedules).toContainEqual({
+      ...day,
+      shifts: [{ start: h(6), end: h(14) }],
+    });
+    expect(filesToDocument(served).schedules).toContainEqual(day);
+
+    const servedDoc = filesToDocument(served);
+    const removed = toFiles({ ...servedDoc, schedules: doc.schedules }, served);
+    expect(diffToOps(served, removed)).toContainEqual({ op: "remove_schedule", id: "day" });
+  });
+
+  it("changeovers round-trip, keeping each modelled time whose mean is unchanged", () => {
+    const base = loadSample("production-line");
+    const doc = filesToDocument(base);
+    const cutting = doc.blocks.proc_cutting;
+    if (cutting?.kind !== "processor") throw new Error("sample changed");
+    const type = doc.entityTypes[0]?.id ?? "";
+    const min = (value: number) => ({ value, unit: "min" as const });
+    const withSetup = toFiles(
+      {
+        ...doc,
+        blocks: {
+          ...doc.blocks,
+          proc_cutting: {
+            ...cutting,
+            setup: { changeovers: [{ from: type, to: type, time: min(5) }], otherwise: min(2) },
+          },
+        },
+      },
+      base,
+    );
+    const cut = apply(base, withSetup).project.model.objects.find((o) => o.id === "proc_cutting");
+    expect(cut?.kind === "processor" && cut.setup).toEqual({
+      changeovers: [{ from: type, to: type, time: { kind: "constant", value: 5, unit: "min" } }],
+      otherwise: { kind: "constant", value: 2, unit: "min" },
+    });
+    const back = filesToDocument(withSetup).blocks.proc_cutting;
+    expect(back?.kind === "processor" && back.setup?.otherwise).toEqual(min(2));
+  });
+
+  it("Gate, Match, Assemble and Unbatch round-trip, and refuse to save while unset", () => {
+    const base = loadSample("production-line");
+    let doc = filesToDocument(base);
+    const type = doc.entityTypes[0]?.id ?? "";
+    const blocks: Block[] = [];
+    for (const kind of ["gate", "match", "assemble", "unbatch"] as const) {
+      const added = addBlock(doc, kind, { x: 0, y: 0 });
+      doc = added.doc;
+      const fresh = doc.blocks[added.id];
+      if (fresh) blocks.push(fresh);
+    }
+    const [gate, match, assemble, unbatch] = blocks;
+    if (gate?.kind !== "gate" || match?.kind !== "match" || assemble?.kind !== "assemble")
+      throw new Error("blocks not added");
+    const unset = documentToFiles(doc, base);
+    expect(unset.ok === false && unset.problems.map((p) => p.object).sort()).toEqual(
+      [assemble.id, match.id].sort(),
+    );
+
+    const set: Block[] = [
+      { ...gate, control: { mode: "takt", interval: { value: 90, unit: "s" }, count: 2 } },
+      { ...match, types: [type, "lid"], key: null, capacity: { kind: "finite", value: 3 } },
+      { ...assemble, parts: [{ entityType: type, quantity: 2 }], output: "lid" },
+    ];
+    if (unbatch) set.push(unbatch);
+    const lid = { id: "lid", name: "Lid", attributes: [], numbers: [] };
+    const files = toFiles(
+      {
+        ...doc,
+        blocks: { ...doc.blocks, ...Object.fromEntries(set.map((b) => [b.id, b])) },
+      },
+      {
+        ...base,
+        project: {
+          ...base.project,
+          model: {
+            ...base.project.model,
+            entityTypes: [
+              ...base.project.model.entityTypes,
+              EntityType.parse({ id: "lid", name: "Lid" }),
+            ],
+          },
+        },
+      },
+    );
+    const back = filesToDocument(files);
+    for (const b of set) expect(back.blocks[b.id]).toEqual(b);
+    expect(back.entityTypes).toContainEqual(lid);
+  });
+
+  it("a queue timeout diverts through its timeout port, and needs it connected to save", () => {
+    const base = loadSample("production-line");
+    let doc = filesToDocument(base);
+    const q = addBlock(doc, "queue", { x: 0, y: 0 });
+    const lost = addBlock(q.doc, "sink", { x: 0, y: 0 });
+    doc = lost.doc;
+    const proc = doc.order.find((id) => doc.blocks[id]?.kind === "processor") ?? "";
+    const main = connect(doc, q.id, "out", proc);
+    if (!main.ok) throw new Error("not connected");
+    const queue = main.doc.blocks[q.id];
+    if (queue?.kind !== "queue") throw new Error("queue not added");
+    const timeout = {
+      after: { kind: "constant", value: 5, unit: "min" },
+      action: "divert",
+    } as const;
+    doc = { ...main.doc, blocks: { ...main.doc.blocks, [q.id]: { ...queue, timeout } } };
+    const unset = documentToFiles(doc, base);
+    expect(unset.ok === false && unset.problems.map((p) => p.object)).toEqual([q.id]);
+
+    const wired = connect(doc, q.id, "outTimeout", lost.id);
+    if (!wired.ok) throw new Error("not connected");
+    const files = toFiles(wired.doc, base);
+    const saved = files.project.model.objects.find((o) => o.id === (q.id as string));
+    expect(saved?.kind === "queue" && saved.timeout).toMatchObject({ kind: "divert", to: lost.id });
+    const back = filesToDocument(files);
+    expect(back.blocks[q.id]).toEqual({ ...queue, timeout });
+    expect(back.connections.find((c) => c.from === q.id && c.to === lost.id)?.fromPort).toBe(
+      "outTimeout",
+    );
+  });
+
+  it("a pool's walking round-trips, keeps its speed unit while unchanged, and switches off", () => {
+    const base = loadSample("production-line");
+    const doc = filesToDocument(base);
+    const poolId = doc.order.find((id) => doc.blocks[id]?.kind === "resourcePool") ?? "";
+    const pool = doc.blocks[poolId];
+    if (pool?.kind !== "resourcePool") throw new Error("no pool");
+    const walking = { ...pool, movement: { home: pool.id, speed: 1.5, return: "stay" as const } };
+    const files = toFiles({ ...doc, blocks: { ...doc.blocks, [poolId]: walking } }, base);
+    const saved = files.project.model.objects.find((o) => o.id === (poolId as string));
+    expect(saved?.kind === "resourcePool" && saved.movement).toEqual({
+      home: poolId,
+      speed: { value: 1.5, unit: "m/s" },
+      return: "stay",
+    });
+    const back = filesToDocument(files);
+    expect(back.blocks[poolId]).toEqual(walking);
+
+    const minutes: ServerFiles = {
+      ...files,
+      project: {
+        ...files.project,
+        model: {
+          ...files.project.model,
+          objects: files.project.model.objects.map((o) =>
+            o.kind === "resourcePool" && o.movement
+              ? { ...o, movement: { ...o.movement, speed: { value: 90, unit: "m/min" } } }
+              : o,
+          ),
+        },
+      },
+    };
+    const kept = toFiles(filesToDocument(minutes), minutes);
+    const keptPool = kept.project.model.objects.find((o) => o.id === (poolId as string));
+    expect(keptPool?.kind === "resourcePool" && keptPool.movement?.speed).toEqual({
+      value: 90,
+      unit: "m/min",
+    });
+    const homeAtProc = filesToDocument(minutes);
+    const moved = homeAtProc.blocks[poolId];
+    if (moved?.kind !== "resourcePool" || moved.movement === null) throw new Error("not walking");
+    const off = toFiles(
+      { ...homeAtProc, blocks: { ...homeAtProc.blocks, [poolId]: { ...moved, movement: null } } },
+      minutes,
+    );
+    const offPool = off.project.model.objects.find((o) => o.id === (poolId as string));
+    expect(offPool?.kind === "resourcePool" && offPool.movement).toBeUndefined();
+  });
+
+  it("Assign, Measure end and a condition router round-trip, and refuse to save while unset", () => {
+    const sample = loadSample("production-line");
+    const model = sample.project.model;
+    const base: ServerFiles = {
+      ...sample,
+      project: {
+        ...sample.project,
+        model: {
+          ...model,
+          entityTypes: model.entityTypes.map((x) =>
+            EntityType.parse({ ...x, attributes: { size: { type: "number", default: 1 } } }),
+          ),
+        },
+      },
+    };
+    let doc = filesToDocument(base);
+    const ids: string[] = [];
+    for (const kind of ["assign", "measureStart", "measureEnd", "router"] as const) {
+      const added = addBlock(doc, kind, { x: 0, y: 0 });
+      doc = added.doc;
+      ids.push(added.id);
+    }
+    const [assignId = "", startId = "", endId = "", routerId = ""] = ids;
+    const proc = doc.order.find((id) => doc.blocks[id]?.kind === "processor") ?? "";
+    const sink = doc.order.find((id) => doc.blocks[id]?.kind === "sink") ?? "";
+    for (const [from, port, to] of [
+      [assignId, "out", startId],
+      [startId, "out", endId],
+      [endId, "out", routerId],
+      [routerId, "outT", proc],
+      [routerId, "outF", sink],
+    ] as const) {
+      const r = connect(doc, from, port, to);
+      if (!r.ok) throw new Error("not connected");
+      doc = r.doc;
+    }
+    const block = <K extends Block["kind"]>(id: string, kind: K) => {
+      const b = doc.blocks[id];
+      if (b?.kind !== kind) throw new Error(`${id} is not a ${kind}`);
+      return b as Extract<Block, { kind: K }>;
+    };
+    const router = block(routerId, "router");
+    doc = {
+      ...doc,
+      blocks: {
+        ...doc.blocks,
+        [routerId]: { ...router, condition: { attribute: null, op: ">=", value: 2 } },
+      },
+    };
+    const unset = documentToFiles(doc, base);
+    expect(unset.ok === false && unset.problems.map((p) => p.object).sort()).toEqual(
+      [endId, routerId].sort(),
+    );
+
+    const attribute = "size";
+    const set: Block[] = [
+      {
+        ...block(assignId, "assign"),
+        assign: [{ attribute, value: { kind: "fixed", value: 3 } }],
+      },
+      { ...block(endId, "measureEnd"), starts: [startId as ObjectId] },
+      { ...router, condition: { attribute, op: ">=", value: 2 } },
+    ];
+    const files = toFiles(
+      { ...doc, blocks: { ...doc.blocks, ...Object.fromEntries(set.map((b) => [b.id, b])) } },
+      base,
+    );
+    const saved = files.project.model.objects.find((o) => o.id === (routerId as string));
+    expect(saved?.kind === "router" && saved.rule).toMatchObject({
+      kind: "condition",
+      cases: [{ when: { attribute, op: ">=", value: 2 }, to: proc }],
+      default: sink,
+    });
+    const back = filesToDocument(files);
+    for (const b of set) expect(back.blocks[b.id]).toEqual(b);
   });
 
   it("reports what the model cannot hold instead of saving it", () => {

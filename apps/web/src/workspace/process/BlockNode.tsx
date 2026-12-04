@@ -10,6 +10,7 @@ import {
 import { memo, type ReactNode, type RefObject, useMemo, useRef, useState } from "react";
 import { byKind, type KindTable } from "../../data/block-kinds.ts";
 import { formatDistribution } from "../../data/distribution.ts";
+import { conditionText } from "../../data/route-condition.ts";
 import { BLOCK_LABEL, type Block, type BlockOfKind } from "../../data/types.ts";
 import { t } from "../../locales/t.ts";
 import { useDoc, useModelStore } from "../../state/model-store.ts";
@@ -108,6 +109,9 @@ export const BlockNode = memo(function BlockNode({ data, selected }: NodeProps<B
           <Handle type="source" position={Position.Right} id="outT" style={{ top: ROUTER_T }} />
           <Handle type="source" position={Position.Right} id="outF" style={{ top: ROUTER_F }} />
         </>
+      )}
+      {block.kind === "queue" && block.timeout?.action === "divert" && (
+        <Handle type="source" position={Position.Bottom} id="outTimeout" />
       )}
       {/* Hidden anchors for the dashed "uses resource" links; not user-connectable. */}
       {isPool && (
@@ -256,6 +260,15 @@ const LIVE_METRICS: KindTable<Block, ReactNode> = {
   split: passed,
   transportLink: passed,
   storage: passed,
+  seize: (block) => <QueueMetrics id={block.id} />,
+  release: passed,
+  gate: passed,
+  match: (block) => <QueueMetrics id={block.id} />,
+  assemble: passed,
+  unbatch: passed,
+  assign: passed,
+  measureStart: passed,
+  measureEnd: passed,
 };
 
 function LiveMetrics({ block }: { block: Block }) {
@@ -339,15 +352,39 @@ const SUMMARY: KindTable<Block, string> = {
   delay: duration,
   queue: capacity,
   storage: capacity,
-  resourcePool: (block) => t("node.units", { count: block.capacity }),
+  resourcePool: (block) =>
+    t(block.movement === null ? "node.units" : "node.unitsWalking", { count: block.capacity }),
   router: (block) =>
-    t("node.router", {
-      t: Math.round(block.probabilityTrue * 100),
-      f: Math.round((1 - block.probabilityTrue) * 100),
-    }),
+    block.condition === null
+      ? t("node.router", {
+          t: Math.round(block.probabilityTrue * 100),
+          f: Math.round((1 - block.probabilityTrue) * 100),
+        })
+      : t("node.routerIf", { condition: conditionText(block.condition) }),
   batch: (block) => t("node.batch", { n: block.size }),
   split: (block) => t("node.split", { count: block.copies }),
   transportLink: (block) => t("node.speed", { n: block.speed }),
+  seize: (block) => t("node.seize", { count: block.resources.reduce((n, r) => n + r.quantity, 0) }),
+  release: (block) =>
+    block.pools.length === 0
+      ? t("node.releaseAll")
+      : t("node.releaseSome", { count: block.pools.length }),
+  gate: (block) =>
+    block.control.mode === "schedule"
+      ? t("node.gateSchedule")
+      : t("node.gateTakt", {
+          n: block.control.count,
+          dist: block.control.interval.value,
+          unit: block.control.interval.unit,
+        }),
+  match: (block) =>
+    block.key === null ? t("node.matchInOrder") : t("node.matchOn", { key: block.key }),
+  assemble: (block) =>
+    t("node.assemble", { count: block.parts.reduce((n, p) => n + p.quantity, 0) }),
+  unbatch: () => t("node.unbatch"),
+  assign: (block) => t("node.assign", { count: block.assign.length }),
+  measureStart: () => t("node.measureStart"),
+  measureEnd: (block) => t("node.measureEnd", { count: block.starts.length }),
   sink: () => t("node.sink"),
 };
 

@@ -1,8 +1,26 @@
 import { z } from "zod";
 import { EntityTypeId, ObjectId } from "./ids.ts";
-import { STATION_STATES } from "./metrics.ts";
+import type { StationState } from "./metrics.ts";
 
-export const ObjectState = z.enum([...STATION_STATES, "idle"]);
+/**
+ * Every station state plus `idle`. The order is the history encoding (a state's
+ * index is its code), so new states go at the end.
+ */
+const OBJECT_STATES = [
+  "busy",
+  "blocked",
+  "starved",
+  "waitingResource",
+  "down",
+  "offShift",
+  "idle",
+  "setup",
+] as const satisfies readonly (StationState | "idle")[];
+type MissingState = Exclude<StationState, (typeof OBJECT_STATES)[number]>;
+const everyStationState: [MissingState] extends [never] ? true : MissingState = true;
+void everyStationState;
+
+export const ObjectState = z.enum(OBJECT_STATES);
 export type ObjectState = z.infer<typeof ObjectState>;
 
 export const EntityActivity = z.enum(["held", "waiting", "processing", "blocked", "moving"]);
@@ -59,8 +77,20 @@ export const TraceKind = z.enum([
   "split",
   "fail",
   "repair",
+  "maintenanceStart",
+  "maintenanceEnd",
+  "setup",
   "shiftOn",
   "shiftOff",
+  "seize",
+  "release",
+  "preempt",
+  "match",
+  "assemble",
+  "unbatch",
+  "gateOpen",
+  "gateClose",
+  "timeout",
 ]);
 export type TraceKind = z.infer<typeof TraceKind>;
 

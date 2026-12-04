@@ -1,4 +1,12 @@
-import { Batch, numberBounds, Processor, ResourcePool, Speed, Split } from "@torvel/contracts";
+import {
+  Batch,
+  GateTakt,
+  numberBounds,
+  Processor,
+  ResourcePool,
+  Speed,
+  Split,
+} from "@torvel/contracts";
 import { describe, expect, it } from "vitest";
 import { sampleDocument } from "../src/data/mock/sample-line.ts";
 import { BLOCK_KINDS, BLOCK_LABEL, type Block, objectId } from "../src/data/types.ts";
@@ -141,7 +149,9 @@ describe("number fields and the contract", () => {
     "resourcePool.capacity": ResourcePool.shape.capacity,
     "batch.size": Batch.shape.size,
     "split.copies": Split.shape.count,
+    "gate.count": GateTakt.shape.count,
     "transportLink.speed": Speed.shape.value,
+    "resourcePool.movement.speed": Speed.shape.value,
   } as const;
 
   it("every number field is listed here or is a converted value", () => {
@@ -158,7 +168,9 @@ describe("number fields and the contract", () => {
   });
 
   it.each(Object.entries(STORED))("%s accepts only what the contract accepts", (key, schema) => {
-    const [kind, id] = key.split(".") as [(typeof BLOCK_KINDS)[number], string];
+    const dot = key.indexOf(".");
+    const kind = key.slice(0, dot) as (typeof BLOCK_KINDS)[number];
+    const id = key.slice(dot + 1);
     const field = (
       FORMS[kind] as readonly { fields: readonly { id: string; range: NumberRange | null }[] }[]
     )

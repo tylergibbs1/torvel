@@ -1,4 +1,4 @@
-import type { Movement, StudyRecord } from "@torvel/contracts";
+import type { AttributeAssignment, EditorPort, Movement, StudyRecord } from "@torvel/contracts";
 import type { BlockState, Bounded } from "@torvel/ui";
 import { t } from "../locales/t.ts";
 import type { Distribution, TimeUnit } from "./distribution.ts";
@@ -23,7 +23,16 @@ export type BlockKind =
   | "batch"
   | "split"
   | "transportLink"
-  | "storage";
+  | "storage"
+  | "seize"
+  | "release"
+  | "gate"
+  | "match"
+  | "assemble"
+  | "unbatch"
+  | "assign"
+  | "measureStart"
+  | "measureEnd";
 
 export const BLOCK_KINDS = [
   "source",
@@ -37,6 +46,15 @@ export const BLOCK_KINDS = [
   "split",
   "transportLink",
   "storage",
+  "seize",
+  "release",
+  "gate",
+  "match",
+  "assemble",
+  "unbatch",
+  "assign",
+  "measureStart",
+  "measureEnd",
 ] as const satisfies readonly BlockKind[];
 
 export const BLOCK_LABEL: Readonly<Record<BlockKind, string>> = Object.fromEntries(
@@ -73,6 +91,83 @@ export interface Downtime {
   mttr: Duration;
 }
 
+/** One changeover: switching from `from` to `to` (entity type ids) takes `time`. */
+export interface Changeover {
+  from: string;
+  to: string;
+  time: Duration;
+}
+
+/** Sequence-dependent setup; `otherwise` covers type changes not listed (null: none). */
+export interface Setup {
+  changeovers: readonly Changeover[];
+  otherwise: Duration | null;
+}
+
+/** `[start, end)` from the start of the cycle (shifts, breaks) or of the run (exceptions). */
+export interface TimeSpan {
+  start: Duration;
+  end: Duration;
+}
+
+/** Where a pool's units start, how fast they walk (m/s), and where they wait after work. */
+export interface PoolMovement {
+  home: ObjectId;
+  speed: number;
+  return: "home" | "stay";
+}
+
+/** A shift; `capacity` is how many units of a pool on it are on duty (null: all). */
+export interface ShiftSpan extends TimeSpan {
+  capacity: number | null;
+}
+
+/** A repeating calendar that Services and resource pools follow. */
+export interface WorkSchedule {
+  id: string;
+  name: string;
+  cycle: Duration;
+  shifts: readonly ShiftSpan[];
+  breaks: readonly TimeSpan[];
+  exceptions: readonly TimeSpan[];
+}
+
+export interface EntityTypeRef {
+  id: string;
+  name: string;
+  /** Attribute names, sorted. */
+  attributes: readonly string[];
+  /** The number attributes among them. */
+  numbers: readonly string[];
+}
+
+export const CONDITION_OPS = ["=", "!=", "<", "<=", ">", ">="] as const;
+export type ConditionOp = (typeof CONDITION_OPS)[number];
+
+/** A router's test for its true output; `attribute` null until one is chosen. */
+export interface RouteCondition {
+  attribute: string | null;
+  op: ConditionOp;
+  value: number | string;
+}
+
+/** When a Gate is open: on a schedule's shifts (null: none chosen yet), or `count` per `interval`. */
+export type GateControl =
+  | { mode: "schedule"; schedule: string | null }
+  | { mode: "takt"; interval: Duration; count: number };
+
+/** One line of a bill of materials: `quantity` entities of `entityType`. */
+export interface BomLine {
+  entityType: string;
+  quantity: number;
+}
+
+/** Planned stops: one of `duration` (its mean) once `every` has passed since the last one. */
+export interface Maintenance {
+  every: Duration;
+  duration: Duration;
+}
+
 interface BlockBase {
   id: ObjectId;
   name: string;
@@ -94,6 +189,8 @@ export type Block =
       discipline: "fifo" | "lifo" | "priority";
       /** What a full queue does with an arriving entity: refuse it, or drop it. */
       whenFull: "block" | "drop";
+      /** How long an entity waits before it leaves, or moves on through the timeout port. */
+      timeout: QueueTimeout | null;
     })
   | (BlockBase & { kind: "delay"; duration: Distribution; capacity: Capacity })
   | (BlockBase & {
@@ -103,9 +200,24 @@ export type Block =
       queueCapacity: Capacity;
       resources: readonly ResourceNeed[];
       downtime: Downtime | null;
+      maintenance: Maintenance | null;
+      setup: Setup | null;
+      /** Schedule id; null: always on. */
+      schedule: string | null;
     })
-  | (BlockBase & { kind: "resourcePool"; capacity: number })
-  | (BlockBase & { kind: "router"; probabilityTrue: number })
+  | (BlockBase & {
+      kind: "resourcePool";
+      capacity: number;
+      schedule: string | null;
+      /** Units walk to the Services that take them; null: they work where they are. */
+      movement: PoolMovement | null;
+    })
+  | (BlockBase & {
+      kind: "router";
+      probabilityTrue: number;
+      /** When set, entities that satisfy it take the true output and the rest the false one. */
+      condition: RouteCondition | null;
+    })
   | (BlockBase & { kind: "batch"; size: number })
   | (BlockBase & { kind: "split"; copies: number })
   | (BlockBase & {
@@ -115,12 +227,54 @@ export type Block =
       /** Floor path the move follows; its drawn length sets the distance. null: the modelled distance. */
       path: string | null;
     })
-  | (BlockBase & { kind: "storage"; capacity: Capacity });
+  | (BlockBase & { kind: "storage"; capacity: Capacity })
+  | (BlockBase & {
+      kind: "seize";
+      /** The preferred set; further alternative sets live in the model and are kept. */
+      resources: readonly ResourceNeed[];
+      /** How many alternative sets the model has after the preferred one (read-only here). */
+      alternatives: number;
+      capacity: Capacity;
+      preemption: PreemptionPolicy;
+    })
+  | (BlockBase & {
+      kind: "release";
+      /** Pools whose units are given back; empty gives back everything the entity holds. */
+      pools: readonly ObjectId[];
+    })
+  | (BlockBase & { kind: "gate"; control: GateControl })
+  | (BlockBase & {
+      kind: "match";
+      /** The two entity types paired (null: not chosen yet). */
+      types: readonly [string | null, string | null];
+      /** Attribute whose values must be equal; null pairs the earliest of each. */
+      key: string | null;
+      capacity: Capacity;
+    })
+  | (BlockBase & {
+      kind: "assemble";
+      parts: readonly BomLine[];
+      /** Entity type of the assembly; null: a new "Assembly" type. */
+      output: string | null;
+    })
+  | (BlockBase & { kind: "unbatch" })
+  | (BlockBase & { kind: "assign"; assign: readonly AttributeAssignment[] })
+  | (BlockBase & { kind: "measureStart" })
+  | (BlockBase & { kind: "measureEnd"; starts: readonly ObjectId[] });
+
+/** What happens to an entity whose units a higher-ranked request takes (see the model contract). */
+export type PreemptionPolicy = "none" | "wait" | "seizeAnyOther" | "terminate";
 
 export type BlockOfKind<K extends BlockKind> = Extract<Block, { kind: K }>;
 
 /** Output port names. A Select Output has a "true" and a "false" port. */
-export type PortId = "out" | "outT" | "outF";
+/** The project file stores the port, so the editor's ports are the contract's. */
+export type PortId = EditorPort;
+
+export interface QueueTimeout {
+  after: Distribution;
+  action: "leave" | "divert";
+}
 
 export interface Connection {
   id: string;
@@ -183,6 +337,9 @@ export interface ModelDocument {
   layout: FloorLayout;
   /** Pedestrian space and road network on the floor (layout.movement); either may be absent. */
   movement: Movement;
+  schedules: readonly WorkSchedule[];
+  /** Entity types, read-only here: the axes of a changeover table. */
+  entityTypes: readonly EntityTypeRef[];
 }
 
 export interface Scenario {
@@ -559,6 +716,7 @@ export const UTIL_STATES = [
   "starved",
   "down",
   "offShift",
+  "setup",
 ] as const satisfies readonly BlockState[];
 export type UtilState = (typeof UTIL_STATES)[number];
 

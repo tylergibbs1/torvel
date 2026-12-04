@@ -20,7 +20,10 @@ import {
   objectId,
   type PortId,
   type ProjectSummary,
+  type RouteCondition,
   type Scenario,
+  type Setup,
+  type WorkSchedule,
   type XY,
 } from "../../types.ts";
 import {
@@ -78,6 +81,34 @@ export function filesToDocument(files: ServerFiles): ModelDocument {
     diagram: diagramOf({ order, blocks, connections }, editor?.diagram ?? {}),
     layout: floorOf(files, visible, connections),
     movement: files.layout.movement ?? {},
+    schedules: model.schedules.map(scheduleOf),
+    entityTypes: model.entityTypes.map((t) => ({
+      id: t.id,
+      name: t.name,
+      attributes: Object.keys(t.attributes).sort(),
+      numbers: Object.keys(t.attributes)
+        .filter((a) => t.attributes[a]?.type === "number")
+        .sort(),
+    })),
+  };
+}
+
+function scheduleOf(s: C.Schedule): WorkSchedule {
+  return {
+    id: s.id,
+    name: s.name,
+    cycle: s.cycle,
+    shifts: s.shifts.map((x) => ({ start: x.start, end: x.end, capacity: x.capacity ?? null })),
+    breaks: s.breaks.map((x) => ({ start: x.start, end: x.end })),
+    exceptions: s.exceptions.map((x) => ({ start: x.start, end: x.end })),
+  };
+}
+
+/** Changeover times as their means: the editor edits one time per pair. */
+function setupOf(s: NonNullable<Extract<C.ModelObject, { kind: "processor" }>["setup"]>): Setup {
+  return {
+    changeovers: s.changeovers.map((c) => ({ from: c.from, to: c.to, time: meanOf(c.time) })),
+    otherwise: s.otherwise === undefined ? null : meanOf(s.otherwise),
   };
 }
 
@@ -162,6 +193,7 @@ const TO_BLOCK: KindTable<C.ModelObject, Block, [base: BaseFields, ctx: BlockCon
     capacity: o.capacity,
     discipline: typeof o.discipline === "string" ? o.discipline : "priority",
     whenFull: o.whenFull,
+    timeout: o.timeout === undefined ? null : { after: o.timeout.after, action: o.timeout.kind },
   }),
   delay: (o, base) => ({ ...base, kind: "delay", duration: o.duration, capacity: o.capacity }),
   processor: (o, base, ctx) => {
@@ -180,13 +212,35 @@ const TO_BLOCK: KindTable<C.ModelObject, Block, [base: BaseFields, ctx: BlockCon
               mtbf: meanOf(o.downtime.timeBetweenFailures),
               mttr: meanOf(o.downtime.timeToRepair),
             },
+      maintenance:
+        o.maintenance === undefined
+          ? null
+          : { every: o.maintenance.every, duration: meanOf(o.maintenance.duration) },
+      setup: o.setup === undefined ? null : setupOf(o.setup),
+      schedule: o.schedule ?? null,
     };
   },
-  resourcePool: (o, base) => ({ ...base, kind: "resourcePool", capacity: o.capacity }),
+  resourcePool: (o, base) => ({
+    ...base,
+    kind: "resourcePool",
+    capacity: o.capacity,
+    schedule: o.schedule ?? null,
+    movement:
+      o.movement === undefined
+        ? null
+        : {
+            home: objectId(o.movement.home),
+            speed: round12(
+              o.movement.speed.value * METRES_PER_SECOND_PER_SPEED_UNIT[o.movement.speed.unit],
+            ),
+            return: o.movement.return,
+          },
+  }),
   router: (o, base, ctx) => ({
     ...base,
     kind: "router",
     probabilityTrue: probabilityTrue(o.rule, ctx.outgoing, ctx.targetOf),
+    condition: o.rule.kind === "condition" && o.rule.cases.length === 1 ? whenOf(o.rule) : null,
   }),
   batch: (o, base) => ({ ...base, kind: "batch", size: o.size }),
   split: (o, base) => ({ ...base, kind: "split", copies: o.count }),
@@ -201,7 +255,54 @@ const TO_BLOCK: KindTable<C.ModelObject, Block, [base: BaseFields, ctx: BlockCon
     path: o.travel.kind === "path" ? o.travel.path : null,
   }),
   storage: (o, base) => ({ ...base, kind: "storage", capacity: o.capacity }),
+  seize: (o, base) => ({
+    ...base,
+    kind: "seize",
+    resources: (o.resourceSets[0] ?? []).map((r) => ({
+      pool: objectId(r.pool),
+      quantity: r.quantity,
+    })),
+    alternatives: Math.max(0, o.resourceSets.length - 1),
+    capacity: o.capacity,
+    preemption: o.preemption,
+  }),
+  release: (o, base) => ({
+    ...base,
+    kind: "release",
+    pools: o.release.kind === "all" ? [] : o.release.pools.map(objectId),
+  }),
+  gate: (o, base) => ({
+    ...base,
+    kind: "gate",
+    control:
+      o.control.kind === "schedule"
+        ? { mode: "schedule", schedule: o.control.schedule }
+        : { mode: "takt", interval: o.control.interval, count: o.control.count },
+  }),
+  match: (o, base) => ({
+    ...base,
+    kind: "match",
+    types: [o.entityTypes[0] ?? null, o.entityTypes[1] ?? null],
+    key: o.key ?? null,
+    capacity: o.capacity,
+  }),
+  assemble: (o, base) => ({
+    ...base,
+    kind: "assemble",
+    parts: o.parts.map((p) => ({ entityType: p.entityType, quantity: p.quantity })),
+    output: o.outputEntityType,
+  }),
+  unbatch: (_o, base) => ({ ...base, kind: "unbatch" }),
+  assign: (o, base) => ({ ...base, kind: "assign", assign: o.assign }),
+  measureStart: (_o, base) => ({ ...base, kind: "measureStart" }),
+  measureEnd: (o, base) => ({ ...base, kind: "measureEnd", starts: o.starts.map(objectId) }),
 };
+
+/** A one-case condition rule is the editor's two-way condition. */
+function whenOf(rule: Extract<C.RouterRule, { kind: "condition" }>): RouteCondition | null {
+  const when = rule.cases[0]?.when;
+  return when === undefined ? null : { attribute: when.attribute, op: when.op, value: when.value };
+}
 
 /**
  * The editor's router has a true and a false output. A probability rule's
@@ -226,17 +327,26 @@ function probabilityTrue(
   return 0.5;
 }
 
-/** Port of a connection the editor never drew: a router's first branch is "true", the rest "false". */
+/**
+ * Port of a connection the editor never drew: a router's first branch is
+ * "true", the rest "false"; a queue's divert target takes its timeout port.
+ */
 function derivedPort(
   c: C.Connection,
   from: C.ModelObject | undefined,
   all: readonly C.Connection[],
 ): PortId {
+  if (from?.kind === "queue") {
+    const timeout = from.timeout;
+    return timeout?.kind === "divert" && timeout.to === c.to ? "outTimeout" : "out";
+  }
   if (from?.kind !== "router") return "out";
   const first =
     from.rule.kind === "probability"
       ? from.rule.branches[0]?.to
-      : all.find((x) => x.from === from.id)?.to;
+      : from.rule.kind === "condition"
+        ? from.rule.cases[0]?.to
+        : all.find((x) => x.from === from.id)?.to;
   return c.to === first ? "outT" : "outF";
 }
 

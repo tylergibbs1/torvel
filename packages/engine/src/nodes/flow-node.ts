@@ -1,4 +1,11 @@
-import type { ObjectId, ObjectKind, ObjectMetrics, ObjectState, Sketch } from "@torvel/contracts";
+import {
+  type ObjectId,
+  type ObjectKind,
+  type ObjectMetrics,
+  type ObjectState,
+  type Sketch,
+  TorvelError,
+} from "@torvel/contracts";
 import {
   type Dispatchable,
   type EntityView,
@@ -9,6 +16,7 @@ import {
 import type { Entity } from "../entity.ts";
 import { SampleAccumulator, TimeWeighted } from "../stats.ts";
 import { WaitList } from "../wait-list.ts";
+import type { Resident } from "./resident.ts";
 
 export const MS_TO_S = 1 / 1000;
 
@@ -17,17 +25,21 @@ export const MS_TO_S = 1 / 1000;
  * offers an entity with `downstream.receive(this, e)`. A refusal puts the
  * offer in the node's `WaitList`; refused offers get in by block time (FIFO),
  * before any newcomer, and freed capacity wakes the first in line with a
- * dispatch event (phase 3).
+ * dispatch event (phase 3). An object that takes entities of different types
+ * into separate places (Match, Assemble) keeps one line per place, so a full
+ * place never holds up the others.
  */
-export abstract class FlowNode implements Dispatchable, Observed {
+export abstract class FlowNode implements Dispatchable, Observed, Resident {
   dispatchPending = false;
   historySlot = NOT_RECORDED;
-  private readonly waitList: WaitList;
+  /** Refused offers by line (`lineOf`); most objects keep one. */
+  private readonly lines: readonly WaitList[];
   private nextNode: FlowNode | null = null;
   protected entered = 0;
   protected exited = 0;
   /** Entities this object removed because it was full (queues set to drop). */
   protected dropped = 0;
+  protected timedOut = 0;
   /** Private so every change goes through `adjustOccupancy`, which history sees. */
   private readonly occupancy = new TimeWeighted(0);
   protected readonly timeIn: SampleAccumulator | null;
@@ -36,12 +48,34 @@ export abstract class FlowNode implements Dispatchable, Observed {
   readonly id: ObjectId;
   readonly kind: ObjectKind;
 
-  constructor(ctx: SimContext, id: ObjectId, kind: ObjectKind, tracksTimeIn: boolean) {
+  constructor(
+    ctx: SimContext,
+    id: ObjectId,
+    kind: ObjectKind,
+    tracksTimeIn: boolean,
+    lineCount = 1,
+  ) {
     this.ctx = ctx;
     this.id = id;
     this.kind = kind;
     this.timeIn = tracksTimeIn ? new SampleAccumulator() : null;
-    this.waitList = new WaitList(ctx);
+    this.lines = Array.from({ length: lineCount }, () => new WaitList(ctx));
+  }
+
+  /** The line `e` waits in when refused: always 0 for an object with one line. */
+  protected lineOf(_e: Entity): number {
+    return 0;
+  }
+
+  private line(e: Entity): WaitList {
+    const line = this.lines[this.lineOf(e)];
+    if (line === undefined) throw new TorvelError("internal", `${this.id}: no line for ${e.id}`);
+    return line;
+  }
+
+  /** Whether an offer of `e` from `from` would not jump its line here. */
+  protected inTurn(from: Dispatchable, e: Entity): boolean {
+    return this.line(e).isTurn(from);
   }
 
   /** Wire the single downstream node (not used by sinks and routers). */
@@ -55,10 +89,34 @@ export abstract class FlowNode implements Dispatchable, Observed {
   abstract state(): ObjectState;
   abstract contents(out: EntityView[]): void;
   abstract capacity(): number | null;
+  /**
+   * Takes `e` out of this object's own structures (cancelling its timed
+   * activity), for `evict`. Objects nothing can rest in never hold a
+   * preempted entity.
+   */
+  protected abstract remove(e: Entity): void;
+
+  /** No timed activity to stop by default: a frozen entity simply cannot leave. */
+  freeze(_e: Entity): void {}
+
+  /** By default a thawed entity may leave again. */
+  thaw(_e: Entity): void {
+    this.ctx.requestDispatch(this);
+  }
+
+  evict(e: Entity): void {
+    this.remove(e);
+    this.adjustOccupancy(-1);
+    this.ctx.system.scrapped++;
+    this.ctx.retire(e);
+    this.ctx.record("scrap", this.id, e);
+    this.wakeUpstream();
+    this.ctx.requestDispatch(this);
+  }
 
   /** Whether `from`'s offer of `e` would be taken now: there is room and it is `from`'s turn. */
   admits(from: Dispatchable, e: Entity): boolean {
-    return this.canAccept(e) && this.waitList.isTurn(from);
+    return this.canAccept(e) && this.inTurn(from, e);
   }
 
   receive(from: Dispatchable, e: Entity): boolean {
@@ -78,7 +136,7 @@ export abstract class FlowNode implements Dispatchable, Observed {
    * so no caller can skip the bookkeeping.
    */
   refuse(from: Dispatchable, e: Entity): void {
-    this.waitList.add(from, e);
+    this.line(e).add(from, e);
     if (!this.canAccept(e)) this.refused(e);
   }
 
@@ -94,9 +152,10 @@ export abstract class FlowNode implements Dispatchable, Observed {
   /** Hook for nodes that track why they refused (processors waiting for resources). */
   protected refused(_e: Entity): void {}
 
-  /** Room may have freed up: the first offer in line tries again. */
-  protected wakeUpstream(): void {
-    this.waitList.wake();
+  /** Room may have freed up: the first offer in each line (or in line `only`) tries again. */
+  protected wakeUpstream(only?: number): void {
+    if (only !== undefined) this.lines[only]?.wake();
+    else for (const l of this.lines) l.wake();
   }
 
   /** Schedule initial events. */
@@ -109,18 +168,26 @@ export abstract class FlowNode implements Dispatchable, Observed {
    * Offer `e` downstream. On success the leave is recorded here (exit count,
    * occupancy, time in object), measured before the receiver restamps the entity.
    */
-  protected forward(e: Entity): boolean {
-    if (this.nextNode === null) throw new Error(`${this.id} has no downstream connection`);
+  protected forward(e: Entity, to: FlowNode | null = this.nextNode): boolean {
+    if (to === null) throw new Error(`${this.id} has no downstream connection`);
+    // An entity waiting to get preempted units back stays where it is.
+    if (e.reseizing !== null) return false;
     const enteredAt = e.enteredAt;
-    if (!this.nextNode.receive(this, e)) return false;
+    if (!to.receive(this, e)) return false;
+    this.markLeave(enteredAt);
+    return true;
+  }
+
+  /** Records that an entity which entered at `enteredAt` left this object now. */
+  protected markLeave(enteredAt: number): void {
     this.exited++;
     this.adjustOccupancy(-1);
     this.timeIn?.add(this.ctx.now - enteredAt);
-    return true;
   }
 
   protected markEnter(e: Entity): void {
     this.ctx.entered(this.id, e);
+    e.location = this;
     e.enteredAt = this.ctx.now;
     e.routes = null;
     this.entered++;
@@ -160,6 +227,7 @@ export abstract class FlowNode implements Dispatchable, Observed {
     this.entered = 0;
     this.exited = 0;
     this.dropped = 0;
+    this.timedOut = 0;
     this.occupancy.reset(t);
     this.timeIn?.reset();
   }
@@ -174,8 +242,14 @@ export abstract class FlowNode implements Dispatchable, Observed {
       states: null,
       utilization: null,
       dropped: this.dropped,
+      timedOut: this.timedOut,
     };
   }
+}
+
+/** `remove` of an object entities only pass through: no entity is ever inside it. */
+export function holdsNothing(node: FlowNode, e: Entity): never {
+  throw new TorvelError("internal", `${node.id} holds no entities, yet entity ${e.id} is in it`);
 }
 
 export function finiteOrNull(capacity: number): number | null {

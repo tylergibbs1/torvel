@@ -1,0 +1,14 @@
+{
+  "node.unitsWalking": {
+    "one": "{count} unit, walking",
+    "other": "{count} units, walking"
+  },
+  "props.walkAfter": "After each job",
+  "props.walkBack": "Walk home",
+  "props.walkHome": "Home",
+  "props.walkHomeHint": "Where the units start, and walk back to; it needs a place on the floor plan",
+  "props.walkSpeed": "Walk speed",
+  "props.walkStay": "Stay put",
+  "props.walking": "Walking",
+  "props.walkingOff": "Units work where they are, without walking"
+}

@@ -29,8 +29,13 @@ async function withSample(
 
 const ALL = [policy(["write", "run", "export"], []), "all"] as const;
 
-/** Pinned ceiling for the core listing a model is sent; raise it only with a reason. */
-const CORE_LISTING_CHARS = 20_000;
+/**
+ * Pinned ceiling for the core listing a model is sent; raise it only with a reason. 20.5k: the
+ * metric reference simulation_start carries names every object metric, and the process blocks
+ * added four (setup share, timed out, measured time, walking share); model_apply gained the
+ * schedule ops.
+ */
+const CORE_LISTING_CHARS = 20_500;
 
 // biome-ignore lint/suspicious/noExplicitAny: tool results are JSON the assertions inspect.
 type Json = any;

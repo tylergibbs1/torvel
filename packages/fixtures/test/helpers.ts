@@ -62,6 +62,9 @@ export function expectDeterministic(
     if (oe.entered !== undefined) expect(m.entered, `${id}.entered`).toBe(oe.entered);
     if (oe.exited !== undefined) expect(m.exited, `${id}.exited`).toBe(oe.exited);
     if (oe.dropped !== undefined) expect(m.dropped, `${id}.dropped`).toBe(oe.dropped);
+    if (oe.timedOut !== undefined) expect(m.timedOut, `${id}.timedOut`).toBe(oe.timedOut);
+    if (oe.meanMeasuredSeconds !== undefined)
+      close(m.measured?.mean, oe.meanMeasuredSeconds, `${id}.measured`);
     if (oe.finalOccupancy !== undefined)
       expect(m.occupancy.final, `${id}.final`).toBe(oe.finalOccupancy);
     if (oe.meanOccupancy !== undefined)
@@ -69,6 +72,8 @@ export function expectDeterministic(
     if (oe.meanTimeInObjectSeconds !== undefined) {
       close(m.timeInObject?.mean, oe.meanTimeInObjectSeconds, `${id}.timeInObject`);
     }
+    if (oe.travelShare !== undefined)
+      close(m.utilization?.travel, oe.travelShare, `${id}.utilization.travel`);
     if (oe.utilizationCalendar !== undefined) {
       close(m.utilization?.calendar, oe.utilizationCalendar, `${id}.utilization.calendar`);
     }

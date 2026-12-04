@@ -13,6 +13,7 @@ import { cycles, type FlowGraph, flowGraph, reachableFrom } from "./graph.ts";
 import { error, warning } from "./issues.ts";
 import { type PathLengths, pathLengths, resolveTravel } from "./paths.ts";
 import { distributionTicks, durationTicks, maxTicks, travelTicks } from "./ticks.ts";
+import { movementIssues } from "./validate-movement.ts";
 
 /**
  * Semantic checks on a schema-valid model. Errors make the model unrunnable;
@@ -27,8 +28,11 @@ export function validateModel(model: Model, layout?: Layout): ValidationIssue[] 
     ...topologyIssues(graph),
     ...referenceIssues(model),
     ...routerIssues(model, graph),
+    ...timeoutIssues(model, graph),
     ...attributeIssues(model),
+    ...entityTypeFlowIssues(model, graph),
     ...pathIssues(model, layout),
+    ...movementIssues(model, layout),
     ...durationIssues(model, lengths),
     ...zeroDurationCycles(graph, lengths),
     ...scheduleIssues(model),
@@ -123,7 +127,7 @@ function topologyIssues(graph: FlowGraph): ValidationIssue[] {
           { objectId: id },
         ),
       );
-    } else if (outs > 1 && o.kind !== "router") {
+    } else if (outs > 1 + extraOutputs(o) && o.kind !== "router") {
       issues.push(
         error(
           "multiple_outputs",
@@ -169,8 +173,41 @@ function referenceIssues(model: Model): ValidationIssue[] {
   };
   for (const o of model.objects) {
     if (o.kind === "source") missingType(o, o.entityType, "entityType");
-    if (o.kind === "batch" || o.kind === "split")
+    if (o.kind === "batch" || o.kind === "split" || o.kind === "assemble")
       missingType(o, o.outputEntityType, "outputEntityType");
+    if (o.kind === "match") for (const t of o.entityTypes) missingType(o, t, "entityTypes");
+    if (o.kind === "assemble") for (const p of o.parts) missingType(o, p.entityType, "parts");
+    if (o.kind === "measureEnd")
+      for (const s of o.starts) {
+        if (model.objects.some((x) => x.id === s && x.kind === "measureStart")) continue;
+        issues.push(
+          error(
+            "unknown_reference",
+            `${label(o)} lists "${s}" as a start, which is not a Measure start`,
+            {
+              objectId: o.id,
+            },
+          ),
+        );
+      }
+    if (o.kind === "gate" && o.control.kind === "schedule") {
+      usedSchedules.add(o.control.schedule);
+      if (!schedules.has(o.control.schedule))
+        issues.push(
+          error(
+            "unknown_reference",
+            `${label(o)} follows unknown schedule "${o.control.schedule}"`,
+            {
+              objectId: o.id,
+            },
+          ),
+        );
+    }
+    if (o.kind === "processor")
+      for (const c of o.setup?.changeovers ?? []) {
+        missingType(o, c.from, "setup");
+        missingType(o, c.to, "setup");
+      }
     if ((o.kind === "processor" || o.kind === "resourcePool") && o.schedule !== undefined) {
       usedSchedules.add(o.schedule);
       if (!schedules.has(o.schedule)) {
@@ -181,44 +218,94 @@ function referenceIssues(model: Model): ValidationIssue[] {
         );
       }
     }
-    if (o.kind !== "processor") continue;
-    const seen = new Set<string>();
-    for (const r of o.resources) {
-      usedPools.add(r.pool);
-      const pool = pools.get(r.pool);
-      if (seen.has(r.pool))
-        issues.push(
-          error("unknown_reference", `${label(o)} lists pool "${r.pool}" twice`, {
-            objectId: o.id,
-          }),
-        );
-      seen.add(r.pool);
-      if (pool === undefined) {
-        issues.push(
-          error("unknown_reference", `${label(o)} requires unknown resource pool "${r.pool}"`, {
-            objectId: o.id,
-          }),
-        );
-      } else if (pool.kind === "resourcePool" && r.quantity > pool.capacity) {
+    const needs = (set: readonly { pool: string; quantity: number }[], what: string) => {
+      const seen = new Set<string>();
+      for (const r of set) {
+        usedPools.add(r.pool);
+        const pool = pools.get(r.pool);
+        if (seen.has(r.pool))
+          issues.push(
+            error("unknown_reference", `${label(o)} lists pool "${r.pool}" twice${what}`, {
+              objectId: o.id,
+            }),
+          );
+        seen.add(r.pool);
+        if (pool === undefined) {
+          issues.push(
+            error(
+              "unknown_reference",
+              `${label(o)} requires unknown resource pool "${r.pool}"${what}`,
+              { objectId: o.id },
+            ),
+          );
+        } else if (pool.kind === "resourcePool" && r.quantity > pool.capacity) {
+          issues.push(
+            error(
+              "unsatisfiable_resource",
+              `${label(o)} needs ${r.quantity} of "${r.pool}"${what} but the pool has only ${pool.capacity}`,
+              { objectId: o.id },
+            ),
+          );
+        }
+      }
+    };
+    if (o.kind === "processor") needs(o.resources, "");
+    if (o.kind === "seize") {
+      if (o.resourceSets.length === 0)
         issues.push(
           error(
             "unsatisfiable_resource",
-            `${label(o)} needs ${r.quantity} of "${r.pool}" but the pool has only ${pool.capacity}`,
+            `${label(o)} takes no resources; give it a set of pools to seize`,
             { objectId: o.id },
           ),
         );
+      const many = o.resourceSets.length > 1;
+      for (const [i, set] of o.resourceSets.entries()) needs(set, many ? ` in set ${i + 1}` : "");
+    }
+    if (o.kind === "release" && o.release.kind === "pools") {
+      for (const p of o.release.pools) {
+        if (!pools.has(p))
+          issues.push(
+            error("unknown_reference", `${label(o)} releases unknown resource pool "${p}"`, {
+              objectId: o.id,
+            }),
+          );
       }
     }
   }
   for (const id of pools.keys()) {
     if (!usedPools.has(id))
       issues.push(
-        warning("unused", `Resource pool "${id}" is not used by any processor`, { objectId: id }),
+        warning("unused", `Resource pool "${id}" is not used by any Service or Seize`, {
+          objectId: id,
+        }),
       );
   }
   for (const s of model.schedules) {
     if (!usedSchedules.has(s.id))
       issues.push(warning("unused", `Schedule "${s.id}" is not used`, { objectId: s.id }));
+  }
+  return issues;
+}
+
+/** Outputs an object has besides its main one: a queue's divert target. */
+function extraOutputs(o: ModelObject): number {
+  return o.kind === "queue" && o.timeout?.kind === "divert" ? 1 : 0;
+}
+
+/** A diverting queue's target must be one of its outputs, and not its only one. */
+function timeoutIssues(model: Model, graph: FlowGraph): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  for (const o of model.objects) {
+    if (o.kind !== "queue" || o.timeout?.kind !== "divert") continue;
+    const to = o.timeout.to;
+    const outs = graph.outputs.get(o.id) ?? [];
+    const problem = !outs.includes(to)
+      ? `${label(o)} diverts timed-out entities to "${to}", which is not one of its connected outputs`
+      : outs.length < 2
+        ? `${label(o)} diverts timed-out entities to "${to}", its only output; connect a main output too`
+        : null;
+    if (problem !== null) issues.push(error("invalid_timeout", problem, { objectId: o.id }));
   }
   return issues;
 }
@@ -232,10 +319,11 @@ function routerIssues(model: Model, graph: FlowGraph): ValidationIssue[] {
     const targets: string[] =
       r.kind === "probability"
         ? r.branches.map((b) => b.to)
-        : r.kind === "byAttribute"
+        : r.kind === "byAttribute" || r.kind === "condition"
           ? [...r.cases.map((c) => c.to), r.default]
           : r.to;
-    const unique = r.kind === "byAttribute" ? [...new Set(targets)] : targets;
+    const many = r.kind === "byAttribute" || r.kind === "condition";
+    const unique = many ? [...new Set(targets)] : targets;
     if (new Set(unique).size !== unique.length) {
       issues.push(
         error("invalid_router", `${label(o)} lists the same target more than once`, {
@@ -306,7 +394,9 @@ function attributeIssues(model: Model): ValidationIssue[] {
         ? o.discipline
         : o.kind === "processor"
           ? o.resourcePriority
-          : undefined;
+          : o.kind === "seize"
+            ? o.priority
+            : undefined;
     if (rule !== undefined) {
       const lacking = model.entityTypes.filter(
         (t) => t.attributes[rule.attribute]?.type !== "number",
@@ -321,6 +411,75 @@ function attributeIssues(model: Model): ValidationIssue[] {
             { objectId: o.id },
           ),
         );
+      }
+    }
+    if (o.kind === "match" && o.key !== undefined) {
+      const key = o.key;
+      const defs = o.entityTypes.map((t) => types.get(t)?.attributes[key]);
+      const lacking = o.entityTypes.filter((_, i) => defs[i] === undefined);
+      if (lacking.length > 0)
+        issues.push(
+          error(
+            "attribute_mismatch",
+            `${label(o)} matches on "${key}", which ${lacking.map((t) => `"${t}"`).join(" and ")} ${lacking.length === 1 ? "does" : "do"} not define`,
+            { objectId: o.id },
+          ),
+        );
+      else if (defs[0]?.type !== defs[1]?.type)
+        issues.push(
+          error(
+            "attribute_mismatch",
+            `${label(o)} matches on "${key}", which is a number in one type and text in the other`,
+            { objectId: o.id },
+          ),
+        );
+    }
+    const assigned =
+      o.kind === "assign"
+        ? o.assign
+        : o.kind === "router" && o.rule.kind === "condition"
+          ? o.rule.cases.map((c) => ({
+              attribute: c.when.attribute,
+              value: { kind: "fixed" as const, value: c.when.value },
+            }))
+          : [];
+    for (const a of assigned) {
+      const defs = model.entityTypes
+        .map((t) => t.attributes[a.attribute])
+        .filter((d) => d !== undefined);
+      const values =
+        a.value.kind === "fixed" ? [a.value.value] : a.value.options.map((x) => x.value);
+      const verb = o.kind === "assign" ? "assigns" : "compares";
+      if (defs.length === 0) {
+        issues.push(
+          error(
+            "attribute_mismatch",
+            `${label(o)} ${verb} "${a.attribute}", which no entity type defines`,
+            { objectId: o.id },
+          ),
+        );
+      } else if (values.some((v) => !defs.some((d) => d.type === typeOf(v)))) {
+        issues.push(
+          error(
+            "attribute_mismatch",
+            `${label(o)} ${verb} "${a.attribute}" with a value of the wrong type`,
+            { objectId: o.id },
+          ),
+        );
+      }
+    }
+    if (o.kind === "router" && o.rule.kind === "condition") {
+      for (const { when } of o.rule.cases) {
+        const ordered = when.op !== "=" && when.op !== "!=";
+        if (ordered && typeof when.value !== "number") {
+          issues.push(
+            error(
+              "attribute_mismatch",
+              `${label(o)} compares "${when.attribute}" with ${when.op}, which needs a number`,
+              { objectId: o.id },
+            ),
+          );
+        }
       }
     }
     if (o.kind === "router" && o.rule.kind === "byAttribute") {
@@ -346,6 +505,72 @@ function attributeIssues(model: Model): ValidationIssue[] {
         );
       }
     }
+  }
+  return issues;
+}
+
+/**
+ * The entity types that can reach each object: what sources make, changed by
+ * the objects that make new entities. Null where the types cannot be known
+ * statically (after an Unbatch or a router choosing by attribute), which
+ * silences the check below.
+ */
+function typesReaching(graph: FlowGraph): Map<string, Set<string> | null> {
+  const into = new Map<string, Set<string> | null>();
+  const out = (o: ModelObject, types: Set<string> | null): Set<string> | null => {
+    if (o.kind === "source") return new Set([o.entityType]);
+    if (o.kind === "batch" || o.kind === "split" || o.kind === "assemble")
+      return new Set([o.outputEntityType]);
+    const byAttribute =
+      o.kind === "router" && (o.rule.kind === "byAttribute" || o.rule.kind === "condition");
+    if (o.kind === "unbatch" || byAttribute) return null;
+    return types;
+  };
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const [id, o] of graph.nodes) {
+      const sent = out(o, into.get(id) ?? new Set());
+      for (const to of graph.outputs.get(id) ?? []) {
+        const have = into.get(to);
+        if (have === null) continue;
+        if (sent === null) {
+          into.set(to, null);
+          changed = true;
+          continue;
+        }
+        const set = have ?? new Set<string>();
+        const size = set.size;
+        for (const t of sent) set.add(t);
+        if (have === undefined || set.size !== size) changed = true;
+        into.set(to, set);
+      }
+    }
+  }
+  return into;
+}
+
+/** A Match or Assemble refuses entities of other types for good, which then wait forever. */
+function entityTypeFlowIssues(model: Model, graph: FlowGraph): ValidationIssue[] {
+  const reaching = typesReaching(graph);
+  const issues: ValidationIssue[] = [];
+  for (const o of model.objects) {
+    const takes =
+      o.kind === "match"
+        ? new Set<string>(o.entityTypes)
+        : o.kind === "assemble"
+          ? new Set<string>(o.parts.map((p) => p.entityType))
+          : null;
+    const arriving = reaching.get(o.id);
+    if (takes === null || !arriving) continue;
+    const stray = [...arriving].filter((t) => !takes.has(t)).sort();
+    if (stray.length > 0)
+      issues.push(
+        warning(
+          "unaccepted_entity_type",
+          `${label(o)} can receive entity type ${stray.map((t) => `"${t}"`).join(", ")}, which it does not take; such entities would wait in front of it forever`,
+          { objectId: o.id },
+        ),
+      );
   }
   return issues;
 }
@@ -380,12 +605,33 @@ export function nodeDurations(
     }
     case "storage":
       return o.dwell ? [{ field: "dwell", ticks: distributionTicks(o.dwell) }] : [];
-    case "sink":
     case "queue":
+      return o.timeout
+        ? [{ field: "timeout.after", ticks: distributionTicks(o.timeout.after) }]
+        : [];
+    case "gate": {
+      if (o.control.kind === "schedule") return [];
+      const ticks = durationTicks(o.control.interval);
+      return [
+        {
+          field: "control.interval",
+          ticks: ticks === null ? null : { kind: "constant", ticks },
+        },
+      ];
+    }
+    case "sink":
     case "resourcePool":
     case "router":
     case "batch":
     case "split":
+    case "seize":
+    case "release":
+    case "match":
+    case "assemble":
+    case "unbatch":
+    case "assign":
+    case "measureStart":
+    case "measureEnd":
       return [];
     default:
       return unreachable(o);
@@ -414,7 +660,10 @@ function durationIssues(model: Model, lengths: PathLengths): ValidationIssue[] {
           ),
         );
       } else if (maxTicks(ticks) === 0) {
-        const fatal = o.kind === "source" || field === "downtime.timeBetweenFailures";
+        const fatal =
+          o.kind === "source" ||
+          field === "downtime.timeBetweenFailures" ||
+          field === "control.interval";
         const msg = `${label(o)} ${field} is always 0 ms after rounding to whole ticks`;
         issues.push(
           fatal
@@ -433,7 +682,8 @@ function durationIssues(model: Model, lengths: PathLengths): ValidationIssue[] {
 function zeroDurationCycles(graph: FlowGraph, lengths: PathLengths): ValidationIssue[] {
   const alwaysZero = (o: ModelObject) =>
     nodeDurations(o, lengths)
-      .filter((d) => !d.field.startsWith("downtime"))
+      // Failures and timeouts do not hold up the entities that pass through.
+      .filter((d) => !d.field.startsWith("downtime") && d.field !== "timeout.after")
       .every((d) => d.ticks !== null && maxTicks(d.ticks) === 0);
   return cycles(graph)
     .filter((comp) =>
@@ -474,6 +724,31 @@ function scheduleIssues(model: Model): ValidationIssue[] {
       const prev = sorted[i - 1];
       if (prev && x.start < prev.end) bad("shifts overlap");
     });
+    for (const [what, list] of [
+      ["break", s.breaks],
+      ["exception", s.exceptions],
+    ] as const) {
+      list.forEach((x, i) => {
+        const start = durationTicks(x.start);
+        const end = durationTicks(x.end);
+        if (start === null || end === null) bad(`${what} ${i + 1} is too large for ms ticks`);
+        else if (start >= end) bad(`${what} ${i + 1} must end after it starts`);
+        else if (what === "break" && end > cycle)
+          bad(`break ${i + 1} ends after the ${cycle} ms cycle`);
+      });
+    }
+    const most = Math.max(0, ...s.shifts.map((sh) => sh.capacity ?? 0));
+    for (const o of model.objects) {
+      if (o.kind === "resourcePool" && o.schedule === s.id && most > o.capacity) {
+        issues.push(
+          error(
+            "invalid_schedule",
+            `Schedule "${s.id}" puts ${most} units of ${label(o)} on duty, more than its capacity of ${o.capacity}`,
+            { objectId: o.id },
+          ),
+        );
+      }
+    }
   }
   return issues;
 }

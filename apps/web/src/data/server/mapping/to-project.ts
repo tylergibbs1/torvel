@@ -1,7 +1,14 @@
 import type * as C from "@torvel/contracts";
 import { Layout, Project } from "@torvel/contracts";
 import { byKind, type KindTable } from "../../block-kinds.ts";
-import type { Block, BlockKind, BlockOfKind, ModelDocument } from "../../types.ts";
+import type {
+  Block,
+  BlockKind,
+  BlockOfKind,
+  Duration,
+  ModelDocument,
+  WorkSchedule,
+} from "../../types.ts";
 import {
   embeddedQueues,
   freshSlug,
@@ -28,6 +35,7 @@ export type ToFilesResult =
 type Json = Record<string, unknown>;
 
 const DEFAULT_ENTITY = { id: "part", name: "Part" };
+const ASSEMBLY_ENTITY = { id: "assembly", name: "Assembly" };
 const BATCH_ENTITY = { id: "batch", name: "Batch" };
 
 const DEFAULT_HEIGHT: Readonly<Record<BlockKind, number>> = {
@@ -42,13 +50,22 @@ const DEFAULT_HEIGHT: Readonly<Record<BlockKind, number>> = {
   split: 1.5,
   transportLink: 0.8,
   storage: 2.5,
+  seize: 1.2,
+  release: 1.2,
+  gate: 1.2,
+  match: 1.5,
+  assemble: 1.5,
+  unbatch: 1.5,
+  assign: 1,
+  measureStart: 1,
+  measureEnd: 1,
 };
 
 /**
  * The editor's document as project files, built on the server's current files:
  * a field the editor shows unchanged keeps the model's value exactly (a
  * triangular repair time stays triangular), and everything the editor does not
- * know about (schedules, entity types, scenarios, run settings) is kept.
+ * know about (entity types, scenarios, run settings) is kept. Schedules are the document's.
  * The result is parsed with the contract schemas, so it is a valid document.
  */
 export function documentToFiles(doc: ModelDocument, base: ServerFiles): ToFilesResult {
@@ -176,7 +193,14 @@ export function documentToFiles(doc: ModelDocument, base: ServerFiles): ToFilesR
 
   const project = Project.safeParse({
     ...base.project,
-    model: { ...base.project.model, entityTypes, objects, connections, assumptions },
+    model: {
+      ...base.project.model,
+      entityTypes,
+      objects,
+      connections,
+      assumptions,
+      schedules: doc.schedules.map(scheduleFile),
+    },
   });
   const { movement: _drawn, ...baseLayout } = base.layout;
   const drawn = doc.movement.pedestrians || doc.movement.traffic;
@@ -311,10 +335,7 @@ interface ObjectDraft {
   readonly ctx: ObjectContext;
 }
 
-const capacityOnly = (
-  block: BlockOfKind<"resourcePool" | "storage">,
-  { out }: ObjectDraft,
-): Json => {
+const capacityOnly = (block: BlockOfKind<"storage">, { out }: ObjectDraft): Json => {
   out.capacity = block.capacity;
   return out;
 };
@@ -344,10 +365,27 @@ const TO_OBJECT: KindTable<Block, Json | null, [draft: ObjectDraft]> = {
     out.disposition = prev?.kind === "sink" ? prev.disposition : "completed";
     return out;
   },
-  queue: (block, { out, prev }) => {
+  queue: (block, { out, prev, set, ctx }) => {
     out.capacity = block.capacity;
     out.discipline = block.discipline === "priority" ? priorityDiscipline(prev) : block.discipline;
     out.whenFull = block.whenFull;
+    const timeout = block.timeout;
+    if (timeout === null) {
+      set("timeout", undefined);
+      return out;
+    }
+    if (timeout.action === "leave") {
+      set("timeout", { kind: "leave", after: timeout.after });
+      return out;
+    }
+    const divert = ctx.doc.connections.find(
+      (c) => c.from === block.id && c.fromPort === "outTimeout",
+    );
+    if (divert === undefined) {
+      ctx.problem(block.id, `${block.name}: connect its timeout output before saving.`);
+      return null;
+    }
+    set("timeout", { kind: "divert", after: timeout.after, to: ctx.modelTarget(divert.to) });
     return out;
   },
   delay: (block, { out }) => {
@@ -364,9 +402,25 @@ const TO_OBJECT: KindTable<Block, Json | null, [draft: ObjectDraft]> = {
     );
     out.resources = block.resources.map((r) => ({ pool: r.pool, quantity: r.quantity }));
     set("downtime", downtime(block, prev, prevBlock));
+    set("maintenance", maintenance(block, prev, prevBlock));
+    set("setup", setup(block, prev, prevBlock));
+    set("schedule", block.schedule ?? undefined);
     return out;
   },
-  resourcePool: capacityOnly,
+  resourcePool: (block, { out, set, prev, prevBlock }) => {
+    out.capacity = block.capacity;
+    set("schedule", block.schedule ?? undefined);
+    const m = block.movement;
+    set(
+      "movement",
+      keeper(block, prevBlock, prev)("movement", "movement", () =>
+        m === null
+          ? undefined
+          : { home: m.home, speed: { value: m.speed, unit: "m/s" }, return: m.return },
+      ),
+    );
+    return out;
+  },
   router: (block, { out, prev, prevBlock, ctx }) => {
     const outgoing = ctx.doc.connections.filter((c) => c.from === block.id);
     const before = prevBlock?.kind === "router" ? prevBlock : undefined;
@@ -375,9 +429,25 @@ const TO_OBJECT: KindTable<Block, Json | null, [draft: ObjectDraft]> = {
       before &&
       baseRule &&
       before.probabilityTrue === block.probabilityTrue &&
+      sameJson(before.condition, block.condition) &&
       sameJson(routing(ctx.doc, block.id), routing(ctx.baseDoc, block.id))
     ) {
       out.rule = baseRule;
+      return out;
+    }
+    if (block.condition !== null) {
+      const yes = outgoing.find((c) => c.fromPort === "outT");
+      const no = outgoing.find((c) => c.fromPort === "outF");
+      const { attribute, op, value } = block.condition;
+      if (yes === undefined || no === undefined || attribute === null) {
+        ctx.problem(block.id, `${block.name}: choose its condition and connect both outputs.`);
+        return null;
+      }
+      out.rule = {
+        kind: "condition",
+        cases: [{ when: { attribute, op, value }, to: ctx.modelTarget(yes.to) }],
+        default: ctx.modelTarget(no.to),
+      };
       return out;
     }
     const p = block.probabilityTrue;
@@ -433,6 +503,66 @@ const TO_OBJECT: KindTable<Block, Json | null, [draft: ObjectDraft]> = {
     return out;
   },
   storage: capacityOnly,
+  seize: (block, { out, prev }) => {
+    // The editor shows the preferred set; the alternatives after it are kept as modelled.
+    const first = block.resources.map((r) => ({ pool: r.pool, quantity: r.quantity }));
+    const rest = prev?.kind === "seize" ? prev.resourceSets.slice(1) : [];
+    out.resourceSets = first.length === 0 ? rest : [first, ...rest];
+    out.capacity = block.capacity;
+    out.preemption = block.preemption;
+    return out;
+  },
+  release: (block, { out }) => {
+    out.release =
+      block.pools.length === 0 ? { kind: "all" } : { kind: "pools", pools: [...block.pools] };
+    return out;
+  },
+  gate: (block, { out, ctx }) => {
+    const c = block.control;
+    if (c.mode === "schedule" && c.schedule === null) {
+      ctx.problem(block.id, `${block.name}: choose the schedule it opens with before saving.`);
+      return null;
+    }
+    out.control =
+      c.mode === "schedule"
+        ? { kind: "schedule", schedule: c.schedule }
+        : { kind: "takt", interval: c.interval, count: c.count };
+    return out;
+  },
+  match: (block, { out, ctx }) => {
+    const [a, b] = block.types;
+    if (a === null || b === null || a === b) {
+      ctx.problem(block.id, `${block.name}: choose two different entity types before saving.`);
+      return null;
+    }
+    out.entityTypes = [a, b];
+    if (block.key !== null) out.key = block.key;
+    out.capacity = block.capacity;
+    return out;
+  },
+  assemble: (block, { out, ctx }) => {
+    if (block.parts.length === 0) {
+      ctx.problem(block.id, `${block.name}: list the parts it assembles before saving.`);
+      return null;
+    }
+    out.parts = block.parts.map((p) => ({ entityType: p.entityType, quantity: p.quantity }));
+    out.outputEntityType = block.output ?? ctx.needEntity(ASSEMBLY_ENTITY);
+    return out;
+  },
+  unbatch: (_block, { out }) => out,
+  assign: (block, { out }) => {
+    out.assign = block.assign;
+    return out;
+  },
+  measureStart: (_block, { out }) => out,
+  measureEnd: (block, { out, ctx }) => {
+    if (block.starts.length === 0) {
+      ctx.problem(block.id, `${block.name}: choose the Measure start it measures from.`);
+      return null;
+    }
+    out.starts = block.starts;
+    return out;
+  },
 };
 
 /** Breakdowns as exponential times with the editor's means, keeping each unchanged side as modelled. */
@@ -455,6 +585,66 @@ function downtime(
     timeToRepair: side("mttr", "timeToRepair"),
     preemption: "resume",
   };
+}
+
+/** A shift calendar as the contract writes it: a shift on full duty leaves `capacity` out. */
+function scheduleFile(s: WorkSchedule): unknown {
+  return {
+    id: s.id,
+    name: s.name,
+    cycle: s.cycle,
+    shifts: s.shifts.map(({ start, end, capacity }) =>
+      capacity === null ? { start, end } : { start, end, capacity },
+    ),
+    breaks: s.breaks,
+    exceptions: s.exceptions,
+  };
+}
+
+/**
+ * Changeovers with constant times, keeping the modelled distribution of every pair (and of
+ * `otherwise`) whose mean the editor shows unchanged.
+ */
+function setup(
+  block: BlockOfKind<"processor">,
+  prev: C.ModelObject | undefined,
+  prevBlock: Block | undefined,
+): unknown {
+  const s = block.setup;
+  if (s === null) return undefined;
+  const before = prevBlock?.kind === "processor" ? prevBlock.setup : null;
+  const kept = prev?.kind === "processor" ? prev.setup : undefined;
+  const constant = (d: Duration) => ({ kind: "constant", value: d.value, unit: d.unit });
+  const changeovers = s.changeovers.map((c) => {
+    const was = before?.changeovers.find((x) => x.from === c.from && x.to === c.to);
+    const model = kept?.changeovers.find((x) => x.from === c.from && x.to === c.to);
+    const time = was && model && sameJson(was.time, c.time) ? model.time : constant(c.time);
+    return { from: c.from, to: c.to, time };
+  });
+  const otherwise =
+    s.otherwise === null
+      ? undefined
+      : before?.otherwise && kept?.otherwise && sameJson(before.otherwise, s.otherwise)
+        ? kept.otherwise
+        : constant(s.otherwise);
+  return otherwise === undefined ? { changeovers } : { changeovers, otherwise };
+}
+
+/** Planned stops with a constant duration, keeping the modelled duration while its mean is unchanged. */
+function maintenance(
+  block: BlockOfKind<"processor">,
+  prev: C.ModelObject | undefined,
+  prevBlock: Block | undefined,
+): unknown {
+  const m = block.maintenance;
+  if (m === null) return undefined;
+  const before = prevBlock?.kind === "processor" ? prevBlock.maintenance : null;
+  const kept = prev?.kind === "processor" ? prev.maintenance : undefined;
+  const duration =
+    before && kept && sameJson(before.duration, m.duration)
+      ? kept.duration
+      : { kind: "constant", value: m.duration.value, unit: m.duration.unit };
+  return { every: m.every, duration, clock: kept?.clock ?? "calendar" };
 }
 
 const routing = (doc: ModelDocument, id: string) =>

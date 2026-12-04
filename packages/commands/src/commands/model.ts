@@ -152,7 +152,7 @@ export const modelValidate = defineCommand({
 });
 
 const OPS_DESCRIPTION =
-  'Ops: add_object {object, placement?} (kind accepts aliases like "Service"), update_object {id, changes} (null removes an optional field), remove_object {id} (also removes its connections and placement), connect {from, to, id?}, disconnect {id | from+to}, set_parameter {objectId, path, value}, set_layout {objectId, placement|null}, add_entity_type {entityType}, set_assumptions {objectId, assumptions} (replaces the assumptions about that object), set_editor_layout {editor|null} (visual editor presentation), set_run_settings {runSettings}.';
+  'Ops (fields in the schema): add_object (kind takes aliases like "Service"; placement optional), update_object (null removes an optional field), remove_object (with its connections and placement), connect, disconnect (id or from+to), set_parameter, set_layout (null placement removes it), add_entity_type, set_assumptions (replaces that object\'s), set_editor_layout, set_run_settings, set_schedule (adds, or replaces by id), remove_schedule, set_pedestrian_space, set_road_network.';
 
 const EXAMPLE_OPS = [
   {
@@ -168,7 +168,7 @@ export const modelApply = defineEdit({
   title: "Apply model edits",
   use: "Use to change the model (add, remove, connect or reconfigure objects) as one undoable step.",
   destructive: true,
-  description: `Applies a batch of edits atomically as one undo step: all apply or none do. Returns the semantic diff, validation, and newIssues: the validation issues this edit introduced (with object names). When there are any, alert says so and MCP reports the call as an error with applied: true; the edit is kept, so fix forward instead of resending. Preview first with model.diff (a dry run). ${OPS_DESCRIPTION}`,
+  description: `Applies a batch of edits atomically as one undo step: all apply or none do. Returns the semantic diff, validation and newIssues (issues this edit introduced, with object names). If there are any, alert says so and MCP reports an error with applied: true; the edit is kept, so fix forward rather than resend. Preview first with model.diff (a dry run). ${OPS_DESCRIPTION}`,
   ui: { label: "Apply Edits", icon: "edit" },
   input: { ops: EditOps },
   output: z

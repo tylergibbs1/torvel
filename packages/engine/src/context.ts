@@ -2,6 +2,8 @@ import type { EntityActivity, ObjectId, ObjectState, TraceKind } from "@torvel/c
 import type { DecisionQueue } from "./decisions.ts";
 import type { Entity } from "./entity.ts";
 import type { HeapEvent } from "./heap.ts";
+import type { HoldingLedger } from "./nodes/holdings.ts";
+import type { Resident } from "./nodes/resident.ts";
 import type { Pcg32 } from "./rng.ts";
 import type { SystemStats } from "./system-stats.ts";
 
@@ -49,15 +51,20 @@ export interface Dispatchable extends EventOwner {
 export interface SimContext {
   readonly now: number;
   readonly system: SystemStats;
+  /** Units entities took at Seize objects. */
+  readonly holdings: HoldingLedger;
   schedule(delay: number, phase: Phase, owner: EventOwner, fire: () => void): SimEvent;
   /** Schedule one dispatch for `node` at the current time (deduplicated). */
   requestDispatch(node: Dispatchable): void;
   stream(objectId: ObjectId, purpose: string): Pcg32;
   /** Where external routers ask for decisions; null when no policy is attached (they route round-robin). */
   readonly decisions: DecisionQueue | null;
-  /** New entity with its type's default attributes; counts it into the system. */
-  createEntity(type: number, createdAt: number, members?: readonly Entity[]): Entity;
-  /** Removes an entity from the system population (sinks, batch inputs, split inputs). */
+  /** New entity inside `at`, with its type's default attributes; counts it into the system. */
+  createEntity(type: number, createdAt: number, at: Resident, members?: readonly Entity[]): Entity;
+  /**
+   * Removes an entity from the system population (sinks, batch inputs, split
+   * inputs); it gives back every unit it still holds.
+   */
   retire(e: Entity): void;
   record(kind: TraceKind, objectId: ObjectId, entity: Entity | null): void;
   /** `objectId` took `e` (motion recording); never affects the simulation. */

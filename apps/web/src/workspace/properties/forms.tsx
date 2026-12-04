@@ -1,29 +1,48 @@
-import { Batch, Processor, ResourcePool, Split } from "@torvel/contracts";
+import { Batch, GateTakt, Processor, ResourcePool, Split } from "@torvel/contracts";
 import type { ReactNode } from "react";
 import type { Distribution } from "../../data/distribution.ts";
 import type {
   BlockKind,
   BlockOfKind,
   Duration,
+  Maintenance,
   ModelDocument,
   ObjectId,
+  PoolMovement,
+  QueueTimeout,
+  RouteCondition,
 } from "../../data/types.ts";
 import { t } from "../../locales/t.ts";
 import { defaultBlock } from "../../state/document-ops.ts";
+import { assignments, measureStarts, routeCondition } from "./attribute-controls.tsx";
 import {
+  billOfMaterials,
+  blockChoice,
   blockLinks,
   bounded,
   type Control,
+  changeovers,
   choice,
   contractRange,
   distribution,
   duration,
+  entityTypeChoice,
   floorPath,
+  matchKey,
   type NumberRange,
   number,
+  poolList,
   resources,
+  scheduleChoice,
 } from "./controls.tsx";
 import { live } from "./live-controls.tsx";
+
+const PREEMPTION = [
+  { value: "none", label: () => t("props.preemptNone") },
+  { value: "wait", label: () => t("props.preemptWait") },
+  { value: "seizeAnyOther", label: () => t("props.preemptAnyOther") },
+  { value: "terminate", label: () => t("props.preemptTerminate") },
+] as const;
 
 /**
  * Ranges for fields the model stores in another shape, so the contract has no number to read:
@@ -215,10 +234,45 @@ const split = fieldsFor<"split">();
 const transport = fieldsFor<"transportLink">();
 const storage = fieldsFor<"storage">();
 const sink = fieldsFor<"sink">();
+const seize = fieldsFor<"seize">();
+const release = fieldsFor<"release">();
+const gate = fieldsFor<"gate">();
+const match = fieldsFor<"match">();
+const assemble = fieldsFor<"assemble">();
+const unbatch = fieldsFor<"unbatch">();
+const assign = fieldsFor<"assign">();
+const measureStart = fieldsFor<"measureStart">();
+const measureEnd = fieldsFor<"measureEnd">();
+
+const ROUTE_MODES = [
+  { value: "chance", label: () => t("props.routeChance") },
+  { value: "condition", label: () => t("props.routeCondition") },
+] as const;
+
+const NEW_CONDITION: RouteCondition = { attribute: null, op: "=", value: 0 };
+
+/** Walking at 1 m/s from the pool's own place, back home after each job. */
+const NEW_MOVEMENT: Omit<PoolMovement, "home"> = { speed: 1, return: "home" };
+const walkOf = (b: BlockOfKind<"resourcePool">): PoolMovement =>
+  b.movement ?? { ...NEW_MOVEMENT, home: b.id };
+
+const GATE_MODES = [
+  { value: "takt", label: () => t("props.gateTakt") },
+  { value: "schedule", label: () => t("props.gateSchedule") },
+] as const;
+const DEFAULT_TAKT: Duration = { value: 1, unit: "min" };
 
 const DEFAULT_INTERARRIVAL: Distribution = { kind: "exponential", mean: 60, unit: "s" };
 const DEFAULT_MTBF: Duration = { value: 2, unit: "h" };
 const DEFAULT_MTTR: Duration = { value: 10, unit: "min" };
+const DEFAULT_MAINTENANCE: Maintenance = {
+  every: { value: 8, unit: "h" },
+  duration: { value: 30, unit: "min" },
+};
+const DEFAULT_TIMEOUT: QueueTimeout = {
+  after: { kind: "constant", value: 10, unit: "min" },
+  action: "leave",
+};
 
 const routeTarget = (b: BlockOfKind<"router">, doc: ModelDocument, port: "outT" | "outF") => {
   const c = doc.connections.find((x) => x.from === b.id && x.fromPort === port);
@@ -378,6 +432,75 @@ export const FORMS: FormRegistry = {
         }),
       ],
     },
+    {
+      id: "maintenance",
+      disclosure: "more",
+      title: () => t("props.maintenance"),
+      toggle: {
+        fromModel: (b) => b.maintenance !== null,
+        off: () => t("props.maintenanceOff"),
+        toCommand: (on) => ({ maintenance: on ? DEFAULT_MAINTENANCE : null }),
+      },
+      fields: [
+        processor({
+          id: "maintenance.every",
+          label: () => t("props.maintenanceEvery"),
+          hint: () => t("props.maintenanceEveryHint"),
+          visible: (b) => b.maintenance !== null,
+          control: duration(),
+          fromModel: (b) => b.maintenance?.every ?? DEFAULT_MAINTENANCE.every,
+          toCommand: (every, b) => ({
+            maintenance: { duration: (b.maintenance ?? DEFAULT_MAINTENANCE).duration, every },
+          }),
+        }),
+        processor({
+          id: "maintenance.duration",
+          label: () => t("props.maintenanceDuration"),
+          visible: (b) => b.maintenance !== null,
+          control: duration(),
+          fromModel: (b) => b.maintenance?.duration ?? DEFAULT_MAINTENANCE.duration,
+          toCommand: (duration, b) => ({
+            maintenance: { every: (b.maintenance ?? DEFAULT_MAINTENANCE).every, duration },
+          }),
+        }),
+      ],
+    },
+    {
+      id: "setup",
+      disclosure: "more",
+      title: () => t("props.setup"),
+      toggle: {
+        fromModel: (b) => b.setup !== null,
+        off: () => t("props.setupOff"),
+        toCommand: (on) => ({ setup: on ? { changeovers: [], otherwise: null } : null }),
+      },
+      fields: [
+        processor({
+          id: "setup.changeovers",
+          label: () => t("props.changeovers"),
+          hint: () => t("props.changeoversHint"),
+          visible: (b) => b.setup !== null,
+          control: changeovers(),
+          fromModel: (b) => b.setup ?? { changeovers: [], otherwise: null },
+          toCommand: (setup) => ({ setup }),
+        }),
+      ],
+    },
+    {
+      id: "calendar",
+      disclosure: "more",
+      title: () => t("props.calendar"),
+      fields: [
+        processor({
+          id: "schedule",
+          label: () => t("props.schedule"),
+          hint: () => t("props.scheduleHint"),
+          control: scheduleChoice(() => t("props.alwaysOn")),
+          fromModel: (b) => b.schedule,
+          toCommand: (schedule) => ({ schedule }),
+        }),
+      ],
+    },
   ],
   queue: [
     {
@@ -413,6 +536,38 @@ export const FORMS: FormRegistry = {
           ]),
           fromModel: (b) => b.whenFull,
           toCommand: (whenFull) => ({ whenFull }),
+        }),
+      ],
+    },
+    {
+      id: "timeout",
+      disclosure: "more",
+      title: () => t("props.timeout"),
+      toggle: {
+        fromModel: (b) => b.timeout !== null,
+        off: () => t("props.timeoutOff"),
+        toCommand: (on) => ({ timeout: on ? DEFAULT_TIMEOUT : null }),
+      },
+      fields: [
+        queue({
+          id: "timeout.after",
+          label: () => t("props.timeoutAfter"),
+          hint: () => t("props.timeoutAfterHint"),
+          visible: (b) => b.timeout !== null,
+          control: distribution(),
+          fromModel: (b) => (b.timeout ?? DEFAULT_TIMEOUT).after,
+          toCommand: (after, b) => ({ timeout: { ...(b.timeout ?? DEFAULT_TIMEOUT), after } }),
+        }),
+        queue({
+          id: "timeout.action",
+          label: () => t("props.timeoutThen"),
+          visible: (b) => b.timeout !== null,
+          control: choice([
+            { value: "leave", label: () => t("props.timeoutLeave") },
+            { value: "divert", label: () => t("props.timeoutDivert") },
+          ]),
+          fromModel: (b) => (b.timeout ?? DEFAULT_TIMEOUT).action,
+          toCommand: (action, b) => ({ timeout: { ...(b.timeout ?? DEFAULT_TIMEOUT), action } }),
         }),
       ],
     },
@@ -473,9 +628,68 @@ export const FORMS: FormRegistry = {
             doc.order
               .map((id) => doc.blocks[id])
               .filter(
-                (x): x is BlockOfKind<"processor"> =>
-                  x?.kind === "processor" && x.resources.some((r) => r.pool === b.id),
+                (x): x is BlockOfKind<"processor" | "seize"> =>
+                  (x?.kind === "processor" || x?.kind === "seize") &&
+                  x.resources.some((r) => r.pool === b.id),
               ),
+        }),
+      ],
+    },
+    {
+      id: "calendar",
+      disclosure: "more",
+      title: () => t("props.calendar"),
+      fields: [
+        pool({
+          id: "schedule",
+          label: () => t("props.schedule"),
+          hint: () => t("props.scheduleHint"),
+          control: scheduleChoice(() => t("props.alwaysOn")),
+          fromModel: (b) => b.schedule,
+          toCommand: (schedule) => ({ schedule }),
+        }),
+      ],
+    },
+    {
+      id: "walking",
+      disclosure: "more",
+      title: () => t("props.walking"),
+      toggle: {
+        fromModel: (b) => b.movement !== null,
+        off: () => t("props.walkingOff"),
+        toCommand: (on, b) => ({ movement: on ? { ...NEW_MOVEMENT, home: b.id } : null }),
+      },
+      fields: [
+        pool({
+          id: "movement.home",
+          label: () => t("props.walkHome"),
+          hint: () => t("props.walkHomeHint"),
+          visible: (b) => b.movement !== null,
+          control: blockChoice(),
+          fromModel: (b) => b.movement?.home ?? b.id,
+          toCommand: (home, b) => ({ movement: { ...walkOf(b), home } }),
+        }),
+        pool({
+          id: "movement.speed",
+          label: () => t("props.walkSpeed"),
+          visible: (b) => b.movement !== null,
+          control: number(SPEED, { step: 0.1, unit: "unit.mps" }),
+          fromModel: (b) => walkOf(b).speed,
+          toCommand: (speed, b) => ({ movement: { ...walkOf(b), speed } }),
+        }),
+        pool({
+          id: "movement.return",
+          label: () => t("props.walkAfter"),
+          visible: (b) => b.movement !== null,
+          control: choice(
+            [
+              { value: "home", label: () => t("props.walkBack") },
+              { value: "stay", label: () => t("props.walkStay") },
+            ],
+            "segmented",
+          ),
+          fromModel: (b) => walkOf(b).return,
+          toCommand: (ret, b) => ({ movement: { ...walkOf(b), return: ret } }),
         }),
       ],
     },
@@ -487,7 +701,25 @@ export const FORMS: FormRegistry = {
       title: () => t("props.routing"),
       fields: [
         router({
+          id: "mode",
+          label: () => t("props.routeBy"),
+          control: choice(ROUTE_MODES, "segmented"),
+          fromModel: (b) => (b.condition === null ? "chance" : "condition"),
+          toCommand: (mode) => ({
+            condition: mode === "chance" ? null : NEW_CONDITION,
+          }),
+        }),
+        router({
+          id: "condition",
+          label: () => t("props.routeIf"),
+          visible: (b) => b.condition !== null,
+          control: routeCondition(),
+          fromModel: (b) => b.condition ?? NEW_CONDITION,
+          toCommand: (condition) => ({ condition }),
+        }),
+        router({
           id: "probabilityTrue",
+          visible: (b) => b.condition === null,
           label: () => t("props.probability"),
           assumption: "probabilityTrue",
           derived: (b, doc) =>
@@ -580,6 +812,281 @@ export const FORMS: FormRegistry = {
           control: bounded({ unit: "unit.slots" }),
           fromModel: (b) => b.capacity,
           toCommand: (capacity) => ({ capacity }),
+        }),
+      ],
+    },
+  ],
+  seize: [
+    {
+      id: "resources",
+      disclosure: "essential",
+      title: () => t("props.resourceSet"),
+      fields: [
+        seize({
+          id: "resources",
+          label: () => t("props.resources"),
+          hint: (b, doc) => {
+            if (!doc.order.some((id) => doc.blocks[id]?.kind === "resourcePool"))
+              return t("props.addResourceNone");
+            if (b.resources.length === 0) return t("props.seizeNone");
+            const more = b.alternatives;
+            return more > 0 ? t("props.seizeAlternatives", { count: more }) : undefined;
+          },
+          control: resources(),
+          fromModel: (b) => b.resources,
+          toCommand: (resources) => ({ resources }),
+        }),
+        seize({
+          id: "capacity",
+          label: () => t("props.waitingRoom"),
+          control: bounded({ unit: "unit.entities" }),
+          fromModel: (b) => b.capacity,
+          toCommand: (capacity) => ({ capacity }),
+        }),
+      ],
+    },
+    {
+      id: "preemption",
+      disclosure: "more",
+      title: () => t("props.preemption"),
+      summary: (b) => PREEMPTION.find((o) => o.value === b.preemption)?.label() ?? "",
+      fields: [
+        seize({
+          id: "preemption",
+          label: () => t("props.preemption"),
+          hint: () => t("props.preemptionHint"),
+          control: choice(PREEMPTION),
+          fromModel: (b) => b.preemption,
+          toCommand: (preemption) => ({ preemption }),
+        }),
+      ],
+    },
+  ],
+  release: [
+    {
+      id: "release",
+      disclosure: "essential",
+      title: () => t("props.givesBack"),
+      fields: [
+        release({
+          id: "pools",
+          label: () => t("props.givesBack"),
+          hint: (b) => (b.pools.length === 0 ? t("props.releaseAllHint") : undefined),
+          control: poolList(() => t("node.releaseAll")),
+          fromModel: (b) => b.pools,
+          toCommand: (pools) => ({ pools }),
+        }),
+      ],
+    },
+  ],
+  gate: [
+    {
+      id: "opens",
+      disclosure: "essential",
+      title: () => t("props.gateOpening"),
+      fields: [
+        gate({
+          id: "control.mode",
+          label: () => t("props.gateOpens"),
+          control: choice(GATE_MODES, "segmented"),
+          fromModel: (b) => b.control.mode,
+          toCommand: (mode) => ({
+            control:
+              mode === "schedule"
+                ? { mode, schedule: null }
+                : { mode, interval: DEFAULT_TAKT, count: 1 },
+          }),
+        }),
+        gate({
+          id: "control.schedule",
+          label: () => t("props.schedule"),
+          visible: (b) => b.control.mode === "schedule",
+          control: scheduleChoice(() => t("props.gateScheduleNone")),
+          fromModel: (b) => (b.control.mode === "schedule" ? b.control.schedule : null),
+          toCommand: (schedule) => ({ control: { mode: "schedule", schedule } }),
+        }),
+        gate({
+          id: "control.interval",
+          label: () => t("props.gateInterval"),
+          hint: () => t("props.gateTaktHint"),
+          visible: (b) => b.control.mode === "takt",
+          control: duration(),
+          fromModel: (b) => (b.control.mode === "takt" ? b.control.interval : DEFAULT_TAKT),
+          toCommand: (interval, b) => ({
+            control: {
+              mode: "takt",
+              interval,
+              count: b.control.mode === "takt" ? b.control.count : 1,
+            },
+          }),
+        }),
+        gate({
+          id: "count",
+          label: () => t("props.gateCount"),
+          visible: (b) => b.control.mode === "takt",
+          control: number(contractRange(GateTakt.shape.count), { unit: "unit.entities" }),
+          fromModel: (b) => (b.control.mode === "takt" ? b.control.count : 1),
+          toCommand: (count, b) => ({
+            control: {
+              mode: "takt",
+              count,
+              interval: b.control.mode === "takt" ? b.control.interval : DEFAULT_TAKT,
+            },
+          }),
+        }),
+      ],
+    },
+  ],
+  match: [
+    {
+      id: "pairs",
+      disclosure: "essential",
+      title: () => t("props.matchTypes"),
+      fields: [
+        match({
+          id: "types.0",
+          label: () => t("props.matchFirst"),
+          control: entityTypeChoice(() => t("props.entityTypeNone")),
+          fromModel: (b) => b.types[0],
+          toCommand: (first, b) => ({ types: [first, b.types[1]] }),
+        }),
+        match({
+          id: "types.1",
+          label: () => t("props.matchSecond"),
+          control: entityTypeChoice(() => t("props.entityTypeNone")),
+          fromModel: (b) => b.types[1],
+          toCommand: (second, b) => ({ types: [b.types[0], second] }),
+        }),
+        match({
+          id: "key",
+          label: () => t("props.matchKey"),
+          hint: () => t("props.matchKeyHint"),
+          control: matchKey(),
+          fromModel: (b) => ({ types: b.types, key: b.key }),
+          toCommand: ({ key }) => ({ key }),
+        }),
+        match({
+          id: "capacity",
+          label: () => t("props.matchCapacity"),
+          control: bounded({ unit: "unit.entities" }),
+          fromModel: (b) => b.capacity,
+          toCommand: (capacity) => ({ capacity }),
+        }),
+      ],
+    },
+  ],
+  assemble: [
+    {
+      id: "bom",
+      disclosure: "essential",
+      title: () => t("props.bom"),
+      fields: [
+        assemble({
+          id: "parts",
+          label: () => t("props.bomParts"),
+          hint: (b) => (b.parts.length === 0 ? t("props.bomNone") : t("props.assembleHint")),
+          control: billOfMaterials(),
+          fromModel: (b) => b.parts,
+          toCommand: (parts) => ({ parts }),
+        }),
+        assemble({
+          id: "output",
+          label: () => t("props.assemblyType"),
+          control: entityTypeChoice(() => t("props.assemblyNew")),
+          fromModel: (b) => b.output,
+          toCommand: (output) => ({ output }),
+        }),
+      ],
+    },
+  ],
+  unbatch: [
+    {
+      id: "counts",
+      disclosure: "essential",
+      title: () => t("props.exited"),
+      fields: [
+        unbatch({
+          id: "exited",
+          label: () => t("props.exited"),
+          control: live.exited(),
+          readOnly: () => t("props.countsReason"),
+          fromModel: (b) => b.id,
+        }),
+      ],
+    },
+  ],
+  assign: [
+    {
+      id: "assign",
+      disclosure: "essential",
+      title: () => t("props.assignTitle"),
+      fields: [
+        assign({
+          id: "assign",
+          label: () => t("props.assignSets"),
+          control: assignments(),
+          fromModel: (b) => b.assign,
+          toCommand: (assign) => ({ assign }),
+        }),
+      ],
+    },
+    {
+      id: "counts",
+      disclosure: "essential",
+      title: () => t("props.exited"),
+      fields: [
+        assign({
+          id: "exited",
+          label: () => t("props.exited"),
+          control: live.exited(),
+          readOnly: () => t("props.countsReason"),
+          fromModel: (b) => b.id,
+        }),
+      ],
+    },
+  ],
+  measureStart: [
+    {
+      id: "counts",
+      disclosure: "essential",
+      title: () => t("props.exited"),
+      fields: [
+        measureStart({
+          id: "exited",
+          label: () => t("props.exited"),
+          control: live.exited(),
+          readOnly: () => t("props.countsReason"),
+          fromModel: (b) => b.id,
+        }),
+      ],
+    },
+  ],
+  measureEnd: [
+    {
+      id: "starts",
+      disclosure: "essential",
+      title: () => t("props.measureFrom"),
+      fields: [
+        measureEnd({
+          id: "starts",
+          label: () => t("props.measureStarts"),
+          control: measureStarts(),
+          fromModel: (b) => b.starts,
+          toCommand: (starts) => ({ starts }),
+        }),
+      ],
+    },
+    {
+      id: "counts",
+      disclosure: "essential",
+      title: () => t("props.exited"),
+      fields: [
+        measureEnd({
+          id: "exited",
+          label: () => t("props.exited"),
+          control: live.exited(),
+          readOnly: () => t("props.countsReason"),
+          fromModel: (b) => b.id,
         }),
       ],
     },

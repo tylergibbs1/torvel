@@ -6,11 +6,16 @@ export interface ObjectExpectation {
   readonly entered?: number;
   readonly exited?: number;
   readonly dropped?: number;
+  readonly timedOut?: number;
+  /** Mean time since a Measure start, at a Measure end. */
+  readonly meanMeasuredSeconds?: number;
   readonly finalOccupancy?: number;
   readonly meanOccupancy?: number;
   readonly meanTimeInObjectSeconds?: number;
   readonly utilizationCalendar?: number;
   readonly utilizationScheduled?: number;
+  /** Share of a moving pool's unit time spent walking. */
+  readonly travelShare?: number;
 }
 
 /** [timeMs, kind, objectId, entityId] */

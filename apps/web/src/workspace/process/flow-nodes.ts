@@ -59,14 +59,20 @@ export function flowEdges(doc: ModelDocument, selected: ReadonlySet<string>): Ed
     const bound = c.path ? doc.layout.paths.find((p) => p.id === c.path) : undefined;
     // The router's branch and its share on the connector itself, clear of the card's ports.
     const label =
-      from?.kind === "router"
-        ? t("edge.branch", {
-            port: c.fromPort === "outT" ? t("node.true") : t("node.false"),
-            n: Math.round(
-              (c.fromPort === "outT" ? from.probabilityTrue : 1 - from.probabilityTrue) * 100,
-            ),
-          })
-        : undefined;
+      from?.kind === "router" && from.condition !== null
+        ? c.fromPort === "outT"
+          ? t("node.true")
+          : t("node.false")
+        : from?.kind === "router"
+          ? t("edge.branch", {
+              port: c.fromPort === "outT" ? t("node.true") : t("node.false"),
+              n: Math.round(
+                (c.fromPort === "outT" ? from.probabilityTrue : 1 - from.probabilityTrue) * 100,
+              ),
+            })
+          : c.fromPort === "outTimeout"
+            ? t("edge.timedOut")
+            : undefined;
     return {
       id: c.id,
       type: "flow",

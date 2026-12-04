@@ -7,6 +7,20 @@ import {
   zeroBufferBlocking,
 } from "./blocking.ts";
 import {
+  breaksAndExceptions,
+  plannedMaintenance,
+  setupMatrix,
+  shiftCapacity,
+} from "./calendars.ts";
+import {
+  assembleAndUnbatch,
+  matchByKey,
+  matchLinesPerType,
+  scheduleGate,
+  taktGate,
+  unbatchPassesSingles,
+} from "./combining.ts";
+import {
   availabilityBusyLight,
   availabilityCalendarLight,
   availabilityCalendarSaturated,
@@ -17,6 +31,7 @@ import {
 import { batchSplit, routing, transportBounded, transportDistance, transportPath } from "./flow.ts";
 import { bottleneck, deterministicLine, warmupReset } from "./lines.ts";
 import { lineSweep, machineRepairLoop, mmckSweep } from "./markov.ts";
+import { assignThenCondition, measureStartToEnd } from "./marks.ts";
 import { mek1Erlang, mg1Lognormal } from "./mg1.ts";
 import { mm1 } from "./mm1.ts";
 import {
@@ -28,6 +43,7 @@ import {
   resourcePriorityCobham,
   resourcePriorityOrder,
 } from "./queue-rules.ts";
+import { queueTimeoutDiverts, queueTimeoutLeaves } from "./queue-timeouts.ts";
 import {
   blockedSourcePauses,
   blockedSourceQueues,
@@ -49,6 +65,14 @@ import {
   resourceContention,
   shiftCalendar,
 } from "./resources.ts";
+import {
+  preemptionSeizeAnyOther,
+  preemptionTerminate,
+  preemptionWait,
+  seizeAlternatives,
+  seizeHoldsAcrossObjects,
+} from "./seize-release.ts";
+import { walkAndStay, walkToWorkAndBack } from "./walking.ts";
 
 /** PRD §9 reference verification suite. */
 export const REFERENCE_FIXTURES: readonly ReferenceFixture[] = [
@@ -97,6 +121,27 @@ export const REFERENCE_FIXTURES: readonly ReferenceFixture[] = [
   resourcePriorityOrder,
   priorityQueueCobham,
   resourcePriorityCobham,
+  seizeHoldsAcrossObjects,
+  seizeAlternatives,
+  preemptionWait,
+  preemptionSeizeAnyOther,
+  preemptionTerminate,
+  breaksAndExceptions,
+  shiftCapacity,
+  plannedMaintenance,
+  setupMatrix,
+  taktGate,
+  scheduleGate,
+  matchByKey,
+  matchLinesPerType,
+  assembleAndUnbatch,
+  unbatchPassesSingles,
+  queueTimeoutLeaves,
+  queueTimeoutDiverts,
+  assignThenCondition,
+  measureStartToEnd,
+  walkToWorkAndBack,
+  walkAndStay,
   ...lineSweep,
   ...mmckSweep,
 ];

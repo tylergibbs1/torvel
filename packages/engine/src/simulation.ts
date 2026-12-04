@@ -43,22 +43,31 @@ import {
   HistoryRecorder,
   type HistoryRequest,
 } from "./history/recorder.ts";
+import { AssembleNode } from "./nodes/assemble.ts";
 import { BatchNode } from "./nodes/batch.ts";
 import { type FlowNode, MS_TO_S } from "./nodes/flow-node.ts";
+import { GateNode } from "./nodes/gate.ts";
+import { HoldingLedger } from "./nodes/holdings.ts";
+import { AssignNode, MeasureEndNode, MeasureStartNode } from "./nodes/marks.ts";
+import { MatchNode } from "./nodes/match.ts";
 import { PoolRuntime } from "./nodes/pool.ts";
 import { ProcessorNode } from "./nodes/processor.ts";
 import { QueueNode } from "./nodes/queue.ts";
+import { ReleaseNode } from "./nodes/release.ts";
+import type { Resident } from "./nodes/resident.ts";
 import { ResourceArbiter } from "./nodes/resource-arbiter.ts";
 import { RouterNode } from "./nodes/router.ts";
 import { ScheduleRuntime } from "./nodes/schedule.ts";
+import { SeizeNode } from "./nodes/seize.ts";
 import { SinkNode } from "./nodes/sink.ts";
 import { SourceNode } from "./nodes/source.ts";
-import { SplitNode } from "./nodes/split.ts";
+import { SplitNode, UnbatchNode } from "./nodes/split.ts";
 import { TimedBufferNode } from "./nodes/timed-buffer.ts";
 import { type Pcg32, substream } from "./rng.ts";
 import { BucketSeries } from "./stats.ts";
 import { SystemStats } from "./system-stats.ts";
 import { TraceRecorder } from "./trace-recorder.ts";
+import { WaitList } from "./wait-list.ts";
 
 export const DEFAULT_MAX_EVENTS_PER_INSTANT = 100_000;
 
@@ -215,6 +224,7 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
   private warmedUp = false;
   private readonly nodes: FlowNode[];
   private readonly arbiter: ResourceArbiter;
+  readonly holdings: HoldingLedger;
   private readonly pools: PoolRuntime[];
   private readonly schedules: ScheduleRuntime[];
   private readonly tracer: TraceRecorder | null;
@@ -249,6 +259,7 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
         : new BucketSeries(this.warmup, this.horizon, options.wipBuckets);
     this.schedules = model.schedules.map((s) => new ScheduleRuntime(this, s));
     this.arbiter = new ResourceArbiter(this);
+    this.holdings = new HoldingLedger(this, this.arbiter);
     this.pools = model.pools.map((p) => new PoolRuntime(this, p, this.arbiter));
     this.nodes = model.nodes.map((n, i) => this.buildNode(n, i));
     this.wire();
@@ -298,6 +309,24 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
         return new TimedBufferNode(this, n.id, "transportLink", n.travel, n.capacity);
       case "storage":
         return new TimedBufferNode(this, n.id, "storage", n.dwell, n.capacity);
+      case "seize":
+        return new SeizeNode(this, n, this.pools, this.arbiter);
+      case "release":
+        return new ReleaseNode(this, n, this.pools);
+      case "gate":
+        return new GateNode(this, n);
+      case "match":
+        return new MatchNode(this, n);
+      case "assemble":
+        return new AssembleNode(this, n);
+      case "unbatch":
+        return new UnbatchNode(this, n);
+      case "assign":
+        return new AssignNode(this, n);
+      case "measureStart":
+        return new MeasureStartNode(this, index, n);
+      case "measureEnd":
+        return new MeasureEndNode(this, n);
       default:
         return unreachable(n);
     }
@@ -314,11 +343,17 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
       const node = resolve(i);
       if (node instanceof RouterNode) node.connectTargets(resolve);
       else if ("next" in spec) node.connect(resolve(spec.next));
+      if (spec.kind === "queue" && spec.timeout?.divert != null && node instanceof QueueNode) {
+        node.connectDivert(resolve(spec.timeout.divert));
+      }
     });
     this.model.nodes.forEach((spec, i) => {
       const node = this.nodes[i];
       if (spec.kind === "processor" && node instanceof ProcessorNode && spec.schedule !== null) {
         this.schedules[spec.schedule]?.subscribe(node);
+      }
+      if (spec.kind === "gate" && node instanceof GateNode && spec.control.kind === "schedule") {
+        this.schedules[spec.control.schedule]?.subscribe(node);
       }
     });
     this.model.pools.forEach((spec, i) => {
@@ -355,7 +390,12 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
     return substream(this.options.seed, objectId, purpose);
   }
 
-  createEntity(type: number, createdAt: number, members: readonly Entity[] = []): Entity {
+  createEntity(
+    type: number,
+    createdAt: number,
+    at: Resident,
+    members: readonly Entity[] = [],
+  ): Entity {
     const attrs = this.model.entityTypes[type]?.attributes.map((a) => a.default) ?? [];
     this.system.wip.add(this.now, 1);
     return {
@@ -368,10 +408,17 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
       routes: null,
       blockedSince: null,
       offeredAt: null,
+      location: at,
+      held: null,
+      reseizing: null,
+      stamps: null,
     };
   }
 
   retire(e: Entity): void {
+    WaitList.admitted(e);
+    this.holdings.discard(e);
+    e.location = null;
     this.system.wip.add(this.now, -1);
     this.motionRecorder?.close(e.id, this.now);
   }

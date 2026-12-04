@@ -24,6 +24,7 @@ export const HISTORY_UI_STATE: Readonly<Record<ObjectState, BlockState>> = {
   down: "down",
   offShift: "offShift",
   idle: "idle",
+  setup: "setup",
 };
 
 export const uiStateOf = (code: number): BlockState =>

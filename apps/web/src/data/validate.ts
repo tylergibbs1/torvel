@@ -42,13 +42,23 @@ export function validateDocument(doc: ModelDocument): Problem[] {
           });
         }
       }
-    } else if (hasOutput(b.kind) && outs.length === 0) {
+    } else if (hasOutput(b.kind) && !outs.some((c) => c.fromPort !== "outTimeout")) {
       problems.push({
         id: `${b.id}:out`,
         severity: "error",
         object: b.id,
         message: t("problem.outputOpen", { name: b.name }),
       });
+    }
+    if (b.kind === "queue" && b.timeout?.action === "divert") {
+      if (!outs.some((c) => c.fromPort === "outTimeout")) {
+        problems.push({
+          id: `${b.id}:outTimeout`,
+          severity: "error",
+          object: b.id,
+          message: t("problem.timeoutOpen", { name: b.name }),
+        });
+      }
     }
     if (b.kind === "processor") {
       for (const need of b.resources) {

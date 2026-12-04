@@ -32,6 +32,7 @@ export const STATE_FRACTION_METRICS = {
   waitingResource: "waitingResourceFraction",
   down: "downFraction",
   offShift: "offShiftFraction",
+  setup: "setupFraction",
 } as const satisfies Record<StationState, `${string}Fraction`>;
 
 export const OBJECT_METRICS = [
@@ -39,28 +40,35 @@ export const OBJECT_METRICS = [
   "entered",
   "exited",
   "dropped",
+  "timedOut",
+  "measuredMean",
   "occupancyMean",
   "occupancyMax",
   "timeInObjectMean",
   "utilizationCalendar",
   "utilizationScheduledAvailable",
+  "travelShare",
 ] as const;
 export const ENTITY_TYPE_METRICS = ["completed", "cycleTimeMean", "unfinished"] as const;
 
 /** One scalar read from each replication's result. */
-export const MetricRef = z.discriminatedUnion("scope", [
-  z.object({ scope: z.literal("system"), metric: z.enum(SYSTEM_METRICS) }).strict(),
-  z
-    .object({ scope: z.literal("object"), objectId: ObjectId, metric: z.enum(OBJECT_METRICS) })
-    .strict(),
-  z
-    .object({
-      scope: z.literal("entityType"),
-      entityTypeId: EntityTypeId,
-      metric: z.enum(ENTITY_TYPE_METRICS),
-    })
-    .strict(),
-]);
+// One `$defs` entry wherever it is used: tools take metrics in several places, and inlining the
+// metric names in each would repeat them in every tool definition an agent reads.
+export const MetricRef = z
+  .discriminatedUnion("scope", [
+    z.object({ scope: z.literal("system"), metric: z.enum(SYSTEM_METRICS) }).strict(),
+    z
+      .object({ scope: z.literal("object"), objectId: ObjectId, metric: z.enum(OBJECT_METRICS) })
+      .strict(),
+    z
+      .object({
+        scope: z.literal("entityType"),
+        entityTypeId: EntityTypeId,
+        metric: z.enum(ENTITY_TYPE_METRICS),
+      })
+      .strict(),
+  ])
+  .meta({ id: "MetricRef" });
 export type MetricRef = z.infer<typeof MetricRef>;
 
 /** Stable column name of a metric, e.g. `object.proc_cutting.utilizationCalendar`. */

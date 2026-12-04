@@ -39,6 +39,9 @@ const UNITS: Readonly<Record<string, string>> = {
   queueWaitMean: "s",
   occupancyMean: "entities",
   timeInObjectMean: "s",
+  timedOut: "entities",
+  measuredMean: "s",
+  travelShare: "fraction",
   utilizationCalendar: "fraction",
   utilizationScheduledAvailable: "fraction",
 };

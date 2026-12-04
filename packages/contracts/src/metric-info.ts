@@ -42,14 +42,18 @@ export const OBJECT_METRIC_INFO = {
   waitingResourceFraction: { label: "Waiting for resources (share of time)", quantity: "ratio" },
   downFraction: { label: "Down (share of time)", quantity: "ratio" },
   offShiftFraction: { label: "Off shift (share of time)", quantity: "ratio" },
+  setupFraction: { label: "Setup (share of time)", quantity: "ratio" },
   entered: { label: "Entered", quantity: "count" },
   exited: { label: "Exited", quantity: "count" },
-  dropped: { label: "Dropped (queue full)", quantity: "count" },
+  dropped: { label: "Dropped (full or timed out)", quantity: "count" },
+  timedOut: { label: "Timed out", quantity: "count" },
+  measuredMean: { label: "Measured time (mean)", quantity: "duration" },
   occupancyMean: { label: "Occupancy (mean)", quantity: "level" },
   occupancyMax: { label: "Occupancy (max)", quantity: "level" },
   timeInObjectMean: { label: "Time in object (mean)", quantity: "duration" },
   utilizationCalendar: { label: "Utilization", quantity: "ratio" },
   utilizationScheduledAvailable: { label: "Utilization (available time)", quantity: "ratio" },
+  travelShare: { label: "Walking (share of time)", quantity: "ratio" },
 } as const satisfies Record<ObjectMetric, MetricInfo>;
 
 export const ENTITY_TYPE_METRIC_INFO = {
@@ -70,7 +74,7 @@ export const OBJECT_METRICS_BY_KIND = {
   source: ["exited"],
   sink: ["entered"],
   router: FLOW,
-  queue: [...TIMED, "dropped"],
+  queue: [...TIMED, "dropped", "timedOut"],
   processor: [
     ...TIMED,
     "utilizationCalendar",
@@ -82,12 +86,22 @@ export const OBJECT_METRICS_BY_KIND = {
     "occupancyMax",
     "utilizationCalendar",
     "utilizationScheduledAvailable",
+    "travelShare",
   ],
   batch: HOLDS,
   split: HOLDS,
   delay: TIMED,
   transportLink: TIMED,
   storage: TIMED,
+  seize: TIMED,
+  release: FLOW,
+  gate: FLOW,
+  match: TIMED,
+  assemble: HOLDS,
+  unbatch: HOLDS,
+  assign: FLOW,
+  measureStart: FLOW,
+  measureEnd: [...FLOW, "measuredMean"],
 } as const satisfies Record<ObjectKind, readonly ObjectMetric[]>;
 
 export function objectMetricApplies(kind: ObjectKind, metric: ObjectMetric): boolean {

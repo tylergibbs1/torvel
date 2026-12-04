@@ -2,7 +2,7 @@ import type { ObjectState } from "@torvel/contracts";
 import type { SimContext } from "../context.ts";
 import type { EngineNodeOfKind } from "../engine-model.ts";
 import type { Entity } from "../entity.ts";
-import { FlowNode } from "./flow-node.ts";
+import { FlowNode, holdsNothing } from "./flow-node.ts";
 
 /** Removes entities from the system, recording completion (and cycle time) or scrap. */
 export class SinkNode extends FlowNode {
@@ -37,6 +37,10 @@ export class SinkNode extends FlowNode {
   }
 
   contents(): void {}
+
+  protected remove(e: Entity): never {
+    holdsNothing(this, e);
+  }
 
   capacity(): number | null {
     return null;

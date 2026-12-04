@@ -7,3 +7,74 @@
 - Statistics cover `[warmup, horizon)`; every metric's definition is recorded in the run manifest.
 
 Full decisions and their reference fixtures: [PLAN.md](PLAN.md). Statistics and verdicts: [DESIGN.md](DESIGN.md), "Comparisons and verdicts".
+
+## Process blocks
+
+Each contract below is pinned by the reference fixtures named after it (`packages/fixtures/src/reference/`).
+
+### Seize and Release (resources held across objects)
+
+- **Seize** (`seize`) takes resource units for the entity. The entity keeps them while it moves through any objects after the Seize, until a **Release** gives them back or it leaves the system (a sink, a full dropping queue, scrap). Leaving the system always gives back whatever is still held.
+- Entities wait inside the Seize, up to its `capacity`, each with its own request. `resourceSets` are alternatives in order of preference: the request is granted the first set whose every pool has the units, all at once. A set with several pools is all-or-nothing.
+- Requests from every Seize and every Service that share a pool form one queue: by rank (a Seize's `priority` attribute, highest first by default; none ranks 0), then by the time the entity started waiting, then by request order. Order is strict per pool: while an earlier request is short in a pool, no later request takes units from that pool. A granted entity leaves the Seize in grant order as soon as the next object accepts it.
+- **Release** (`release`) takes no time and holds nothing. It gives back everything the entity holds, or only units of the listed `pools`. The entity first enters the next object; the freed units are then handed out in request order, so a Release straight into a Seize of the same pool does not jump the queue.
+- Batching keeps units: a batch takes over what its members hold; a split's first piece takes over what its parent held. An entity batched while it waits to get preempted units back gives up that wait.
+- **Preemption.** A Seize request may take units from holders of strictly lower rank whose own Seize allows it (`preemption` other than `none`). Victims are chosen in the short pool, lowest rank first, then the most recent seize. Preemption happens in its own dispatch-phase step at the same instant the request could not be served. The holder's policy:
+  - `wait`: the units go back; the entity's timed activity (Delay, Move To, Storage dwell, Service processing) stops, and it cannot leave its object until it gets the same units again, ahead of later requests of its rank. Its activity then resumes with the time that was left.
+  - `seizeAnyOther`: as `wait`, but it gives back everything it took at that Seize and takes whichever of that Seize's sets comes free first.
+  - `terminate`: it gives back every unit it holds and leaves the system at once, counted as scrapped (trace `preempt`, then `scrap`).
+- A Service holding a frozen entity reports `waitingResource`. A Seize reports `waitingResource` while anyone waits for units and `blocked` while a granted entity cannot leave.
+- Fixtures: `seize-holds-across-objects`, `seize-alternatives`, `preemption-wait`, `preemption-seize-any-other`, `preemption-terminate`.
+
+### Calendars, breaks and maintenance
+
+- A schedule repeats every `cycle` (168 h makes a weekly calendar). At time `t` it is closed if `t` falls in a dated `exception` (model time from the start of the run), else closed if `t mod cycle` falls in a `break`, else open if it falls in a `shift`, else closed. Breaks and exceptions win over shifts.
+- Closing is non-preemptive, as for shift ends: a station starts no new work but finishes what it holds; a pool hands out no new units but units in use stay with their holder. Time closed and idle counts as `offShift`.
+- A shift's `capacity` is how many units of a pool on that schedule are on duty. A pool never hands out more than its on-duty units; when fewer come on duty than are in use, nothing is taken back, and no new unit goes out until use falls below the new number. Scheduled utilization divides busy unit-time by on-duty unit-time.
+- Duty changes run in the failure phase, so work that ends at the same instant finishes first.
+- **Maintenance** on a Service is a planned stop of `duration` once `every` has passed since the last one ended (`calendar`) or after `every` of processing (`busy`). When it falls due, the job in progress finishes and no new one starts; then the station is `down` for the duration (trace `maintenanceStart`, `maintenanceEnd`). It runs independently of random `downtime`: the station is down while either holds it, and paused work resumes only when both have let go.
+- Fixtures: `breaks-and-exceptions`, `shift-capacity`, `planned-maintenance`.
+
+### Setup (changeovers)
+
+- A Service with `setup` remembers the entity type it started last (one per station, whatever the slot). Before processing an entity it first spends the changeover time listed for (that type → this type), else `otherwise` when the types differ, else nothing. The first entity of a run needs no setup.
+- The setup time is sampled when the entity is accepted, after its process time, from its own stream. Setup and processing run back to back in the same slot and hold the same resource units; a failure, maintenance or preemption pauses either and resumes it with the time left.
+- Station state `setup` covers time when no slot is processing and at least one is setting up (busy wins over setup). Setup is not counted as busy in utilization. Trace `setup` marks the start of a setup.
+- Results stored before the `setup` state existed read 0 s for it.
+- Fixture: `setup-matrix`.
+
+### Gate, Match, Assemble and Unbatch
+
+- **Gate** (`gate`) takes no time and holds nothing. While closed it refuses every offer; the entity waits where it is (in the object before it) and the gate keeps its own line of refused offers, woken when it opens. While open, an entity passes when the next object takes it. A `schedule` gate is open while its schedule is (breaks and exceptions close it); a `takt` gate gets `count` passes at time 0 and at every multiple of `interval`, and passes not used by the next multiple lapse. Opening and closing run in the failure phase (trace `gateOpen`, `gateClose`); a closed gate reports `offShift`, an open one `idle`. A closed gate is not blocking, so the work held in front of it is simply waiting.
+- **Match** (`match`) pairs an entity of its first entity type with one of its second. An arriving entity takes the earliest waiting entity of the other type whose `key` attribute is equal (with no key, the earliest); both then leave, first-type entity first (trace `match` names it). Each type has its own `capacity`, counting its entities waiting for a partner or to leave, and its own line of refused offers, so a full side never holds up the other. An entity of neither type is refused for good.
+- **Assemble** (`assemble`) collects its bill of materials, `quantity` entities of each listed type, each type in its own place and line. When every part is there, the parts are replaced by one entity of `outputEntityType` that keeps them as members, created at the oldest part's creation time and holding every unit the parts held (trace `assemble`). It takes no time: model the work with a Service after it. It takes no parts while the assembly waits to leave, and an entity of an unlisted type is refused for good.
+- **Unbatch** (`unbatch`) replaces an entity made by a Batch or an Assemble with its members, in the order they were collected, each keeping its own type, attributes, creation time and members (so cycle time runs from when the part was made). The first member takes over the units the whole held. An entity made of nothing passes unchanged. It accepts the next entity once every member has left (trace `unbatch`).
+- Validation warns when an entity type that a Match or Assemble does not take can reach it; it cannot tell after an Unbatch or an attribute-based router.
+- Fixtures: `takt-gate`, `schedule-gate`, `match-by-key`, `match-lines-per-type`, `assemble-and-unbatch`, `unbatch-passes-singles`.
+
+### Queue timeouts
+
+- A queue with a `timeout` starts a clock for each entity when it enters, sampled from `after` on the queue's own stream. Leaving the queue the normal way stops the clock. The timeout runs in the departure phase, so an entity still waiting when its time runs out gives up even if a place frees downstream at that same instant (trace `timeout`).
+- `leave` (`{"kind": "leave", "after": ...}`): the entity leaves the queue and the system, counted in the queue's `dropped` and the system's `dropped`, and gives back any units it holds.
+- `divert`: the entity moves to `to`, a connected output other than the queue's main one. If that object refuses it, the entity waits for it inside the queue, still taking a place and no longer eligible for the main output; timed-out entities move on in the order they timed out.
+- The queue counts both kinds in `timedOut` and both as exits. Queue wait (`queueWaitMean`) covers only entities released to the main output. Discipline (`fifo`, `lifo`, `priority` by an attribute) decides only who goes next to the main output; it does not change any clock.
+- A queue drawn inside a Service in the editor has no timeout; one with a timeout is drawn on its own with a timeout port.
+- Results stored before `timedOut` existed read 0 for it.
+- Fixtures: `queue-timeout-leaves`, `queue-timeout-diverts`.
+
+### Assign, condition routing and Measure start/end
+
+- **Assign** (`assign`) takes no time and holds nothing. It sets each listed attribute when an entity first reaches it on a visit (before the next object is asked to take it), so a router straight after it decides on the new values. A `choice` value is drawn for every entity from the Assign's own stream, whether or not its type has the attribute; a type without it keeps going unchanged. Validation needs some entity type to define each attribute with the value's type.
+- A router's `condition` rule tests its cases in order and sends the entity to the first whose `when` holds, else to `default`. `=` and `!=` compare any value; `<`, `<=`, `>`, `>=` need a number. An entity whose type lacks the attribute fails every case that names it. Like the other rules, the choice is made once per entity and waits for that target.
+- **Measure start** (`measureStart`) stamps the time an entity passes it. **Measure end** (`measureEnd`) records, for each entity that passes, the time since it last passed any of its `starts`; one that passed none is not counted. Both take no time and hold nothing. The object metric `measuredMean` (result field `measured`) is the mean in seconds over the window. Entities made by a Batch or an Assemble start unstamped; an Unbatch's members keep their own stamps.
+- Fixtures: `assign-then-condition`, `measure-start-to-end`.
+
+### Walking resources
+
+- A resource pool with `movement` has units that walk. Each unit stands at a site: the pool's `home` or a Service that takes the pool. All start at home.
+- When a Service takes units, each is the idle unit nearest that Service (ties go to home, then to Services in model order). The Service's slot waits until the last one arrives, in the waiting-for-resources state, then sets up if its changeover asks and processes. A walking unit counts as in use.
+- Walking time is the straight-line distance between the two placements' centres on the floor plan divided by `speed`, rounded to whole milliseconds. Moving a placement changes the run's model hash.
+- When the Service gives the units back, with `return: "home"` they walk home and stay in use until they arrive; with `"stay"` they are idle at once, at that Service.
+- Only Services take walking units: a Seize that names such a pool is an error (`moving_resource`), as is home or a Service without a placement.
+- The pool's `travelShare` (result field `utilization.travel`) is unit-time spent walking over capacity times the window.
+- Fixtures: `walk-to-work-and-back`, `walk-and-stay`.

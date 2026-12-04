@@ -9,6 +9,7 @@ import {
   OBJECT_KIND_LABELS,
   OBJECT_KINDS,
   type ObjectKindLabel,
+  ObjectMetrics,
   Project,
   RunSettings,
   resolveObjectKind,
@@ -175,7 +176,9 @@ describe("object kind labels", () => {
     expect(resolveObjectKind("MoveTo")).toBe("transportLink");
     expect(resolveObjectKind("Select Output")).toBe("router");
     expect(resolveObjectKind("Move To")).toBe("transportLink");
-    expect(resolveObjectKind("unbatch")).toBe("split");
+    expect(resolveObjectKind("unbatch")).toBe("unbatch");
+    expect(resolveObjectKind("Hold")).toBe("gate");
+    expect(resolveObjectKind("combine")).toBe("assemble");
     expect(resolveObjectKind("conveyor belt")).toBeNull();
   });
 
@@ -192,5 +195,21 @@ describe("object kind labels", () => {
     // @ts-expect-error a label without a basis does not type-check
     const unlisted: ObjectKindLabel = { label: "Probe", aliases: [] };
     expect(unjustifiedLabels({ unlisted })).toEqual(["Probe"]);
+  });
+});
+
+describe("station states added later", () => {
+  it("read as 0 s in a result stored before they existed", () => {
+    const stat = { mean: 0, max: 0, final: 0 };
+    const stored = {
+      kind: "processor",
+      entered: 1,
+      exited: 1,
+      occupancy: stat,
+      timeInObject: null,
+      states: { busy: 3, blocked: 0, starved: 7, waitingResource: 0, down: 0, offShift: 0 },
+      utilization: null,
+    };
+    expect(ObjectMetrics.parse(stored).states).toMatchObject({ busy: 3, setup: 0 });
   });
 });

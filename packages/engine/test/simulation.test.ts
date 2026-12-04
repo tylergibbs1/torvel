@@ -31,6 +31,7 @@ function line(stochastic = false): EngineModel {
         capacity: Number.POSITIVE_INFINITY,
         discipline: { kind: "fifo" },
         whenFull: "block",
+        timeout: null,
       },
       {
         kind: "processor",
@@ -43,6 +44,8 @@ function line(stochastic = false): EngineModel {
         resources: [],
         schedule: null,
         downtime: null,
+        maintenance: null,
+        setup: null,
         releaseOn: "exit",
         resourcePriority: null,
       },
@@ -130,6 +133,7 @@ describe("termination", () => {
           capacity: 10,
           discipline: { kind: "fifo" },
           whenFull: "block",
+          timeout: null,
         },
         {
           kind: "queue",
@@ -138,6 +142,7 @@ describe("termination", () => {
           capacity: 10,
           discipline: { kind: "fifo" },
           whenFull: "block",
+          timeout: null,
         },
       ],
     };

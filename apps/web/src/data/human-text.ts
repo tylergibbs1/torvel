@@ -101,6 +101,7 @@ const FIELD_LABEL: Partial<Record<ObjectKind | "any", Readonly<Record<string, Pl
     processTime: "props.delayTime",
     resources: "props.resources",
     downtime: "props.downtime",
+    maintenance: "props.maintenance",
   },
   queue: { capacity: "props.capacity", discipline: "props.order", whenFull: "props.whenFull" },
   delay: { duration: "props.delayTime" },

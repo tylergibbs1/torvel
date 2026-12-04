@@ -29,7 +29,9 @@ const scenario = (id: string, wipMean: number, half: number): ScenarioResult => 
     wip: [1, 2, 3],
     utilization: [50, 51, 52],
   },
-  utilizationByBlock: [{ block: "A", busy: 0.5, blocked: 0.1, starved: 0.1, down: 0, offShift: 0 }],
+  utilizationByBlock: [
+    { block: "A", busy: 0.5, blocked: 0.1, starved: 0.1, down: 0, offShift: 0, setup: 0 },
+  ],
   busyByBlock: {},
   wipSeries: [0.5, 1.5, 2.5].map((t) => ({
     t,

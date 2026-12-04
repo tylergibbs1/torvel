@@ -176,3 +176,493 @@ In a session of its own (no Torvel window connected) there is nothing to draw, s
   "check": [{ "path": "code", "equals": "no_view" }, { "path": "retry", "equals": "ask_user" }]
 }
 ```
+
+## Hold an operator across two steps
+
+A fitter sets a part up (1 min), then watches it run (0.5 min), and only then takes the next part. A Service would free the fitter after its own step, so the fitter is taken with a Seize and handed back with a Release after both delays. Parts arrive exactly every 2 minutes.
+
+By hand: the fitter works 1.5 of every 2 minutes, so utilization is 0.75, and throughput is 30 per hour.
+
+More on Seize: `resourceSets` are alternatives in order of preference (`[[A], [B]]` takes A, or B when A is busy); one set with several pools takes them all at once. `priority` ranks its requests by a number attribute. `preemption` on the Seize whose units may be taken says what the holder does when a higher-ranked request needs them: `wait` (stop, then resume with the time left), `seizeAnyOther` (give back, take any set) or `terminate` (leave, counted as scrapped). A Release with `{"kind": "pools", "pools": [...]}` gives back only those pools; an entity leaving the system gives back everything.
+
+```json
+{
+  "example": "seize-across-steps",
+  "calls": [
+    { "tool": "project_new", "arguments": { "name": "Fitting" } },
+    {
+      "tool": "model_apply",
+      "arguments": {
+        "expectedRevision": "$revision",
+        "ops": [
+          { "op": "add_entity_type", "entityType": { "id": "part", "name": "Part" } },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "src",
+              "kind": "Source",
+              "name": "Arrivals",
+              "entityType": "part",
+              "interarrival": { "kind": "constant", "value": 2, "unit": "min" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": { "id": "fitter", "kind": "ResourcePool", "name": "Fitter", "capacity": 1 }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "take",
+              "kind": "Seize",
+              "name": "Take fitter",
+              "resourceSets": [[{ "pool": "fitter", "quantity": 1 }]]
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "setup",
+              "kind": "Delay",
+              "name": "Set up",
+              "duration": { "kind": "constant", "value": 1, "unit": "min" },
+              "capacity": { "kind": "unbounded" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "watch",
+              "kind": "Delay",
+              "name": "Watch run",
+              "duration": { "kind": "constant", "value": 0.5, "unit": "min" },
+              "capacity": { "kind": "unbounded" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": { "id": "give", "kind": "Release", "name": "Free fitter" }
+          },
+          { "op": "add_object", "object": { "id": "out", "kind": "Sink", "name": "Done" } },
+          { "op": "connect", "from": "src", "to": "take" },
+          { "op": "connect", "from": "take", "to": "setup" },
+          { "op": "connect", "from": "setup", "to": "watch" },
+          { "op": "connect", "from": "watch", "to": "give" },
+          { "op": "connect", "from": "give", "to": "out" }
+        ]
+      }
+    },
+    {
+      "tool": "simulation_start",
+      "arguments": {
+        "wait": true,
+        "replications": 2,
+        "seed": 1,
+        "horizon": { "value": 8, "unit": "h" },
+        "warmup": { "value": 1, "unit": "h" }
+      }
+    },
+    { "tool": "results_get", "arguments": { "runId": "$runId" } }
+  ],
+  "check": [
+    { "path": "system.throughputPerHour.mean", "min": 29.5, "max": 30.5 },
+    { "path": "objects.id=fitter.metrics.utilizationCalendar.mean", "min": 0.74, "max": 0.76 }
+  ]
+}
+```
+
+## A shift with a break
+
+The press works an 8 h shift with a lunch break from 4 h to 5 h. Parts keep arriving every 2 minutes and wait; the press takes 1.5 minutes each. A schedule is added with `set_schedule` and named in the press's `schedule`. Breaks and `exceptions` (dated closures, in model time from the start of the run) stop new work; a shift's `capacity` limits how many units of a pool on that schedule are on duty.
+
+By hand: 240 parts arrive in 8 h, needing 360 minutes of pressing. The 30 that queue during the break are cleared at 1/1.5 − 1/2 = 1/6 part per minute, which takes the 3 h left, so the press is busy 360 of 480 minutes (utilization 0.75) and finishes about 239 parts (just under 30 per hour).
+
+```json
+{
+  "example": "shift-with-break",
+  "calls": [
+    { "tool": "project_new", "arguments": { "name": "Press shift" } },
+    {
+      "tool": "model_apply",
+      "arguments": {
+        "expectedRevision": "$revision",
+        "ops": [
+          { "op": "add_entity_type", "entityType": { "id": "part", "name": "Part" } },
+          {
+            "op": "set_schedule",
+            "schedule": {
+              "id": "day",
+              "name": "Day shift",
+              "cycle": { "value": 8, "unit": "h" },
+              "shifts": [
+                { "start": { "value": 0, "unit": "h" }, "end": { "value": 8, "unit": "h" } }
+              ],
+              "breaks": [
+                { "start": { "value": 4, "unit": "h" }, "end": { "value": 5, "unit": "h" } }
+              ]
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "src",
+              "kind": "Source",
+              "name": "Arrivals",
+              "entityType": "part",
+              "interarrival": { "kind": "constant", "value": 2, "unit": "min" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "q",
+              "kind": "Queue",
+              "name": "Buffer",
+              "capacity": { "kind": "unbounded" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "press",
+              "kind": "Service",
+              "name": "Press",
+              "processTime": { "kind": "constant", "value": 1.5, "unit": "min" },
+              "schedule": "day"
+            }
+          },
+          { "op": "add_object", "object": { "id": "out", "kind": "Sink", "name": "Done" } },
+          { "op": "connect", "from": "src", "to": "q" },
+          { "op": "connect", "from": "q", "to": "press" },
+          { "op": "connect", "from": "press", "to": "out" }
+        ]
+      }
+    },
+    {
+      "tool": "simulation_start",
+      "arguments": {
+        "wait": true,
+        "replications": 2,
+        "seed": 1,
+        "horizon": { "value": 8, "unit": "h" }
+      }
+    },
+    { "tool": "results_get", "arguments": { "runId": "$runId" } }
+  ],
+  "check": [
+    { "path": "system.throughputPerHour.mean", "min": 29.5, "max": 30 },
+    { "path": "objects.id=press.metrics.utilizationCalendar.mean", "min": 0.74, "max": 0.76 }
+  ]
+}
+```
+
+## Assemble a kit from parts
+
+A cart is one frame and four wheels. Frames arrive every 4 minutes and wheels every minute; an Assemble collects one of each line of its bill of materials (`parts`), then a fitter works on the cart for 2 minutes. Assembling itself takes no time, so the work is a Service after it.
+
+By hand: one full set every 4 minutes, so 15 carts per hour, and the fitter is busy 2 of every 4 minutes (utilization 0.5).
+
+More on joining and parting: a `Match` pairs two entity types (optionally on an equal `key` attribute) and sends both on; an `Unbatch` takes a batch or an assembly back apart into its members, each with its own creation time. A `Gate` holds entities back until it opens: on a schedule (`{"kind": "schedule", "schedule": "day"}`) or `count` per `interval` (`{"kind": "takt", ...}`).
+
+```json
+{
+  "example": "assemble-kit",
+  "calls": [
+    { "tool": "project_new", "arguments": { "name": "Carts" } },
+    {
+      "tool": "model_apply",
+      "arguments": {
+        "expectedRevision": "$revision",
+        "ops": [
+          { "op": "add_entity_type", "entityType": { "id": "frame", "name": "Frame" } },
+          { "op": "add_entity_type", "entityType": { "id": "wheel", "name": "Wheel" } },
+          { "op": "add_entity_type", "entityType": { "id": "cart", "name": "Cart" } },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "frames",
+              "kind": "Source",
+              "name": "Frames",
+              "entityType": "frame",
+              "interarrival": { "kind": "constant", "value": 4, "unit": "min" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "wheels",
+              "kind": "Source",
+              "name": "Wheels",
+              "entityType": "wheel",
+              "interarrival": { "kind": "constant", "value": 1, "unit": "min" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "kit",
+              "kind": "Assemble",
+              "name": "Kit",
+              "parts": [
+                { "entityType": "frame", "quantity": 1 },
+                { "entityType": "wheel", "quantity": 4 }
+              ],
+              "outputEntityType": "cart"
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "fit",
+              "kind": "Service",
+              "name": "Fit",
+              "processTime": { "kind": "constant", "value": 2, "unit": "min" }
+            }
+          },
+          { "op": "add_object", "object": { "id": "out", "kind": "Sink", "name": "Done" } },
+          { "op": "connect", "from": "frames", "to": "kit" },
+          { "op": "connect", "from": "wheels", "to": "kit" },
+          { "op": "connect", "from": "kit", "to": "fit" },
+          { "op": "connect", "from": "fit", "to": "out" }
+        ]
+      }
+    },
+    {
+      "tool": "simulation_start",
+      "arguments": {
+        "wait": true,
+        "replications": 2,
+        "seed": 1,
+        "horizon": { "value": 8, "unit": "h" },
+        "warmup": { "value": 1, "unit": "h" }
+      }
+    },
+    { "tool": "results_get", "arguments": { "runId": "$runId" } }
+  ],
+  "check": [
+    { "path": "system.throughputPerHour.mean", "min": 14.5, "max": 15.5 },
+    { "path": "objects.id=fit.metrics.utilizationCalendar.mean", "min": 0.49, "max": 0.51 }
+  ]
+}
+```
+
+## Callers who hang up
+
+Callers ring every minute and one agent takes 2 minutes per call, so the line can never keep up. A caller who has waited 3 minutes hangs up: the queue's `timeout` of kind `leave`. With `{"kind": "divert", "after": ..., "to": "<id>"}` instead, they move to that object, which must also be connected from the queue.
+
+By hand: the agent takes a call every 2 minutes, the oldest waiting. Each one has waited 2 minutes, so the caller behind it reaches 3 minutes first and hangs up. Half get through: 30 calls an hour answered, 30 an hour timed out, about 210 in the 7 hours after warm-up.
+
+```json
+{
+  "example": "queue-timeout",
+  "calls": [
+    { "tool": "project_new", "arguments": { "name": "Help line" } },
+    {
+      "tool": "model_apply",
+      "arguments": {
+        "expectedRevision": "$revision",
+        "ops": [
+          { "op": "add_entity_type", "entityType": { "id": "call", "name": "Call" } },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "calls",
+              "kind": "Source",
+              "name": "Calls",
+              "entityType": "call",
+              "interarrival": { "kind": "constant", "value": 1, "unit": "min" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "hold",
+              "kind": "Queue",
+              "name": "On hold",
+              "capacity": { "kind": "unbounded" },
+              "timeout": {
+                "kind": "leave",
+                "after": { "kind": "constant", "value": 3, "unit": "min" }
+              }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "agent",
+              "kind": "Service",
+              "name": "Agent",
+              "processTime": { "kind": "constant", "value": 2, "unit": "min" }
+            }
+          },
+          { "op": "add_object", "object": { "id": "done", "kind": "Sink", "name": "Done" } },
+          { "op": "connect", "from": "calls", "to": "hold" },
+          { "op": "connect", "from": "hold", "to": "agent" },
+          { "op": "connect", "from": "agent", "to": "done" }
+        ]
+      }
+    },
+    {
+      "tool": "simulation_start",
+      "arguments": {
+        "wait": true,
+        "replications": 2,
+        "seed": 1,
+        "horizon": { "value": 8, "unit": "h" },
+        "warmup": { "value": 1, "unit": "h" }
+      }
+    },
+    { "tool": "results_get", "arguments": { "runId": "$runId" } }
+  ],
+  "check": [
+    { "path": "system.throughputPerHour.mean", "min": 29.5, "max": 30.5 },
+    { "path": "objects.id=hold.metrics.timedOut.mean", "min": 205, "max": 215 }
+  ]
+}
+```
+
+## Time a stretch of the line
+
+A `Measure start` stamps each entity as it passes; a `Measure end` that names it in `starts` records the time since, as the object metric `measuredMean` (seconds). Parts arrive every 4 minutes and wait for a 3-minute station between the two, so none ever queues.
+
+By hand: every part takes exactly 3 minutes from start to end, `measuredMean` 180 s.
+
+To choose a branch by attribute, an `Assign` sets values (`"assign": [{"attribute": "size", "value": {"kind": "fixed", "value": 3}}]`) and a router's `condition` rule sends each entity to the first case that holds: `{"kind": "condition", "cases": [{"when": {"attribute": "size", "op": ">=", "value": 2}, "to": "big"}], "default": "small"}`.
+
+```json
+{
+  "example": "measure-flow-time",
+  "calls": [
+    { "tool": "project_new", "arguments": { "name": "Timed stretch" } },
+    {
+      "tool": "model_apply",
+      "arguments": {
+        "expectedRevision": "$revision",
+        "ops": [
+          { "op": "add_entity_type", "entityType": { "id": "part", "name": "Part" } },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "parts",
+              "kind": "Source",
+              "name": "Parts",
+              "entityType": "part",
+              "interarrival": { "kind": "constant", "value": 4, "unit": "min" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": { "id": "mark", "kind": "Measure start", "name": "Mark" }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "station",
+              "kind": "Service",
+              "name": "Station",
+              "processTime": { "kind": "constant", "value": 3, "unit": "min" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": { "id": "tally", "kind": "Measure end", "name": "Tally", "starts": ["mark"] }
+          },
+          { "op": "add_object", "object": { "id": "done", "kind": "Sink", "name": "Done" } },
+          { "op": "connect", "from": "parts", "to": "mark" },
+          { "op": "connect", "from": "mark", "to": "station" },
+          { "op": "connect", "from": "station", "to": "tally" },
+          { "op": "connect", "from": "tally", "to": "done" }
+        ]
+      }
+    },
+    {
+      "tool": "simulation_start",
+      "arguments": {
+        "wait": true,
+        "replications": 2,
+        "seed": 1,
+        "horizon": { "value": 8, "unit": "h" },
+        "warmup": { "value": 1, "unit": "h" }
+      }
+    },
+    { "tool": "results_get", "arguments": { "runId": "$runId" } }
+  ],
+  "check": [{ "path": "objects.id=tally.metrics.measuredMean.mean", "min": 179.9, "max": 180.1 }]
+}
+```
+
+## An operator who walks to the work
+
+A pool's `movement` makes its units walk, straight across the floor plan at `speed`, from `home` to each Service that takes them; `return` says whether they walk back home after each job (`"home"`, the default) or wait where they worked (`"stay"`). Home and every such Service need a placement. While a unit walks it counts as in use; the Service waits for it in the waiting-for-resources state. The pool's `travelShare` is the share of its unit time spent walking. Only Services take walking units, not Seize.
+
+Here the operator's home is 60 m from the station and walks 1 m/s. Parts arrive every 10 minutes and take 2 minutes.
+
+By hand: per part the operator walks 60 s there, works 120 s, walks 60 s back: in use 240 of every 600 s (utilization 0.4), walking 120 (`travelShare` 0.2).
+
+```json
+{
+  "example": "walking-operator",
+  "calls": [
+    { "tool": "project_new", "arguments": { "name": "Walking operator" } },
+    {
+      "tool": "model_apply",
+      "arguments": {
+        "expectedRevision": "$revision",
+        "ops": [
+          { "op": "add_entity_type", "entityType": { "id": "part", "name": "Part" } },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "src",
+              "kind": "Source",
+              "name": "Arrivals",
+              "entityType": "part",
+              "interarrival": { "kind": "constant", "value": 10, "unit": "min" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "op",
+              "kind": "ResourcePool",
+              "name": "Operator",
+              "capacity": 1,
+              "movement": { "home": "op", "speed": { "value": 1, "unit": "m/s" } }
+            },
+            "placement": { "x": 0, "y": 0, "size": { "width": 1, "depth": 1, "height": 2 } }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "station",
+              "kind": "Service",
+              "name": "Station",
+              "processTime": { "kind": "constant", "value": 2, "unit": "min" },
+              "resources": [{ "pool": "op", "quantity": 1 }]
+            },
+            "placement": { "x": 60, "y": 0, "size": { "width": 2, "depth": 2, "height": 1 } }
+          },
+          { "op": "add_object", "object": { "id": "out", "kind": "Sink", "name": "Done" } },
+          { "op": "connect", "from": "src", "to": "station" },
+          { "op": "connect", "from": "station", "to": "out" }
+        ]
+      }
+    },
+    {
+      "tool": "simulation_start",
+      "arguments": {
+        "wait": true,
+        "replications": 2,
+        "seed": 1,
+        "horizon": { "value": 8, "unit": "h" },
+        "warmup": { "value": 1, "unit": "h" }
+      }
+    },
+    { "tool": "results_get", "arguments": { "runId": "$runId" } }
+  ],
+  "check": [
+    { "path": "objects.id=op.metrics.utilizationCalendar.mean", "min": 0.39, "max": 0.41 },
+    { "path": "objects.id=op.metrics.travelShare.mean", "min": 0.19, "max": 0.21 }
+  ]
+}
+```

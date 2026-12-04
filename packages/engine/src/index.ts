@@ -6,6 +6,7 @@ export type {
   EngineDowntime,
   EngineEntityType,
   EngineModel,
+  EngineMovement,
   EngineNode,
   EngineNodeOfKind,
   EnginePool,

@@ -49,7 +49,7 @@ export const OBJECT_KIND_LABELS = {
   },
   processor: {
     label: "Service",
-    aliases: ["service", "processor", "seize", "release"],
+    aliases: ["service", "processor"],
     basis: {
       kind: "precedent",
       source: "Queueing theory service station; GPSS/SIMAN SEIZE-RELEASE; JaamSim Server",
@@ -75,7 +75,7 @@ export const OBJECT_KIND_LABELS = {
   },
   split: {
     label: "Split",
-    aliases: ["split", "unbatch"],
+    aliases: ["split", "copies"],
     basis: { kind: "precedent", source: "GPSS SPLIT, SIMAN SPLIT" },
   },
   delay: {
@@ -92,6 +92,60 @@ export const OBJECT_KIND_LABELS = {
     label: "Storage",
     aliases: ["storage"],
     basis: { kind: "precedent", source: "GPSS STORAGE; SimPy Store" },
+  },
+  seize: {
+    label: "Seize",
+    aliases: ["seize", "acquire", "request"],
+    basis: {
+      kind: "precedent",
+      source: "GPSS (1961) SEIZE, SIMAN SEIZE, JaamSim Seize, SimPy request",
+    },
+  },
+  release: {
+    label: "Release",
+    aliases: ["release", "free"],
+    basis: {
+      kind: "precedent",
+      source: "GPSS (1961) RELEASE, SIMAN RELEASE, JaamSim Release, SimPy release",
+    },
+  },
+  gate: {
+    label: "Gate",
+    aliases: ["gate", "hold", "takt"],
+    basis: { kind: "precedent", source: "GPSS (1961) GATE, JaamSim EntityGate" },
+  },
+  match: {
+    label: "Match",
+    aliases: ["match", "pair"],
+    basis: { kind: "precedent", source: "GPSS (1961) MATCH, SIMAN MATCH" },
+  },
+  assemble: {
+    label: "Assemble",
+    aliases: ["assemble", "assembly", "combine", "bom"],
+    basis: { kind: "precedent", source: "GPSS (1961) ASSEMBLE; bill of materials (APICS)" },
+  },
+  unbatch: {
+    label: "Unbatch",
+    aliases: ["unbatch", "separate", "disassemble"],
+    basis: {
+      kind: "precedent",
+      source: "SIMAN SEPARATE (split existing batch); batch/unbatch in batch-process scheduling",
+    },
+  },
+  assign: {
+    label: "Assign",
+    aliases: ["assign", "set attribute", "set"],
+    basis: { kind: "precedent", source: "SIMAN ASSIGN, GPSS (1961) ASSIGN, JaamSim Assign" },
+  },
+  measureStart: {
+    label: "Measure start",
+    aliases: ["measure start", "time start", "timer start", "mark"],
+    basis: { kind: "precedent", source: "GPSS (1961) MARK, SIMAN MARK and TALLY interval" },
+  },
+  measureEnd: {
+    label: "Measure end",
+    aliases: ["measure end", "time end", "timer end", "tally"],
+    basis: { kind: "precedent", source: "GPSS (1961) TABULATE of an M1 interval, SIMAN TALLY" },
   },
 } as const satisfies Readonly<Record<ObjectKind, ObjectKindLabel>>;
 

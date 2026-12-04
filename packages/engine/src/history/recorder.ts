@@ -104,7 +104,7 @@ export class HistoryRecorder {
     // start covers them, so changes there are not even flagged.
     objects.forEach((o, i) => {
       const kind = specs[i]?.kind;
-      if (kind !== "sink" && kind !== "router") o.historySlot = i;
+      if (kind !== "sink" && kind !== "router" && kind !== "release") o.historySlot = i;
     });
     // Only a queue's state reads its downstream (blocked when the next object
     // blocks), so a change is also checked at the queues feeding it.
