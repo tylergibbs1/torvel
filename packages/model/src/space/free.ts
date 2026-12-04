@@ -4,7 +4,7 @@ import { type Edge, gap, micrometres, type RouteGraph, type Spot, type Vertex } 
 import { type Route, shortestRoute, straightRoute } from "./route.ts";
 
 /** How far a free-space walk keeps from an obstacle's corner, beyond a wall's half thickness. */
-export const CLEARANCE_M = 0.25;
+const CLEARANCE_M = 0.25;
 
 const MOVER = { kind: "mover" } as const;
 

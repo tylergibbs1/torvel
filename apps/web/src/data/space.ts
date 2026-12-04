@@ -14,7 +14,7 @@ import type { Footprint, ModelDocument } from "./types.ts";
  * The layout markup the engine routes on, from the editor's document: its networks with the
  * floor paths that Move To objects follow drawn in as segments, as saving would write them.
  */
-export function routingSpace(doc: ModelDocument) {
+function routingSpace(doc: ModelDocument) {
   const followed = Object.values(doc.blocks).flatMap((b) => {
     if (b?.kind !== "transportLink" || b.path === null) return [];
     const floor = doc.layout.paths.find((p) => p.id === b.path);

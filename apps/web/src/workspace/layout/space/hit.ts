@@ -59,7 +59,7 @@ function polylineDistance(p: Pt, points: readonly Pt[]): number {
   return best;
 }
 
-export function inside(p: Pt, poly: readonly Pt[]): boolean {
+function inside(p: Pt, poly: readonly Pt[]): boolean {
   let hit = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const a = poly[i] as Pt;

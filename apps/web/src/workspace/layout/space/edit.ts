@@ -17,7 +17,7 @@ import {
 type Pt = readonly [number, number];
 
 /** The network Layout draws aisles and lifts into. */
-export const AISLES = "aisles";
+const AISLES = "aisles";
 /** Lift speed when one is drawn, m/s; edited in Properties. */
 const LIFT_SPEED = 1;
 /** Speed cap of a new speed-limit area, m/s. */
@@ -119,7 +119,7 @@ export function addAisle(
 }
 
 /** The level standing next above `level`, if any. */
-export function levelAbove(m: SpaceMarkup, level: LevelId | null): Level | null {
+function levelAbove(m: SpaceMarkup, level: LevelId | null): Level | null {
   const here = level === null ? 0 : (m.levels.find((l) => l.id === level)?.elevation ?? 0);
   const above = m.levels.filter((l) => l.elevation > here);
   return above.reduce<Level | null>(

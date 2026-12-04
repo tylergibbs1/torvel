@@ -45,10 +45,10 @@ export const NetworkId = slug("Network id").brand<"NetworkId">();
 export type NetworkId = z.infer<typeof NetworkId>;
 
 /** Node ids are unique within their network; migrated paths add "_a" and "_b" to a path id. */
-export const NodeId = slug("Node id", 72).brand<"NodeId">();
+const NodeId = slug("Node id", 72).brand<"NodeId">();
 export type NodeId = z.infer<typeof NodeId>;
 
-export const NetworkNode = z.object({ id: NodeId, x: metres, y: metres, ...OnLevel }).strict();
+const NetworkNode = z.object({ id: NodeId, x: metres, y: metres, ...OnLevel }).strict();
 export type NetworkNode = z.infer<typeof NetworkNode>;
 
 /** `both`: walk either way; `forward`: only from `from` to `to`. */
@@ -97,7 +97,7 @@ export const Network = z
   .strict();
 export type Network = z.infer<typeof Network>;
 
-export const WallId = slug("Wall id").brand<"WallId">();
+const WallId = slug("Wall id").brand<"WallId">();
 
 /** A wall: a polyline of `thickness` metres that movers do not cross. */
 export const Wall = z
@@ -111,14 +111,14 @@ export const Wall = z
   .strict();
 export type Wall = z.infer<typeof Wall>;
 
-export const AreaId = slug("Area id").brand<"AreaId">();
+const AreaId = slug("Area id").brand<"AreaId">();
 
 /**
  * What an area means to movers: `noGo` closes it to every route; `speedLimit` caps the speed
  * on network edges whose middle lies inside; `service` and `parking` mark where vehicles are
  * serviced or wait (fleets read them).
  */
-export const AreaRule = z.discriminatedUnion("kind", [
+const AreaRule = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("noGo") }).strict(),
   z.object({ kind: z.literal("speedLimit"), speed: Speed }).strict(),
   z.object({ kind: z.literal("service") }).strict(),
