@@ -11,6 +11,7 @@ import {
   Select,
   Separator,
   Shortcut,
+  SwapLabel,
   Tooltip,
 } from "@torvel/ui";
 import { type ReactElement, type RefObject, useLayoutEffect, useRef, useState } from "react";
@@ -36,6 +37,11 @@ import { runCluster, type ToolbarFit, type ToolbarItem, toolbarFit } from "./too
 const SPEEDS: readonly RunSpeed[] = [1, 2, 10, 100, 1000, "virtual"];
 const speedLabel = (s: RunSpeed) =>
   s === "virtual" ? t("speed.virtual") : t("speed.factor", { n: s });
+/** The speed button's text for every speed, keyed as `String(speed)`, so it is sized by the widest. */
+const SPEED_SHORT = (): Record<string, string> =>
+  Object.fromEntries(
+    SPEEDS.map((s) => [String(s), s === "virtual" ? t("speed.virtualShort") : speedLabel(s)]),
+  );
 
 export function Toolbar({ commands }: { commands: readonly CommandSpec[] }) {
   const project = useModel((s) => s.project);
@@ -277,11 +283,15 @@ function RunControls({ commands, fit }: { commands: readonly CommandSpec[]; fit:
         variant={cluster.toggle === "pause" ? "secondary" : "run"}
         // The variant flips between neutral and green as the run pauses: a colour transition
         // would pass through white-on-grey (1.2:1), so colours change at once.
-        // Icon first, at a fixed place: "Run" turning into "Pause" moves neither the button nor its icon.
-        className="w-20 shrink-0 justify-start transition-[box-shadow,translate]"
+        // Icon first, then a label as wide as the widest it can show: "Run" turning into "Pause"
+        // or "Resume" moves neither the button nor its icon, and clips nothing in any locale.
+        className="shrink-0 justify-start transition-[box-shadow,translate]"
       >
         <Icon name={toggle.icon} />
-        {t(`run.${cluster.toggle}`)}
+        <SwapLabel
+          labels={{ run: t("run.run"), pause: t("run.pause"), resume: t("run.resume") }}
+          show={cluster.toggle}
+        />
       </CommandTextButton>
       {/* A finished, stopped or failed run has nothing to step or stop: Run alone starts again. */}
       <div
@@ -297,11 +307,11 @@ function RunControls({ commands, fit }: { commands: readonly CommandSpec[]; fit:
             trigger={
               <Pressable
                 variant="trigger"
-                className="ms-1 w-12 shrink-0 justify-center font-mono tnum"
+                className="ms-1 shrink-0 justify-center font-mono tnum"
                 aria-label={t("speed.label", { speed: speedLabel(speed) })}
                 data-handle="toolbar:speed"
               >
-                {speed === "virtual" ? t("speed.virtualShort") : speedLabel(speed)}
+                <SwapLabel labels={SPEED_SHORT()} show={String(speed)} />
               </Pressable>
             }
             entries={SPEEDS.map((s) => ({

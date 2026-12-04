@@ -218,6 +218,31 @@ describe("UI discipline check", () => {
     expect(flagged("workspace/canvas/wheel.ts", "export const onWheel = 1;")).toEqual([]);
   });
 
+  it("flags a button whose text swaps with state: it clips or moves; SwapLabel reserves the widest", () => {
+    const flagged = (source: string) => checkSource("x.tsx", source).map((v) => v.rule);
+    // The Run toggle as it was: "Resume" clipped in a fixed w-20.
+    const runToggle = [
+      '<CommandTextButton command={toggle} className="w-20 shrink-0">',
+      "  <Icon name={toggle.icon} />",
+      "  {t(`run.${cluster.toggle}`)}",
+      "</CommandTextButton>",
+    ].join("\n");
+    expect(flagged(runToggle)).toEqual(["swapped-button-label"]);
+    expect(
+      flagged('<Button onClick={() => go()}>\n  {on ? t("x.done") : t("x.edit")}\n</Button>'),
+    ).toEqual(["swapped-button-label"]);
+    expect(
+      flagged(
+        '<Button>\n  <SwapLabel labels={{ a: t("x.a"), b: t("x.b") }} show={k} />\n</Button>',
+      ),
+    ).toEqual([]);
+    // An attribute's text is not a label that resizes the button.
+    expect(flagged("<Pressable>\n  <StatusDot label={t(`state.${s}`)} />\n</Pressable>")).toEqual(
+      [],
+    );
+    expect(flagged('<span>{on ? t("x.done") : t("x.edit")}</span>')).toEqual([]);
+  });
+
   it("flags state and accent fills used as text, but not as sized icons or text-role tokens", () => {
     const flagged = (line: string) => checkSource("x.tsx", line).map((v) => v.rule);
     expect(flagged('<span className="text-down">{msg}</span>')).toEqual(["fill-as-text"]);

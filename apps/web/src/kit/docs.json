@@ -341,5 +341,12 @@
     "usage": "Beside words that say what is going: an agent mid-task, a long job.",
     "do": "Put it next to text; under reduced motion it holds still.",
     "dont": "Don't colour it violet or use it for a page that is loading."
+  },
+  "swapLabel": {
+    "name": "SwapLabel",
+    "what": "A label that changes with state, as wide as the widest it can show.",
+    "usage": "Inside a button whose text swaps: Run, Pause, Resume; Edit, Done.",
+    "do": "Pass every label it can show and pick one by key.",
+    "dont": "Don't give the button a fixed width or swap its text with a ternary."
   }
 }

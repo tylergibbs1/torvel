@@ -181,5 +181,8 @@
   "delayTime": "Delay time",
   "x": "X",
   "y": "Y",
-  "metres": "m"
+  "metres": "m",
+  "swapRun": "Run",
+  "swapPause": "Pause",
+  "swapResume": "Resume"
 }
