@@ -27,11 +27,26 @@ export const MODEL_KINDS = {
   systemDynamics: {
     canvas: "stockAndFlow",
     editor: "pending",
-    commands: ["sd.validate", "sd.run", "sd.convert", "hybrid.validate", "hybrid.run"],
+    commands: [
+      "sd.validate",
+      "sd.run",
+      "sd.convert",
+      "hybrid.validate",
+      "hybrid.run",
+      "dynamics.get",
+      "dynamics.apply",
+    ],
   },
   agentBased: {
     canvas: "statechart",
     editor: "pending",
-    commands: ["abm.validate", "abm.run", "hybrid.validate", "hybrid.run"],
+    commands: [
+      "abm.validate",
+      "abm.run",
+      "hybrid.validate",
+      "hybrid.run",
+      "dynamics.get",
+      "dynamics.apply",
+    ],
   },
 } as const satisfies Record<ModelKind, ModelKindInfo>;

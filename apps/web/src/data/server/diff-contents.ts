@@ -81,6 +81,24 @@ const scenario: Contents = (record, names, id) => [
 /** A connection's ends are its name ("Rework → Assembly"); anything else it carries is listed. */
 const connection = fields(new Set([...NAMING, "from", "to"]));
 
+/**
+ * A dynamics part (the SD model, the agent model, the couplings or the diagram positions) is
+ * too large to list field by field, so it reads as counts: "Stocks 2", "Agent types 1".
+ */
+const dynamicsPart: Contents = (record, _names, id) => {
+  if (Array.isArray(record))
+    return [{ field: words(id), before: null, after: String(record.length) }];
+  if (!isRecord(record)) return [];
+  return Object.entries(record).flatMap(([k, v]) => {
+    const count = Array.isArray(v)
+      ? v.length
+      : id === "diagram" && isRecord(v)
+        ? Object.keys(v).length
+        : null;
+    return count === null ? [] : [{ field: words(k), before: null, after: String(count) }];
+  });
+};
+
 export const CONTENTS: Readonly<Record<DiffCollection, Contents>> = {
   project: fields(),
   entityTypes: fields(),
@@ -90,4 +108,5 @@ export const CONTENTS: Readonly<Record<DiffCollection, Contents>> = {
   assumptions: fields(),
   scenarios: scenario,
   layout: fields(),
+  dynamics: dynamicsPart,
 };

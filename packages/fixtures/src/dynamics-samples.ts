@@ -1,13 +1,12 @@
 import { AbmModel } from "@torvel/abm";
 import { TorvelError } from "@torvel/contracts";
-import { HybridModel } from "@torvel/hybrid";
+import type { HybridModel } from "@torvel/hybrid";
 import { SdModel } from "@torvel/sd";
 import bassAdoption from "../samples/bass-adoption/sd.json" with { type: "json" };
-import demandLine from "../samples/demand-line/hybrid.json" with { type: "json" };
 import segregation from "../samples/segregation/abm.json" with { type: "json" };
 import sirAgents from "../samples/sir-agents/abm.json" with { type: "json" };
 import sirEpidemic from "../samples/sir-epidemic/sd.json" with { type: "json" };
-import type { SampleName } from "./samples.ts";
+import { loadSample, type SampleName } from "./samples.ts";
 
 /**
  * Bundled system dynamics, agent-based and hybrid models. Each is also a reference
@@ -75,7 +74,7 @@ export function loadModelSample(name: ModelSampleName): ModelSample {
         kind: "hybrid",
         description:
           "A market that orders less while the backlog is long drives the demand-line packing station.",
-        model: parsed(name, HybridModel.safeParse(demandLine)),
+        model: loadSample("demand-line").dynamics.model,
         project: "demand-line",
       };
   }

@@ -18,6 +18,8 @@ const RecoveryEnvelope = z
     revision: z.number().int().nonnegative(),
     project: z.unknown(),
     layout: z.unknown(),
+    /** Absent in copies written before dynamics.json existed. */
+    dynamics: z.unknown().optional(),
   })
   .strict();
 
@@ -84,6 +86,7 @@ export class RecoveryStore {
         revision: snapshot.revision,
         project: snapshot.project,
         layout: snapshot.layout,
+        dynamics: snapshot.dynamics,
       }),
     );
   }
@@ -97,10 +100,16 @@ export class RecoveryStore {
     if (!envelope.success || envelope.data.projectDir !== resolve(projectDir)) {
       throw new TorvelError("malformed_file", `${file} is not a recovery copy of ${projectDir}`);
     }
-    const files = parseProjectFiles(envelope.data.project, envelope.data.layout, projectDir);
+    const files = parseProjectFiles(
+      envelope.data.project,
+      envelope.data.layout,
+      envelope.data.dynamics ?? null,
+      projectDir,
+    );
     return {
       project: files.project,
       layout: files.layout,
+      dynamics: files.dynamics,
       revision: envelope.data.revision,
       savedAt: envelope.data.savedAt,
     };

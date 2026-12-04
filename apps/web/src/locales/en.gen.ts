@@ -38,6 +38,8 @@ export const en = {
   "activity.noun.commands": "commands",
   "activity.noun.connection": "connection",
   "activity.noun.connections": "connections",
+  "activity.noun.dynamics": "dynamics part",
+  "activity.noun.dynamicsPlural": "dynamics parts",
   "activity.noun.entityType": "entity type",
   "activity.noun.entityTypes": "entity types",
   "activity.noun.experiment": "experiment",

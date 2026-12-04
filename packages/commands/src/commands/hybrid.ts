@@ -25,8 +25,9 @@ const DEMAND: HybridModelInput = {
 };
 
 /** Plans the open project's scenario and checks the hybrid model against it. */
-function prepare(session: Session, model: HybridModel, scenario: ScenarioRef) {
-  const { project, layout } = currentFiles(session);
+function prepare(session: Session, given: HybridModel | undefined, scenario: ScenarioRef) {
+  const { project, layout, dynamics } = currentFiles(session);
+  const model = given ?? dynamics.model;
   const planned = planRun(project, { scenario, layout });
   if (!planned.ok) {
     throw new TorvelError(
@@ -51,11 +52,11 @@ export const hybridValidate = defineCommand({
   title: "Check hybrid model",
   use: "Use before hybrid.run to list every problem joining a system dynamics or agent-based model to the open project.",
   description:
-    "Checks a hybrid model against the open project's scenario: the sd and abm parts, their stop times (each must equal the project's run horizon), and every coupling (driven sources exist and are driven once, rates are sd variables, measures feed sd parameters, agents release only into agentSource sources). ok is true when there are no issues.",
+    "Checks a hybrid model (default: the project's own, from dynamics.get) against the open project's scenario: the sd and abm parts, their stop times (each must equal the project's run horizon), and every coupling (driven sources exist and are driven once, rates are sd variables, measures feed sd parameters, agents release only into agentSource sources). ok is true when there are no issues.",
   scope: "read",
   enabled: needsProject,
   ui: { label: "Check Hybrid Model", icon: "check" },
-  input: { model: HybridModel, scenario: ScenarioRef.default("baseline") },
+  input: { model: HybridModel.optional(), scenario: ScenarioRef.default("baseline") },
   output: Check,
   examples: [{ title: "Demand-driven arrivals", input: { model: DEMAND } }],
   handler: ({ model, scenario }, { session }) => {
@@ -71,13 +72,14 @@ export const hybridRun = defineCommand({
   title: "Run hybrid model",
   use: "Use to run the open project together with a system dynamics or agent-based model that drives it or reads it.",
   description:
-    "Runs the open project's scenario with the sd and abm parts on one clock (docs/hybrid-time.md), once per replication (seeds seed, seed + 1, ...; default the project's first seed). Each run reports the process KPIs, the entities the couplings created per driven source, the sd final values and the agents' final states. first holds the first run's sd series and agent counts over time. Fails with validation_failed when hybrid.validate would list issues, and livelock when parts keep waking each other at one instant.",
+    "Runs the open project's scenario with the sd and abm parts (default: the project's own dynamics) on one clock (docs/hybrid-time.md), once per replication (seeds seed, seed + 1, ...; default the project's first seed). Each run reports the process KPIs, the entities the couplings created per driven source, the sd final values and the agents' final states. first holds the first run's sd series and agent counts over time. Fails with validation_failed when hybrid.validate would list issues, and livelock when parts keep waking each other at one instant.",
   scope: "run",
   enabled: needsProject,
   effects: { destructive: false, idempotent: true, openWorld: false },
   ui: { label: "Run Hybrid Model", icon: "play" },
   input: {
-    model: HybridModel,
+    /** Default: the project's own dynamics (dynamics.get). */
+    model: HybridModel.optional(),
     scenario: ScenarioRef.default("baseline"),
     seed: z.number().int().min(0).max(4_294_967_295).optional(),
     replications: z.number().int().min(1).max(100).default(1),

@@ -504,6 +504,7 @@ export type DiffSubject =
   | "assumption"
   | "scenario"
   | "layout"
+  | "dynamics"
   | "project";
 
 /**

@@ -628,6 +628,9 @@ importers:
       '@torvel/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@torvel/hybrid':
+        specifier: workspace:*
+        version: link:../hybrid
       '@torvel/model':
         specifier: workspace:*
         version: link:../model

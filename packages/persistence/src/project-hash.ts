@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isEmptyDynamics } from "@torvel/hybrid";
 import { listAssets, readAsset } from "./assets.ts";
 import { serializeDocument } from "./document.ts";
 import { readProjectDir } from "./project-dir.ts";
@@ -11,7 +12,13 @@ import { readProjectDir } from "./project-dir.ts";
 export async function hashProjectDir(dir: string): Promise<string> {
   const loaded = await readProjectDir(dir);
   const hash = createHash("sha256");
-  hash.update(serializeDocument({ project: loaded.project, layout: loaded.layout }));
+  hash.update(
+    serializeDocument({
+      project: loaded.project,
+      layout: loaded.layout,
+      ...(isEmptyDynamics(loaded.dynamics) ? {} : { dynamics: loaded.dynamics }),
+    }),
+  );
   for (const asset of await listAssets(dir)) {
     hash.update(`\0${asset}\0`);
     hash.update(await readAsset(dir, asset));

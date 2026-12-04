@@ -10,6 +10,7 @@ import {
 import { resultsDistribution, resultsSeries } from "./commands/analysis.ts";
 import { designGet } from "./commands/design.ts";
 import { systemDoctor } from "./commands/doctor.ts";
+import { dynamicsApply, dynamicsGet } from "./commands/dynamics.ts";
 import { envReset, envStep } from "./commands/env.ts";
 import {
   experimentCancel,
@@ -133,6 +134,8 @@ export const COMMANDS: readonly Command[] = [
   abmRun,
   hybridValidate,
   hybridRun,
+  dynamicsGet,
+  dynamicsApply,
   sampleModel,
   catalogList,
   designGet,

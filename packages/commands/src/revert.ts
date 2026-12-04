@@ -1,4 +1,5 @@
 import { canonicalJson, Layout, Project, TorvelError } from "@torvel/contracts";
+import { DynamicsDocument } from "@torvel/hybrid";
 import type { ProjectFiles } from "@torvel/persistence";
 import type { DiffEntry, SemanticDiff } from "./diff.ts";
 
@@ -39,6 +40,16 @@ function current(files: ProjectFiles, e: DiffEntry): unknown {
       if (e.id === "editor") return files.layout.editor;
       if (e.id.startsWith("path:")) return files.layout.paths.find((x) => `path:${x.id}` === e.id);
       return (files.layout.objects as Record<string, unknown>)[e.id];
+    case "dynamics": {
+      const d = files.dynamics;
+      if (e.id === "diagram") {
+        const empty = Object.keys({ ...d.diagram.stockFlow, ...d.diagram.statechart }).length === 0;
+        return empty ? undefined : d.diagram;
+      }
+      if (e.id === "couplings")
+        return d.model.couplings.length === 0 ? undefined : d.model.couplings;
+      return e.id === "sd" ? d.model.sd : d.model.abm;
+    }
   }
 }
 
@@ -90,6 +101,21 @@ function setEntry(files: ProjectFiles, e: DiffEntry, value: unknown): ProjectFil
       else objects[e.id] = value;
       return { ...files, layout: { ...l, objects } as Layout };
     }
+    case "dynamics": {
+      const d = files.dynamics;
+      if (e.id === "diagram") {
+        const diagram = (value ?? { stockFlow: {}, statechart: {} }) as typeof d.diagram;
+        return { ...files, dynamics: { ...d, diagram } };
+      }
+      if (e.id === "couplings") {
+        const couplings = (value ?? []) as typeof d.model.couplings;
+        return { ...files, dynamics: { ...d, model: { ...d.model, couplings } } };
+      }
+      const key = e.id === "sd" ? "sd" : "abm";
+      const { [key]: _drop, ...rest } = d.model;
+      const model = value === undefined ? rest : { ...d.model, [key]: value };
+      return { ...files, dynamics: { ...d, model: model as typeof d.model } };
+    }
   }
 }
 
@@ -113,5 +139,9 @@ export function revertDiff(
     );
   }
   const next = diff.entries.reduce((f, e) => setEntry(f, e, e[side]), files);
-  return { project: Project.parse(next.project), layout: Layout.parse(next.layout) };
+  return {
+    project: Project.parse(next.project),
+    layout: Layout.parse(next.layout),
+    dynamics: DynamicsDocument.parse(next.dynamics),
+  };
 }

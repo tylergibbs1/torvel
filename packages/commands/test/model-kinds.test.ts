@@ -198,3 +198,82 @@ describe("hybrid commands", () => {
     );
   });
 });
+
+describe("dynamics commands", () => {
+  type Doc = {
+    revision: number;
+    document: { model: { sd?: { parameters: { name: string; value: number }[] } } };
+    diagram?: unknown;
+    issues: unknown[];
+  };
+
+  it("edit the stored model as one undo step, and hybrid.run uses it by default", async () => {
+    const s = session({ agentPolicy: policy(["run", "write"], []) });
+    open.push(s);
+    await ok(s, "sample.open", { name: "demand-line" }, AGENT);
+    const before = await ok<Doc>(s, "dynamics.get", {}, AGENT);
+    expect(before.issues).toEqual([]);
+    const demand = before.document.model.sd?.parameters.find((p) => p.name === "base_demand");
+    expect(demand).toBeDefined();
+    type Run = { runs: { driven: { src_orders: number } }[] };
+    const base = await ok<Run>(s, "hybrid.run", {}, AGENT);
+
+    // Zero demand: the stored model now drives no orders at all.
+    await ok(
+      s,
+      "dynamics.apply",
+      {
+        expectedRevision: before.revision,
+        ops: [
+          {
+            op: "sd",
+            edit: { op: "put_sd_variable", kind: "parameter", variable: { ...demand, value: 0 } },
+          },
+          { op: "move_node", diagram: "stockFlow", key: "base_demand", x: 10, y: 10 },
+        ],
+      },
+      AGENT,
+    );
+    const zero = await ok<Run>(s, "hybrid.run", {}, AGENT);
+    expect(zero.runs[0]?.driven.src_orders).toBe(0);
+
+    await ok(s, "history.undo", { expectedRevision: s.revision }, AGENT);
+    const undone = await ok<Run>(s, "hybrid.run", {}, AGENT);
+    expect(undone.runs[0]?.driven.src_orders).toBe(base.runs[0]?.driven.src_orders);
+  });
+
+  it("refuse edits that leave an invalid document, and keep fixable issues", async () => {
+    const s = session({ agentPolicy: policy(["run", "write"], []) });
+    open.push(s);
+    await ok(s, "sample.open", { name: "warehouse" }, AGENT);
+    const { revision } = await ok<Doc>(s, "dynamics.get", {}, AGENT);
+    const noSd = await err(
+      s,
+      "dynamics.apply",
+      {
+        expectedRevision: revision,
+        ops: [{ op: "sd", edit: { op: "remove_sd_variable", name: "x" } }],
+      },
+      AGENT,
+    );
+    expect(noSd.code).toBe("invalid_input");
+    const r = await ok<{ issues: { code: string }[] }>(
+      s,
+      "dynamics.apply",
+      {
+        expectedRevision: revision,
+        ops: [
+          {
+            op: "set_sd",
+            model: {
+              time: { start: 0, stop: 8, dt: 1, units: "hour" },
+              auxes: [{ name: "a", equation: "missing_name" }],
+            },
+          },
+        ],
+      },
+      AGENT,
+    );
+    expect(r.issues.map((i) => i.code)).toEqual(["sd"]);
+  });
+});

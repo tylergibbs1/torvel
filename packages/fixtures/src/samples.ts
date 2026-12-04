@@ -1,5 +1,7 @@
 import { type Layout, type Project, TorvelError } from "@torvel/contracts";
+import { DynamicsDocument, emptyDynamics } from "@torvel/hybrid";
 import { parseLayout, parseProject } from "@torvel/model";
+import demandDynamics from "../samples/demand-line/dynamics.json" with { type: "json" };
 import demandLayout from "../samples/demand-line/layout.json" with { type: "json" };
 import demandProject from "../samples/demand-line/project.json" with { type: "json" };
 import productionLayout from "../samples/production-line/layout.json" with { type: "json" };
@@ -20,17 +22,25 @@ export const SAMPLE_NAMES = [
 ] as const;
 export type SampleName = (typeof SAMPLE_NAMES)[number];
 
-const RAW: Record<SampleName, { project: unknown; layout: unknown }> = {
-  "production-line": { project: productionProject, layout: productionLayout },
-  warehouse: { project: warehouseProject, layout: warehouseLayout },
-  "shift-change": { project: shiftProject, layout: shiftLayout },
-  "site-entrance": { project: siteProject, layout: siteLayout },
-  "demand-line": { project: demandProject, layout: demandLayout },
+interface RawSample {
+  readonly project: unknown;
+  readonly layout: unknown;
+  /** `dynamics.json`, or null when the sample has none. */
+  readonly dynamics: unknown;
+}
+
+const RAW: Record<SampleName, RawSample> = {
+  "production-line": { project: productionProject, layout: productionLayout, dynamics: null },
+  warehouse: { project: warehouseProject, layout: warehouseLayout, dynamics: null },
+  "shift-change": { project: shiftProject, layout: shiftLayout, dynamics: null },
+  "site-entrance": { project: siteProject, layout: siteLayout, dynamics: null },
+  "demand-line": { project: demandProject, layout: demandLayout, dynamics: demandDynamics },
 };
 
 export interface Sample {
   readonly project: Project;
   readonly layout: Layout;
+  readonly dynamics: DynamicsDocument;
 }
 
 /** The folder holding every bundled sample; nothing may save into it (tests read it). */
@@ -41,14 +51,19 @@ export function loadSample(name: SampleName): Sample {
   const raw = RAW[name];
   const project = parseProject(raw.project);
   const layout = parseLayout(raw.layout);
-  if (!project.ok || !layout.ok) {
+  const dynamics = raw.dynamics === null ? null : DynamicsDocument.safeParse(raw.dynamics);
+  if (!project.ok || !layout.ok || dynamics?.success === false) {
     const issues = [...(project.ok ? [] : project.issues), ...(layout.ok ? [] : layout.issues)];
     throw new TorvelError("invalid_input", `Sample ${name} is invalid`, issues);
   }
-  return { project: project.value, layout: layout.value };
+  return {
+    project: project.value,
+    layout: layout.value,
+    dynamics: dynamics?.data ?? emptyDynamics(),
+  };
 }
 
 /** Raw JSON of a sample, as it would be read from disk. */
-export function rawSample(name: SampleName): { project: unknown; layout: unknown } {
+export function rawSample(name: SampleName): RawSample {
   return RAW[name];
 }
