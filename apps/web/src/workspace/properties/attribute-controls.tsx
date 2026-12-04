@@ -124,6 +124,73 @@ export const routeCondition = (): Control<string> => ({
   display: (value) => (value === "" ? t("props.conditionUnset") : value),
 });
 
+/** A number attribute, picked from those the entity types define (a missing one stays listed). */
+export const numberAttribute = (): Control<string> => ({
+  render: ({ value, onChange, label, handle, doc }) => {
+    const names = attributeNames(doc).filter((n) => isNumeric(doc, n));
+    const offered = names.includes(value) ? names : [value, ...names];
+    return (
+      <div data-handle={handle}>
+        <Select<string>
+          aria-label={label}
+          value={value}
+          onValueChange={onChange}
+          items={offered.map((n) => ({ value: n, label: n }))}
+        />
+      </div>
+    );
+  },
+  display: (value) => value,
+});
+
+/**
+ * Expression text (docs/expressions.md), committed on blur or Enter. The model checks it on
+ * every edit, so a mistake shows as the block's validation issue with the reason.
+ */
+export const expressionText = (): Control<string> => ({
+  render: ({ value, onChange, label, handle }) => (
+    <ExpressionInput label={label} value={value} onCommit={onChange} handle={handle} />
+  ),
+  display: (value) => value,
+});
+
+function ExpressionInput({
+  label,
+  value,
+  onCommit,
+  handle,
+}: {
+  label: string;
+  value: string;
+  onCommit: (v: string) => void;
+  handle: string;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const text = draft ?? value;
+  const empty = text.trim() === "";
+  const finish = () => {
+    if (draft !== null && !empty && draft.trim() !== value) onCommit(draft.trim());
+    setDraft(null);
+  };
+  return (
+    <Input
+      mono
+      aria-label={label}
+      aria-invalid={empty}
+      data-handle={handle}
+      spellCheck={false}
+      autoComplete="off"
+      value={text}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={finish}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") setDraft(null);
+      }}
+    />
+  );
+}
+
 /** Measure starts by name, added from a list and removed one by one (a Measure end's starts). */
 export const measureStarts = (): Control<readonly ObjectId[]> => ({
   render: ({ value, onChange, handle, doc }) => {

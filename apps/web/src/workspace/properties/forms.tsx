@@ -26,7 +26,13 @@ import type {
 } from "../../data/types.ts";
 import { type PlainMessageId, t } from "../../locales/t.ts";
 import { defaultBlock } from "../../state/document-ops.ts";
-import { assignments, measureStarts, routeCondition } from "./attribute-controls.tsx";
+import {
+  assignments,
+  expressionText,
+  measureStarts,
+  numberAttribute,
+  routeCondition,
+} from "./attribute-controls.tsx";
 import {
   billOfMaterials,
   blockChoice,
@@ -394,14 +400,37 @@ const customVehicle = (m: ReturnType<typeof motionOf>): BlockOfKind<"fleet">["ve
 });
 const ACCELERATION: NumberRange = { integer: false, min: 0.01, max: 20 };
 
-/** The rules the panel can set by itself; priority and expression rules need their text. */
+type Dispatch = BlockOfKind<"fleet">["dispatch"];
 const DISPATCH = [
   { value: "nearestIdle", label: () => t("form.fleet.dispatchNearest") },
   { value: "fifo", label: () => t("form.fleet.dispatchFifo") },
+  { value: "priority", label: () => t("form.fleet.dispatchPriority") },
+  { value: "expression", label: () => t("form.fleet.dispatchExpression") },
   { value: "external", label: () => t("form.fleet.dispatchExternal") },
-] as const;
-const simpleDispatch = (b: BlockOfKind<"fleet">) =>
-  DISPATCH.some((o) => o.value === b.dispatch.kind);
+] as const satisfies readonly { value: Dispatch["kind"]; label: () => string }[];
+const DISPATCH_HINT: Readonly<Record<Dispatch["kind"], () => string>> = {
+  nearestIdle: () => t("form.fleet.dispatchHint"),
+  fifo: () => t("form.fleet.dispatchHint"),
+  priority: () => t("form.fleet.dispatchPriorityHint"),
+  expression: () => t("form.fleet.dispatchExpressionHint"),
+  external: () => t("form.fleet.dispatchExternalHint"),
+};
+/** The attribute a new priority or expression rule reads; the panel then offers the model's. */
+const PRIORITY_ATTRIBUTE = "priority";
+const newDispatch = (kind: Dispatch["kind"]): Dispatch => {
+  switch (kind) {
+    case "priority":
+      return { kind, priority: { attribute: PRIORITY_ATTRIBUTE, order: "highestFirst" } };
+    case "expression":
+      return { kind, expr: PRIORITY_ATTRIBUTE };
+    default:
+      return { kind };
+  }
+};
+const priorityOf = (b: BlockOfKind<"fleet">) =>
+  b.dispatch.kind === "priority"
+    ? b.dispatch.priority
+    : { attribute: PRIORITY_ATTRIBUTE, order: "highestFirst" as const };
 
 /** 5 % a km, charging 50 % an hour, linear to 80 % then tapering; one charger. */
 const NEW_BATTERY: Battery = {
@@ -477,30 +506,41 @@ const FLEET_FORM: readonly SectionSpec<"fleet">[] = [
       fleet({
         id: "dispatch",
         label: () => t("form.fleet.rule"),
-        visible: simpleDispatch,
-        hint: (b) =>
-          b.dispatch.kind === "external"
-            ? t("form.fleet.dispatchExternalHint")
-            : t("form.fleet.dispatchHint"),
+        hint: (b) => DISPATCH_HINT[b.dispatch.kind](),
         control: choice(DISPATCH),
-        fromModel: (b) =>
-          b.dispatch.kind === "fifo"
-            ? "fifo"
-            : b.dispatch.kind === "external"
-              ? "external"
-              : "nearestIdle",
-        toCommand: (kind) => ({ dispatch: { kind } }),
+        fromModel: (b) => b.dispatch.kind,
+        toCommand: (kind) => ({ dispatch: newDispatch(kind) }),
       }),
       fleet({
-        id: "dispatch.rule",
-        label: () => t("form.fleet.rule"),
-        visible: (b) => !simpleDispatch(b),
+        id: "dispatch.attribute",
+        label: () => t("form.fleet.dispatchAttribute"),
+        visible: (b) => b.dispatch.kind === "priority",
+        control: numberAttribute(),
+        fromModel: (b) => priorityOf(b).attribute,
+        toCommand: (attribute, b) => ({
+          dispatch: { kind: "priority", priority: { ...priorityOf(b), attribute } },
+        }),
+      }),
+      fleet({
+        id: "dispatch.order",
+        label: () => t("form.fleet.dispatchOrder"),
+        visible: (b) => b.dispatch.kind === "priority",
         control: choice([
-          { value: "priority", label: () => t("form.fleet.dispatchPriority") },
-          { value: "expression", label: () => t("form.fleet.dispatchExpression") },
+          { value: "highestFirst", label: () => t("form.fleet.highestFirst") },
+          { value: "lowestFirst", label: () => t("form.fleet.lowestFirst") },
         ]),
-        fromModel: (b) => (b.dispatch.kind === "priority" ? "priority" : "expression"),
-        readOnly: () => t("form.fleet.dispatchByModel"),
+        fromModel: (b) => priorityOf(b).order,
+        toCommand: (order, b) => ({
+          dispatch: { kind: "priority", priority: { ...priorityOf(b), order } },
+        }),
+      }),
+      fleet({
+        id: "dispatch.expr",
+        label: () => t("form.fleet.dispatchExpr"),
+        visible: (b) => b.dispatch.kind === "expression",
+        control: expressionText(),
+        fromModel: (b) => (b.dispatch.kind === "expression" ? b.dispatch.expr : ""),
+        toCommand: (expr) => ({ dispatch: { kind: "expression", expr } }),
       }),
     ],
   },
