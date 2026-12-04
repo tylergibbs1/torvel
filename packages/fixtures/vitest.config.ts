@@ -15,6 +15,7 @@ export const HEAVY = [
   "../../apps/desktop/test/server-process.test.ts",
   "../../apps/desktop/test/quit-recovery.test.ts",
   "../../packages/persistence/test/recovery-kill.test.ts",
+  "../../apps/cli/test/remote-worker.test.ts",
   // Monte Carlo check of Holm's family-wise error rate: about a second of pure CPU.
   "../../packages/experiments/test/holm.test.ts",
   // Step-time budgets for thousands of walkers and vehicles.
