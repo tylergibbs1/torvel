@@ -46,6 +46,7 @@ import {
   sectionOpensByDefault,
   toggleCommand,
 } from "./forms.tsx";
+import { SchedulesSection } from "./ScheduleEditor.tsx";
 
 export function PropertiesPanel() {
   const selection = useUi((s) => s.selection);
@@ -539,6 +540,7 @@ function ModelProperties({ doc }: { doc: ModelDocument }) {
             : t("props.seedExplicit", { count: run.seed.count })}
         </Field>
       </Section>
+      <SchedulesSection doc={doc} />
     </div>
   );
 }

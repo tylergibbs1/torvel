@@ -15,6 +15,7 @@ import {
   blockLinks,
   bounded,
   type Control,
+  changeovers,
   choice,
   contractRange,
   distribution,
@@ -24,6 +25,7 @@ import {
   number,
   poolList,
   resources,
+  scheduleChoice,
 } from "./controls.tsx";
 import { live } from "./live-controls.tsx";
 
@@ -426,6 +428,42 @@ export const FORMS: FormRegistry = {
         }),
       ],
     },
+    {
+      id: "setup",
+      disclosure: "more",
+      title: () => t("props.setup"),
+      toggle: {
+        fromModel: (b) => b.setup !== null,
+        off: () => t("props.setupOff"),
+        toCommand: (on) => ({ setup: on ? { changeovers: [], otherwise: null } : null }),
+      },
+      fields: [
+        processor({
+          id: "setup.changeovers",
+          label: () => t("props.changeovers"),
+          hint: () => t("props.changeoversHint"),
+          visible: (b) => b.setup !== null,
+          control: changeovers(),
+          fromModel: (b) => b.setup ?? { changeovers: [], otherwise: null },
+          toCommand: (setup) => ({ setup }),
+        }),
+      ],
+    },
+    {
+      id: "calendar",
+      disclosure: "more",
+      title: () => t("props.calendar"),
+      fields: [
+        processor({
+          id: "schedule",
+          label: () => t("props.schedule"),
+          hint: () => t("props.scheduleHint"),
+          control: scheduleChoice(),
+          fromModel: (b) => b.schedule,
+          toCommand: (schedule) => ({ schedule }),
+        }),
+      ],
+    },
   ],
   queue: [
     {
@@ -525,6 +563,21 @@ export const FORMS: FormRegistry = {
                   (x?.kind === "processor" || x?.kind === "seize") &&
                   x.resources.some((r) => r.pool === b.id),
               ),
+        }),
+      ],
+    },
+    {
+      id: "calendar",
+      disclosure: "more",
+      title: () => t("props.calendar"),
+      fields: [
+        pool({
+          id: "schedule",
+          label: () => t("props.schedule"),
+          hint: () => t("props.scheduleHint"),
+          control: scheduleChoice(),
+          fromModel: (b) => b.schedule,
+          toCommand: (schedule) => ({ schedule }),
         }),
       ],
     },

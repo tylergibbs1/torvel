@@ -8,6 +8,7 @@ import type {
   ObjectId,
   PortId,
   ProjectSummary,
+  WorkSchedule,
   XY,
 } from "../data/types.ts";
 import type { BlockClipboard } from "./clipboard.ts";
@@ -39,6 +40,8 @@ export interface ModelState {
   /** Adds copies of the clipboard's blocks in one undo step; returns the new ids. */
   paste(clip: BlockClipboard): ObjectId[];
   rename(id: string, name: string): void;
+  /** Replaces the shift calendars in one undo step. */
+  setSchedules(schedules: readonly WorkSchedule[], label: string): void;
   update: <K extends BlockKind>(
     id: string,
     kind: K,
@@ -117,6 +120,9 @@ export function createModelStore(init: {
       },
       rename(id, name) {
         apply("Rename", (d) => ops.renameBlock(d, id, name));
+      },
+      setSchedules(schedules, label) {
+        apply(label, (d) => ops.setSchedules(d, schedules));
       },
       update(id, kind, label, fn) {
         apply(label, (d) => ops.updateBlock(d, id, kind, fn));

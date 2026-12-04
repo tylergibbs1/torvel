@@ -197,6 +197,69 @@ describe("editor document ⇄ project files", () => {
     expect(cut && "downtime" in cut).toBe(false);
   });
 
+  it("a schedule made in the editor reaches the server and the Service on it", () => {
+    const base = loadSample("production-line");
+    const doc = filesToDocument(base);
+    const cutting = doc.blocks.proc_cutting;
+    if (cutting?.kind !== "processor") throw new Error("sample changed");
+    const h = (value: number) => ({ value, unit: "h" as const });
+    const day = {
+      id: "day",
+      name: "Day",
+      cycle: h(24),
+      shifts: [{ start: h(6), end: h(14), capacity: null }],
+      breaks: [{ start: h(10), end: h(10.5) }],
+      exceptions: [{ start: h(48), end: h(72) }],
+    };
+    const edited: ModelDocument = {
+      ...doc,
+      schedules: [...doc.schedules, day],
+      blocks: { ...doc.blocks, proc_cutting: { ...cutting, schedule: "day" } },
+    };
+    const next = toFiles(edited, base);
+    const ops = diffToOps(base, next).filter((o) => o.op !== "set_editor_layout");
+    expect(ops.map((o) => o.op)).toEqual(["set_schedule", "update_object"]);
+    const served = apply(base, next);
+    expect(served.project.model.schedules).toContainEqual({
+      ...day,
+      shifts: [{ start: h(6), end: h(14) }],
+    });
+    expect(filesToDocument(served).schedules).toContainEqual(day);
+
+    const servedDoc = filesToDocument(served);
+    const removed = toFiles({ ...servedDoc, schedules: doc.schedules }, served);
+    expect(diffToOps(served, removed)).toContainEqual({ op: "remove_schedule", id: "day" });
+  });
+
+  it("changeovers round-trip, keeping each modelled time whose mean is unchanged", () => {
+    const base = loadSample("production-line");
+    const doc = filesToDocument(base);
+    const cutting = doc.blocks.proc_cutting;
+    if (cutting?.kind !== "processor") throw new Error("sample changed");
+    const type = doc.entityTypes[0]?.id ?? "";
+    const min = (value: number) => ({ value, unit: "min" as const });
+    const withSetup = toFiles(
+      {
+        ...doc,
+        blocks: {
+          ...doc.blocks,
+          proc_cutting: {
+            ...cutting,
+            setup: { changeovers: [{ from: type, to: type, time: min(5) }], otherwise: min(2) },
+          },
+        },
+      },
+      base,
+    );
+    const cut = apply(base, withSetup).project.model.objects.find((o) => o.id === "proc_cutting");
+    expect(cut?.kind === "processor" && cut.setup).toEqual({
+      changeovers: [{ from: type, to: type, time: { kind: "constant", value: 5, unit: "min" } }],
+      otherwise: { kind: "constant", value: 2, unit: "min" },
+    });
+    const back = filesToDocument(withSetup).blocks.proc_cutting;
+    expect(back?.kind === "processor" && back.setup?.otherwise).toEqual(min(2));
+  });
+
   it("reports what the model cannot hold instead of saving it", () => {
     const doc = sampleDocument();
     const result = documentToFiles(

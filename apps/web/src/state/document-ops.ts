@@ -9,6 +9,7 @@ import type {
   ModelDocument,
   ObjectId,
   PortId,
+  WorkSchedule,
   XY,
 } from "../data/types.ts";
 import { BLOCK_LABEL, objectId } from "../data/types.ts";
@@ -109,8 +110,10 @@ const DEFAULTS: { readonly [K in BlockKind]: (base: NewBlock) => BlockOfKind<K> 
     resources: [],
     downtime: null,
     maintenance: null,
+    setup: null,
+    schedule: null,
   }),
-  resourcePool: (base) => ({ ...base, kind: "resourcePool", capacity: 1 }),
+  resourcePool: (base) => ({ ...base, kind: "resourcePool", capacity: 1, schedule: null }),
   router: (base) => ({ ...base, kind: "router", probabilityTrue: 0.5 }),
   batch: (base) => ({ ...base, kind: "batch", size: 4 }),
   split: (base) => ({ ...base, kind: "split", copies: 2 }),
@@ -274,6 +277,26 @@ export function copyBlocks(
     doc: { ...next, connections: [...next.connections, ...copied] },
     ids: [...map.values()],
   };
+}
+
+/**
+ * Replaces the shift calendars. A Service or pool on a schedule that is gone falls back to
+ * always on, so no block is left naming a missing schedule.
+ */
+export function setSchedules(
+  doc: ModelDocument,
+  schedules: readonly WorkSchedule[],
+): ModelDocument {
+  const ids = new Set(schedules.map((s) => s.id));
+  const blocks: Record<string, Block> = {};
+  for (const [id, b] of Object.entries(doc.blocks)) {
+    const stale =
+      (b.kind === "processor" || b.kind === "resourcePool") &&
+      b.schedule !== null &&
+      !ids.has(b.schedule);
+    blocks[id] = stale ? { ...b, schedule: null } : b;
+  }
+  return { ...doc, blocks, schedules };
 }
 
 export function renameBlock(doc: ModelDocument, id: string, name: string): ModelDocument {

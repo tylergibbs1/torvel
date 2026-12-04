@@ -21,6 +21,8 @@ import {
   type PortId,
   type ProjectSummary,
   type Scenario,
+  type Setup,
+  type WorkSchedule,
   type XY,
 } from "../../types.ts";
 import {
@@ -78,6 +80,27 @@ export function filesToDocument(files: ServerFiles): ModelDocument {
     diagram: diagramOf({ order, blocks, connections }, editor?.diagram ?? {}),
     layout: floorOf(files, visible, connections),
     movement: files.layout.movement ?? {},
+    schedules: model.schedules.map(scheduleOf),
+    entityTypes: model.entityTypes.map((t) => ({ id: t.id, name: t.name })),
+  };
+}
+
+function scheduleOf(s: C.Schedule): WorkSchedule {
+  return {
+    id: s.id,
+    name: s.name,
+    cycle: s.cycle,
+    shifts: s.shifts.map((x) => ({ start: x.start, end: x.end, capacity: x.capacity ?? null })),
+    breaks: s.breaks.map((x) => ({ start: x.start, end: x.end })),
+    exceptions: s.exceptions.map((x) => ({ start: x.start, end: x.end })),
+  };
+}
+
+/** Changeover times as their means: the editor edits one time per pair. */
+function setupOf(s: NonNullable<Extract<C.ModelObject, { kind: "processor" }>["setup"]>): Setup {
+  return {
+    changeovers: s.changeovers.map((c) => ({ from: c.from, to: c.to, time: meanOf(c.time) })),
+    otherwise: s.otherwise === undefined ? null : meanOf(s.otherwise),
   };
 }
 
@@ -184,9 +207,16 @@ const TO_BLOCK: KindTable<C.ModelObject, Block, [base: BaseFields, ctx: BlockCon
         o.maintenance === undefined
           ? null
           : { every: o.maintenance.every, duration: meanOf(o.maintenance.duration) },
+      setup: o.setup === undefined ? null : setupOf(o.setup),
+      schedule: o.schedule ?? null,
     };
   },
-  resourcePool: (o, base) => ({ ...base, kind: "resourcePool", capacity: o.capacity }),
+  resourcePool: (o, base) => ({
+    ...base,
+    kind: "resourcePool",
+    capacity: o.capacity,
+    schedule: o.schedule ?? null,
+  }),
   router: (o, base, ctx) => ({
     ...base,
     kind: "router",

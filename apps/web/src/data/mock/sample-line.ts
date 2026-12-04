@@ -44,6 +44,8 @@ const blocks: Block[] = [
     resources: [],
     downtime: { mtbf: { value: 90, unit: "min" }, mttr: { value: 4, unit: "min" } },
     maintenance: null,
+    setup: null,
+    schedule: null,
     assumptions: {
       duration: { status: "measured", source: "Time study, November 2026" },
       downtime: { status: "estimated" },
@@ -68,6 +70,8 @@ const blocks: Block[] = [
     resources: [{ pool: id.operators, quantity: 1 }],
     downtime: { mtbf: { value: 4, unit: "h" }, mttr: { value: 8, unit: "min" } },
     maintenance: null,
+    setup: null,
+    schedule: null,
     assumptions: { duration: { status: "estimated" }, downtime: { status: "unknown" } },
   },
   {
@@ -80,6 +84,8 @@ const blocks: Block[] = [
     resources: [],
     downtime: null,
     maintenance: null,
+    setup: null,
+    schedule: null,
     assumptions: { duration: { status: "imported" } },
   },
   {
@@ -94,6 +100,7 @@ const blocks: Block[] = [
     id: id.operators,
     kind: "resourcePool",
     name: "Operators",
+    schedule: null,
     capacity: 2,
     assumptions: { capacity: { status: "measured" } },
   },
@@ -164,6 +171,8 @@ export function sampleDocument(): ModelDocument {
     diagram,
     layout,
     movement: {},
+    schedules: [],
+    entityTypes: [{ id: "part", name: "Part" }],
   };
 }
 

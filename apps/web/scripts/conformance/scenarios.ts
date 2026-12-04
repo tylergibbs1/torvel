@@ -432,6 +432,20 @@ const APP_STATES: readonly Scenario[] = [
   app("properties-model", "Properties: model", "idle", {
     steps: [{ do: "click", target: h("properties:open") }],
   }),
+  app("properties-schedule", "Properties: model", "open", {
+    steps: [
+      { do: "click", target: h("properties:open") },
+      { do: "click", target: h("props:schedules:add") },
+      { do: "waitFor", target: h("props:schedule:schedule_1:shifts") },
+    ],
+  }),
+  app("properties-setup", "Properties: Service", "open", {
+    steps: [
+      { do: "click", target: node("proc_cutting") },
+      { do: "click", target: h("props:processor.setup.enabled") },
+      { do: "waitFor", target: h("props:processor.setup.changeovers") },
+    ],
+  }),
   app("tree-hover", "Projects tree", "hover", {
     steps: [{ do: "hover", target: h("tree:proc_cutting") }],
   }),

@@ -19,11 +19,13 @@ import type {
   ModelDocument,
   ObjectId,
   ResourceNeed,
+  Setup,
 } from "../../data/types.ts";
 import { trimmed } from "../../lib/format.ts";
 import { type PlainMessageId, t } from "../../locales/t.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { BlockIcon } from "../BlockIcon.tsx";
+import { ChangeoverGrid } from "./ChangeoverGrid.tsx";
 import { DistributionField, DurationField } from "./fields.tsx";
 
 /**
@@ -296,6 +298,39 @@ export const resources = (): Control<readonly ResourceNeed[]> => ({
     value.length === 0
       ? t("props.noResources")
       : value.map((r) => `${doc.blocks[r.pool]?.name ?? r.pool} ${r.quantity}`).join(", "),
+});
+
+/** Changeover times between entity types, as a table. */
+export const changeovers = (): Control<Setup> => ({
+  render: ({ value, onChange, handle, doc }) =>
+    doc.entityTypes.length === 0 ? (
+      <span className="block text-12 text-muted-foreground">{t("props.setupNoTypes")}</span>
+    ) : (
+      <ChangeoverGrid value={value} onChange={onChange} types={doc.entityTypes} handle={handle} />
+    ),
+  display: (value) => t("props.changeoverCount", { count: value.changeovers.length }),
+});
+
+const ALWAYS_ON = "";
+
+/** One of the model's schedules, or always on (null). */
+export const scheduleChoice = (): Control<string | null> => ({
+  render: ({ value, onChange, label, handle, doc }) => (
+    <Select<string>
+      aria-label={label}
+      data-handle={handle}
+      value={value ?? ALWAYS_ON}
+      onValueChange={(id) => onChange(id === ALWAYS_ON ? null : id)}
+      items={[
+        { value: ALWAYS_ON, label: t("props.alwaysOn") },
+        ...doc.schedules.map((s) => ({ value: s.id, label: s.name })),
+      ]}
+    />
+  ),
+  display: (value, doc) =>
+    value === null
+      ? t("props.alwaysOn")
+      : (doc.schedules.find((s) => s.id === value)?.name ?? value),
 });
 
 /** Resource pools by name, added from a list and removed one by one (a Release's pools). */

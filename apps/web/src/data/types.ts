@@ -77,6 +77,45 @@ export interface Downtime {
   mttr: Duration;
 }
 
+/** One changeover: switching from `from` to `to` (entity type ids) takes `time`. */
+export interface Changeover {
+  from: string;
+  to: string;
+  time: Duration;
+}
+
+/** Sequence-dependent setup; `otherwise` covers type changes not listed (null: none). */
+export interface Setup {
+  changeovers: readonly Changeover[];
+  otherwise: Duration | null;
+}
+
+/** `[start, end)` from the start of the cycle (shifts, breaks) or of the run (exceptions). */
+export interface TimeSpan {
+  start: Duration;
+  end: Duration;
+}
+
+/** A shift; `capacity` is how many units of a pool on it are on duty (null: all). */
+export interface ShiftSpan extends TimeSpan {
+  capacity: number | null;
+}
+
+/** A repeating calendar that Services and resource pools follow. */
+export interface WorkSchedule {
+  id: string;
+  name: string;
+  cycle: Duration;
+  shifts: readonly ShiftSpan[];
+  breaks: readonly TimeSpan[];
+  exceptions: readonly TimeSpan[];
+}
+
+export interface EntityTypeRef {
+  id: string;
+  name: string;
+}
+
 /** Planned stops: one of `duration` (its mean) once `every` has passed since the last one. */
 export interface Maintenance {
   every: Duration;
@@ -114,8 +153,11 @@ export type Block =
       resources: readonly ResourceNeed[];
       downtime: Downtime | null;
       maintenance: Maintenance | null;
+      setup: Setup | null;
+      /** Schedule id; null: always on. */
+      schedule: string | null;
     })
-  | (BlockBase & { kind: "resourcePool"; capacity: number })
+  | (BlockBase & { kind: "resourcePool"; capacity: number; schedule: string | null })
   | (BlockBase & { kind: "router"; probabilityTrue: number })
   | (BlockBase & { kind: "batch"; size: number })
   | (BlockBase & { kind: "split"; copies: number })
@@ -211,6 +253,9 @@ export interface ModelDocument {
   layout: FloorLayout;
   /** Pedestrian space and road network on the floor (layout.movement); either may be absent. */
   movement: Movement;
+  schedules: readonly WorkSchedule[];
+  /** Entity types, read-only here: the axes of a changeover table. */
+  entityTypes: readonly EntityTypeRef[];
 }
 
 export interface Scenario {

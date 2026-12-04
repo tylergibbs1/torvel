@@ -1,7 +1,14 @@
 import type * as C from "@torvel/contracts";
 import { Layout, Project } from "@torvel/contracts";
 import { byKind, type KindTable } from "../../block-kinds.ts";
-import type { Block, BlockKind, BlockOfKind, ModelDocument } from "../../types.ts";
+import type {
+  Block,
+  BlockKind,
+  BlockOfKind,
+  Duration,
+  ModelDocument,
+  WorkSchedule,
+} from "../../types.ts";
 import {
   embeddedQueues,
   freshSlug,
@@ -50,7 +57,7 @@ const DEFAULT_HEIGHT: Readonly<Record<BlockKind, number>> = {
  * The editor's document as project files, built on the server's current files:
  * a field the editor shows unchanged keeps the model's value exactly (a
  * triangular repair time stays triangular), and everything the editor does not
- * know about (schedules, entity types, scenarios, run settings) is kept.
+ * know about (entity types, scenarios, run settings) is kept. Schedules are the document's.
  * The result is parsed with the contract schemas, so it is a valid document.
  */
 export function documentToFiles(doc: ModelDocument, base: ServerFiles): ToFilesResult {
@@ -178,7 +185,14 @@ export function documentToFiles(doc: ModelDocument, base: ServerFiles): ToFilesR
 
   const project = Project.safeParse({
     ...base.project,
-    model: { ...base.project.model, entityTypes, objects, connections, assumptions },
+    model: {
+      ...base.project.model,
+      entityTypes,
+      objects,
+      connections,
+      assumptions,
+      schedules: doc.schedules.map(scheduleFile),
+    },
   });
   const { movement: _drawn, ...baseLayout } = base.layout;
   const drawn = doc.movement.pedestrians || doc.movement.traffic;
@@ -313,10 +327,7 @@ interface ObjectDraft {
   readonly ctx: ObjectContext;
 }
 
-const capacityOnly = (
-  block: BlockOfKind<"resourcePool" | "storage">,
-  { out }: ObjectDraft,
-): Json => {
+const capacityOnly = (block: BlockOfKind<"storage">, { out }: ObjectDraft): Json => {
   out.capacity = block.capacity;
   return out;
 };
@@ -367,9 +378,15 @@ const TO_OBJECT: KindTable<Block, Json | null, [draft: ObjectDraft]> = {
     out.resources = block.resources.map((r) => ({ pool: r.pool, quantity: r.quantity }));
     set("downtime", downtime(block, prev, prevBlock));
     set("maintenance", maintenance(block, prev, prevBlock));
+    set("setup", setup(block, prev, prevBlock));
+    set("schedule", block.schedule ?? undefined);
     return out;
   },
-  resourcePool: capacityOnly,
+  resourcePool: (block, { out, set }) => {
+    out.capacity = block.capacity;
+    set("schedule", block.schedule ?? undefined);
+    return out;
+  },
   router: (block, { out, prev, prevBlock, ctx }) => {
     const outgoing = ctx.doc.connections.filter((c) => c.from === block.id);
     const before = prevBlock?.kind === "router" ? prevBlock : undefined;
@@ -472,6 +489,49 @@ function downtime(
     timeToRepair: side("mttr", "timeToRepair"),
     preemption: "resume",
   };
+}
+
+/** A shift calendar as the contract writes it: a shift on full duty leaves `capacity` out. */
+function scheduleFile(s: WorkSchedule): unknown {
+  return {
+    id: s.id,
+    name: s.name,
+    cycle: s.cycle,
+    shifts: s.shifts.map(({ start, end, capacity }) =>
+      capacity === null ? { start, end } : { start, end, capacity },
+    ),
+    breaks: s.breaks,
+    exceptions: s.exceptions,
+  };
+}
+
+/**
+ * Changeovers with constant times, keeping the modelled distribution of every pair (and of
+ * `otherwise`) whose mean the editor shows unchanged.
+ */
+function setup(
+  block: BlockOfKind<"processor">,
+  prev: C.ModelObject | undefined,
+  prevBlock: Block | undefined,
+): unknown {
+  const s = block.setup;
+  if (s === null) return undefined;
+  const before = prevBlock?.kind === "processor" ? prevBlock.setup : null;
+  const kept = prev?.kind === "processor" ? prev.setup : undefined;
+  const constant = (d: Duration) => ({ kind: "constant", value: d.value, unit: d.unit });
+  const changeovers = s.changeovers.map((c) => {
+    const was = before?.changeovers.find((x) => x.from === c.from && x.to === c.to);
+    const model = kept?.changeovers.find((x) => x.from === c.from && x.to === c.to);
+    const time = was && model && sameJson(was.time, c.time) ? model.time : constant(c.time);
+    return { from: c.from, to: c.to, time };
+  });
+  const otherwise =
+    s.otherwise === null
+      ? undefined
+      : before?.otherwise && kept?.otherwise && sameJson(before.otherwise, s.otherwise)
+        ? kept.otherwise
+        : constant(s.otherwise);
+  return otherwise === undefined ? { changeovers } : { changeovers, otherwise };
 }
 
 /** Planned stops with a constant duration, keeping the modelled duration while its mean is unchanged. */
