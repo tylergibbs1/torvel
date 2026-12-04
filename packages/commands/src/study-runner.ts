@@ -57,21 +57,12 @@ export function startStudyJob(session: Session, definition: StudyDefinition): Jo
   );
   job = created;
   created.abort.signal.addEventListener("abort", () => started.job.cancel());
-  session.jobs.update(created, { status: "running" });
-  created.done = started.job.result.then(
-    async (result) => {
-      created.experiment = result;
-      await session.addExperiment({ experimentId, result, revision, baseModelHash: base });
-      session.jobs.update(created, {
-        status: result.status === "cancelled" ? "cancelled" : "completed",
-      });
-    },
-    (err: unknown) => {
-      session.jobs.update(created, {
-        status: "failed",
-        error: { code: "internal", message: err instanceof Error ? err.message : String(err) },
-      });
-    },
-  );
+  session.jobs.run(created, async () => {
+    const result = await started.job.result;
+    await session.addExperiment({ experimentId, result, revision, baseModelHash: base });
+    // Set with the end state, so no reader sees a result on a job that still says running.
+    created.experiment = result;
+    return { status: result.status === "cancelled" ? "cancelled" : "completed" };
+  });
   return created;
 }

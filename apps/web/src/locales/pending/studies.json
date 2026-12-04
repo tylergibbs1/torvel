@@ -30,5 +30,8 @@
   "study.selected": "Selected {arm}",
   "study.inContention": "Still in contention",
   "study.noFeasible": "No point met the constraints",
-  "study.references": "Methods"
+  "study.references": "Methods",
+  "results.warmupSettled": "The baseline's WIP had settled by the end of the warm-up (MSER-5).",
+  "results.warmupExtend": "The baseline's WIP was still settling for about {hours} h after the warm-up (MSER-5). A longer warm-up would remove that bias.",
+  "results.warmupUnsettled": "The baseline's WIP had not settled by the end of the run (MSER-5): run longer before trusting a steady-state mean."
 }

@@ -1,5 +1,5 @@
 import type { Estimate, StudyAnalysis, StudyRecord } from "@torvel/contracts";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@torvel/ui";
+import { cx, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@torvel/ui";
 import type { ReactNode } from "react";
 import { fmt } from "../../lib/format.ts";
 import { t } from "../../locales/t.ts";
@@ -16,6 +16,8 @@ const estimate = (e: Estimate) =>
     : e.kind === "insufficient"
       ? num(e.mean)
       : "—";
+/** Column heads as KpiCard sets them. */
+const HEAD = "h-8 text-12 font-normal text-muted-foreground";
 const yesNo = (b: boolean) => (b ? t("study.yes") : t("study.no"));
 
 function Grid({
@@ -26,14 +28,11 @@ function Grid({
   rows: readonly (readonly ReactNode[])[];
 }) {
   return (
-    <Table className="w-full text-13">
+    <Table className="w-full">
       <TableHeader>
-        <TableRow className="h-8 text-left text-12 hover:bg-transparent">
+        <TableRow className="h-8 hover:bg-transparent">
           {head.map((h, i) => (
-            <TableHead
-              key={h}
-              className={i === 0 ? "px-3 font-normal" : "px-3 text-right font-normal"}
-            >
+            <TableHead key={h} className={cx(HEAD, i === 0 ? "px-4" : "px-4 text-right")}>
               {h}
             </TableHead>
           ))}
@@ -44,8 +43,10 @@ function Grid({
           // biome-ignore lint/suspicious/noArrayIndexKey: rows are a fixed, ordered projection
           <TableRow key={i} className="h-8">
             {r.map((c, j) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: cells follow the header order
-              <TableCell key={j} className={j === 0 ? "px-3" : "px-3 text-right tnum"}>
+              <TableCell
+                key={head[j]}
+                className={j === 0 ? "px-4 text-13" : "px-4 text-right text-13 tnum"}
+              >
                 {c}
               </TableCell>
             ))}
@@ -178,16 +179,24 @@ function AnalysisTable({ analysis }: { analysis: StudyAnalysis }) {
 export function StudyPanel({ study }: { study: StudyRecord }) {
   const kind = study.analysis.kind;
   return (
-    <section aria-labelledby="study-title" className="flex flex-col gap-3 surface-card p-4">
-      <h2 id="study-title" className="text-14 font-medium">
-        {t(`study.title.${kind}`)}
-      </h2>
-      <p className="max-w-prose text-13">{study.statement}</p>
-      <p className="text-12 text-faint tnum">
-        {t("study.budget", { points: study.budget.points, runs: study.budget.runs })}
+    <section
+      aria-labelledby="study-title"
+      className="flex flex-col overflow-hidden surface-card"
+      data-handle={`results:study:${kind}`}
+    >
+      <header className="flex items-baseline justify-between gap-3 px-4 pt-3 pb-1">
+        <h3 id="study-title" className="text-15 font-medium">
+          {t(`study.title.${kind}`)}
+        </h3>
+        <span className="shrink-0 text-12 text-faint tnum">
+          {t("study.budget", { points: study.budget.points, runs: study.budget.runs })}
+        </span>
+      </header>
+      <p className="max-w-3xl px-4 pb-3 text-13 text-pretty text-muted-foreground">
+        {study.statement}
       </p>
       <AnalysisTable analysis={study.analysis} />
-      <details className="text-12 text-faint">
+      <details className="px-4 py-3 text-12 text-faint">
         <summary>{t("study.references")}</summary>
         <ul className="mt-1 flex flex-col gap-1 pl-4">
           {study.references.map((r) => (
