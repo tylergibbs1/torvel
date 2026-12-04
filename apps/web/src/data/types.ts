@@ -1,4 +1,4 @@
-import type { EditorPort, Movement, StudyRecord } from "@torvel/contracts";
+import type { AttributeAssignment, EditorPort, Movement, StudyRecord } from "@torvel/contracts";
 import type { BlockState, Bounded } from "@torvel/ui";
 import { t } from "../locales/t.ts";
 import type { Distribution, TimeUnit } from "./distribution.ts";
@@ -29,7 +29,10 @@ export type BlockKind =
   | "gate"
   | "match"
   | "assemble"
-  | "unbatch";
+  | "unbatch"
+  | "assign"
+  | "measureStart"
+  | "measureEnd";
 
 export const BLOCK_KINDS = [
   "source",
@@ -49,6 +52,9 @@ export const BLOCK_KINDS = [
   "match",
   "assemble",
   "unbatch",
+  "assign",
+  "measureStart",
+  "measureEnd",
 ] as const satisfies readonly BlockKind[];
 
 export const BLOCK_LABEL: Readonly<Record<BlockKind, string>> = Object.fromEntries(
@@ -124,6 +130,18 @@ export interface EntityTypeRef {
   name: string;
   /** Attribute names, sorted. */
   attributes: readonly string[];
+  /** The number attributes among them. */
+  numbers: readonly string[];
+}
+
+export const CONDITION_OPS = ["=", "!=", "<", "<=", ">", ">="] as const;
+export type ConditionOp = (typeof CONDITION_OPS)[number];
+
+/** A router's test for its true output; `attribute` null until one is chosen. */
+export interface RouteCondition {
+  attribute: string | null;
+  op: ConditionOp;
+  value: number | string;
 }
 
 /** When a Gate is open: on a schedule's shifts (null: none chosen yet), or `count` per `interval`. */
@@ -181,7 +199,12 @@ export type Block =
       schedule: string | null;
     })
   | (BlockBase & { kind: "resourcePool"; capacity: number; schedule: string | null })
-  | (BlockBase & { kind: "router"; probabilityTrue: number })
+  | (BlockBase & {
+      kind: "router";
+      probabilityTrue: number;
+      /** When set, entities that satisfy it take the true output and the rest the false one. */
+      condition: RouteCondition | null;
+    })
   | (BlockBase & { kind: "batch"; size: number })
   | (BlockBase & { kind: "split"; copies: number })
   | (BlockBase & {
@@ -221,7 +244,10 @@ export type Block =
       /** Entity type of the assembly; null: a new "Assembly" type. */
       output: string | null;
     })
-  | (BlockBase & { kind: "unbatch" });
+  | (BlockBase & { kind: "unbatch" })
+  | (BlockBase & { kind: "assign"; assign: readonly AttributeAssignment[] })
+  | (BlockBase & { kind: "measureStart" })
+  | (BlockBase & { kind: "measureEnd"; starts: readonly ObjectId[] });
 
 /** What happens to an entity whose units a higher-ranked request takes (see the model contract). */
 export type PreemptionPolicy = "none" | "wait" | "seizeAnyOther" | "terminate";

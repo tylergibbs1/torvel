@@ -648,3 +648,72 @@ describe("queue timeouts", () => {
     });
   });
 });
+
+describe("Assign, condition routing and Measure end", () => {
+  /** Puts `object` between the source and the processor. */
+  const between =
+    (object: NonNullable<NonNullable<ProjectInput["model"]>["objects"]>[number]): Mutator =>
+    (p) => {
+      p.model.objects?.push(object);
+      p.model.connections = [
+        { id: "c1", from: "src", to: object.id },
+        { id: "c3", from: object.id, to: "proc" },
+        { id: "c2", from: "proc", to: "exit" },
+      ];
+    };
+
+  it("rejects an Assign of an attribute no type defines, or of the wrong type", () => {
+    const unknown = issuesAfter(
+      between({
+        kind: "assign",
+        id: "tag",
+        name: "Tag",
+        assign: [{ attribute: "colour", value: { kind: "fixed", value: "red" } }],
+      }),
+    );
+    expect(codes(unknown)).toContain("error:attribute_mismatch");
+    const wrong = issuesAfter(
+      between({
+        kind: "assign",
+        id: "tag",
+        name: "Tag",
+        assign: [{ attribute: "size", value: { kind: "fixed", value: "big" } }],
+      }),
+    );
+    expect(codes(wrong)).toContain("error:attribute_mismatch");
+  });
+
+  it("needs a number for an ordered comparison", () => {
+    const issues = issuesAfter((p) => {
+      p.model.objects?.push({
+        kind: "router",
+        id: "r",
+        name: "R",
+        rule: {
+          kind: "condition",
+          cases: [{ when: { attribute: "size", op: ">", value: "big" }, to: "proc" }],
+          default: "exit",
+        },
+      });
+      p.model.connections = [
+        { id: "c1", from: "src", to: "r" },
+        { id: "c3", from: "r", to: "proc" },
+        { id: "c4", from: "r", to: "exit" },
+        { id: "c2", from: "proc", to: "exit" },
+      ];
+    });
+    expect(issues.filter((i) => i.objectId === "r").map((i) => i.code)).toContain(
+      "attribute_mismatch",
+    );
+  });
+
+  it("rejects a Measure end whose start is not a Measure start", () => {
+    const issues = issuesAfter(
+      between({ kind: "measureEnd", id: "tally", name: "Tally", starts: ["proc"] }),
+    );
+    expect(issues.find((i) => i.objectId === "tally")).toMatchObject({
+      severity: "error",
+      code: "unknown_reference",
+    });
+  });
+});

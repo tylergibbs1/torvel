@@ -87,6 +87,10 @@ const PARTS: KindTable<Block, Part[], [w: number, d: number]> = {
   match: generic,
   assemble: generic,
   unbatch: generic,
+  // Bookkeeping stops: a marked spot on the floor, nothing stands there.
+  assign: (_b, w, d) => handover(w, d),
+  measureStart: (_b, w, d) => handover(w, d),
+  measureEnd: (_b, w, d) => handover(w, d),
   transportLink: generic,
 };
 
@@ -240,6 +244,9 @@ const HEIGHT: Readonly<Record<Block["kind"], number>> = {
   match: 0.8,
   assemble: 0.8,
   unbatch: 0.8,
+  assign: 0.05,
+  measureStart: 0.05,
+  measureEnd: 0.05,
 };
 
 export function machineHeight(block: Block): number {

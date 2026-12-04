@@ -44,6 +44,7 @@ const OBJECT: Record<
   exited: (o) => o.exited,
   dropped: (o) => o.dropped,
   timedOut: (o) => o.timedOut,
+  measuredMean: (o) => o.measured?.mean ?? null,
   occupancyMean: (o) => o.occupancy.mean,
   occupancyMax: (o) => o.occupancy.max,
   timeInObjectMean: (o) => o.timeInObject?.mean ?? null,

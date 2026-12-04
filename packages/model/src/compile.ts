@@ -1,4 +1,5 @@
 import {
+  type AttributeAssignment,
   type Duration,
   type Layout,
   type Model,
@@ -13,6 +14,7 @@ import {
 } from "@torvel/contracts";
 import {
   cumulativeWeights,
+  type EngineAssignment,
   type EngineEntityType,
   type EngineModel,
   type EngineNode,
@@ -128,6 +130,15 @@ function toEngineModel(model: Model, lengths: PathLengths): EngineModel {
   const discipline = (d: QueueDiscipline): EngineQueueDiscipline =>
     typeof d === "string" ? { kind: d } : { kind: "priority", ...priority(d) };
 
+  const assignedValue = (v: AttributeAssignment["value"]): EngineAssignment["value"] =>
+    v.kind === "fixed"
+      ? v
+      : {
+          kind: "choice",
+          values: v.options.map((x) => x.value),
+          cumulative: cumulativeWeights(v.options.map((x) => x.weight)),
+        };
+
   const routerRule = (o: Extract<ModelObject, { kind: "router" }>): EngineRouterRule => {
     const r = o.rule;
     switch (r.kind) {
@@ -143,6 +154,17 @@ function toEngineModel(model: Model, lengths: PathLengths): EngineModel {
         return { kind: "shortestQueue", targets: r.to.map(node) };
       case "external":
         return { kind: "external", targets: r.to.map(node) };
+      case "condition":
+        return {
+          kind: "condition",
+          cases: r.cases.map((c) => ({
+            attributeIndexByType: entityTypes.map((_, t) => attrIndex(t, c.when.attribute)),
+            op: c.when.op,
+            value: c.when.value,
+            target: node(c.to),
+          })),
+          defaultTarget: node(r.default),
+        };
       case "byAttribute":
         return {
           kind: "byAttribute",
@@ -168,14 +190,7 @@ function toEngineModel(model: Model, lengths: PathLengths): EngineModel {
           whenBlocked: o.whenBlocked,
           assign: o.assign.map((a) => ({
             attribute: must(attrIndex(t, a.attribute), `${o.id} attribute ${a.attribute}`),
-            value:
-              a.value.kind === "fixed"
-                ? a.value
-                : {
-                    kind: "choice",
-                    values: a.value.options.map((x) => x.value),
-                    cumulative: cumulativeWeights(a.value.options.map((x) => x.weight)),
-                  },
+            value: assignedValue(a.value),
           })),
         };
       }
@@ -342,6 +357,20 @@ function toEngineModel(model: Model, lengths: PathLengths): EngineModel {
         };
       case "unbatch":
         return { kind: "unbatch", id: o.id, next: next(o) };
+      case "assign":
+        return {
+          kind: "assign",
+          id: o.id,
+          next: next(o),
+          assign: o.assign.map((a) => ({
+            attributeIndexByType: entityTypes.map((_, t) => attrIndex(t, a.attribute)),
+            value: assignedValue(a.value),
+          })),
+        };
+      case "measureStart":
+        return { kind: "measureStart", id: o.id, next: next(o) };
+      case "measureEnd":
+        return { kind: "measureEnd", id: o.id, next: next(o), starts: o.starts.map(node) };
       default:
         return unreachable(o);
     }

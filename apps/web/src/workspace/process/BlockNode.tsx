@@ -10,6 +10,7 @@ import {
 import { memo, type ReactNode, type RefObject, useMemo, useRef, useState } from "react";
 import { byKind, type KindTable } from "../../data/block-kinds.ts";
 import { formatDistribution } from "../../data/distribution.ts";
+import { conditionText } from "../../data/route-condition.ts";
 import { BLOCK_LABEL, type Block, type BlockOfKind } from "../../data/types.ts";
 import { t } from "../../locales/t.ts";
 import { useDoc, useModelStore } from "../../state/model-store.ts";
@@ -265,6 +266,9 @@ const LIVE_METRICS: KindTable<Block, ReactNode> = {
   match: (block) => <QueueMetrics id={block.id} />,
   assemble: passed,
   unbatch: passed,
+  assign: passed,
+  measureStart: passed,
+  measureEnd: passed,
 };
 
 function LiveMetrics({ block }: { block: Block }) {
@@ -350,10 +354,12 @@ const SUMMARY: KindTable<Block, string> = {
   storage: capacity,
   resourcePool: (block) => t("node.units", { count: block.capacity }),
   router: (block) =>
-    t("node.router", {
-      t: Math.round(block.probabilityTrue * 100),
-      f: Math.round((1 - block.probabilityTrue) * 100),
-    }),
+    block.condition === null
+      ? t("node.router", {
+          t: Math.round(block.probabilityTrue * 100),
+          f: Math.round((1 - block.probabilityTrue) * 100),
+        })
+      : t("node.routerIf", { condition: conditionText(block.condition) }),
   batch: (block) => t("node.batch", { n: block.size }),
   split: (block) => t("node.split", { count: block.copies }),
   transportLink: (block) => t("node.speed", { n: block.speed }),
@@ -375,6 +381,9 @@ const SUMMARY: KindTable<Block, string> = {
   assemble: (block) =>
     t("node.assemble", { count: block.parts.reduce((n, p) => n + p.quantity, 0) }),
   unbatch: () => t("node.unbatch"),
+  assign: (block) => t("node.assign", { count: block.assign.length }),
+  measureStart: () => t("node.measureStart"),
+  measureEnd: (block) => t("node.measureEnd", { count: block.starts.length }),
   sink: () => t("node.sink"),
 };
 

@@ -27,7 +27,7 @@ export const msOf = (d: { value: number; unit: C.TimeUnit }) => d.value * MS_PER
 const FIELD_NAMES: Partial<Record<BlockKind, Readonly<Record<string, string>>>> = {
   source: { arrivals: "interarrival", limit: "maxArrivals" },
   processor: { duration: "processTime", servers: "capacity" },
-  router: { probabilityTrue: "rule" },
+  router: { probabilityTrue: "rule", condition: "rule" },
   split: { copies: "count" },
   transportLink: { speed: "travel" },
 };

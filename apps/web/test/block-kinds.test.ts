@@ -27,6 +27,9 @@ describe("block kind tables", () => {
       match: (b, s) => `match ${b.key ?? "-"}${s}`,
       assemble: (b, s) => `assemble ${b.parts.length}${s}`,
       unbatch: (_b, s) => `unbatch${s}`,
+      assign: (b, s) => `assign ${b.assign.length}${s}`,
+      measureStart: (_b, s) => `mark${s}`,
+      measureEnd: (b, s) => `measure ${b.starts.length}${s}`,
     };
     expect(blocks.map((b) => byKind(table, b, "!"))).toEqual([
       "source interarrival!",
@@ -46,6 +49,9 @@ describe("block kind tables", () => {
       "match -!",
       "assemble 0!",
       "unbatch!",
+      "assign 0!",
+      "mark!",
+      "measure 0!",
     ]);
   });
 

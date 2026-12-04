@@ -175,6 +175,19 @@ function referenceIssues(model: Model): ValidationIssue[] {
       missingType(o, o.outputEntityType, "outputEntityType");
     if (o.kind === "match") for (const t of o.entityTypes) missingType(o, t, "entityTypes");
     if (o.kind === "assemble") for (const p of o.parts) missingType(o, p.entityType, "parts");
+    if (o.kind === "measureEnd")
+      for (const s of o.starts) {
+        if (model.objects.some((x) => x.id === s && x.kind === "measureStart")) continue;
+        issues.push(
+          error(
+            "unknown_reference",
+            `${label(o)} lists "${s}" as a start, which is not a Measure start`,
+            {
+              objectId: o.id,
+            },
+          ),
+        );
+      }
     if (o.kind === "gate" && o.control.kind === "schedule") {
       usedSchedules.add(o.control.schedule);
       if (!schedules.has(o.control.schedule))
@@ -304,10 +317,11 @@ function routerIssues(model: Model, graph: FlowGraph): ValidationIssue[] {
     const targets: string[] =
       r.kind === "probability"
         ? r.branches.map((b) => b.to)
-        : r.kind === "byAttribute"
+        : r.kind === "byAttribute" || r.kind === "condition"
           ? [...r.cases.map((c) => c.to), r.default]
           : r.to;
-    const unique = r.kind === "byAttribute" ? [...new Set(targets)] : targets;
+    const many = r.kind === "byAttribute" || r.kind === "condition";
+    const unique = many ? [...new Set(targets)] : targets;
     if (new Set(unique).size !== unique.length) {
       issues.push(
         error("invalid_router", `${label(o)} lists the same target more than once`, {
@@ -418,6 +432,54 @@ function attributeIssues(model: Model): ValidationIssue[] {
           ),
         );
     }
+    const assigned =
+      o.kind === "assign"
+        ? o.assign
+        : o.kind === "router" && o.rule.kind === "condition"
+          ? o.rule.cases.map((c) => ({
+              attribute: c.when.attribute,
+              value: { kind: "fixed" as const, value: c.when.value },
+            }))
+          : [];
+    for (const a of assigned) {
+      const defs = model.entityTypes
+        .map((t) => t.attributes[a.attribute])
+        .filter((d) => d !== undefined);
+      const values =
+        a.value.kind === "fixed" ? [a.value.value] : a.value.options.map((x) => x.value);
+      const verb = o.kind === "assign" ? "assigns" : "compares";
+      if (defs.length === 0) {
+        issues.push(
+          error(
+            "attribute_mismatch",
+            `${label(o)} ${verb} "${a.attribute}", which no entity type defines`,
+            { objectId: o.id },
+          ),
+        );
+      } else if (values.some((v) => !defs.some((d) => d.type === typeOf(v)))) {
+        issues.push(
+          error(
+            "attribute_mismatch",
+            `${label(o)} ${verb} "${a.attribute}" with a value of the wrong type`,
+            { objectId: o.id },
+          ),
+        );
+      }
+    }
+    if (o.kind === "router" && o.rule.kind === "condition") {
+      for (const { when } of o.rule.cases) {
+        const ordered = when.op !== "=" && when.op !== "!=";
+        if (ordered && typeof when.value !== "number") {
+          issues.push(
+            error(
+              "attribute_mismatch",
+              `${label(o)} compares "${when.attribute}" with ${when.op}, which needs a number`,
+              { objectId: o.id },
+            ),
+          );
+        }
+      }
+    }
     if (o.kind === "router" && o.rule.kind === "byAttribute") {
       const { attribute, cases } = o.rule;
       const defs = model.entityTypes
@@ -457,7 +519,9 @@ function typesReaching(graph: FlowGraph): Map<string, Set<string> | null> {
     if (o.kind === "source") return new Set([o.entityType]);
     if (o.kind === "batch" || o.kind === "split" || o.kind === "assemble")
       return new Set([o.outputEntityType]);
-    if (o.kind === "unbatch" || (o.kind === "router" && o.rule.kind === "byAttribute")) return null;
+    const byAttribute =
+      o.kind === "router" && (o.rule.kind === "byAttribute" || o.rule.kind === "condition");
+    if (o.kind === "unbatch" || byAttribute) return null;
     return types;
   };
   for (let changed = true; changed; ) {
@@ -563,6 +627,9 @@ export function nodeDurations(
     case "match":
     case "assemble":
     case "unbatch":
+    case "assign":
+    case "measureStart":
+    case "measureEnd":
       return [];
     default:
       return unreachable(o);

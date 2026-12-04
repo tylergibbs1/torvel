@@ -25,4 +25,6 @@ export interface Entity {
   held: Holding[] | null;
   /** Units it lost to preemption and waits to get back; while any, it is frozen in place. */
   reseizing: Reseize[] | null;
+  /** When it last passed each Measure start (node index → tick); null before any. */
+  stamps: Map<number, number> | null;
 }

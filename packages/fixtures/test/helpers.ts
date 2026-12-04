@@ -63,6 +63,8 @@ export function expectDeterministic(
     if (oe.exited !== undefined) expect(m.exited, `${id}.exited`).toBe(oe.exited);
     if (oe.dropped !== undefined) expect(m.dropped, `${id}.dropped`).toBe(oe.dropped);
     if (oe.timedOut !== undefined) expect(m.timedOut, `${id}.timedOut`).toBe(oe.timedOut);
+    if (oe.meanMeasuredSeconds !== undefined)
+      close(m.measured?.mean, oe.meanMeasuredSeconds, `${id}.measured`);
     if (oe.finalOccupancy !== undefined)
       expect(m.occupancy.final, `${id}.final`).toBe(oe.finalOccupancy);
     if (oe.meanOccupancy !== undefined)

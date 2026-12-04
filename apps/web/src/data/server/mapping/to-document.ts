@@ -20,6 +20,7 @@ import {
   objectId,
   type PortId,
   type ProjectSummary,
+  type RouteCondition,
   type Scenario,
   type Setup,
   type WorkSchedule,
@@ -85,6 +86,9 @@ export function filesToDocument(files: ServerFiles): ModelDocument {
       id: t.id,
       name: t.name,
       attributes: Object.keys(t.attributes).sort(),
+      numbers: Object.keys(t.attributes)
+        .filter((a) => t.attributes[a]?.type === "number")
+        .sort(),
     })),
   };
 }
@@ -226,6 +230,7 @@ const TO_BLOCK: KindTable<C.ModelObject, Block, [base: BaseFields, ctx: BlockCon
     ...base,
     kind: "router",
     probabilityTrue: probabilityTrue(o.rule, ctx.outgoing, ctx.targetOf),
+    condition: o.rule.kind === "condition" && o.rule.cases.length === 1 ? whenOf(o.rule) : null,
   }),
   batch: (o, base) => ({ ...base, kind: "batch", size: o.size }),
   split: (o, base) => ({ ...base, kind: "split", copies: o.count }),
@@ -278,7 +283,16 @@ const TO_BLOCK: KindTable<C.ModelObject, Block, [base: BaseFields, ctx: BlockCon
     output: o.outputEntityType,
   }),
   unbatch: (_o, base) => ({ ...base, kind: "unbatch" }),
+  assign: (o, base) => ({ ...base, kind: "assign", assign: o.assign }),
+  measureStart: (_o, base) => ({ ...base, kind: "measureStart" }),
+  measureEnd: (o, base) => ({ ...base, kind: "measureEnd", starts: o.starts.map(objectId) }),
 };
+
+/** A one-case condition rule is the editor's two-way condition. */
+function whenOf(rule: Extract<C.RouterRule, { kind: "condition" }>): RouteCondition | null {
+  const when = rule.cases[0]?.when;
+  return when === undefined ? null : { attribute: when.attribute, op: when.op, value: when.value };
+}
 
 /**
  * The editor's router has a true and a false output. A probability rule's
@@ -320,7 +334,9 @@ function derivedPort(
   const first =
     from.rule.kind === "probability"
       ? from.rule.branches[0]?.to
-      : all.find((x) => x.from === from.id)?.to;
+      : from.rule.kind === "condition"
+        ? from.rule.cases[0]?.to
+        : all.find((x) => x.from === from.id)?.to;
   return c.to === first ? "outT" : "outF";
 }
 

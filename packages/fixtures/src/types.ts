@@ -7,6 +7,8 @@ export interface ObjectExpectation {
   readonly exited?: number;
   readonly dropped?: number;
   readonly timedOut?: number;
+  /** Mean time since a Measure start, at a Measure end. */
+  readonly meanMeasuredSeconds?: number;
   readonly finalOccupancy?: number;
   readonly meanOccupancy?: number;
   readonly meanTimeInObjectSeconds?: number;

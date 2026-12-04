@@ -48,6 +48,7 @@ import { BatchNode } from "./nodes/batch.ts";
 import { type FlowNode, MS_TO_S } from "./nodes/flow-node.ts";
 import { GateNode } from "./nodes/gate.ts";
 import { HoldingLedger } from "./nodes/holdings.ts";
+import { AssignNode, MeasureEndNode, MeasureStartNode } from "./nodes/marks.ts";
 import { MatchNode } from "./nodes/match.ts";
 import { PoolRuntime } from "./nodes/pool.ts";
 import { ProcessorNode } from "./nodes/processor.ts";
@@ -320,6 +321,12 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
         return new AssembleNode(this, n);
       case "unbatch":
         return new UnbatchNode(this, n);
+      case "assign":
+        return new AssignNode(this, n);
+      case "measureStart":
+        return new MeasureStartNode(this, index, n);
+      case "measureEnd":
+        return new MeasureEndNode(this, n);
       default:
         return unreachable(n);
     }
@@ -404,6 +411,7 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
       location: at,
       held: null,
       reseizing: null,
+      stamps: null,
     };
   }
 

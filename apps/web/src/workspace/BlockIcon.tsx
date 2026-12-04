@@ -20,6 +20,9 @@ const BLOCK_ICON: Readonly<Record<BlockKind, IconName>> = {
   match: "block-match",
   assemble: "block-assemble",
   unbatch: "block-unbatch",
+  assign: "block-assign",
+  measureStart: "block-measure-start",
+  measureEnd: "block-measure-end",
 };
 
 export function BlockIcon({

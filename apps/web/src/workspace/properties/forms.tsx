@@ -9,9 +9,11 @@ import type {
   ModelDocument,
   ObjectId,
   QueueTimeout,
+  RouteCondition,
 } from "../../data/types.ts";
 import { t } from "../../locales/t.ts";
 import { defaultBlock } from "../../state/document-ops.ts";
+import { assignments, measureStarts, routeCondition } from "./attribute-controls.tsx";
 import {
   billOfMaterials,
   blockLinks,
@@ -236,6 +238,16 @@ const gate = fieldsFor<"gate">();
 const match = fieldsFor<"match">();
 const assemble = fieldsFor<"assemble">();
 const unbatch = fieldsFor<"unbatch">();
+const assign = fieldsFor<"assign">();
+const measureStart = fieldsFor<"measureStart">();
+const measureEnd = fieldsFor<"measureEnd">();
+
+const ROUTE_MODES = [
+  { value: "chance", label: () => t("props.routeChance") },
+  { value: "condition", label: () => t("props.routeCondition") },
+] as const;
+
+const NEW_CONDITION: RouteCondition = { attribute: null, op: "=", value: 0 };
 
 const GATE_MODES = [
   { value: "takt", label: () => t("props.gateTakt") },
@@ -639,7 +651,25 @@ export const FORMS: FormRegistry = {
       title: () => t("props.routing"),
       fields: [
         router({
+          id: "mode",
+          label: () => t("props.routeBy"),
+          control: choice(ROUTE_MODES, "segmented"),
+          fromModel: (b) => (b.condition === null ? "chance" : "condition"),
+          toCommand: (mode) => ({
+            condition: mode === "chance" ? null : NEW_CONDITION,
+          }),
+        }),
+        router({
+          id: "condition",
+          label: () => t("props.routeIf"),
+          visible: (b) => b.condition !== null,
+          control: routeCondition(),
+          fromModel: (b) => b.condition ?? NEW_CONDITION,
+          toCommand: (condition) => ({ condition }),
+        }),
+        router({
           id: "probabilityTrue",
+          visible: (b) => b.condition === null,
           label: () => t("props.probability"),
           assumption: "probabilityTrue",
           derived: (b, doc) =>
@@ -926,6 +956,82 @@ export const FORMS: FormRegistry = {
       title: () => t("props.exited"),
       fields: [
         unbatch({
+          id: "exited",
+          label: () => t("props.exited"),
+          control: live.exited(),
+          readOnly: () => t("props.countsReason"),
+          fromModel: (b) => b.id,
+        }),
+      ],
+    },
+  ],
+  assign: [
+    {
+      id: "assign",
+      disclosure: "essential",
+      title: () => t("props.assignTitle"),
+      fields: [
+        assign({
+          id: "assign",
+          label: () => t("props.assignSets"),
+          control: assignments(),
+          fromModel: (b) => b.assign,
+          toCommand: (assign) => ({ assign }),
+        }),
+      ],
+    },
+    {
+      id: "counts",
+      disclosure: "essential",
+      title: () => t("props.exited"),
+      fields: [
+        assign({
+          id: "exited",
+          label: () => t("props.exited"),
+          control: live.exited(),
+          readOnly: () => t("props.countsReason"),
+          fromModel: (b) => b.id,
+        }),
+      ],
+    },
+  ],
+  measureStart: [
+    {
+      id: "counts",
+      disclosure: "essential",
+      title: () => t("props.exited"),
+      fields: [
+        measureStart({
+          id: "exited",
+          label: () => t("props.exited"),
+          control: live.exited(),
+          readOnly: () => t("props.countsReason"),
+          fromModel: (b) => b.id,
+        }),
+      ],
+    },
+  ],
+  measureEnd: [
+    {
+      id: "starts",
+      disclosure: "essential",
+      title: () => t("props.measureFrom"),
+      fields: [
+        measureEnd({
+          id: "starts",
+          label: () => t("props.measureStarts"),
+          control: measureStarts(),
+          fromModel: (b) => b.starts,
+          toCommand: (starts) => ({ starts }),
+        }),
+      ],
+    },
+    {
+      id: "counts",
+      disclosure: "essential",
+      title: () => t("props.exited"),
+      fields: [
+        measureEnd({
           id: "exited",
           label: () => t("props.exited"),
           control: live.exited(),

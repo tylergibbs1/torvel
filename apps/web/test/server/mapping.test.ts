@@ -286,7 +286,7 @@ describe("editor document ⇄ project files", () => {
       { ...assemble, parts: [{ entityType: type, quantity: 2 }], output: "lid" },
     ];
     if (unbatch) set.push(unbatch);
-    const lid = { id: "lid", name: "Lid", attributes: [] };
+    const lid = { id: "lid", name: "Lid", attributes: [], numbers: [] };
     const files = toFiles(
       {
         ...doc,
@@ -340,6 +340,83 @@ describe("editor document ⇄ project files", () => {
     expect(back.connections.find((c) => c.from === q.id && c.to === lost.id)?.fromPort).toBe(
       "outTimeout",
     );
+  });
+
+  it("Assign, Measure end and a condition router round-trip, and refuse to save while unset", () => {
+    const sample = loadSample("production-line");
+    const model = sample.project.model;
+    const base: ServerFiles = {
+      ...sample,
+      project: {
+        ...sample.project,
+        model: {
+          ...model,
+          entityTypes: model.entityTypes.map((x) =>
+            EntityType.parse({ ...x, attributes: { size: { type: "number", default: 1 } } }),
+          ),
+        },
+      },
+    };
+    let doc = filesToDocument(base);
+    const ids: string[] = [];
+    for (const kind of ["assign", "measureStart", "measureEnd", "router"] as const) {
+      const added = addBlock(doc, kind, { x: 0, y: 0 });
+      doc = added.doc;
+      ids.push(added.id);
+    }
+    const [assignId = "", startId = "", endId = "", routerId = ""] = ids;
+    const proc = doc.order.find((id) => doc.blocks[id]?.kind === "processor") ?? "";
+    const sink = doc.order.find((id) => doc.blocks[id]?.kind === "sink") ?? "";
+    for (const [from, port, to] of [
+      [assignId, "out", startId],
+      [startId, "out", endId],
+      [endId, "out", routerId],
+      [routerId, "outT", proc],
+      [routerId, "outF", sink],
+    ] as const) {
+      const r = connect(doc, from, port, to);
+      if (!r.ok) throw new Error("not connected");
+      doc = r.doc;
+    }
+    const block = <K extends Block["kind"]>(id: string, kind: K) => {
+      const b = doc.blocks[id];
+      if (b?.kind !== kind) throw new Error(`${id} is not a ${kind}`);
+      return b as Extract<Block, { kind: K }>;
+    };
+    const router = block(routerId, "router");
+    doc = {
+      ...doc,
+      blocks: {
+        ...doc.blocks,
+        [routerId]: { ...router, condition: { attribute: null, op: ">=", value: 2 } },
+      },
+    };
+    const unset = documentToFiles(doc, base);
+    expect(unset.ok === false && unset.problems.map((p) => p.object).sort()).toEqual(
+      [endId, routerId].sort(),
+    );
+
+    const attribute = "size";
+    const set: Block[] = [
+      {
+        ...block(assignId, "assign"),
+        assign: [{ attribute, value: { kind: "fixed", value: 3 } }],
+      },
+      { ...block(endId, "measureEnd"), starts: [startId as ObjectId] },
+      { ...router, condition: { attribute, op: ">=", value: 2 } },
+    ];
+    const files = toFiles(
+      { ...doc, blocks: { ...doc.blocks, ...Object.fromEntries(set.map((b) => [b.id, b])) } },
+      base,
+    );
+    const saved = files.project.model.objects.find((o) => o.id === (routerId as string));
+    expect(saved?.kind === "router" && saved.rule).toMatchObject({
+      kind: "condition",
+      cases: [{ when: { attribute, op: ">=", value: 2 }, to: proc }],
+      default: sink,
+    });
+    const back = filesToDocument(files);
+    for (const b of set) expect(back.blocks[b.id]).toEqual(b);
   });
 
   it("reports what the model cannot hold instead of saving it", () => {

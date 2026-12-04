@@ -61,3 +61,10 @@ Each contract below is pinned by the reference fixtures named after it (`package
 - A queue drawn inside a Service in the editor has no timeout; one with a timeout is drawn on its own with a timeout port.
 - Results stored before `timedOut` existed read 0 for it.
 - Fixtures: `queue-timeout-leaves`, `queue-timeout-diverts`.
+
+### Assign, condition routing and Measure start/end
+
+- **Assign** (`assign`) takes no time and holds nothing. It sets each listed attribute when an entity first reaches it on a visit (before the next object is asked to take it), so a router straight after it decides on the new values. A `choice` value is drawn for every entity from the Assign's own stream, whether or not its type has the attribute; a type without it keeps going unchanged. Validation needs some entity type to define each attribute with the value's type.
+- A router's `condition` rule tests its cases in order and sends the entity to the first whose `when` holds, else to `default`. `=` and `!=` compare any value; `<`, `<=`, `>`, `>=` need a number. An entity whose type lacks the attribute fails every case that names it. Like the other rules, the choice is made once per entity and waits for that target.
+- **Measure start** (`measureStart`) stamps the time an entity passes it. **Measure end** (`measureEnd`) records, for each entity that passes, the time since it last passed any of its `starts`; one that passed none is not counted. Both take no time and hold nothing. The object metric `measuredMean` (result field `measured`) is the mean in seconds over the window. Entities made by a Batch or an Assemble start unstamped; an Unbatch's members keep their own stamps.
+- Fixtures: `assign-then-condition`, `measure-start-to-end`.

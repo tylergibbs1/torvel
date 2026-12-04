@@ -414,6 +414,32 @@ const Assemble = z
  */
 const Unbatch = z.object({ ...base, kind: z.literal("unbatch") }).strict();
 
+/**
+ * Zero-time pass-through that sets attributes. Values are set when an entity
+ * first reaches it on each visit, so the objects after it (a router choosing
+ * by attribute) see them; an entity whose type lacks an attribute keeps going
+ * without it.
+ */
+const Assign = z
+  .object({ ...base, kind: z.literal("assign"), assign: z.array(AttributeAssignment).min(1) })
+  .strict();
+
+/** Zero-time pass-through that stamps the time an entity passes it, for a Measure end. */
+const MeasureStart = z.object({ ...base, kind: z.literal("measureStart") }).strict();
+
+/**
+ * Zero-time pass-through that records, for each entity, the time since it
+ * last passed any of `starts` (Measure start objects). Entities that passed
+ * none are not counted. New entities (batches, assemblies) start unstamped.
+ */
+const MeasureEnd = z
+  .object({
+    ...base,
+    kind: z.literal("measureEnd"),
+    starts: z.array(ObjectId).min(1).max(16),
+  })
+  .strict();
+
 /** Shared units (operators, forklifts, fixtures) that processors acquire. Not a flow node. */
 export const ResourcePool = z
   .object({
@@ -424,7 +450,31 @@ export const ResourcePool = z
   })
   .strict();
 
+/**
+ * An entity's attribute compared with a value. `<`, `<=`, `>` and `>=` need a
+ * number; an entity whose type lacks the attribute never satisfies it.
+ */
+export const AttributeCondition = z
+  .object({
+    attribute: AttributeName,
+    op: z.enum(["=", "!=", "<", "<=", ">", ">="]),
+    value: AttributeValue,
+  })
+  .strict();
+export type AttributeCondition = z.infer<typeof AttributeCondition>;
+
 export const RouterRule = z.discriminatedUnion("kind", [
+  z
+    .object({
+      kind: z.literal("condition"),
+      cases: z
+        .array(z.object({ when: AttributeCondition, to: ObjectId }).strict())
+        .min(1)
+        .max(64),
+      default: ObjectId,
+    })
+    .strict()
+    .describe("The first case whose condition holds picks the target; none holding, `default`."),
   z
     .object({
       kind: z.literal("probability"),
@@ -453,8 +503,8 @@ export const RouterRule = z.discriminatedUnion("kind", [
 export type RouterRule = z.infer<typeof RouterRule>;
 
 /**
- * Zero-time decision point. Probability, round-robin and attribute rules pick a
- * target once per entity and wait for that target. Shortest-queue picks, among
+ * Zero-time decision point. Probability, round-robin, attribute and condition
+ * rules pick a target once per entity and wait for that target. Shortest-queue picks, among
  * targets able to accept now, the least loaded (entities inside the target; for
  * a queue, plus those in the station it feeds; ties: listed order). If none can
  * accept, it decides again when one frees up. External rules are chosen by an
@@ -533,6 +583,9 @@ export const ModelObject = z.discriminatedUnion("kind", [
   Match,
   Assemble,
   Unbatch,
+  Assign,
+  MeasureStart,
+  MeasureEnd,
 ]);
 export type ModelObject = z.infer<typeof ModelObject>;
 export type ObjectKind = ModelObject["kind"];
@@ -556,6 +609,9 @@ export const OBJECT_KINDS = [
   "match",
   "assemble",
   "unbatch",
+  "assign",
+  "measureStart",
+  "measureEnd",
 ] as const satisfies readonly ObjectKind[];
 
 export const Connection = z.object({ id: ConnectionId, from: ObjectId, to: ObjectId }).strict();

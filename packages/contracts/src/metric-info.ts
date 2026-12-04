@@ -47,6 +47,7 @@ export const OBJECT_METRIC_INFO = {
   exited: { label: "Exited", quantity: "count" },
   dropped: { label: "Dropped (full or timed out)", quantity: "count" },
   timedOut: { label: "Timed out", quantity: "count" },
+  measuredMean: { label: "Measured time (mean)", quantity: "duration" },
   occupancyMean: { label: "Occupancy (mean)", quantity: "level" },
   occupancyMax: { label: "Occupancy (max)", quantity: "level" },
   timeInObjectMean: { label: "Time in object (mean)", quantity: "duration" },
@@ -96,6 +97,9 @@ export const OBJECT_METRICS_BY_KIND = {
   match: TIMED,
   assemble: HOLDS,
   unbatch: HOLDS,
+  assign: FLOW,
+  measureStart: FLOW,
+  measureEnd: [...FLOW, "measuredMean"],
 } as const satisfies Record<ObjectKind, readonly ObjectMetric[]>;
 
 export function objectMetricApplies(kind: ObjectKind, metric: ObjectMetric): boolean {

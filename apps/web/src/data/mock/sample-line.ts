@@ -94,6 +94,7 @@ const blocks: Block[] = [
     kind: "router",
     name: "Pass?",
     probabilityTrue: 0.88,
+    condition: null,
     assumptions: { probabilityTrue: { status: "estimated" } },
   },
   { id: id.sink, kind: "sink", name: "Exit", assumptions: {} },
@@ -173,7 +174,7 @@ export function sampleDocument(): ModelDocument {
     layout,
     movement: {},
     schedules: [],
-    entityTypes: [{ id: "part", name: "Part", attributes: [] }],
+    entityTypes: [{ id: "part", name: "Part", attributes: [], numbers: [] }],
   };
 }
 

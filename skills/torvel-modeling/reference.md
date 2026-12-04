@@ -520,3 +520,73 @@ By hand: the agent takes a call every 2 minutes, the oldest waiting. Each one ha
   ]
 }
 ```
+
+## Time a stretch of the line
+
+A `Measure start` stamps each entity as it passes; a `Measure end` that names it in `starts` records the time since, as the object metric `measuredMean` (seconds). Parts arrive every 4 minutes and wait for a 3-minute station between the two, so none ever queues.
+
+By hand: every part takes exactly 3 minutes from start to end, `measuredMean` 180 s.
+
+To choose a branch by attribute, an `Assign` sets values (`"assign": [{"attribute": "size", "value": {"kind": "fixed", "value": 3}}]`) and a router's `condition` rule sends each entity to the first case that holds: `{"kind": "condition", "cases": [{"when": {"attribute": "size", "op": ">=", "value": 2}, "to": "big"}], "default": "small"}`.
+
+```json
+{
+  "example": "measure-flow-time",
+  "calls": [
+    { "tool": "project_new", "arguments": { "name": "Timed stretch" } },
+    {
+      "tool": "model_apply",
+      "arguments": {
+        "expectedRevision": "$revision",
+        "ops": [
+          { "op": "add_entity_type", "entityType": { "id": "part", "name": "Part" } },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "parts",
+              "kind": "Source",
+              "name": "Parts",
+              "entityType": "part",
+              "interarrival": { "kind": "constant", "value": 4, "unit": "min" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": { "id": "mark", "kind": "Measure start", "name": "Mark" }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "station",
+              "kind": "Service",
+              "name": "Station",
+              "processTime": { "kind": "constant", "value": 3, "unit": "min" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": { "id": "tally", "kind": "Measure end", "name": "Tally", "starts": ["mark"] }
+          },
+          { "op": "add_object", "object": { "id": "done", "kind": "Sink", "name": "Done" } },
+          { "op": "connect", "from": "parts", "to": "mark" },
+          { "op": "connect", "from": "mark", "to": "station" },
+          { "op": "connect", "from": "station", "to": "tally" },
+          { "op": "connect", "from": "tally", "to": "done" }
+        ]
+      }
+    },
+    {
+      "tool": "simulation_start",
+      "arguments": {
+        "wait": true,
+        "replications": 2,
+        "seed": 1,
+        "horizon": { "value": 8, "unit": "h" },
+        "warmup": { "value": 1, "unit": "h" }
+      }
+    },
+    { "tool": "results_get", "arguments": { "runId": "$runId" } }
+  ],
+  "check": [{ "path": "objects.id=tally.metrics.measuredMean.mean", "min": 179.9, "max": 180.1 }]
+}
+```

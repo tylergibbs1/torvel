@@ -35,6 +35,9 @@ const ID_PREFIX: Record<BlockKind, string> = {
   match: "match",
   assemble: "asm",
   unbatch: "unbatch",
+  assign: "assign",
+  measureStart: "mark",
+  measureEnd: "measure",
 };
 
 const FOOTPRINT: Record<BlockKind, { w: number; d: number }> = {
@@ -55,6 +58,9 @@ const FOOTPRINT: Record<BlockKind, { w: number; d: number }> = {
   match: { w: 2.5, d: 2.5 },
   assemble: { w: 3, d: 3 },
   unbatch: { w: 2.5, d: 2.5 },
+  assign: { w: 1.5, d: 1.5 },
+  measureStart: { w: 1.5, d: 1.5 },
+  measureEnd: { w: 1.5, d: 1.5 },
 };
 
 export function slug(s: string): string {
@@ -123,7 +129,7 @@ const DEFAULTS: { readonly [K in BlockKind]: (base: NewBlock) => BlockOfKind<K> 
     schedule: null,
   }),
   resourcePool: (base) => ({ ...base, kind: "resourcePool", capacity: 1, schedule: null }),
-  router: (base) => ({ ...base, kind: "router", probabilityTrue: 0.5 }),
+  router: (base) => ({ ...base, kind: "router", probabilityTrue: 0.5, condition: null }),
   batch: (base) => ({ ...base, kind: "batch", size: 4 }),
   split: (base) => ({ ...base, kind: "split", copies: 2 }),
   transportLink: (base) => ({
@@ -157,6 +163,9 @@ const DEFAULTS: { readonly [K in BlockKind]: (base: NewBlock) => BlockOfKind<K> 
   }),
   assemble: (base) => ({ ...base, kind: "assemble", parts: [], output: null }),
   unbatch: (base) => ({ ...base, kind: "unbatch" }),
+  assign: (base) => ({ ...base, kind: "assign", assign: [] }),
+  measureStart: (base) => ({ ...base, kind: "measureStart" }),
+  measureEnd: (base) => ({ ...base, kind: "measureEnd", starts: [] }),
 };
 
 export function defaultBlock<K extends BlockKind>(

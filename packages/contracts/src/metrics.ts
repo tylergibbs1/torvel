@@ -79,6 +79,8 @@ export const ObjectMetrics = z
     dropped: count.default(0),
     /** Entities whose queue timeout ran out during the window, whether they left or were diverted. */
     timedOut: count.default(0),
+    /** Seconds since a Measure start, for entities that passed this Measure end (measure ends only). */
+    measured: SampleStat.nullable().optional(),
   })
   .strict();
 export type ObjectMetrics = z.infer<typeof ObjectMetrics>;

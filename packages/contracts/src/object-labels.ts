@@ -132,6 +132,21 @@ export const OBJECT_KIND_LABELS = {
       source: "SIMAN SEPARATE (split existing batch); batch/unbatch in batch-process scheduling",
     },
   },
+  assign: {
+    label: "Assign",
+    aliases: ["assign", "set attribute", "set"],
+    basis: { kind: "precedent", source: "SIMAN ASSIGN, GPSS (1961) ASSIGN, JaamSim Assign" },
+  },
+  measureStart: {
+    label: "Measure start",
+    aliases: ["measure start", "time start", "timer start", "mark"],
+    basis: { kind: "precedent", source: "GPSS (1961) MARK, SIMAN MARK and TALLY interval" },
+  },
+  measureEnd: {
+    label: "Measure end",
+    aliases: ["measure end", "time end", "timer end", "tally"],
+    basis: { kind: "precedent", source: "GPSS (1961) TABULATE of an M1 interval, SIMAN TALLY" },
+  },
 } as const satisfies Readonly<Record<ObjectKind, ObjectKindLabel>>;
 
 const ALIAS_TO_KIND: ReadonlyMap<string, ObjectKind> = new Map(

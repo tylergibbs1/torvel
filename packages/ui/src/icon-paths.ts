@@ -246,6 +246,12 @@ export const ICONS = {
   "block-unbatch": {
     stroke: `${rect(1.5, 5, 6, 6)}M7.5 6.5l4-3M7.5 9.5l4 3${rect(11.5, 2, 3, 3)}${rect(11.5, 11, 3, 3)}`,
   },
+  // A tag with a value written on it.
+  "block-assign": { stroke: `M1.5 3.5h8l5 4.5-5 4.5h-8z${circle(5, 8, 1.25)}` },
+  // A flag planted where the clock starts.
+  "block-measure-start": { stroke: "M3.5 14.5v-13M3.5 2.5h9l-2 3 2 3h-9" },
+  // A stopwatch read where it stops.
+  "block-measure-end": { stroke: `${circle(8, 9, 5.5)}M8 9V6M6 1.5h4M8 1.5v2` },
   // Movement
   "move-wall": { stroke: "M2.5 13.5v-11h11M2.5 8.5h5" },
   "move-area": { stroke: rect(2.5, 3.5, 11, 9), dash: "M5.5 8h5" },

@@ -31,6 +31,7 @@ import {
 import { batchSplit, routing, transportBounded, transportDistance, transportPath } from "./flow.ts";
 import { bottleneck, deterministicLine, warmupReset } from "./lines.ts";
 import { lineSweep, machineRepairLoop, mmckSweep } from "./markov.ts";
+import { assignThenCondition, measureStartToEnd } from "./marks.ts";
 import { mek1Erlang, mg1Lognormal } from "./mg1.ts";
 import { mm1 } from "./mm1.ts";
 import {
@@ -136,6 +137,8 @@ export const REFERENCE_FIXTURES: readonly ReferenceFixture[] = [
   unbatchPassesSingles,
   queueTimeoutLeaves,
   queueTimeoutDiverts,
+  assignThenCondition,
+  measureStartToEnd,
   ...lineSweep,
   ...mmckSweep,
 ];

@@ -77,6 +77,17 @@ export type EngineRouterRule =
   /** Chosen through a `DecisionSimulation`; round-robin in an ordinary simulation. */
   | { readonly kind: "external"; readonly targets: readonly number[] }
   | {
+      readonly kind: "condition";
+      readonly cases: readonly {
+        /** Attribute index for each entity type (by type index); null if the type lacks it. */
+        readonly attributeIndexByType: readonly (number | null)[];
+        readonly op: "=" | "!=" | "<" | "<=" | ">" | ">=";
+        readonly value: AttributeValue;
+        readonly target: number;
+      }[];
+      readonly defaultTarget: number;
+    }
+  | {
       readonly kind: "byAttribute";
       /** Attribute index for each entity type (by type index); null if the type lacks it. */
       readonly attributeIndexByType: readonly (number | null)[];
@@ -184,6 +195,17 @@ export type EngineNode =
         readonly pools: readonly number[] | null;
       })
   | (NodeBase<"gate"> & Forwarding & { readonly control: EngineGateControl })
+  | (NodeBase<"assign"> &
+      Forwarding & {
+        readonly assign: readonly {
+          /** Attribute index for each entity type (by type index); null if the type lacks it. */
+          readonly attributeIndexByType: readonly (number | null)[];
+          readonly value: EngineAssignment["value"];
+        }[];
+      })
+  | (NodeBase<"measureStart"> & Forwarding)
+  /** `starts`: node indices of its Measure starts. */
+  | (NodeBase<"measureEnd"> & Forwarding & { readonly starts: readonly number[] })
   | (NodeBase<"match"> &
       Forwarding & {
         /** The two entity types paired, by type index. */

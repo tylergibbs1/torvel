@@ -56,6 +56,9 @@ const DEFAULT_HEIGHT: Readonly<Record<BlockKind, number>> = {
   match: 1.5,
   assemble: 1.5,
   unbatch: 1.5,
+  assign: 1,
+  measureStart: 1,
+  measureEnd: 1,
 };
 
 /**
@@ -417,9 +420,25 @@ const TO_OBJECT: KindTable<Block, Json | null, [draft: ObjectDraft]> = {
       before &&
       baseRule &&
       before.probabilityTrue === block.probabilityTrue &&
+      sameJson(before.condition, block.condition) &&
       sameJson(routing(ctx.doc, block.id), routing(ctx.baseDoc, block.id))
     ) {
       out.rule = baseRule;
+      return out;
+    }
+    if (block.condition !== null) {
+      const yes = outgoing.find((c) => c.fromPort === "outT");
+      const no = outgoing.find((c) => c.fromPort === "outF");
+      const { attribute, op, value } = block.condition;
+      if (yes === undefined || no === undefined || attribute === null) {
+        ctx.problem(block.id, `${block.name}: choose its condition and connect both outputs.`);
+        return null;
+      }
+      out.rule = {
+        kind: "condition",
+        cases: [{ when: { attribute, op, value }, to: ctx.modelTarget(yes.to) }],
+        default: ctx.modelTarget(no.to),
+      };
       return out;
     }
     const p = block.probabilityTrue;
@@ -522,6 +541,19 @@ const TO_OBJECT: KindTable<Block, Json | null, [draft: ObjectDraft]> = {
     return out;
   },
   unbatch: (_block, { out }) => out,
+  assign: (block, { out }) => {
+    out.assign = block.assign;
+    return out;
+  },
+  measureStart: (_block, { out }) => out,
+  measureEnd: (block, { out, ctx }) => {
+    if (block.starts.length === 0) {
+      ctx.problem(block.id, `${block.name}: choose the Measure start it measures from.`);
+      return null;
+    }
+    out.starts = block.starts;
+    return out;
+  },
 };
 
 /** Breakdowns as exponential times with the editor's means, keeping each unchanged side as modelled. */
