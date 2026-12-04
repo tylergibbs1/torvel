@@ -48,8 +48,31 @@ export function lineDefinition(
   } satisfies ExperimentDefinitionInput);
 }
 
-/** Starts an experiment that must plan successfully and waits for its result. */
+/** Each failed replication as "arm replication i: message". */
+const failedReplications = (result: ExperimentResult): string[] =>
+  result.arms.flatMap((arm) =>
+    arm.replications.flatMap((r) =>
+      r.status === "failed" ? [`${arm.id} replication ${r.replication}: ${r.error.message}`] : [],
+    ),
+  );
+
+/**
+ * Starts an experiment that must plan successfully and waits for its result. A failed
+ * replication throws here, naming each one with its error, so a test never sees only
+ * "completedWithErrors"; a test of failures uses `runExpectingFailures`.
+ */
 export async function run(
+  definition: ExperimentDefinition,
+  executor: ReplicationExecutor,
+): Promise<ExperimentResult> {
+  const result = await runExpectingFailures(definition, executor);
+  const failed = failedReplications(result);
+  if (failed.length > 0) throw new Error(`replications failed:\n${failed.join("\n")}`);
+  return result;
+}
+
+/** As `run`, for a test that expects replications to fail. */
+export async function runExpectingFailures(
   definition: ExperimentDefinition,
   executor: ReplicationExecutor,
 ): Promise<ExperimentResult> {

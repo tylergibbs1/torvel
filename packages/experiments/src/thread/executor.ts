@@ -13,6 +13,13 @@ export interface ThreadExecutorOptions {
   readonly terminateAfterMs?: number;
 }
 
+/**
+ * Each worker's young generation. A replication makes many short-lived objects; V8's default
+ * young generation promotes them to the old generation in batches that can cross the old cap,
+ * and Node terminates a worker at the first such sign, before a full collection would free them.
+ */
+const YOUNG_GENERATION_MB = 16;
+
 interface Slot {
   readonly worker: Worker;
   /** Shared with the worker: 1 asks the running replication to stop. */
@@ -58,7 +65,7 @@ export function createThreadExecutor(options: ThreadExecutorOptions = {}): Repli
     const worker = new Worker(WORKER.script, {
       eval: WORKER.eval,
       workerData: { cancelFlag: cancelFlag.buffer },
-      resourceLimits: { maxOldGenerationSizeMb },
+      resourceLimits: { maxOldGenerationSizeMb, maxYoungGenerationSizeMb: YOUNG_GENERATION_MB },
     });
     worker.unref();
     const slot: Slot = { worker, cancelFlag, held: null };
