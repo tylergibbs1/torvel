@@ -45,7 +45,7 @@ export class TableSourceNode extends FlowNode {
     this.spec = spec;
     this.rng = ctx.stream(spec.id, "arrivals");
     this.maxRate =
-      spec.arrivals.kind === "rate" ? spec.arrivals.rates.reduce((m, r) => (r > m ? r : m), 0) : 0;
+      spec.arrivals.kind === "rate" ? spec.arrivals.rates.reduce((m, r) => Math.max(m, r), 0) : 0;
   }
 
   canAccept(): boolean {

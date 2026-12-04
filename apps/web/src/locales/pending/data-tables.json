@@ -5,5 +5,9 @@
   "node.traceTable": "Arrivals listed in {table}",
   "node.rateTable": "Arrival rates from {table}",
   "form.tableSource.readOnly": "Read from table {table}. Import or change the table with the CLI or an agent (data.import_table).",
-  "form.tableSource.trace": "Listed times"
+  "form.tableSource.trace": "Listed times",
+  "activity.noun.table": "table",
+  "activity.noun.tables": "tables",
+  "diff.tableColumns": "Columns",
+  "diff.tableRows": "Rows"
 }

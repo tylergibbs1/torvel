@@ -472,6 +472,7 @@ export type DiffSubject =
   | "entityType"
   | "schedule"
   | "assumption"
+  | "table"
   | "scenario"
   | "layout"
   | "dynamics"

@@ -34,6 +34,8 @@ function current(files: ProjectFiles, e: DiffEntry): unknown {
       return find(p.model.schedules);
     case "assumptions":
       return find(p.model.assumptions);
+    case "tables":
+      return find(p.model.tables ?? []);
     case "scenarios":
       return find(p.scenarios);
     case "layout":
@@ -77,6 +79,8 @@ function setEntry(files: ProjectFiles, e: DiffEntry, value: unknown): ProjectFil
       return model({ schedules: put(m.schedules, e.id, value) });
     case "assumptions":
       return model({ assumptions: put(m.assumptions, e.id, value) });
+    case "tables":
+      return model({ tables: put(m.tables ?? [], e.id, value) });
     case "scenarios":
       return { ...files, project: { ...p, scenarios: put(p.scenarios, e.id, value) } };
     case "layout": {

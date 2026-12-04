@@ -21,6 +21,7 @@ export {
   parseDistributionExpr,
   parseDurationExpr,
 } from "./expressions.ts";
+export { FIT_FAMILIES, type Fit, type FitFamily, fitDistributions, type Unfitted } from "./fit.ts";
 export { baseModelHash, hashModel } from "./hash.ts";
 export { type ParseResult, parseLayout, parseProject } from "./parse.ts";
 export { PathNetwork, type Spot, spotOf } from "./path-network.ts";

@@ -666,3 +666,136 @@ By hand: per part the operator walks 60 s there, works 120 s, walks 60 s back: i
   ]
 }
 ```
+
+## Arrivals from a rate table, times from a lookup
+
+Orders come at 30 an hour for the first 4 hours of each 8 h day and 90 an hour for the rest, so 60 an hour on average. A table holds the rates; a Table source (`tableSource`) reads it as a nonhomogeneous Poisson process. Half the orders are small (0.4 min to pack) and half large (0.6 min): an Assign draws the size and the packing time is an expression that looks the size up in a second table. Plan: throughput 60 per hour, utilization 60 × 0.5 min ÷ 60 = 0.5. Small tables go in with `set_table`; a CSV file goes in with `data_import_table` (try `dryRun: true` first). Expressions are written in the language in `docs/expressions.md`: `lookup("table", "key column", key, "value column")`, attributes by name, durations with units.
+
+```json
+{
+  "example": "rate-table-and-lookup",
+  "calls": [
+    { "tool": "project_new", "arguments": { "name": "Packing" } },
+    {
+      "tool": "model_apply",
+      "arguments": {
+        "expectedRevision": "$revision",
+        "ops": [
+          {
+            "op": "add_entity_type",
+            "entityType": {
+              "id": "order",
+              "name": "Order",
+              "attributes": { "size": { "type": "string", "default": "small" } }
+            }
+          },
+          {
+            "op": "set_table",
+            "table": {
+              "id": "rates",
+              "name": "Order rates",
+              "columns": [
+                { "name": "from", "type": "duration", "unit": "h" },
+                { "name": "per_hour", "type": "number" }
+              ],
+              "rows": [[0, 30], [4, 90]]
+            }
+          },
+          {
+            "op": "set_table",
+            "table": {
+              "id": "pack_times",
+              "name": "Packing times",
+              "columns": [
+                { "name": "size", "type": "enum", "values": ["small", "large"] },
+                { "name": "minutes", "type": "duration", "unit": "min" }
+              ],
+              "rows": [["small", 0.4], ["large", 0.6]]
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "orders",
+              "kind": "Table source",
+              "name": "Orders",
+              "entityType": "order",
+              "arrivals": {
+                "kind": "rate",
+                "table": "rates",
+                "from": "from",
+                "rate": "per_hour",
+                "per": "h",
+                "repeat": { "value": 8, "unit": "h" }
+              }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "size",
+              "kind": "Assign",
+              "name": "Size",
+              "assign": [
+                {
+                  "attribute": "size",
+                  "value": {
+                    "kind": "choice",
+                    "options": [
+                      { "value": "small", "weight": 1 },
+                      { "value": "large", "weight": 1 }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "q",
+              "kind": "Queue",
+              "name": "Queue",
+              "capacity": { "kind": "unbounded" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "pack",
+              "kind": "Service",
+              "name": "Pack",
+              "processTime": {
+                "kind": "expression",
+                "expr": "lookup(\"pack_times\", \"size\", size, \"minutes\")",
+                "unit": "min"
+              }
+            }
+          },
+          { "op": "add_object", "object": { "id": "out", "kind": "Sink", "name": "Shipped" } },
+          { "op": "connect", "from": "orders", "to": "size" },
+          { "op": "connect", "from": "size", "to": "q" },
+          { "op": "connect", "from": "q", "to": "pack" },
+          { "op": "connect", "from": "pack", "to": "out" }
+        ]
+      }
+    },
+    {
+      "tool": "simulation_start",
+      "arguments": {
+        "wait": true,
+        "replications": 5,
+        "seed": 1,
+        "horizon": { "value": 40, "unit": "h" }
+      }
+    },
+    { "tool": "results_get", "arguments": { "runId": "$runId" } }
+  ],
+  "check": [
+    { "path": "system.throughputPerHour.mean", "min": 57, "max": 63 },
+    { "path": "objects.id=pack.metrics.utilizationCalendar.mean", "min": 0.47, "max": 0.53 }
+  ]
+}
+```
+
+To pick a distribution for measured times instead, put them in a table and call `data_fit_distribution {table, column}`: it fits exponential, lognormal, Erlang and uniform by maximum likelihood and ranks them by the Kolmogorov-Smirnov statistic (Law, ch. 6). Set the winner with `set_parameter`.
