@@ -13,6 +13,7 @@ import type {
   XY,
 } from "../data/types.ts";
 import { BLOCK_LABEL, objectId } from "../data/types.ts";
+import { parseSpaceRef, removeSpace, type SpaceRef } from "../workspace/layout/space/edit.ts";
 import { type MovementRef, parseRef, remove } from "../workspace/movement/edit.ts";
 
 /** Pure edits on the model document. Each returns a new document (or the same one if nothing changed). */
@@ -233,13 +234,19 @@ export function addBlock(
 export function deleteObjects(doc: ModelDocument, ids: readonly string[]): ModelDocument {
   const gone = new Set(ids);
   const movement = removeDrawn(doc.movement, ids);
+  const space = removeSpace(
+    doc.space,
+    ids.map(parseSpaceRef).filter((r): r is SpaceRef => r !== null),
+  );
   const hit = ids.some((id) => doc.blocks[id]) || doc.connections.some((c) => gone.has(c.id));
-  if (!hit) return movement === doc.movement ? doc : { ...doc, movement };
+  if (!hit)
+    return movement === doc.movement && space === doc.space ? doc : { ...doc, movement, space };
   const keep = <T>(rec: Readonly<Record<string, T>>) =>
     Object.fromEntries(Object.entries(rec).filter(([k]) => !gone.has(k)));
   return {
     ...doc,
     movement,
+    space,
     blocks: keep(doc.blocks),
     order: doc.order.filter((id) => !gone.has(id)),
     connections: doc.connections.filter(

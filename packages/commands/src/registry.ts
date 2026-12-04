@@ -25,6 +25,7 @@ import { jobCancel, jobStatus } from "./commands/job.ts";
 import {
   layoutImportUnderlay,
   layoutScaleUnderlay,
+  layoutStoreUnderlay,
   layoutUnderlayImage,
 } from "./commands/layout.ts";
 import {
@@ -144,6 +145,7 @@ export const COMMANDS: readonly Command[] = [
   dataFitDistribution,
   layoutImportUnderlay,
   layoutScaleUnderlay,
+  layoutStoreUnderlay,
   layoutUnderlayImage,
   sdValidate,
   sdRun,

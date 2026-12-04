@@ -89,6 +89,17 @@ export const COMMAND_IDS = [
   "movement.draw.vehicles",
   "movement.run",
   "movement.density",
+  "space.draw.aisle",
+  "space.draw.oneWay",
+  "space.draw.lift",
+  "space.draw.wall",
+  "space.draw.noGo",
+  "space.draw.speedLimit",
+  "space.draw.service",
+  "space.draw.parking",
+  "space.draw.scale",
+  "space.importPlan",
+  "space.level.add",
 ] as const;
 export type CommandId = (typeof COMMAND_IDS)[number];
 
@@ -101,6 +112,7 @@ export type KeyScope = "workspace" | "timeline";
 export type TimelineCommandId = Extract<CommandId, `timeline.${string}`>;
 
 export type MovementCommandId = Extract<CommandId, `movement.${string}`>;
+export type SpaceCommandId = Extract<CommandId, `space.${string}`>;
 
 export const keyScopeOf = (id: CommandId): KeyScope =>
   id.startsWith("timeline.") ? "timeline" : "workspace";

@@ -35,6 +35,8 @@ import { useBlockLive, useRunStatus } from "../../state/run-store.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { BlockIcon } from "../BlockIcon.tsx";
 import { useEditing } from "../commands.tsx";
+import { parseSpaceRef } from "../layout/space/edit.ts";
+import { markupKind, markupName, SpaceProperties } from "../layout/space/SpaceProperties.tsx";
 import { parseRef } from "../movement/edit.ts";
 import { MovementProperties } from "../movement/MovementProperties.tsx";
 import { ReadOnlyScope } from "../ReadOnlyScope.tsx";
@@ -56,6 +58,7 @@ export function PropertiesPanel() {
   const blocks = selection.map((id) => doc.blocks[id]).filter((b): b is Block => b !== undefined);
   const single = blocks.length === 1 ? blocks[0] : undefined;
   const drawn = selection.length === 1 && selection[0] ? parseRef(selection[0]) : null;
+  const marked = selection.length === 1 && selection[0] ? parseSpaceRef(selection[0]) : null;
 
   return (
     <aside
@@ -74,6 +77,8 @@ export function PropertiesPanel() {
               }
               kind={t(`movement.kind.${drawn.kind}`)}
             />
+          ) : marked ? (
+            <Heading name={markupName(doc.space, marked)} kind={markupKind(doc.space, marked)} />
           ) : blocks.length > 1 ? (
             <Heading name={t("props.multi", { count: blocks.length })} />
           ) : (
@@ -107,6 +112,10 @@ export function PropertiesPanel() {
           ) : drawn ? (
             <div className="flex flex-col" key={selection[0]}>
               <MovementProperties movement={doc.movement} at={drawn} />
+            </div>
+          ) : marked ? (
+            <div className="flex flex-col" key={selection[0]}>
+              <SpaceProperties space={doc.space} at={marked} />
             </div>
           ) : blocks.length > 1 ? (
             <MultiSelection blocks={blocks} />

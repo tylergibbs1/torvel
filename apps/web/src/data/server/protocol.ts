@@ -209,6 +209,10 @@ export const OUTPUTS = {
     .strict(),
   "dynamics.apply": z.object({ revision: Revision, issues: z.array(HybridIssue) }).strict(),
   "hybrid.run": HybridRunView,
+  "layout.store_underlay": z.object({ asset: z.string() }).strict(),
+  "layout.underlay_image": z
+    .object({ asset: z.string(), mediaType: z.string(), base64: z.string() })
+    .strict(),
 } as const;
 
 type Empty = Record<string, never>;
@@ -283,6 +287,8 @@ export interface CommandInputs {
   "dynamics.get": Empty;
   "dynamics.apply": { ops: readonly DynamicsOpInput[]; expectedRevision: number };
   "hybrid.run": { points?: number; track?: boolean };
+  "layout.store_underlay": { level?: string; name: string; base64: string };
+  "layout.underlay_image": { asset: string };
 }
 
 export type AgentScope = "read" | "write" | "run" | "export";

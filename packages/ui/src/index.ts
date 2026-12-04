@@ -128,6 +128,7 @@ export {
   SCENE_THEMES,
   type SceneLight,
   type SceneTheme,
+  type SpaceAreaRole,
   type SurfaceRole,
 } from "./scene-themes.ts";
 export { Tab, TabPanel, Tabs, TabsList } from "./Tabs.tsx";

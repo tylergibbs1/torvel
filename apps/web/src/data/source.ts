@@ -176,6 +176,16 @@ export interface WorkspaceSource {
   readonly projects: Projects | null;
   /** The project's system dynamics and agent parts; null offline, where only the process model exists. */
   readonly dynamics: DynamicsAccess | null;
+  /** Floor plans kept in the project's assets; null offline, with no project folder. */
+  readonly floorPlans: FloorPlans | null;
+}
+
+/** Floor-plan files (images and PDFs) in the saved project's `assets/underlays/`. */
+export interface FloorPlans {
+  /** Keeps a picked file for `level` (null: the ground floor); returns its asset path. */
+  store(level: string | null, name: string, base64: string): Promise<string>;
+  /** A kept plan's bytes and media type. */
+  image(asset: string): Promise<{ readonly mediaType: string; readonly base64: string }>;
 }
 
 /** What replaces the open project: a blank one, a folder on the server's disk, or a sample copy. */
@@ -560,6 +570,7 @@ export function createMockSource(): WorkspaceSource {
     reports: null,
     projects: null,
     dynamics: null,
+    floorPlans: null,
   };
 }
 

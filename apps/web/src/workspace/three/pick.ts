@@ -1,3 +1,4 @@
+import { elevationOf } from "../../data/space.ts";
 import type { ModelDocument } from "../../data/types.ts";
 import { floorToWorld, type Vec3 } from "./framing.ts";
 import { lightPole, lightPosition, machineParts } from "./machine-parts.ts";
@@ -16,7 +17,9 @@ export interface PickBox {
   readonly centre: readonly [number, number];
   /** Half width (local x) and half depth (local z), metres. */
   readonly half: readonly [number, number];
-  /** Height of the highest part, metres. */
+  /** Height of the floor it stands on (its level's elevation), metres. */
+  readonly bottom: number;
+  /** Height of the highest part above the ground floor, metres. */
   readonly top: number;
   /** Turn about +y in radians, the footprint's rotation (world = centre + R(turn) · local). */
   readonly turn: number;
@@ -58,11 +61,13 @@ export function pickBoxes(doc: ModelDocument): PickBox[] {
     const light = lightPosition(block, fp.w, fp.d);
     if (light) top = Math.max(top, light[1] + LIGHT_SIZE / 2);
     const [x, , z] = floorToWorld(doc.layout, fp);
+    const bottom = elevationOf(doc.space.levels, fp.level);
     out.push({
       id,
       centre: [x, z],
       half: [fp.w / 2, fp.d / 2],
-      top,
+      bottom,
+      top: bottom + top,
       turn: (fp.rotation * Math.PI) / 180,
     });
   }
@@ -134,7 +139,7 @@ function hitBox(ray: Ray, b: PickBox): number | null {
   const ldz = -ray.dir[0] * sin + ray.dir[2] * cos;
   const x = slab(lox, ldx, -b.half[0], b.half[0], 0, Infinity);
   if (!x) return null;
-  const y = slab(ray.origin[1], ray.dir[1], 0, b.top, x[0], x[1]);
+  const y = slab(ray.origin[1], ray.dir[1], b.bottom, b.top, x[0], x[1]);
   if (!y) return null;
   const z = slab(loz, ldz, -b.half[1], b.half[1], y[0], y[1]);
   return z ? z[0] : null;

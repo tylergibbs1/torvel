@@ -1,0 +1,125 @@
+import type { SpaceMarkup } from "@torvel/contracts";
+import { GESTURE } from "../../canvas/accent.ts";
+import { segmentsOn } from "./hit.ts";
+import { useSpace } from "./space-store.ts";
+
+type Pt = readonly [number, number];
+type View = { readonly s: number; readonly tx: number; readonly ty: number };
+
+/**
+ * The plan's SVG marks for space markup on the level shown: which way one-way aisles run,
+ * area names, the shape being drawn and the two points measured on a floor plan.
+ */
+export function SpaceMarks({ space, v, labels }: { space: SpaceMarkup; v: View; labels: boolean }) {
+  const draft = useSpace((s) => s.draft);
+  const tool = useSpace((s) => s.tool);
+  const level = useSpace((s) => s.level);
+  const measured = useSpace((s) => s.measured);
+  const x = (p: Pt) => v.tx + p[0] * v.s;
+  const y = (p: Pt) => v.ty + p[1] * v.s;
+  const path = (pts: readonly Pt[]) =>
+    pts.map((p, i) => `${i ? "L" : "M"}${x(p)} ${y(p)}`).join("");
+  const oneWay = segmentsOn(space, level).filter((s) => s.oneWay);
+  return (
+    <g data-space-marks>
+      {oneWay.flatMap((s) =>
+        chevrons(s.points, 8).map((a, i) => (
+          <path
+            // biome-ignore lint/suspicious/noArrayIndexKey: chevrons are positional along the aisle
+            key={`${s.network}/${s.id}:${i}`}
+            className="text-muted-foreground"
+            d={`M${x(a.at) - 4} ${y(a.at) - 4}L${x(a.at)} ${y(a.at)}L${x(a.at) - 4} ${y(a.at) + 4}`}
+            transform={`rotate(${a.deg} ${x(a.at)} ${y(a.at)})`}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.5}
+          />
+        )),
+      )}
+      {labels && v.s >= 8 && (
+        <g className="text-muted-foreground" fontSize={11}>
+          {space.areas
+            .filter((a) => (a.level ?? null) === level)
+            .map((a) => {
+              const c = centre(a.polygon.map((p): Pt => [p.x, p.y]));
+              return (
+                <text
+                  key={a.id}
+                  x={x(c)}
+                  y={y(c)}
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                  fill="currentColor"
+                >
+                  {a.name}
+                </text>
+              );
+            })}
+        </g>
+      )}
+      {tool && draft.kind === "polyline" && (
+        <>
+          <path
+            d={path(draft.cursor ? [...draft.points, draft.cursor] : draft.points)}
+            fill="none"
+            stroke={GESTURE.stroke}
+            strokeWidth={tool === "aisle" || tool === "oneWay" ? Math.max(2, 1.2 * v.s) : 2}
+            strokeOpacity={tool === "aisle" || tool === "oneWay" ? 0.35 : 1}
+            strokeDasharray={tool === "scale" ? "4 3" : undefined}
+            strokeLinejoin="round"
+          />
+          {draft.points.map((p) => (
+            <circle key={`${p[0]},${p[1]}`} cx={x(p)} cy={y(p)} r={3} fill={GESTURE.stroke} />
+          ))}
+        </>
+      )}
+      {tool && draft.kind === "drag" && (
+        <rect
+          x={Math.min(x(draft.from), x(draft.to))}
+          y={Math.min(y(draft.from), y(draft.to))}
+          width={Math.abs(x(draft.to) - x(draft.from))}
+          height={Math.abs(y(draft.to) - y(draft.from))}
+          fill={GESTURE.fill}
+          stroke={GESTURE.stroke}
+          strokeDasharray="4 3"
+        />
+      )}
+      {measured && (
+        <>
+          <path
+            d={path([measured.from, measured.to])}
+            stroke={GESTURE.stroke}
+            strokeWidth={2}
+            strokeDasharray="4 3"
+          />
+          {[measured.from, measured.to].map((p) => (
+            <circle key={`${p[0]},${p[1]}`} cx={x(p)} cy={y(p)} r={4} fill={GESTURE.stroke} />
+          ))}
+        </>
+      )}
+    </g>
+  );
+}
+
+const centre = (poly: readonly Pt[]): Pt => [
+  poly.reduce((a, p) => a + p[0], 0) / poly.length,
+  poly.reduce((a, p) => a + p[1], 0) / poly.length,
+];
+
+/** Direction marks every `every` metres along a polyline (at least one per piece). */
+function chevrons(points: readonly Pt[], every: number): { at: Pt; deg: number }[] {
+  const out: { at: Pt; deg: number }[] = [];
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1] as Pt;
+    const b = points[i] as Pt;
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const n = Math.max(1, Math.floor(Math.sqrt(dx * dx + dy * dy) / every));
+    const deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+    for (let k = 0; k < n; k++) {
+      const f = (k + 0.5) / n;
+      out.push({ at: [a[0] + dx * f, a[1] + dy * f], deg });
+    }
+  }
+  return out;
+}

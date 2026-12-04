@@ -7,6 +7,7 @@ import {
   spanOf,
   TorvelError,
   Underlay,
+  UnderlayAsset,
   UnderlayScale,
 } from "@torvel/contracts";
 import { MAX_ASSET_BYTES, parseAssetPath, readAsset, writeAsset } from "@torvel/persistence";
@@ -32,6 +33,11 @@ const TYPES = {
 type Extension = keyof typeof TYPES;
 const isExtension = (e: string): e is Extension => Object.hasOwn(TYPES, e);
 
+const Base64 = z
+  .string()
+  .max(Math.ceil(MAX_ASSET_BYTES / 3) * 4)
+  .regex(/^[A-Za-z0-9+/]*={0,2}$/, "Not base64");
+
 /** Where a plan comes from: a file the caller can read, or its bytes (the app's file picker). */
 const PlanSource = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("file"), path: z.string().min(1) }).strict(),
@@ -39,15 +45,23 @@ const PlanSource = z.discriminatedUnion("kind", [
     .object({
       kind: z.literal("bytes"),
       name: z.string().min(1).max(200).describe("The file's name, with its extension."),
-      base64: z
-        .string()
-        .max(Math.ceil(MAX_ASSET_BYTES / 3) * 4)
-        .regex(/^[A-Za-z0-9+/]*={0,2}$/, "Not base64"),
+      base64: Base64,
     })
     .strict(),
 ]);
 
 const levelKey = (level: LevelId | undefined) => level ?? GROUND_LEVEL;
+
+/** The saved project's folder, where plans are kept. */
+function savedDir(session: Session): string {
+  const dir = session.requireDoc().dir;
+  if (dir === null)
+    throw new TorvelError(
+      "invalid_input",
+      "Save the project first (project.save): a floor plan is kept in the project's folder.",
+    );
+  return dir;
+}
 
 function levelOf(session: Session, level: LevelId | undefined): void {
   const levels = currentFiles(session).layout.levels;
@@ -140,12 +154,7 @@ export const layoutImportUnderlay = defineEdit({
   ],
   handler: async (input, ctx) => {
     const { session, actor } = ctx;
-    const dir = session.requireDoc().dir;
-    if (dir === null)
-      throw new TorvelError(
-        "invalid_input",
-        "Save the project first (project.save): a floor plan is kept in the project's folder.",
-      );
+    const dir = savedDir(session);
     levelOf(session, input.level);
     const src = input.source;
     const name = src.kind === "file" ? basename(src.path) : src.name;
@@ -198,14 +207,14 @@ export const layoutScaleUnderlay = defineEdit({
 export const layoutUnderlayImage = defineCommand({
   name: "layout.underlay_image",
   title: "Floor plan image",
-  use: "Use to load a level's floor plan file for drawing it.",
+  use: "Use to load a floor plan file for drawing it.",
   description:
-    "The bytes of a level's floor plan (base64) and their media type, for the app to draw under Layout and 3D.",
+    "The bytes of a floor plan in the project's assets (base64) and their media type, for the app to draw under Layout and 3D.",
   scope: "read",
   actors: ["gui"],
   enabled: needsProject,
   ui: { label: "Floor Plan Image", icon: "floor-plan" },
-  input: { level: LevelId.optional() },
+  input: { asset: UnderlayAsset },
   output: z
     .object({
       asset: z.string(),
@@ -213,15 +222,33 @@ export const layoutUnderlayImage = defineCommand({
       base64: z.string(),
     })
     .strict(),
-  examples: [{ title: "The ground floor's plan", input: {} }],
+  examples: [{ title: "The ground floor's plan", input: { asset: "underlays/ground-plan.png" } }],
   handler: async (input, { session }) => {
-    const u = underlayOf(session, input.level);
-    const dir = session.requireDoc().dir;
-    if (dir === null)
-      throw new TorvelError("not_found", `The plan ${u.asset} is in a project not saved yet.`);
-    const ext = extname(u.asset).toLowerCase();
-    if (!isExtension(ext)) throw new TorvelError("invalid_input", `${u.asset} is not a plan`);
-    const bytes = await readAsset(dir, parseAssetPath(u.asset));
-    return { asset: u.asset, mediaType: TYPES[ext], base64: bytes.toString("base64") };
+    const ext = extname(input.asset).toLowerCase();
+    if (!isExtension(ext)) throw new TorvelError("invalid_input", `${input.asset} is not a plan`);
+    const bytes = await readAsset(savedDir(session), parseAssetPath(input.asset));
+    return { asset: input.asset, mediaType: TYPES[ext], base64: bytes.toString("base64") };
+  },
+});
+
+export const layoutStoreUnderlay = defineCommand({
+  name: "layout.store_underlay",
+  title: "Store floor plan",
+  use: "Use to keep a floor plan file the user picked in the project's assets, before drawing it under a level.",
+  description:
+    "Writes the plan into assets/underlays/ of the saved project and returns its asset path, for a set_markup underlay. Changes no markup itself.",
+  scope: "write",
+  effects: { destructive: true, idempotent: true, openWorld: false },
+  actors: ["gui"],
+  enabled: needsProject,
+  ui: { label: "Store Floor Plan", icon: "floor-plan" },
+  input: { level: LevelId.optional(), name: z.string().min(1).max(200), base64: Base64 },
+  output: z.object({ asset: UnderlayAsset }).strict(),
+  examples: [{ title: "A picked PNG", input: { name: "plan.png", base64: "iVBORw0KGgo=" } }],
+  handler: async (input, { session }) => {
+    levelOf(session, input.level);
+    const { path } = assetName(input.level, input.name);
+    await writeAsset(savedDir(session), parseAssetPath(path), Buffer.from(input.base64, "base64"));
+    return { asset: UnderlayAsset.parse(path) };
   },
 });

@@ -148,9 +148,11 @@ describe("space markup in the project", () => {
     expect(u?.x).toBeCloseTo(2 - 2 * 2.5, 12);
     expect(u?.y).toBeCloseTo(3 - 3 * 2.5, 12);
 
-    const image = await ok<{ mediaType: string; base64: string }>(s, "layout.underlay_image", {});
+    const image = await ok<{ mediaType: string; base64: string }>(s, "layout.underlay_image", {
+      asset: imported.underlay.asset,
+    });
     expect(image).toMatchObject({ mediaType: "image/png", base64: png });
-    const agent = await err(s, "layout.underlay_image", {}, AGENT);
+    const agent = await err(s, "layout.underlay_image", { asset: imported.underlay.asset }, AGENT);
     expect(agent.code).toBe("permission_denied");
     await ok(s, "history.undo", { expectedRevision: s.revision });
     expect(s.requireDoc().files.layout.underlays[0]?.metresPerUnit).toBeCloseTo(0.05, 12);

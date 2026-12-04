@@ -412,7 +412,7 @@ function floorOf(
       w: Math.max(acc.w, f.x + Math.max(f.w, f.d) / 2 + 2),
       d: Math.max(acc.d, f.y + Math.max(f.w, f.d) / 2 + 2),
     }),
-    movementExtent(files.layout.movement),
+    movementExtent(files.layout.movement, files.layout),
   );
   const paths: FloorPath[] = editor
     ? editor.routes.map((r) => ({
@@ -501,8 +501,19 @@ function show(value: unknown): string {
 }
 
 /** The floor reaches past everything drawn for people and vehicles, 2 m clear. */
-function movementExtent(movement: C.Movement | undefined): { w: number; d: number } {
+function movementExtent(
+  movement: C.Movement | undefined,
+  space: C.SpaceMarkup,
+): { w: number; d: number } {
   const points = [
+    ...space.networks.flatMap((n) => [
+      ...n.nodes.map((p) => [p.x, p.y] as const),
+      ...n.segments.flatMap((s) =>
+        s.kind === "path" ? s.via.map((p) => [p.x, p.y] as const) : [],
+      ),
+    ]),
+    ...space.walls.flatMap((w) => w.points.map((p) => [p.x, p.y] as const)),
+    ...space.areas.flatMap((a) => a.polygon.map((p) => [p.x, p.y] as const)),
     ...(movement?.pedestrians?.walls.flat() ?? []),
     ...(movement?.pedestrians?.areas.flatMap((a) => a.polygon) ?? []),
     ...(movement?.traffic?.roads.flatMap((r) => r.points) ?? []),

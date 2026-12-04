@@ -437,9 +437,9 @@ describe("split view opening", () => {
 
   it("never opens the plan on the 3D camera's pose", () => {
     const src = join(import.meta.dirname, "../src/workspace/layout");
-    const readers = readdirSync(src).filter((f) =>
-      /lastSyncedView/.test(readFileSync(join(src, f), "utf8")),
-    );
+    const readers = readdirSync(src, { recursive: true, encoding: "utf8" })
+      .filter((f) => /\.tsx?$/.test(f))
+      .filter((f) => /lastSyncedView/.test(readFileSync(join(src, f), "utf8")));
     expect(readers).toEqual([]);
   });
 });

@@ -28,6 +28,8 @@ import { findCommand, useCommands } from "../commands.tsx";
 import { runCommand } from "../dispatch.ts";
 import { AgentPlaybackCard } from "../dynamics/AgentPlaybackCard.tsx";
 import { AgentsLayer } from "../dynamics/AgentsLayer.tsx";
+import { levelFloors } from "../layout/space/levels.ts";
+import { SpaceScene } from "../layout/space/SpaceScene.tsx";
 import { PlaybackCard } from "../movement/MovementOverlays.tsx";
 import { MovementScene } from "../movement/MovementScene.tsx";
 import { usePlaying } from "../movement/movement-store.ts";
@@ -132,6 +134,8 @@ export function ThreeView() {
   // Hover and press pick machines with the pure ray/box index (pick.ts), not a GPU or scene
   // raycast: what hover outlines is exactly what a press selects.
   const pickIndex = useMemo(() => buildPickIndex(pickBoxes(doc)), [doc]);
+  // Each level's machines stand on its floor.
+  const floors = useMemo(() => levelFloors(doc), [doc]);
   const pressAt = useRef<{ x: number; y: number; hit: boolean } | null>(null);
   const onCanvas = (e: { target: EventTarget }) => {
     const state = r3f.current;
@@ -231,16 +235,21 @@ export function ThreeView() {
         <FloorBase layout={doc.layout} theme={theme} />
         <ShaderGrid grid={grid} />
         <Paths doc={doc} theme={theme} />
-        <Machines
-          doc={doc}
-          theme={theme}
-          released={released}
-          selected={selected}
-          hovered={hovered}
-        />
+        {floors.map((f) => (
+          <group key={f.level ?? "ground"} position={[0, f.elevation, 0]}>
+            <Machines
+              doc={f.doc}
+              theme={theme}
+              released={released}
+              selected={selected}
+              hovered={hovered}
+            />
+          </group>
+        ))}
         <PendingOutlines layout={doc.layout} ids={pendingIds} theme={theme} />
         <Entities doc={doc} theme={theme} />
         <WalkingUnits doc={doc} theme={theme} />
+        <SpaceScene space={doc.space} layout={doc.layout} theme={theme} selection={selection} />
         <MovementScene movement={doc.movement} layout={doc.layout} theme={theme} />
         <AgentsLayer layout={doc.layout} theme={theme} />
         <FlowRibbons canvas="scene" doc={doc} theme={theme.appearance} />
