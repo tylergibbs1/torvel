@@ -14,7 +14,7 @@ const slug = (what: string) =>
       `${what} must be a lowercase slug: a letter, then letters, digits or "_" (max 64 chars)`,
     );
 
-export const DashboardItemId = slug("Dashboard item id");
+const DashboardItemId = slug("Dashboard item id");
 
 export const DashboardId = slug("Dashboard id").brand<"DashboardId">();
 export type DashboardId = z.infer<typeof DashboardId>;
@@ -60,7 +60,7 @@ const DashboardAxes = z
   });
 
 /** A tile: its chart and how many of the dashboard's three columns it spans. Order is reading order. */
-export const DashboardItem = z
+const DashboardItem = z
   .object({
     id: DashboardItemId,
     title: z.string().trim().min(1).max(120).optional(),
