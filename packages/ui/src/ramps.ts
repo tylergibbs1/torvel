@@ -121,3 +121,52 @@ export function rampGradient(kind: RampKind, direction = "to right"): string {
   const stops = Array.from({ length: n + 1 }, (_, i) => sampleRamp(kind, i / n));
   return `linear-gradient(${direction}, ${stops.join(", ")})`;
 }
+
+/**
+ * Opacity at which a ramp colour tints a table cell that holds body text. Low enough that `text`
+ * keeps 4.5:1 over the tint on every card surface in both themes (ramps.test.ts measures it).
+ */
+export const CELL_TINT_ALPHA = 0.3;
+
+/** A ramp colour as a translucent cell tint, for `background`. */
+export const cellTint = (hex: string): string =>
+  `color-mix(in srgb, ${hex} ${Math.round(CELL_TINT_ALPHA * 100)}%, transparent)`;
+
+/**
+ * Where a judged paired difference sits on the diverging ramp. Better is always the blue end and
+ * worse the orange end, whichever way the objective points; `strength` (0…1) is the difference's
+ * size relative to the largest in view. Neutral (0.5) is reserved for "not significant", so a
+ * judged difference always moves at least a third of the way out.
+ */
+export function verdictRampPosition(verdict: "better" | "worse", strength: number): number {
+  const s = Math.min(1, Math.max(0, Number.isFinite(strength) ? strength : 0));
+  const reach = 0.35 + 0.65 * s;
+  return verdict === "better" ? 0.5 - reach / 2 : 0.5 + reach / 2;
+}
+
+/** Black and white ink for labels painted on a full-strength ramp colour. */
+export const RAMP_INK = { dark: "#000000", light: "#ffffff" } as const;
+
+const relLuminance = (hex: string) => {
+  const [r, g, b] = linearRgb(hex);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+/** The ink (near-black or near-white) with the higher contrast on `hex`. */
+export function inkOn(hex: string): string {
+  const l = relLuminance(hex);
+  const vsDark = (l + 0.05) / (relLuminance(RAMP_INK.dark) + 0.05);
+  const vsLight = (relLuminance(RAMP_INK.light) + 0.05) / (l + 0.05);
+  return vsDark >= vsLight ? RAMP_INK.dark : RAMP_INK.light;
+}
+
+/**
+ * The hatch that marks an infeasible or empty heatmap tile: 2 px `line-control` stripes every
+ * 6 px over `surface-2`. The texture, not a hue, carries the meaning, so it holds under every
+ * colour-vision type; the stripe keeps 3:1 against its base (ramps.test.ts).
+ */
+export const HATCH = { stripe: "line-control", base: "surface-2" } as const;
+
+/** CSS background for a hatched tile. */
+export const hatchBackground = (): string =>
+  `repeating-linear-gradient(135deg, var(--${HATCH.stripe}) 0 2px, transparent 2px 6px), var(--${HATCH.base})`;

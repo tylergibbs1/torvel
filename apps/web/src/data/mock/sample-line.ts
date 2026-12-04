@@ -1,3 +1,4 @@
+import { layeredDiagram } from "../../workspace/process/auto-layout.ts";
 import type {
   AgentActivity,
   Block,
@@ -9,7 +10,7 @@ import type {
 } from "../types.ts";
 import { objectId } from "../types.ts";
 
-/** The production-line sample (PRD S1): Source → Cutting → Buffer → Assembly → Inspection → SelectOutput → Sink. */
+/** The production-line sample (PRD S1): Source → Cutting → Buffer → Assembly → Inspection → Select Output → Sink. */
 
 const id = {
   source: objectId("src_arrivals"),
@@ -31,7 +32,7 @@ const blocks: Block[] = [
     name: "Arrivals",
     arrivals: { mode: "interarrival", time: { kind: "exponential", mean: 48, unit: "s" } },
     limit: { kind: "unbounded" },
-    assumptions: { arrivals: "measured" },
+    assumptions: { arrivals: { status: "measured" } },
   },
   {
     id: id.cutting,
@@ -42,7 +43,10 @@ const blocks: Block[] = [
     queueCapacity: { kind: "finite", value: 6 },
     resources: [],
     downtime: { mtbf: { value: 90, unit: "min" }, mttr: { value: 4, unit: "min" } },
-    assumptions: { duration: "measured", downtime: "estimated" },
+    assumptions: {
+      duration: { status: "measured", source: "Time study, November 2026" },
+      downtime: { status: "estimated" },
+    },
   },
   {
     id: id.buffer,
@@ -50,7 +54,8 @@ const blocks: Block[] = [
     name: "Buffer",
     capacity: { kind: "finite", value: 8 },
     discipline: "fifo",
-    assumptions: { capacity: "measured" },
+    whenFull: "block",
+    assumptions: { capacity: { status: "measured" } },
   },
   {
     id: id.assembly,
@@ -61,7 +66,7 @@ const blocks: Block[] = [
     queueCapacity: { kind: "finite", value: 0 },
     resources: [{ pool: id.operators, quantity: 1 }],
     downtime: { mtbf: { value: 4, unit: "h" }, mttr: { value: 8, unit: "min" } },
-    assumptions: { duration: "estimated", downtime: "unknown" },
+    assumptions: { duration: { status: "estimated" }, downtime: { status: "unknown" } },
   },
   {
     id: id.inspection,
@@ -72,14 +77,14 @@ const blocks: Block[] = [
     queueCapacity: { kind: "finite", value: 4 },
     resources: [],
     downtime: null,
-    assumptions: { duration: "imported" },
+    assumptions: { duration: { status: "imported" } },
   },
   {
     id: id.router,
     kind: "router",
     name: "Pass?",
     probabilityTrue: 0.88,
-    assumptions: { probabilityTrue: "estimated" },
+    assumptions: { probabilityTrue: { status: "estimated" } },
   },
   { id: id.sink, kind: "sink", name: "Exit", assumptions: {} },
   {
@@ -87,7 +92,7 @@ const blocks: Block[] = [
     kind: "resourcePool",
     name: "Operators",
     capacity: 2,
-    assumptions: { capacity: "measured" },
+    assumptions: { capacity: { status: "measured" } },
   },
 ];
 
@@ -142,16 +147,11 @@ const layout: FloorLayout = {
   ],
 };
 
-const diagram: ModelDocument["diagram"] = {
-  [id.source]: { x: 0, y: 128 },
-  [id.cutting]: { x: 272, y: 128 },
-  [id.buffer]: { x: 544, y: 128 },
-  [id.assembly]: { x: 816, y: 128 },
-  [id.inspection]: { x: 1088, y: 128 },
-  [id.router]: { x: 1360, y: 128 },
-  [id.sink]: { x: 1632, y: 128 },
-  [id.operators]: { x: 816, y: 288 },
-};
+const diagram: ModelDocument["diagram"] = layeredDiagram({
+  order: blocks.map((b) => b.id),
+  blocks: Object.fromEntries(blocks.map((b) => [b.id, b])),
+  connections,
+});
 
 export function sampleDocument(): ModelDocument {
   return {
@@ -166,6 +166,12 @@ export function sampleDocument(): ModelDocument {
 export const sampleProject: ProjectSummary = {
   name: "Production line",
   revision: 14,
+  runSettings: {
+    horizon: { value: 8, unit: "h" },
+    warmup: { value: 1, unit: "h" },
+    replications: 10,
+    seed: { kind: "sequential", base: 20261202 },
+  },
   scenarios: [
     { id: "baseline", name: "Baseline", overrides: [] },
     {
@@ -186,7 +192,7 @@ export const sampleProject: ProjectSummary = {
 
 export const sampleExperiment: ExperimentDefinition = {
   id: "exp_compare",
-  name: "Compare Runs",
+  name: "Compare scenarios",
   kind: "compare",
   baseline: "baseline",
   candidates: ["asm_plus_operator", "bigger_buffer"],
@@ -202,31 +208,54 @@ export const sampleAgentActivity: AgentActivity[] = [
   {
     id: "act_4",
     time: "14:12:08",
+    at: 51128000,
     agent: "claude-code",
     command: "experiment.run",
     scope: "run",
-    summary: "Requested 10 replications of Compare Runs — denied, agent has read-only access",
+    summary: "Requested 10 replications of Compare scenarios — denied, agent has read-only access",
     diff: [],
     status: "denied",
     revision: null,
+    simTime: null,
+    approvalId: null,
   },
   {
     id: "act_3",
     time: "14:11:52",
+    at: 51112000,
     agent: "claude-code",
     command: "scenario.create",
     scope: "write",
     summary: "Created scenario “Assembly +1 operator” from Baseline",
     diff: [
-      { object: "Operators", field: "capacity", before: "2", after: "3" },
-      { object: "Assembly", field: "servers", before: "2", after: "3" },
+      {
+        objectId: id.operators,
+        object: "Operators",
+        subject: "block",
+        change: "changed",
+        field: "capacity",
+        before: "2",
+        after: "3",
+      },
+      {
+        objectId: id.assembly,
+        object: "Assembly",
+        subject: "block",
+        change: "changed",
+        field: "servers",
+        before: "2",
+        after: "3",
+      },
     ],
     status: "applied",
     revision: null,
+    simTime: null,
+    approvalId: null,
   },
   {
     id: "act_2",
     time: "14:11:40",
+    at: 51100000,
     agent: "claude-code",
     command: "model.validate",
     scope: "read",
@@ -234,10 +263,13 @@ export const sampleAgentActivity: AgentActivity[] = [
     diff: [],
     status: "applied",
     revision: null,
+    simTime: null,
+    approvalId: null,
   },
   {
     id: "act_1",
     time: "14:11:31",
+    at: 51091000,
     agent: "claude-code",
     command: "model.inspect",
     scope: "read",
@@ -245,5 +277,7 @@ export const sampleAgentActivity: AgentActivity[] = [
     diff: [],
     status: "applied",
     revision: null,
+    simTime: null,
+    approvalId: null,
   },
 ];

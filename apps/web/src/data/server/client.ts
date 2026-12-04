@@ -1,4 +1,4 @@
-import { SessionEvent } from "@unbuilt/commands/wire";
+import { SessionEvent } from "@torvel/commands/wire";
 import {
   type ErrorCode,
   type ErrorInfo,
@@ -6,7 +6,7 @@ import {
   type ValidationIssue,
   WS_BEARER_PREFIX,
   WS_PROTOCOL,
-} from "@unbuilt/contracts";
+} from "@torvel/contracts";
 import { type CommandInputs, type CommandName, type CommandOutput, OUTPUTS } from "./protocol.ts";
 
 /** Where the local server listens (`http://127.0.0.1:<port>`) and the GUI session token. */
@@ -142,6 +142,7 @@ export class ServerClient {
   async call<C extends CommandName>(
     command: C,
     input: CommandInputs[C],
+    options: { readonly presence?: string } = {},
   ): Promise<CommandOutput<C>> {
     await this.ready();
     const socket = this.socket;
@@ -158,7 +159,7 @@ export class ServerClient {
         reject,
         timer,
       });
-      socket.send(JSON.stringify({ id, command, input }));
+      socket.send(JSON.stringify({ id, command, input, ...options }));
     });
   }
 
@@ -180,6 +181,18 @@ export class ServerClient {
   onState(listener: (state: ConnectionState) => void): Unsubscribe {
     this.stateListeners.add(listener);
     return () => this.stateListeners.delete(listener);
+  }
+
+  /**
+   * Tries again now instead of at the next backoff step, with the backoff reset: the user asked.
+   * Nothing to do while the socket is open, already opening, or closed for good.
+   */
+  reconnect(): void {
+    if (this.stateValue === "open" || this.stateValue === "closed" || this.socket !== null) return;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.backoffMs = this.initialBackoffMs;
+    this.open();
   }
 
   close(): void {

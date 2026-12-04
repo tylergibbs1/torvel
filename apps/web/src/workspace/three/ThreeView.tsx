@@ -1,27 +1,29 @@
 import { Canvas, type RootState, type ThreeEvent, useThree } from "@react-three/fiber";
-import { DockSeparator, FloatingDock, SCENE_THEMES } from "@unbuilt/ui";
+import { SCENE_THEMES } from "@torvel/ui";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { XY } from "../../data/types.ts";
-import { t } from "../../locales/t.ts";
 import { useDoc, useModelStore } from "../../state/model-store.ts";
 import { useRun } from "../../state/run-store.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { useViewLayout } from "../../state/view-layout.ts";
+import { usePendingBlockIds } from "../agent/pending.ts";
 import { cameraCommands } from "../canvas/camera-bus.ts";
-import { DockCommand } from "../canvas/DockCommand.tsx";
+import { EmptyView } from "../canvas/EmptyView.tsx";
 import { beginMove } from "../canvas/move-gesture.ts";
+import { ObjectList } from "../canvas/ObjectList.tsx";
+import { OverlayLayout } from "../canvas/OverlayLayout.tsx";
 import {
   HoverPill,
-  OverlayBand,
   ShortcutHud,
   SnapChip,
+  ToolHint,
   usePolicy,
   useSnapKeys,
-  visibilityClass,
 } from "../canvas/overlays.tsx";
+import { SceneDock } from "../canvas/SceneDock.tsx";
 import { effectiveTier, useSpatial } from "../canvas/spatial-store.ts";
-import { ColourByMenu, ColourLegend } from "../colour-by/ColourBy.tsx";
+import { ColourLegend } from "../colour-by/ColourBy.tsx";
 import { findCommand, useCommands } from "../commands.tsx";
 import { runCommand } from "../dispatch.ts";
 import { animateRevision, useAgentFx } from "./agent-fx.ts";
@@ -32,8 +34,8 @@ import { detectTier, pixelRatio } from "./frame-policy.ts";
 import { worldToFloor } from "./framing.ts";
 import { type MachinePointer, Machines } from "./Machines.tsx";
 import { PostFx } from "./PostFx.tsx";
-import { Entities, FloorBase, Paths, SceneLights } from "./Scene.tsx";
-import { Callouts, ContextPopover } from "./SceneLabels.tsx";
+import { Entities, FloorBase, Paths, PendingOutlines, SceneLights } from "./Scene.tsx";
+import { LabelProjector, SceneLabelLayer, useLabelRig } from "./SceneLabels.tsx";
 import { ShaderGrid, useGridMaterial } from "./ShaderGrid.tsx";
 
 const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -67,8 +69,6 @@ export function ThreeView() {
   const labels = useSpatial((s) => s.labels);
   const projection = useSpatial((s) => s.projection);
   const tier = useSpatial(effectiveTier);
-  const followAgent = useSpatial((s) => s.followAgent);
-  const hudOpen = useSpatial((s) => s.hudOpen);
   const split = useViewLayout((s) => s.split);
   const agentIds = useAgentFx((s) => s.ids);
   const running = useRun((s) => s.slow?.status === "running");
@@ -76,8 +76,10 @@ export function ThreeView() {
   const commands = useCommands();
   const r3f = useRef<RootState | null>(null);
   const grid = useGridMaterial(theme, doc.layout);
+  const rig = useLabelRig();
 
   const hovered = interaction.kind === "hovering" ? interaction.id : null;
+  const pendingIds = usePendingBlockIds();
   const moving = interaction.kind === "moving" ? interaction.ids : null;
   const selected = useMemo(
     () => new Set(selection.filter((id) => doc.layout.footprints[id])),
@@ -205,17 +207,17 @@ export function ThreeView() {
           hovered={hovered}
           pointer={pointer}
         />
+        <PendingOutlines layout={doc.layout} ids={pendingIds} theme={theme} />
         <Entities doc={doc} theme={theme} />
         <FlowRibbons canvas="scene" doc={doc} theme={theme.appearance} />
-        {labels && <Callouts doc={doc} selected={selected} />}
-        {single && (
-          <ContextPopover
-            doc={doc}
-            id={single}
-            duplicate={{ label: duplicate.label, run: () => runCommand(commands, duplicate.id) }}
-            remove={{ label: remove.label, run: () => runCommand(commands, remove.id) }}
-          />
-        )}
+        <LabelProjector
+          doc={doc}
+          rig={rig}
+          selected={selected}
+          hovered={hovered}
+          popoverId={single ?? null}
+          enabled={labels}
+        />
         <CameraRig
           layout={doc.layout}
           footprints={doc.layout.footprints}
@@ -226,36 +228,30 @@ export function ThreeView() {
         <GridFollowsCamera grid={grid} />
         <PostFx theme={theme} tier={tier} edges />
       </Canvas>
-      <OverlayBand>
-        <HoverPill canvas="scene" doc={doc} />
-        <SnapChip canvas="scene" />
-        <ShortcutHud canvas="scene" />
-        <ColourLegend canvas="scene" doc={doc} />
-        <div
-          className={`absolute bottom-3 left-1/2 -translate-x-1/2 transition-opacity duration-150 ${visibilityClass(policy.chromeInteractive ? "shown" : "faded")}`}
-        >
-          <FloatingDock label={t("spatial.dock")}>
-            <DockCommand
-              commands={commands}
-              id="camera.projection"
-              active={projection === "orthographic"}
+      <ObjectList canvas="scene" doc={doc} />
+      <OverlayLayout
+        canvas="scene"
+        overlays={
+          <>
+            <SceneLabelLayer
+              doc={doc}
+              rig={rig}
+              selected={selected}
+              popoverId={single ?? null}
+              duplicate={{ label: duplicate.label, run: () => runCommand(commands, duplicate.id) }}
+              remove={{ label: remove.label, run: () => runCommand(commands, remove.id) }}
             />
-            <DockCommand commands={commands} id="camera.topView" />
-            <DockCommand commands={commands} id="camera.orbitLeft" />
-            <DockCommand commands={commands} id="camera.orbitRight" />
-            <DockCommand commands={commands} id="camera.fitScene" />
-            <DockCommand commands={commands} id="camera.frameSelection" />
-            <DockSeparator />
-            <ColourByMenu canvas="scene" />
-            <DockCommand commands={commands} id="view.labels" active={labels} />
-            <DockCommand commands={commands} id="view.quality" active={tier === "high"} />
-            <DockCommand commands={commands} id="camera.followAgent" active={followAgent} />
-            <DockSeparator />
-            <DockCommand commands={commands} id="view.split" active={split} />
-            <DockCommand commands={commands} id="view.shortcuts" active={hudOpen} />
-          </FloatingDock>
-        </div>
-      </OverlayBand>
+            <HoverPill canvas="scene" doc={doc} />
+            <SnapChip canvas="scene" />
+            <ToolHint canvas="scene" />
+            <ShortcutHud canvas="scene" />
+            {/* In split view the stage draws one legend and one dock for both panes. */}
+            {!split && <ColourLegend canvas="scene" doc={doc} />}
+            {!split && <SceneDock interactive={policy.chrome === "shown"} />}
+            {doc.order.length === 0 && <EmptyView canvas="scene" />}
+          </>
+        }
+      />
     </div>
   );
 }

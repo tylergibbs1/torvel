@@ -1,4 +1,4 @@
-# Colour audit: Unbuilt tokens and their use
+# Colour audit: Torvel tokens and their use
 
 Scope: `packages/ui/src/tokens.ts` (→ `tokens.css`), the shadcn mapping in `packages/ui/src/styles.css`, and colour use in `apps/web/src`. Intent comes from `docs/DESIGN.md`: graphite surfaces, one orange signal accent, desaturated state colours, a light theme close to AnyLogic's, WCAG 2.2 AA.
 

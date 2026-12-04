@@ -6,17 +6,16 @@ import { cx } from "./cx.ts";
  * Text-role tones only. Block states are not badge tones: a state is shown with StatusDot,
  * whose shape carries the meaning that colour alone cannot.
  */
-export type BadgeTone = "neutral" | "accent" | "success" | "warning" | "danger";
+export type BadgeTone = "neutral" | "success" | "warning" | "danger";
 
 const tones: Record<BadgeTone, string> = {
   neutral: "bg-raised text-muted-foreground",
-  accent: "bg-accent-soft text-accent-ink",
   success: "bg-success/12 text-success",
   warning: "bg-warning/14 text-warning",
   danger: "bg-danger-soft text-danger",
 };
 
-/** shadcn Badge with Unbuilt's tones. */
+/** shadcn Badge with Torvel's tones. */
 export function Badge({
   tone = "neutral",
   children,

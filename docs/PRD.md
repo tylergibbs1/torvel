@@ -1,7 +1,7 @@
-# Unbuilt
+# Torvel
 
 **Product requirements document — v0.1**  
-**Working name:** Unbuilt  
+**Working name:** Torvel  
 **Tagline:** Run it before you build it.  
 **Status:** Proposed; requirements and thresholds subject to validation  
 **Scope:** Initial public release of an open-source industrial simulation workbench
@@ -10,19 +10,19 @@
 
 ## 1. Product purpose
 
-Unbuilt helps engineers and operations teams design, test and improve physical operations before making expensive changes in the real world. It combines visual process modeling, animated 2D/3D facility layouts, discrete-event simulation, statistical experiments and a programmable interface in one local-first application.
+Torvel helps engineers and operations teams design, test and improve physical operations before making expensive changes in the real world. It combines visual process modeling, animated 2D/3D facility layouts, discrete-event simulation, statistical experiments and a programmable interface in one local-first application.
 
 **Value proposition:** Build a model of an operation, simulate its behavior, understand what limits performance, and compare improvements using reproducible evidence. Humans and AI agents operate the same modeling and simulation capabilities.
 
 ### Problem
 
-Industrial teams must make decisions about equipment, staffing, material movement, capacity and layouts under uncertainty. Spreadsheets may hide interactions between queues, resource contention, variability and downtime. Physical trials can be costly or disruptive. Existing commercial simulators offer substantial capabilities, but access, workflow complexity and integration may be barriers for smaller teams and developers. Open-source simulators already exist; an open license alone is not enough to differentiate Unbuilt.
+Industrial teams must make decisions about equipment, staffing, material movement, capacity and layouts under uncertainty. Spreadsheets may hide interactions between queues, resource contention, variability and downtime. Physical trials can be costly or disruptive. Existing commercial simulators offer substantial capabilities, but access, workflow complexity and integration may be barriers for smaller teams and developers. Open-source simulators already exist; an open license alone is not enough to differentiate Torvel.
 
 ### Product position
 
 The initial focus is **discrete-event simulation (DES) for factories and warehouses**, not general-purpose multiphysics or every simulation paradigm. Long-term, the product can expand toward supply chains, logistics networks, service systems and operational digital twins.
 
-Comparable products include AnyLogic (multiple simulation paradigms and experiments), FlexSim (3D material handling and process modeling), Siemens Plant Simulation, and JaamSim (open-source visual DES). Unbuilt's proposed differentiators are local ownership, accessible visual editing, a unified 2D/3D model, first-class automation, versionable projects and a transparent, independently verifiable engine. These are hypotheses to validate, not claims that competitors lack these capabilities.
+Comparable products include AnyLogic (multiple simulation paradigms and experiments), FlexSim (3D material handling and process modeling), Siemens Plant Simulation, and JaamSim (open-source visual DES). Torvel's proposed differentiators are local ownership, accessible visual editing, a unified 2D/3D model, first-class automation, versionable projects and a transparent, independently verifiable engine. These are hypotheses to validate, not claims that competitors lack these capabilities.
 
 ### Objectives, in priority order
 
@@ -110,7 +110,7 @@ An analyst shares a project and a run manifest with a colleague. The colleague o
 - Photorealistic rendering, robot kinematics, rigid-body physics, CFD, FEA or PLC/controller emulation.
 - Live control of machinery, safety-critical automation, real-time digital twin synchronization or claims of operational safety certification.
 - Enterprise collaboration, SaaS tenancy, mobile apps, extensive CAD conversion or import of proprietary FlexSim/AnyLogic models.
-- Autonomous real-world purchasing, facility changes or optimization actions. Unbuilt is decision support, not an operational controller.
+- Autonomous real-world purchasing, facility changes or optimization actions. Torvel is decision support, not an operational controller.
 
 ## 5. Product behavior and UX
 
@@ -138,7 +138,7 @@ A user defines a baseline, candidate scenarios, run horizon, warm-up, replicatio
 - **Ordering:** priority queue ordered by simulation time, documented event phase and monotonic sequence. Define resource release, arrival, routing and dispatch order, including simultaneous events; test it rather than relying on JavaScript scheduling. Bound zero-duration event cycles and report livelock.
 - **Randomness:** versioned, seeded PRNG; deterministic substreams by stable model object/purpose and replication. Record seeds and algorithm identifiers. Shared seed schedules for matched scenario comparisons do not imply perfectly aligned random draws when behavior changes; document pairing assumptions.
 - **Resources:** capacity is finite unless explicitly unbounded. Default FIFO queues, with supported priority routing clearly defined. Resource acquisition is atomic for multi-resource requests; resources release according to explicit rules. A completed item blocked by a full downstream buffer retains its occupied processing slot until transfer. Deadlocks and starvation must be diagnosable; legitimate idle periods are not automatically failures.
-- **Variability:** initial distributions include constant, uniform, triangular, exponential and empirical sampling, with parameter validation and documented units. Initial failure/repair behavior specifies whether failures preempt work and how remaining time is handled. No undocumented clipping of negative durations.
+- **Variability:** initial distributions include constant, uniform, triangular, exponential, lognormal, Erlang and empirical sampling, with parameter validation and documented units. Initial failure/repair behavior specifies whether failures preempt work and how remaining time is handled. No undocumented clipping of negative durations.
 - **Accounting:** each entity has a stable identity and state; arrivals, completions, in-system population and explicit scrap/split/batch transformations reconcile. Track time-weighted WIP, queue lengths, utilization and resource-state durations over the observation window. Distinguish completed-entity cycle-time cohorts and unfinished entities at the horizon. Define the utilization denominator (scheduled available capacity vs. calendar time); report both where appropriate.
 - **Statistics:** distinguish terminating and steady-state studies. Let users configure warm-up and measurement windows. Independent replications support confidence intervals for means, with insufficient-sample warnings and limitations disclosed; steady-state assumptions are not automatically guaranteed. Use validation fixtures, event traces, analytic queueing results and independently implemented reference models. A plausible-looking animation is not evidence of simulation accuracy.
 - **Run provenance:** store normalized model revision/hash, schema and engine versions, seed policy and values, time settings, parameters, execution status and metric definitions. Promise repeatability for supported versions/platforms only after conformance tests; document tolerance for floating-point outputs.
@@ -164,7 +164,7 @@ The user-selected direction is the **T3 Code desktop stack**, not Rust. The simu
 | Tooling                        | pnpm workspace, Vite/Vite+ tooling, Vitest, Playwright, CI across desktop OSs                                                                                |
 | Automation                     | CLI and official MCP TypeScript SDK; shared command registry, stdio transport for local agents                                                               |
 
-Electron, React, TypeScript, Node, WebSockets, Effect, pnpm, Vite+, Tailwind, TanStack Router and Zustand reflect the inspected T3 Code repository. Three.js, React Three Fiber, React Flow, analytics, file format and worker design are Unbuilt-specific recommendations, not claims about T3 Code dependencies. Exact dependency versions and compatibility are implementation decisions to validate. Do not copy unrelated auth, coding-agent, mobile or remote-connect features from T3 Code.
+Electron, React, TypeScript, Node, WebSockets, Effect, pnpm, Vite+, Tailwind, TanStack Router and Zustand reflect the inspected T3 Code repository. Three.js, React Three Fiber, React Flow, analytics, file format and worker design are Torvel-specific recommendations, not claims about T3 Code dependencies. Exact dependency versions and compatibility are implementation decisions to validate. Do not copy unrelated auth, coding-agent, mobile or remote-connect features from T3 Code.
 
 ### System boundaries
 
@@ -213,7 +213,7 @@ Engine and model packages must not depend on UI or desktop packages. Start with 
 
 Proposed portable project directory: `project.json` (schema, parameters, topology and scenario overrides), `layout.json` (scene coordinates and visual metadata), `assets/` (relative asset references), and optional `runs/` (manifests, summaries, bounded traces). An archive export may bundle these files. Use stable IDs, explicit units, sorted/canonical semantic serialization, atomic saves and migrations. Never silently overwrite a newer unsupported schema. Project content can be version controlled; runtime artifacts may be excluded by default.
 
-Example public command families (names illustrative): `project.open`, `model.inspect`, `model.validate`, `model.apply`, `scenario.create`, `simulation.start`, `simulation.status`, `simulation.cancel`, `experiment.run`, `results.compare`, `results.export`. The command catalog publishes schemas, examples, effects and permissions. Batch edits validate against the current revision and commit atomically as one undo step. Jobs return IDs immediately and report progress separately; cancellation and error codes are shared across GUI, CLI and MCP.
+Example public command families (names illustrative): `project.open`, `model.inspect`, `model.validate`, `model.apply`, `scenario.create`, `simulation.start`, `job.status`, `job.cancel`, `experiment.run`, `results.compare`, `results.export`. The command catalog publishes schemas, examples, effects and permissions. Batch edits validate against the current revision and commit atomically as one undo step. Jobs return IDs immediately and report progress separately; cancellation and error codes are shared across GUI, CLI and MCP.
 
 ## 8. Privacy, security and openness
 
@@ -263,7 +263,7 @@ Discovery must include process engineers, warehouse analysts and simulation spec
 | JavaScript workload or scene performance is inadequate | Benchmark before optimizing; worker isolation, bounded traces, instancing and throttled updates first. Native/WASM acceleration remains a possible measured optimization, not a launch requirement. |
 | Domain scope becomes too large                         | Protect the DES production-line and warehouse core; defer detailed physics, live machine integrations and general simulation paradigms.                                                             |
 | Agents create invalid or misleading scenarios          | Schema validation, scoped commands, scenario diffs, immutable run manifests, reproducible metrics and reviewable assumptions.                                                                       |
-| Name, license or asset conflicts                       | Unbuilt is provisional; complete trademark, domain, registry and open-source license/asset checks before branding or distribution.                                                                  |
+| Name, license or asset conflicts                       | Torvel is provisional; complete trademark, domain, registry and open-source license/asset checks before branding or distribution.                                                                   |
 
 Open decisions: initial customer segment and pilot access; minimum OS/GPU support; precise timing resolution and event phase table; statistical acceptance bands; project archive specification; library selection and benchmark hardware; optional commercial model. Proposed stack and scope are not yet approved engineering designs. No customer interviews, proof-of-concept implementation or benchmark execution has been performed for this PRD.
 

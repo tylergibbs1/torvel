@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { sampleDocument } from "../src/data/mock/sample-line.ts";
 import type { ModelDocument } from "../src/data/types.ts";
@@ -18,6 +20,7 @@ import {
   isActive,
   nextInteraction,
 } from "../src/workspace/canvas/interaction-state.ts";
+import { movedPositions } from "../src/workspace/canvas/move-gesture.ts";
 import { overlayPolicy } from "../src/workspace/canvas/overlay-policy.ts";
 import {
   clampToFloor,
@@ -40,11 +43,10 @@ import {
   fitOrthoZoom,
   fitPlan,
   fitSphere,
+  fitView,
   floorToWorld,
   footprintBounds,
-  MENU_SCALE,
   MIN_FIT_RADIUS,
-  menuScale,
   orbitQuarter,
   perspectiveViewWidth,
   planCenter,
@@ -133,7 +135,7 @@ describe("overlay policy", () => {
       labels: "hidden",
       popover: "faded",
       cursor: "grabbing",
-      chromeInteractive: false,
+      chrome: "faded",
     });
     expect(overlayPolicy({ kind: "moving", ids: ["a"] })).toMatchObject({
       labels: "hidden",
@@ -250,12 +252,6 @@ describe("fit framing", () => {
     expect(back.s).toBeCloseTo(v.s);
     expect(back.tx).toBeCloseTo(v.tx);
   });
-
-  it("menu scale is 1 up close and bottoms out far away", () => {
-    expect(menuScale({ distance: 5 })).toBe(1);
-    expect(menuScale({ distance: 500 })).toBe(MENU_SCALE.min);
-    expect(menuScale({ zoom: 1 })).toBe(MENU_SCALE.min);
-  });
 });
 
 describe("frame driver policy", () => {
@@ -354,8 +350,7 @@ describe("move commit", () => {
 });
 
 describe("move snapping", () => {
-  it("snaps the grabbed footprint and carries the selection by the same delta", async () => {
-    const { movedPositions } = await import("../src/workspace/canvas/move-gesture.ts");
+  it("snaps the grabbed footprint and carries the selection by the same delta", () => {
     const doc = sampleDocument();
     const [a, b] = doc.order;
     if (!a || !b) throw new Error("sample has blocks");
@@ -372,9 +367,7 @@ describe("move snapping", () => {
 });
 
 describe("render loop discipline", () => {
-  it("switches frameloops only through setFrameloop (set({ frameloop }) leaves the clock stopped)", async () => {
-    const { readdirSync, readFileSync, statSync } = await import("node:fs");
-    const { join } = await import("node:path");
+  it("switches frameloops only through setFrameloop (set({ frameloop }) leaves the clock stopped)", () => {
     const walk = (dir: string): string[] =>
       readdirSync(dir).flatMap((f) => {
         const p = join(dir, f);
@@ -388,8 +381,7 @@ describe("render loop discipline", () => {
 });
 
 describe("tight view fit", () => {
-  it("frames a long line by its projected extent, not its bounding sphere", async () => {
-    const { fitView, fitDistance } = await import("../src/workspace/three/framing.ts");
+  it("frames a long line by its projected extent, not its bounding sphere", () => {
     // A 40 m line along x seen from the front (azimuth 0, polar 60°), 2:1 canvas.
     const pts = [
       [-20, 0, 0],
@@ -409,8 +401,7 @@ describe("tight view fit", () => {
     expect(fit.halfHeight).toBeCloseTo(0);
   });
 
-  it("stands further back for points nearer the camera than the target", async () => {
-    const { fitView } = await import("../src/workspace/three/framing.ts");
+  it("stands further back for points nearer the camera than the target", () => {
     const view = { azimuth: 0, polar: Math.PI / 2, fovDeg: 36, aspect: 1, margin: 1 };
     const near = fitView([[5, 0, 4]], [0, 0, 0], view);
     const far = fitView([[5, 0, -4]], [0, 0, 0], view);

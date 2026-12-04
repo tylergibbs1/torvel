@@ -1,4 +1,4 @@
-import type { ErrorCode } from "@unbuilt/contracts";
+import type { ErrorCode } from "@torvel/contracts";
 
 /**
  * Process exit codes. Every error code maps to one (the Record type makes a
@@ -33,6 +33,7 @@ export const EXIT_CODE_FOR: Readonly<Record<ErrorCode, number>> = {
   permission_denied: EXIT.refused,
   approval_rejected: EXIT.refused,
   approval_timeout: EXIT.refused,
+  presence_required: EXIT.refused,
   unauthorized: EXIT.refused,
   unsafe_path: EXIT.refused,
   command_disabled: EXIT.refused,
@@ -44,4 +45,6 @@ export const EXIT_CODE_FOR: Readonly<Record<ErrorCode, number>> = {
   not_available: EXIT.internal,
   io_error: EXIT.internal,
   internal: EXIT.internal,
+  check_failed: EXIT.validation,
+  still_running: EXIT.run,
 };

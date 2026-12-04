@@ -1,4 +1,4 @@
-import { executeRun, planRun } from "@unbuilt/model";
+import { executeRun, planRun } from "@torvel/model";
 import { describe, expect, it } from "vitest";
 import { loadSample } from "../src/index.ts";
 

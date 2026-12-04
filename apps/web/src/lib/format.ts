@@ -1,23 +1,40 @@
 export { formatClock, formatDuration } from "../data/mock/mock-sim.ts";
 
-const nf = new Map<number, Intl.NumberFormat>();
-export function fmt(n: number | null | undefined, decimals = 1): string {
-  if (n === null || n === undefined || !Number.isFinite(n)) return "—";
-  let f = nf.get(decimals);
+type Sign = "negative" | "exceptZero";
+const nf = new Map<string, Intl.NumberFormat>();
+
+/**
+ * Intl decides the sign from the rounded value, so a number that rounds to zero is never signed
+ * ("−0.0" cannot be printed). Intl writes a hyphen-minus; this UI uses the true minus (U+2212).
+ */
+function format(n: number, decimals: number, sign: Sign): string {
+  const key = `${decimals}${sign}`;
+  let f = nf.get(key);
   if (!f) {
     f = new Intl.NumberFormat("en-US", {
       minimumFractionDigits: decimals,
       maximumFractionDigits: decimals,
+      signDisplay: sign,
     });
-    nf.set(decimals, f);
+    nf.set(key, f);
   }
-  // Intl writes a hyphen-minus; numbers in this UI use the true minus sign (U+2212).
   return f.format(n).replace("-", "\u2212");
 }
 
+export function fmt(n: number | null | undefined, decimals = 1): string {
+  if (n === null || n === undefined || !Number.isFinite(n)) return "—";
+  return format(n, decimals, "negative");
+}
+
+/** A value as typed: up to `decimals` places, no padding zeros ("168", "2.5"). */
+export function trimmed(n: number, decimals = 2): string {
+  return String(Number(n.toFixed(decimals))).replace("-", "\u2212");
+}
+
+/** A difference: "+" or "−" unless it rounds to zero. */
 export function fmtSigned(n: number, decimals = 1): string {
-  const s = fmt(Math.abs(n), decimals);
-  return n > 0 ? `+${s}` : n < 0 ? `−${s}` : s;
+  if (!Number.isFinite(n)) return "—";
+  return format(n, decimals, "exceptZero");
 }
 
 export function pct(n: number, decimals = 0): string {

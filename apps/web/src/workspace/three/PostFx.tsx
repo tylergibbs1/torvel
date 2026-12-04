@@ -6,7 +6,7 @@ import {
   Outline,
   ToneMapping,
 } from "@react-three/postprocessing";
-import { inkColorFor, inkOpacityFor, type SceneTheme } from "@unbuilt/ui";
+import { inkColorFor, inkOpacityFor, type SceneTheme } from "@torvel/ui";
 import { BlendFunction, KernelSize, ToneMappingMode } from "postprocessing";
 import { useContext, useEffect, useMemo } from "react";
 import type { Object3D } from "three";

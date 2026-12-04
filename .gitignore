@@ -6,3 +6,6 @@ coverage/
 runs/
 release/
 dist-types/
+tools/validation/ciw/out/
+# Agent worktrees (isolated copies of this repo)
+.claude/worktrees/

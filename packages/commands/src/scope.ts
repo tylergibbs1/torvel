@@ -44,3 +44,11 @@ export function parseScopeList(text: string): Scope[] {
     .filter((s) => s !== "")
     .map((s) => Scope.parse(s));
 }
+
+/** Whether `next` grants a scope `current` does not, or drops an approval `current` requires. */
+export function widens(current: PermissionPolicy, next: PermissionPolicy): boolean {
+  return (
+    [...next.granted].some((s) => !current.granted.has(s)) ||
+    [...current.requireApproval].some((s) => next.granted.has(s) && !next.requireApproval.has(s))
+  );
+}

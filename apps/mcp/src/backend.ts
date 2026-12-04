@@ -5,8 +5,8 @@ import {
   SCOPES,
   type Scope,
   type Session,
-} from "@unbuilt/commands";
-import { ResponseEnvelope } from "@unbuilt/contracts";
+} from "@torvel/commands";
+import { ResponseEnvelope } from "@torvel/contracts";
 import { z } from "zod";
 
 /** Runs commands for one connected agent, under that agent's identity. */
@@ -14,7 +14,7 @@ export interface CommandCaller {
   call(command: string, input: unknown): Promise<CommandResult>;
 }
 
-/** Where MCP tool calls go: an in-process session, or a running Unbuilt server. */
+/** Where MCP tool calls go: an in-process session, or a running Torvel server. */
 export interface CommandBackend {
   /**
    * The caller for the connected MCP client. A local session acts as
@@ -22,6 +22,8 @@ export interface CommandBackend {
    * identity from the agent token.
    */
   forClient(clientName: string | undefined): CommandCaller;
+  /** One line for the server instructions: where calls go and whether a person is watching. */
+  describe(): string;
   close(): Promise<void>;
 }
 
@@ -31,6 +33,8 @@ export function localBackend(session: Session): CommandBackend {
       const actor = mcpActor(clientName);
       return { call: (command, input) => session.dispatch(command, input, actor) };
     },
+    describe: () =>
+      "Backend: a local session of this server's own (nobody is watching; the Torvel app does not show these edits).",
     close: () => session.dispose(),
   };
 }
@@ -48,7 +52,7 @@ export function remoteBackend(url: string, token: string): CommandBackend {
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         body: JSON.stringify({ id: ++next, command, input }),
       }).catch((err: unknown) => {
-        throw new Error(`Cannot reach the Unbuilt server at ${url}: ${String(err)}`);
+        throw new Error(`Cannot reach the Torvel server at ${url}: ${String(err)}`);
       });
       const parsed = ResponseEnvelope.safeParse(await res.json().catch(() => null));
       if (!parsed.success) {
@@ -61,7 +65,12 @@ export function remoteBackend(url: string, token: string): CommandBackend {
       return r.ok ? { ok: true, output: r.output } : { ok: false, error: r.error };
     },
   };
-  return { forClient: () => caller, close: async () => {} };
+  return {
+    forClient: () => caller,
+    describe: () =>
+      `Backend: connected to the Torvel app's server at ${url} (the user sees your edits live and may be editing too).`,
+    close: async () => {},
+  };
 }
 
 const Identity = z.object({
@@ -97,7 +106,7 @@ export async function fetchIdentity(caller: CommandCaller): Promise<AgentIdentit
 }
 
 export async function fetchCatalog(caller: CommandCaller): Promise<CatalogEntry[]> {
-  const r = await caller.call("catalog.list", {});
+  const r = await caller.call("catalog.list", { responseFormat: "detailed" });
   if (!r.ok) throw new Error(`Could not load the command catalog: ${r.error.message}`);
   return (r.output as { commands: CatalogEntry[] }).commands;
 }

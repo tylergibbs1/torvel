@@ -77,7 +77,13 @@ export function defaultBlock(kind: BlockKind, id: ObjectId, name: string): Block
     case "sink":
       return { ...base, kind };
     case "queue":
-      return { ...base, kind, capacity: { kind: "finite", value: 10 }, discipline: "fifo" };
+      return {
+        ...base,
+        kind,
+        capacity: { kind: "finite", value: 10 },
+        discipline: "fifo",
+        whenFull: "block",
+      };
     case "delay":
       return {
         ...base,
@@ -104,7 +110,7 @@ export function defaultBlock(kind: BlockKind, id: ObjectId, name: string): Block
     case "split":
       return { ...base, kind, copies: 2 };
     case "transportLink":
-      return { ...base, kind, speed: 1, capacity: { kind: "unbounded" } };
+      return { ...base, kind, speed: 1, capacity: { kind: "unbounded" }, path: null };
     case "storage":
       return { ...base, kind, capacity: { kind: "finite", value: 24 } };
   }
@@ -171,16 +177,29 @@ export function duplicateObjects(
   doc: ModelDocument,
   ids: readonly string[],
 ): { doc: ModelDocument; ids: ObjectId[] } {
+  return copyBlocks(doc, doc, ids);
+}
+
+/**
+ * Adds copies of `source`'s blocks `ids` to `doc`, offset from where they were, with fresh names
+ * and ids and the connections among them. Duplicate copies within one document; paste copies from
+ * the snapshot taken at copy time, so later edits or deletes do not change what pastes.
+ */
+export function copyBlocks(
+  doc: ModelDocument,
+  source: ModelDocument,
+  ids: readonly string[],
+): { doc: ModelDocument; ids: ObjectId[] } {
   let next = doc;
   const map = new Map<string, ObjectId>();
   for (const id of ids) {
-    const block = doc.blocks[id];
+    const block = source.blocks[id];
     if (!block) continue;
     const name = uniqueName(next, block.name);
     const newId = uniqueId(next, block.kind, name);
     map.set(id, newId);
-    const pos = doc.diagram[id] ?? { x: 0, y: 0 };
-    const fp = doc.layout.footprints[id];
+    const pos = source.diagram[id] ?? { x: 0, y: 0 };
+    const fp = source.layout.footprints[id];
     next = {
       ...next,
       blocks: { ...next.blocks, [newId]: { ...block, id: newId, name } },
@@ -201,7 +220,7 @@ export function duplicateObjects(
         : next.layout,
     };
   }
-  const copied: Connection[] = doc.connections
+  const copied: Connection[] = source.connections
     .filter((c) => map.has(c.from) && map.has(c.to))
     .map((c) => {
       const { path: _path, ...rest } = c;
@@ -289,6 +308,29 @@ export function moveFootprint(doc: ModelDocument, id: string, at: XY): ModelDocu
     ...doc,
     layout: { ...doc.layout, footprints: { ...doc.layout.footprints, [id]: { ...fp, x, y } } },
   };
+}
+
+/** Smallest footprint side, in metres. */
+export const MIN_FOOTPRINT_SIDE = 0.5;
+
+/**
+ * Sets a footprint's position, size and rotation (handle drags in Layout). Sizes are kept at or
+ * above the minimum and rounded like positions; rotation is normalised to [0, 360).
+ */
+export function setFootprint(doc: ModelDocument, id: string, next: Footprint): ModelDocument {
+  const fp = doc.layout.footprints[id];
+  if (!fp) return doc;
+  const w = round1(Math.max(MIN_FOOTPRINT_SIDE, next.w));
+  const d = round1(Math.max(MIN_FOOTPRINT_SIDE, next.d));
+  const rotation = Math.round((((next.rotation % 360) + 360) % 360) * 10) / 10;
+  const sized = { ...fp, w, d, rotation };
+  if (w === fp.w && d === fp.d && rotation === fp.rotation && next.x === fp.x && next.y === fp.y)
+    return doc;
+  const resized = {
+    ...doc,
+    layout: { ...doc.layout, footprints: { ...doc.layout.footprints, [id]: sized } },
+  };
+  return moveFootprint(resized, id, { x: next.x, y: next.y });
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;

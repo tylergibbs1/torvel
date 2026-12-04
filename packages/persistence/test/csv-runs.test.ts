@@ -1,8 +1,8 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadSample } from "@unbuilt/fixtures";
-import { planRun } from "@unbuilt/model";
+import { loadSample } from "@torvel/fixtures";
+import { planRun } from "@torvel/model";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
@@ -58,7 +58,7 @@ describe("result storage", () => {
   const summarySchemas = { manifest: z.unknown(), summary: z.object({ i: z.number() }) };
 
   it("stores runs and experiments together and prunes the oldest beyond the bound", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "unbuilt-runs-"));
+    const dir = await mkdtemp(join(tmpdir(), "torvel-runs-"));
     const planned = planRun(loadSample("warehouse").project);
     if (!planned.ok) throw new Error("plan failed");
     const ids: ResultId[] = [];
@@ -91,7 +91,7 @@ describe("result storage", () => {
   });
 
   it("keeps stored results out of the canonical project hash", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "unbuilt-runs-"));
+    const dir = await mkdtemp(join(tmpdir(), "torvel-runs-"));
     await writeProjectDir(dir, loadSample("warehouse"));
     const before = await hashProjectDir(dir);
     await saveResult(dir, { id: newRunId(), manifest: {}, summary: { i: 1 } });

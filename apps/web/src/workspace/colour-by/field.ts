@@ -1,4 +1,6 @@
-import { type RampKind, sampleRamp } from "@unbuilt/ui";
+import type { ComparisonFamily } from "@torvel/contracts";
+import { judgeDifferences, pairedDifference } from "@torvel/experiments/holm";
+import { type RampKind, sampleRamp } from "@torvel/ui";
 import type {
   BlockKind,
   BlockLive,
@@ -52,13 +54,16 @@ export type Legend =
       readonly unit: Unit;
       readonly min: number;
       readonly max: number;
-      /** Values within ±neutral of zero are drawn neutral (diverging only). */
-      readonly neutral?: number;
+      /**
+       * Values are drawn neutral unless Holm rejects them within this family of comparisons.
+       * Null when no comparison had an interval; absent for fields that judge nothing.
+       */
+      readonly significance?: ComparisonFamily | null;
     }
   | {
       readonly kind: "categorical";
       readonly mode: ColourMode;
-      readonly items: readonly { readonly key: string; readonly colour: string }[];
+      readonly items: readonly { readonly key: BlockState; readonly colour: string }[];
     };
 
 export interface ColourField {
@@ -66,10 +71,15 @@ export interface ColourField {
   readonly unit: Unit;
   readonly objects: ReadonlyMap<string, ObjectEncoding>;
   readonly paths: ReadonlyMap<string, PathEncoding>;
+  /** Flowchart connectors by connection id (flow only). */
+  readonly connections: ReadonlyMap<string, PathEncoding>;
   /** Null when nothing is encoded (clay, or no data yet). */
   readonly legend: Legend | null;
-  /** Why there is nothing to show, when the mode needs data that is not there. */
-  readonly missing: "run" | "results" | null;
+  /**
+   * Why there is nothing to show: the mode needs a run or results that are not there, or (flow)
+   * the model has nothing on the floor that carries flow.
+   */
+  readonly missing: "run" | "results" | "flow" | null;
 }
 
 const SERVING: ReadonlySet<BlockKind> = new Set([
@@ -81,14 +91,15 @@ const SERVING: ReadonlySet<BlockKind> = new Set([
   "transportLink",
 ]);
 const BUFFERS: ReadonlySet<BlockKind> = new Set(["queue", "storage"]);
-/** Per-block utilization differences inside this band are shown neutral. */
-export const DIFF_NEUTRAL = 0.02;
+/** Blocks that hold parts in transit: the floor's flow shows on them when there are no paths. */
+const CARRIERS: ReadonlySet<BlockKind> = new Set([...BUFFERS, "transportLink"]);
 
 const EMPTY: ColourField = {
   mode: "none",
   unit: "percent",
   objects: new Map(),
   paths: new Map(),
+  connections: new Map(),
   legend: null,
   missing: null,
 };
@@ -97,15 +108,21 @@ function blank(mode: ColourMode, unit: Unit, missing: ColourField["missing"]): C
   return { ...EMPTY, mode, unit, missing };
 }
 
+/** Mean of paired differences `after − before` (one replication: no interval, still a value). */
+function meanOf(after: readonly number[], before: readonly number[]): number {
+  const d = after.map((v, i) => v - (before[i] ?? v));
+  return d.length ? d.reduce((s, x) => s + x, 0) / d.length : 0;
+}
+
 /** Where `v` sits in [min, max] as 0…1 (0.5 for an empty range). */
 export function normalise(v: number, min: number, max: number): number {
   if (!(max > min)) return 0.5;
   return Math.min(1, Math.max(0, (v - min) / (max - min)));
 }
 
-/** Diverging colour for a signed value; inside the neutral band it is the ramp's middle. */
-export function divergingColour(v: number, span: number, neutral = 0): string {
-  if (Math.abs(v) <= neutral || span <= 0) return sampleRamp("diverging", 0.5);
+/** Diverging colour for a signed value; zero is the ramp's neutral middle. */
+export function divergingColour(v: number, span: number): string {
+  if (v === 0 || span <= 0) return sampleRamp("diverging", 0.5);
   return sampleRamp("diverging", 0.5 + Math.max(-0.5, Math.min(0.5, v / span / 2)));
 }
 
@@ -170,6 +187,7 @@ function sequential(
     unit,
     objects,
     paths: new Map(),
+    connections: new Map(),
     legend: { kind: "sequential", mode, unit, min, max },
     missing: null,
   };
@@ -201,6 +219,7 @@ export function colourField(mode: ColourMode, input: ColourInput): ColourField {
         unit: "state",
         objects,
         paths: new Map(),
+        connections: new Map(),
         legend: {
           kind: "categorical",
           mode,
@@ -240,6 +259,7 @@ export function colourField(mode: ColourMode, input: ColourInput): ColourField {
         unit: "share",
         objects,
         paths: new Map(),
+        connections: new Map(),
         legend: { kind: "diverging", mode, unit: "share", min: -1, max: 1 },
         missing: null,
       };
@@ -252,19 +272,36 @@ export function colourField(mode: ColourMode, input: ColourInput): ColourField {
         const f = flows.get(c.id);
         if (c.path && f !== undefined) byPath.set(c.path, (byPath.get(c.path) ?? 0) + f);
       }
-      const max = Math.max(0, ...byPath.values());
-      const paths = new Map<string, PathEncoding>();
-      for (const [id, v] of byPath) {
-        const k = normalise(v, 0, max);
-        paths.set(id, { value: v, colour: sampleRamp("sequential", k), width: 0.4 + 1.2 * k });
-      }
+      const hours = frame.time / 3600;
+      const carried =
+        hours > 0 ? byBlocks(doc, frame, CARRIERS, (b) => b.entered / hours) : new Map();
+      // One scale for floor paths, carriers and flowchart connectors, so every canvas reads the
+      // one legend.
+      const max = Math.max(0, ...byPath.values(), ...flows.values(), ...carried.values());
+      const encode = (values: Map<string, number>) => {
+        const out = new Map<string, PathEncoding>();
+        for (const [id, v] of values) {
+          const k = normalise(v, 0, max);
+          out.set(id, { value: v, colour: sampleRamp("sequential", k), width: 0.4 + 1.2 * k });
+        }
+        return out;
+      };
+      const objects = new Map<string, ObjectEncoding>();
+      for (const [id, v] of carried)
+        objects.set(id, {
+          value: v,
+          colour: sampleRamp("sequential", normalise(v, 0, max)),
+          stack: 0,
+        });
+      const onFloor = byPath.size > 0 || objects.size > 0;
       return {
         mode,
         unit: "perHour",
-        objects: new Map(),
-        paths,
+        objects,
+        paths: encode(byPath),
+        connections: encode(flows),
         legend: { kind: "sequential", mode, unit: "perHour", min: 0, max },
-        missing: null,
+        missing: onFloor ? null : "flow",
       };
     }
     case "diff": {
@@ -273,28 +310,47 @@ export function colourField(mode: ColourMode, input: ColourInput): ColourField {
       const other =
         r?.scenarios.find((s) => s.scenario === input.compare && s !== base) ?? r?.scenarios[1];
       if (!base || !other) return blank(mode, "points", "results");
-      const before = new Map(base.utilizationByBlock.map((u) => [u.block, u.busy]));
-      const deltas = new Map<string, number>();
-      for (const u of other.utilizationByBlock) {
-        const b = before.get(u.block);
-        if (b !== undefined && doc.blocks[u.block]) deltas.set(u.block, u.busy - b);
-      }
-      const span = Math.max(0.05, ...[...deltas.values()].map(Math.abs));
+      // Every station's busy-share difference is one comparison; together they form one Holm
+      // family, so a floor of many stations does not light up by chance.
+      const judged = judgeDifferences(
+        Object.entries(other.busyByBlock).flatMap(([id, reps]) => {
+          const before = base.busyByBlock[id];
+          return before && before.length === reps.length && doc.blocks[id]
+            ? [{ arm: id, difference: pairedDifference("baseline", reps, before).estimate }]
+            : [];
+        }),
+      );
+      const means = new Map(
+        [...judged].map(([id, test]) => [
+          id,
+          test?.mean ?? meanOf(other.busyByBlock[id] ?? [], base.busyByBlock[id] ?? []),
+        ]),
+      );
+      const span = Math.max(0.05, ...[...means.values()].map((m) => Math.abs(m)));
       const objects = new Map<string, ObjectEncoding>();
-      for (const [id, v] of deltas)
-        objects.set(id, { value: v, colour: divergingColour(v, span, DIFF_NEUTRAL), stack: 0 });
+      for (const [id, test] of judged) {
+        const value = means.get(id) ?? 0;
+        objects.set(id, {
+          value,
+          // Only a difference Holm rejects within the family of stations gets colour.
+          colour: test?.significant ? divergingColour(value, span) : divergingColour(0, span),
+          stack: 0,
+        });
+      }
+      const family = [...judged.values()].find((x) => x !== null)?.family ?? null;
       return {
         mode,
         unit: "points",
         objects,
         paths: new Map(),
+        connections: new Map(),
         legend: {
           kind: "diverging",
           mode,
           unit: "points",
           min: -span,
           max: span,
-          neutral: DIFF_NEUTRAL,
+          significance: family,
         },
         missing: null,
       };

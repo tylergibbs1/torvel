@@ -5,6 +5,8 @@ import { objectId, type RunFrame } from "../src/data/types.ts";
 const base: RunFrame = {
   status: "running",
   time: 10,
+  horizon: 28_800,
+  warmup: 0,
   speed: 100,
   events: 5,
   blocks: {

@@ -1,4 +1,4 @@
-import type { Layout, Project, ValidationIssue } from "@unbuilt/contracts";
+import type { Layout, Project, ValidationIssue } from "@torvel/contracts";
 import { resolveRunSettings } from "./run-settings.ts";
 import { applyScenario } from "./scenario.ts";
 import { validateModel } from "./validate-model.ts";
@@ -23,7 +23,9 @@ export function validateProject(
   const baselineMessages = new Set(issues.map((i) => i.message));
   for (const s of project.scenarios) {
     const applied = applyScenario(project, s.id);
-    const scenarioIssues = applied.ok ? validateModel(applied.model) : applied.issues;
+    const scenarioIssues = applied.ok
+      ? validateModel(applied.model, options.layout)
+      : applied.issues;
     for (const i of scenarioIssues) {
       if (i.severity === "error" && !baselineMessages.has(i.message)) {
         issues.push({

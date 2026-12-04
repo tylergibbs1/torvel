@@ -22,6 +22,7 @@ export const IssueCode = z.enum([
   "invalid_run_settings",
   "unrepresentable_duration",
   "layout_mismatch",
+  "missing_path",
 ]);
 export type IssueCode = z.infer<typeof IssueCode>;
 

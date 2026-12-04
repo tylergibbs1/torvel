@@ -24,15 +24,18 @@ async function setup() {
   return { server, source, store };
 }
 
-function waitFor(ok: () => boolean): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const started = Date.now();
-    const tick = () => {
-      if (ok()) resolve();
-      else if (Date.now() - started > 3000) reject(new Error("timed out"));
-      else setTimeout(tick, 10);
-    };
-    tick();
+/** Resolves once `ok` holds for the store's state, checked on every update (no clock polling). */
+function until<S>(
+  store: { getState: () => S; subscribe: (listener: (state: S) => void) => () => void },
+  ok: (state: S) => boolean,
+): Promise<void> {
+  return new Promise((resolve) => {
+    if (ok(store.getState())) return resolve();
+    const stop = store.subscribe((state) => {
+      if (!ok(state)) return;
+      stop();
+      resolve();
+    });
   });
 }
 
@@ -53,7 +56,7 @@ describe("following the shared model", () => {
   it("shows another actor's change at once when the editor has no unsaved edits", async () => {
     const { server, store } = await setup();
     await agentEdit(server, "proc_assembly", 3);
-    await waitFor(() => servers(store.getState().history.present, "proc_assembly") === 3);
+    await until(store, (s) => servers(s.history.present, "proc_assembly") === 3);
     expect(store.getState().project.revision).toBe(server.session.revision);
     expect(useCollab.getState().conflict).toBeNull();
   });
@@ -62,7 +65,7 @@ describe("following the shared model", () => {
     const { server, source, store } = await setup();
     store.getState().update("proc_cutting", "processor", "Servers", (b) => ({ ...b, servers: 2 }));
     await agentEdit(server, "proc_assembly", 3);
-    await waitFor(() => useCollab.getState().conflict !== null);
+    await until(useCollab, (s) => s.conflict !== null);
     expect(servers(store.getState().history.present, "proc_assembly")).not.toBe(3);
 
     await keepMine(source, store);

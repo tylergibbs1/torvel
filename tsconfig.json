@@ -39,6 +39,18 @@
     },
     {
       "path": "apps/desktop"
+    },
+    {
+      "path": "tools/validation/ciw"
+    },
+    {
+      "path": "tools/agent-evals"
+    },
+    {
+      "path": "tools/action-matrix"
+    },
+    {
+      "path": "tools/scenarios"
     }
   ]
 }

@@ -1,4 +1,4 @@
-import type { RunSettings, ValidationIssue } from "@unbuilt/contracts";
+import type { RunSettings, ValidationIssue } from "@torvel/contracts";
 import { error } from "./issues.ts";
 import { durationTicks } from "./ticks.ts";
 

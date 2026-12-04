@@ -1,6 +1,6 @@
-# Improve UI audit: Unbuilt web workspace
+# Improve UI audit: Torvel web workspace
 
-Written against: unavailable (`/Users/tylergibbs/unbuilt` is not a git repository). Audited 2026-12-02 on the Vite dev server (`http://localhost:5199`), Chrome viewport 1512×768, both themes.
+Written against: unavailable (`/Users/tylergibbs/torvel` is not a git repository). Audited 2026-12-02 on the Vite dev server (`http://localhost:5199`), Chrome viewport 1512×768, both themes.
 
 This is a read-only audit. No product source was changed. Each plan below is self-contained. Execute them independently, in any order.
 
@@ -64,7 +64,7 @@ Scenario identity uses neutral luminance steps plus the single brand accent. Sta
 ### Reuse
 
 - Tokens: `text-muted`, `brand`, `text`, `text-faint` (all existing `ColorToken`s in `packages/ui/src/tokens.ts`).
-- `cssVar()` from `@unbuilt/ui` for ECharts colours (already used).
+- `cssVar()` from `@torvel/ui` for ECharts colours (already used).
 
 ### Changes
 
@@ -131,7 +131,7 @@ The documented scale is the only scale, and 11 px is the floor. SVG text reads i
 
 1. `packages/ui/src/tokens.ts`: delete the `10:` entry from `fontSize`. Regenerate with `node packages/ui/scripts/gen-tokens.ts`. If `--text-10` is hand-written in `styles.css`, delete those lines (l.92-93) as well.
 2. `BlockNode.tsx:70,76` and `edges.tsx:103`: change `text-10` to `text-11`. Re-check the router T/F label offsets (`top: PORT_Y - 14`, `NODE_H - 24`) so they do not collide with the status dot. Adjust the offsets on the 4 px grid if they do.
-3. `LayoutView.tsx`: replace `fontSize={9}` and `fontSize={10}` with `fontSize={fontSize[11].size}` (import `fontSize` from `@unbuilt/ui`). Change `text-10` at l.490 to `text-11`.
+3. `LayoutView.tsx`: replace `fontSize={9}` and `fontSize={10}` with `fontSize={fontSize[11].size}` (import `fontSize` from `@torvel/ui`). Change `text-10` at l.490 to `text-11`.
 4. Root-cause guard, in `apps/web/scripts/check-ui-discipline.ts`: add a rule `svg-font-literal` with regex `/\bfontSize=\{\s*\d+\s*\}/g`, which fails on numeric SVG font sizes. Add a rule `off-scale-text` with regex `/\btext-(?:10|14|16|18)\b/g`, which fails on Tailwind text sizes outside the documented scale. In `packages/ui/test`, add a test that asserts `Object.keys(fontSize)` equals `["11","12","13","15","20","32","56"]`.
 
 ### Scope
@@ -264,7 +264,7 @@ Written against: unavailable
 - Surface: the Results tab header area (`apps/web/src/workspace/results/ResultsView.tsx`, header at l.55-~75, then the "Best observed" callout and the KPI table).
 - Problem: there is no large KPI numeral. Every value is `font-mono text-12` in the table. The dock (`dock/RunCells.tsx`) uses the kit `Stat` for the same KPIs.
 - Design evidence: DESIGN.md says "Results and run panel lead with one big tabular number per KPI, unit set small and muted."
-- Owner: `ResultsView.tsx`. The primitive is `Stat` from `@unbuilt/ui` (`packages/ui/src/Stat.tsx`, `size="md"|"lg"`).
+- Owner: `ResultsView.tsx`. The primitive is `Stat` from `@torvel/ui` (`packages/ui/src/Stat.tsx`, `size="md"|"lg"`).
 - Uncertainty: which scenario the big number shows. This plan uses the existing `focus` state (l.39), which defaults to the first candidate and is already user-switchable through the SegmentedControl (l.153). If the owner wants the best-observed candidate instead, use `bestObserved(results)` (already computed).
 
 ### Design decision

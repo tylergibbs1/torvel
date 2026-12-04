@@ -1,4 +1,4 @@
-import type { MetricDefinition } from "@unbuilt/contracts";
+import type { MetricDefinition } from "@torvel/contracts";
 
 /** How every reported metric is calculated. Recorded in each run manifest. */
 export const METRIC_DEFINITIONS: readonly MetricDefinition[] = [
@@ -30,6 +30,14 @@ export const METRIC_DEFINITIONS: readonly MetricDefinition[] = [
     kind: "count",
     unit: "entities",
     definition: "Entities that entered a sink with disposition 'scrapped' during the window.",
+  },
+  {
+    id: "system.dropped",
+    label: "Dropped",
+    kind: "count",
+    unit: "entities",
+    definition:
+      "Entities offered to a full queue with whenFull 'drop' during the window; the queue removes them from the system. Per queue in objects.dropped.",
   },
   {
     id: "system.throughputPerHour",
@@ -67,7 +75,7 @@ export const METRIC_DEFINITIONS: readonly MetricDefinition[] = [
     kind: "count",
     unit: "entities",
     definition:
-      "inSystemAtStart + arrivals + created = completions + scrapped + consumed + inSystemAtEnd, where created/consumed count batch and split outputs/inputs and inSystemAtEnd is counted from object contents.",
+      "inSystemAtStart + arrivals + created = completions + scrapped + dropped + consumed + inSystemAtEnd, where created/consumed count batch and split outputs/inputs, dropped counts entities full queues dropped and inSystemAtEnd is counted from object contents.",
   },
   {
     id: "objects.occupancy",

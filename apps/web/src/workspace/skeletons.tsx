@@ -1,4 +1,4 @@
-import { cx } from "@unbuilt/ui";
+import { cx } from "@torvel/ui";
 import type { ReactNode } from "react";
 import { t } from "../locales/t.ts";
 
@@ -7,8 +7,9 @@ import { t } from "../locales/t.ts";
  * (same container, header, sections and sizes), so the view replaces it without a layout jump.
  */
 
-function Bone({ className }: { className?: string }) {
-  return <div className={cx("animate-pulse rounded-control bg-surface-2", className)} />;
+/** A static placeholder block: calm by default, so no pulse (docs/audits/inspo.md §1.0). */
+export function Bone({ className }: { className?: string }) {
+  return <div className={cx("rounded-control bg-surface-2", className)} />;
 }
 
 function Busy({ className, children }: { className?: string; children: ReactNode }) {
@@ -100,21 +101,32 @@ export function ExperimentsSkeleton() {
   );
 }
 
-/** ResultsView: header, KPI table, two charts side by side, then a full-width chart. */
+/** ResultsView: the verdict heading with Export, then the body. */
 export function ResultsSkeleton() {
   return (
     <Busy className="mx-auto flex max-w-6xl flex-col gap-6 px-8 py-6">
-      <ViewHeader actions={3} />
-      <div className="flex flex-col gap-2">
-        <Bone className="h-4 w-40" />
-        <TableBones rows={6} />
-      </div>
-      <div className="grid grid-cols-2 gap-4">
-        <Bone className="h-64 rounded-panel bg-surface-1" />
-        <Bone className="h-64 rounded-panel bg-surface-1" />
-        <Bone className="col-span-2 h-64 rounded-panel bg-surface-1" />
-      </div>
+      <ViewHeader actions={1} />
+      <ResultsBodySkeleton />
     </Busy>
+  );
+}
+
+/**
+ * The shape results take when they arrive: the KPI strip with its scenario picker, then the
+ * Details disclosure, which opens collapsed.
+ */
+export function ResultsBodySkeleton() {
+  return (
+    <div className="flex flex-col gap-6" aria-hidden>
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-3">
+          <Bone className="h-4 w-56" />
+          <Bone className="h-6 w-64" />
+        </div>
+        <Bone className="h-22 rounded-panel bg-surface-1" />
+      </div>
+      <Bone className="h-8 w-24" />
+    </div>
   );
 }
 

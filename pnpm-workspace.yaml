@@ -1,6 +1,10 @@
 packages:
   - packages/*
   - apps/*
+  - tools/validation/*
+  - tools/agent-evals
+  - tools/action-matrix
+  - tools/scenarios
 minimumReleaseAgeExclude:
   - "@vitejs/plugin-react@6.3.1"
   - lucide-react@1.86.0

@@ -1,4 +1,4 @@
-import type { ErrorCode } from "@unbuilt/contracts";
+import type { ErrorCode } from "@torvel/contracts";
 import { ServerError, type TransportCode } from "../data/server/client.ts";
 
 /** What went wrong, in terms a user can act on. */
@@ -37,7 +37,11 @@ const PROBLEM: Readonly<Record<ErrorCode | TransportCode, SaveProblem>> = {
   not_found: "other",
   approval_rejected: "other",
   approval_timeout: "other",
+  presence_required: "other",
   command_disabled: "other",
+  // Saving runs no checks and waits on no job, so neither reaches a save.
+  check_failed: "other",
+  still_running: "other",
   bad_response: "other",
 };
 

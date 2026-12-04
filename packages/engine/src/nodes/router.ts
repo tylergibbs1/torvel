@@ -1,4 +1,4 @@
-import type { ObjectState } from "@unbuilt/contracts";
+import type { ObjectState } from "@torvel/contracts";
 import type { Dispatchable, SimContext } from "../context.ts";
 import type { EngineNodeOfKind, EngineRouterRule } from "../engine-model.ts";
 import type { Entity } from "../entity.ts";
@@ -46,13 +46,18 @@ export class RouterNode extends FlowNode {
     return this.decided(e).canAccept(e);
   }
 
+  /** A router holds nothing and keeps no line: its targets decide. */
+  override admits(from: Dispatchable, e: Entity): boolean {
+    if (this.rule.kind === "shortestQueue") return this.shortest(from, e) !== null;
+    return this.decided(e).admits(from, e);
+  }
+
   protected accept(): void {}
 
   override receive(from: Dispatchable, e: Entity): boolean {
-    const target = this.rule.kind === "shortestQueue" ? this.shortest(e) : this.decided(e);
-    if (target === null || !target.canAccept(e)) {
-      if (target === null) for (const t of this.targets.values()) t.addWaiter(from);
-      else target.addWaiter(from);
+    const target = this.rule.kind === "shortestQueue" ? this.shortest(from, e) : this.decided(e);
+    if (target === null || !target.admits(from, e)) {
+      this.refuse(from, e);
       return false;
     }
     this.entered++;
@@ -61,10 +66,17 @@ export class RouterNode extends FlowNode {
     return target.receive(from, e);
   }
 
-  private shortest(e: Entity): FlowNode | null {
+  /** The offer waits at the decided target, or at every target for shortest-queue. */
+  override refuse(from: Dispatchable, e: Entity): void {
+    if (this.rule.kind === "shortestQueue")
+      for (const t of this.targets.values()) t.refuse(from, e);
+    else this.decided(e).refuse(from, e);
+  }
+
+  private shortest(from: Dispatchable, e: Entity): FlowNode | null {
     let best: FlowNode | null = null;
     for (const t of this.targets.values()) {
-      if (t.canAccept(e) && (best === null || t.load() < best.load())) best = t;
+      if (t.admits(from, e) && (best === null || t.load() < best.load())) best = t;
     }
     return best;
   }

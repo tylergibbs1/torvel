@@ -1,4 +1,4 @@
-import type { ErrorInfo } from "@unbuilt/contracts";
+import type { ErrorInfo } from "@torvel/contracts";
 import { expect } from "vitest";
 import {
   type Actor,

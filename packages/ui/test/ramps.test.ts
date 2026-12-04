@@ -1,5 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { type Cvd, colors, deltaE, oklab, RAMPS, sampleRamp, simulateCvd } from "../src/index.ts";
+import {
+  CELL_TINT_ALPHA,
+  type Cvd,
+  colors,
+  deltaE,
+  HATCH,
+  inkOn,
+  oklab,
+  RAMPS,
+  sampleRamp,
+  simulateCvd,
+  verdictRampPosition,
+} from "../src/index.ts";
+import {
+  composite,
+  contrast,
+  parseColor,
+  deltaE as perceivedDistance,
+  type Vision,
+} from "./color.ts";
 
 const N = 9;
 const samples = (kind: "sequential" | "diverging") =>
@@ -58,6 +77,62 @@ describe("analysis ramps", () => {
       const accent = oklab(colors[theme].accent);
       for (const h of [...samples("sequential"), ...samples("diverging")])
         expect(deltaE(oklab(h), accent)).toBeGreaterThan(0.12);
+    }
+  });
+});
+
+/** `hex` at `alpha` as the rgb() form the colour helpers composite. */
+const withAlpha = (hex: string, alpha: number) => {
+  const [r, g, b] = parseColor(hex);
+  return `rgb(${r} ${g} ${b} / ${alpha})`;
+};
+const CARDS = ["surface-1", "surface-2", "bg"] as const;
+const VISIONS: readonly Vision[] = ["normal", "protan", "deutan", "tritan"];
+
+describe("data colour on tables and tiles", () => {
+  it("cell tints keep body text at 4.5:1 on every card surface, both themes", () => {
+    for (const theme of ["dark", "light"] as const)
+      for (const surface of CARDS)
+        for (const hex of samples("diverging")) {
+          const cell = composite(colors[theme][surface], withAlpha(hex, CELL_TINT_ALPHA));
+          const text = composite(colors[theme].text);
+          expect(contrast(text, cell), `${theme} ${surface} ${hex}`).toBeGreaterThanOrEqual(4.5);
+        }
+  });
+
+  it("better and worse sit on opposite arms, never on the neutral middle", () => {
+    for (const s of [0, 0.3, 1]) {
+      expect(verdictRampPosition("better", s)).toBeLessThan(0.5 - 0.15);
+      expect(verdictRampPosition("worse", s)).toBeGreaterThan(0.5 + 0.15);
+    }
+    expect(verdictRampPosition("better", 1)).toBe(0);
+    expect(verdictRampPosition("worse", 1)).toBe(1);
+    expect(verdictRampPosition("better", 0.2)).toBeGreaterThan(verdictRampPosition("better", 0.8));
+  });
+
+  it("even the weakest judged tint stays visible against an untinted cell, for everyone", () => {
+    for (const theme of ["dark", "light"] as const)
+      for (const verdict of ["better", "worse"] as const) {
+        const hex = sampleRamp("diverging", verdictRampPosition(verdict, 0));
+        const card = composite(colors[theme]["surface-1"]);
+        const tinted = composite(colors[theme]["surface-1"], withAlpha(hex, CELL_TINT_ALPHA));
+        for (const v of VISIONS)
+          expect(perceivedDistance(card, tinted, v), `${theme} ${verdict} ${v}`).toBeGreaterThan(3);
+      }
+  });
+
+  it("labels on full-strength sequential tiles get an ink with 4.5:1", () => {
+    for (const hex of samples("sequential")) {
+      const tile = composite(hex);
+      expect(contrast(composite(inkOn(hex)), tile), hex).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("the infeasible hatch is a visible texture: stripe 3:1 on its base, both themes", () => {
+    for (const theme of ["dark", "light"] as const) {
+      const stripe = composite(colors[theme][HATCH.stripe]);
+      const base = composite(colors[theme][HATCH.base]);
+      expect(contrast(stripe, base), theme).toBeGreaterThanOrEqual(3);
     }
   });
 });

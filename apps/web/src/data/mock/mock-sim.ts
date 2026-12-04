@@ -1,4 +1,4 @@
-import { BLOCK_STATES } from "@unbuilt/ui";
+import { BLOCK_STATES } from "@torvel/ui";
 import { sampleSeconds } from "../distribution.ts";
 import { travelSeconds } from "../geometry.ts";
 import type {
@@ -66,7 +66,8 @@ export const SPEED_FACTOR: Readonly<Record<Exclude<RunSpeed, "virtual">, number>
 export const VIRTUAL_SECONDS_PER_FRAME = 90;
 
 export class MockSim {
-  status: RunStatus = "ready";
+  /** The playback never fails: it is the editor's own sample, with no server to lose. */
+  status: Exclude<RunStatus, "failed"> = "ready";
   speed: RunSpeed = 10;
   time = 0;
   events = 0;
@@ -190,6 +191,8 @@ export class MockSim {
     return {
       status: this.status,
       time: this.time,
+      horizon: this.horizon,
+      warmup: 0,
       speed: this.speed,
       events: this.events,
       blocks,

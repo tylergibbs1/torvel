@@ -1,4 +1,4 @@
-# Density audit: Unbuilt workspace against Pascal editor
+# Density audit: Torvel workspace against Pascal editor
 
 Audited on 2026-12-03. This is a read-only audit; no product source was changed.
 
@@ -18,8 +18,8 @@ Audited on 2026-12-03. This is a read-only audit; no product source was changed.
 
 Script and screenshots:
 
-- Script: `/private/tmp/claude-501/-Users-tylergibbs-unbuilt/923efb6c-edd5-4430-889d-9c7a32fa026c/scratchpad/density/count.mjs`
-- Screenshots: `/private/tmp/claude-501/-Users-tylergibbs-unbuilt/923efb6c-edd5-4430-889d-9c7a32fa026c/scratchpad/density/shots/*.png`
+- Script: `/private/tmp/claude-501/-Users-tylergibbs-torvel/923efb6c-edd5-4430-889d-9c7a32fa026c/scratchpad/density/count.mjs`
+- Screenshots: `/private/tmp/claude-501/-Users-tylergibbs-torvel/923efb6c-edd5-4430-889d-9c7a32fa026c/scratchpad/density/shots/*.png`
 
 These live in session scratch space. Copy the script into `apps/web/scripts/` if it becomes the density test proposed at the end.
 
@@ -27,7 +27,7 @@ These live in session scratch space. Copy the script into `apps/web/scripts/` if
 
 ### First open, nothing selected
 
-|                             | Pascal (from code)                                                                                                            | Unbuilt today                                                                                                                                    |
+|                             | Pascal (from code)                                                                                                            | Torvel today                                                                                                                                     |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Framed regions              | 3: navbar, left menu with Build panel, stage. Plus 2 floating pills (canvas toolbar, bottom dock) and a 1-line shortcuts card | 6: toolbar, Projects, Palette, view tabs with stage, Run dock, Properties. Plus 2 floating (minimap, zoom pill) and the "React Flow" attribution |
 | Interactive controls        | about 45–50, of which about 19 are Build tiles                                                                                | **47**: toolbar 10, left rail 19, centre 10, dock 5, Properties 3                                                                                |
@@ -38,7 +38,7 @@ These live in session scratch space. Copy the script into `apps/web/scripts/` if
 
 ### One block selected (Cutting)
 
-|              | Pascal                                                                                                                                                                                                | Unbuilt today                                                                                                                                     |
+|              | Pascal                                                                                                                                                                                                | Torvel today                                                                                                                                      |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Inspector    | A floating card opens **collapsed to its header**: icon, title, reset, expand, close. 0 fields until expanded (`lib/inspector-expanded.ts:12-17`). Once expanded, about 10–15 fields in open sections | The fixed Properties panel swaps to the block form. **19 controls (12 inputs)** and 26 text items in view, and more below the fold                |
 | Sections     | Open once expanded. Rarely used ones start closed per node type                                                                                                                                       | Delay time, Capacity, Resources and Downtime are open; Space is closed. Helper sentences are always visible. The block id `proc_cutting` is shown |
@@ -46,14 +46,14 @@ These live in session scratch space. Copy the script into `apps/web/scripts/` if
 
 ### During a run
 
-|                    | Pascal | Unbuilt today                                                                                                                                               |
+|                    | Pascal | Torvel today                                                                                                                                                |
 | ------------------ | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Whole screen       | n/a    | **47 controls, 97 text items + 14 node text**                                                                                                               |
 | Run-only additions | n/a    | A 6-state legend pill (2 rows), a "Running a snapshot…" banner over the nodes, live dots on every tree row, and 4 KPI cells with Service states in the dock |
 
 ### Other tabs
 
-|                                                                                                                               | Pascal | Unbuilt today                                                                                                                                                                                                                                         |
+|                                                                                                                               | Pascal | Torvel today                                                                                                                                                                                                                                          |
 | ----------------------------------------------------------------------------------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Layout tab (in flux)                                                                                                          | n/a    | **49 controls, 130 text items.** Rulers on both edges, an always-on 5-state legend, a canvas toolbar with 8 controls, and a scale bar                                                                                                                 |
 | Experiments tab                                                                                                               | n/a    | **51 controls, 115 text items.** 6 settings fields, each with a 2–3 line help paragraph, plus a page intro paragraph                                                                                                                                  |

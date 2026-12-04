@@ -1,5 +1,5 @@
-import type * as C from "@unbuilt/contracts";
-import { Layout, Project } from "@unbuilt/contracts";
+import type * as C from "@torvel/contracts";
+import { Layout, Project } from "@torvel/contracts";
 import type { Block, BlockKind, BlockOfKind, ModelDocument } from "../../types.ts";
 import {
   embeddedQueues,
@@ -180,7 +180,7 @@ export function documentToFiles(doc: ModelDocument, base: ServerFiles): ToFilesR
   const layout = Layout.safeParse({
     ...base.layout,
     objects: placements,
-    paths: base.layout.paths.filter((p) => links.has(p.transportLink)),
+    paths: followedPaths(doc, base.layout.paths, links),
     editor: {
       floor: { width: doc.layout.width, depth: doc.layout.depth },
       diagram: Object.fromEntries(
@@ -238,6 +238,36 @@ interface ObjectContext {
 }
 
 /** A field the editor shows unchanged keeps the model's value; otherwise the editor's wins. */
+/**
+ * Layout paths kept for existing links, with each path a Move To follows redrawn from
+ * its floor path: the equipment centres at either end and the points in between.
+ */
+function followedPaths(
+  doc: ModelDocument,
+  base: readonly C.LayoutPath[],
+  links: ReadonlySet<unknown>,
+): Json[] {
+  const drawn = new Map<string, Json>();
+  for (const block of Object.values(doc.blocks)) {
+    if (block?.kind !== "transportLink" || block.path === null) continue;
+    const floor = doc.layout.paths.find((p) => p.id === block.path);
+    const from = floor && doc.layout.footprints[floor.from];
+    const to = floor && doc.layout.footprints[floor.to];
+    if (!floor || !from || !to) continue;
+    drawn.set(floor.id, {
+      id: floor.id,
+      transportLink: block.id,
+      points: [
+        { x: from.x, y: from.y },
+        ...floor.via.map((q) => ({ x: q.x, y: q.y })),
+        { x: to.x, y: to.y },
+      ],
+    });
+  }
+  const kept = base.filter((p) => links.has(p.transportLink) && !drawn.has(p.id));
+  return [...kept, ...drawn.values()];
+}
+
 function keeper<B extends Block>(
   block: B,
   prevBlock: Block | undefined,
@@ -289,15 +319,10 @@ function toObject(
       out.disposition = prev?.kind === "sink" ? prev.disposition : "completed";
       return out;
     case "queue":
-      if (block.discipline === "priority") {
-        ctx.problem(
-          block.id,
-          `${block.name}: priority queues are not supported by the engine yet; use FIFO or LIFO.`,
-        );
-        return null;
-      }
       out.capacity = block.capacity;
-      out.discipline = block.discipline;
+      out.discipline =
+        block.discipline === "priority" ? priorityDiscipline(prev) : block.discipline;
+      out.whenFull = block.whenFull;
       return out;
     case "delay":
       out.duration = block.duration;
@@ -359,6 +384,14 @@ function toObject(
     case "transportLink": {
       const keep = keeper(block, prevBlock, prev);
       out.capacity = block.capacity;
+      if (block.path !== null) {
+        set("travel", {
+          kind: "path",
+          path: block.path,
+          speed: { value: block.speed, unit: "m/s" },
+        });
+        return out;
+      }
       set(
         "travel",
         keep("speed", "travel", () => {
@@ -437,8 +470,9 @@ function mergeAssumptions(
   for (const id of changed) {
     const block = doc.blocks[id];
     if (!block) continue;
-    for (const [key, status] of Object.entries(block.assumptions)) {
-      if (status === undefined) continue;
+    for (const [key, assumption] of Object.entries(block.assumptions)) {
+      if (assumption === undefined) continue;
+      const { status, source } = assumption;
       const field = key === "" ? undefined : modelField(block.kind, key);
       const old = all.find(
         (a) => (a.subject?.objectId as string | undefined) === id && a.subject?.field === field,
@@ -446,12 +480,15 @@ function mergeAssumptions(
       const assumptionId =
         old && !taken.has(old.id) ? old.id : freshSlug(`a_${id}_${field ?? "all"}`, taken);
       taken.add(assumptionId);
+      // The editor owns the source note: a cleared note must not come back from the old record.
+      const { source: _oldSource, ...kept } = old ?? {};
       fresh.push({
-        ...(old ?? {}),
+        ...kept,
         id: assumptionId,
         statement:
           old?.statement ?? `${block.name}: ${key === "" ? "inputs are" : `${key} is`} ${status}.`,
         status,
+        ...(source === undefined ? {} : { source }),
         subject: { objectId: id, ...(field === undefined ? {} : { field }) },
       });
     }
@@ -465,4 +502,14 @@ function objectAt(path: readonly PropertyKey[], objects: readonly Json[]): strin
     return typeof id === "string" ? id : null;
   }
   return null;
+}
+
+/**
+ * The editor only says "priority"; the rule (attribute and order) lives in the
+ * project. Keep an existing rule, else rank by a number attribute "priority",
+ * highest first, which validation asks the user to define if it is missing.
+ */
+function priorityDiscipline(prev: C.ModelObject | undefined): C.QueueDiscipline {
+  if (prev?.kind === "queue" && typeof prev.discipline === "object") return prev.discipline;
+  return { kind: "priority", attribute: "priority", order: "highestFirst" };
 }

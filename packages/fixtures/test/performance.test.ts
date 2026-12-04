@@ -1,6 +1,6 @@
-import { Project } from "@unbuilt/contracts";
-import { createSimulation } from "@unbuilt/engine";
-import { compile } from "@unbuilt/model";
+import { Project } from "@torvel/contracts";
+import { createSimulation } from "@torvel/engine";
+import { compile } from "@torvel/model";
 import { describe, expect, it } from "vitest";
 import { chain, exponential, finite, PART, project, seconds, unbounded } from "../src/index.ts";
 

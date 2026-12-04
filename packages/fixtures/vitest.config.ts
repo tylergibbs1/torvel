@@ -1,0 +1,15 @@
+import { configDefaults, defineConfig } from "vitest/config";
+
+/** CPU-heavy suites that measure time or need many replications; they run alone (see root config). */
+export const HEAVY = [
+  "test/reference.test.ts",
+  "test/performance.test.ts",
+  // Every edit on every sample object, each with a short run (tools/action-matrix).
+  "../../tools/action-matrix/test/matrix.test.ts",
+  // Spawns a fresh CLI process (type-stripping its whole import graph) and reads it slowly.
+  "../../apps/cli/test/pipe.test.ts",
+];
+
+export default defineConfig({
+  test: { name: "@torvel/fixtures", exclude: [...configDefaults.exclude, ...HEAVY] },
+});

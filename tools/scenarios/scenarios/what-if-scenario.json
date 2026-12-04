@@ -1,0 +1,66 @@
+{
+  "name": "what-if-scenario",
+  "about": "A what-if scenario runs with its patch while the baseline model stays as it was.",
+  "from": "tools/agent-evals task what-if-scenario",
+  "sample": "warehouse",
+  "grant": ["write", "run"],
+  "steps": [
+    {
+      "command": "scenario.create",
+      "input": {
+        "expectedRevision": "$revision",
+        "scenario": {
+          "id": "pack3",
+          "name": "Three packers",
+          "patches": [
+            {
+              "objectId": "proc_pack",
+              "path": ["capacity"],
+              "value": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "command": "simulation.start",
+      "input": {
+        "scenario": "pack3",
+        "replications": 5,
+        "wait": true
+      },
+      "save": "run"
+    },
+    {
+      "command": "results.get",
+      "input": {
+        "runId": "$run.runId",
+        "responseFormat": "concise"
+      },
+      "expect": {
+        "output": {
+          "system": {
+            "throughputPerHour": {
+              "mean": {
+                "$between": [0.001, 1000000]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "command": "model.get_object",
+      "input": {
+        "id": "proc_pack"
+      },
+      "expect": {
+        "output": {
+          "object": {
+            "capacity": 2
+          }
+        }
+      }
+    }
+  ]
+}

@@ -7,6 +7,7 @@ export class SystemStats {
   consumed = 0;
   completions = 0;
   scrapped = 0;
+  dropped = 0;
   inSystemAtStart = 0;
   readonly wip: TimeWeighted;
   readonly cycleTime: SampleAccumulator[];
@@ -27,6 +28,7 @@ export class SystemStats {
     this.consumed = 0;
     this.completions = 0;
     this.scrapped = 0;
+    this.dropped = 0;
     this.inSystemAtStart = this.wip.current;
     this.wip.reset(t);
     for (const c of this.cycleTime) c.reset();

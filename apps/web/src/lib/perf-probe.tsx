@@ -4,7 +4,7 @@ import { Profiler, type ProfilerOnRenderCallback, type ReactNode } from "react";
  * React commit counter for profiling sessions. Off unless the page URL has `?perf`; then
  * every probed subtree counts its commits and render time, readable from the console:
  *
- *   __unbuiltPerf.reset(); // …wait 5 s…  __unbuiltPerf.read()
+ *   __torvelPerf.reset(); // …wait 5 s…  __torvelPerf.read()
  *
  * `read()` returns commits per second and milliseconds per second for each probe id.
  */
@@ -27,7 +27,7 @@ const onRender: ProfilerOnRenderCallback = (id, _phase, actualDuration) => {
 if (enabled) {
   since = performance.now();
   Object.assign(window, {
-    __unbuiltPerf: {
+    __torvelPerf: {
       reset() {
         tallies.clear();
         since = performance.now();

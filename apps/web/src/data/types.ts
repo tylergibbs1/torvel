@@ -1,10 +1,10 @@
-import type { BlockState } from "@unbuilt/ui";
+import type { BlockState, Bounded } from "@torvel/ui";
 import { t } from "../locales/t.ts";
 import type { Distribution, TimeUnit } from "./distribution.ts";
 
 /**
- * Workspace view of a project. Kinds mirror `@unbuilt/contracts` (neutral names);
- * the UI shows AnyLogic-familiar labels via BLOCK_LABEL.
+ * Workspace view of a project. Kinds mirror `@torvel/contracts` (neutral names);
+ * the UI shows display labels via BLOCK_LABEL.
  */
 
 declare const objectIdBrand: unique symbol;
@@ -45,7 +45,8 @@ export const BLOCK_DESCRIPTION: Readonly<Record<BlockKind, string>> = Object.fro
   BLOCK_KINDS.map((k) => [k, t(`block.${k}.description`)]),
 ) as Record<BlockKind, string>;
 
-export type Capacity = { kind: "finite"; value: number } | { kind: "unbounded" };
+/** Unlimited or a cap: the kit's Bounded, so only BoundedInput can edit one. */
+export type Capacity = Bounded;
 
 export interface Duration {
   value: number;
@@ -53,6 +54,13 @@ export interface Duration {
 }
 
 export type AssumptionStatus = "measured" | "imported" | "estimated" | "unknown";
+
+/** Where a parameter's value comes from. A parameter with no entry has no source recorded. */
+export interface Assumption {
+  status: AssumptionStatus;
+  /** Free-text provenance, e.g. "Time study, March 2026". */
+  source?: string;
+}
 
 export interface ResourceNeed {
   pool: ObjectId;
@@ -67,8 +75,8 @@ export interface Downtime {
 interface BlockBase {
   id: ObjectId;
   name: string;
-  /** Assumption status per parameter key (e.g. "duration"). Missing = unknown. */
-  assumptions: Readonly<Partial<Record<string, AssumptionStatus>>>;
+  /** Assumption per parameter key (e.g. "duration"); "" is about the whole block. Missing = no source. */
+  assumptions: Readonly<Partial<Record<string, Assumption>>>;
   note?: string;
 }
 
@@ -79,7 +87,13 @@ export type Arrivals =
 export type Block =
   | (BlockBase & { kind: "source"; arrivals: Arrivals; limit: Capacity })
   | (BlockBase & { kind: "sink" })
-  | (BlockBase & { kind: "queue"; capacity: Capacity; discipline: "fifo" | "lifo" | "priority" })
+  | (BlockBase & {
+      kind: "queue";
+      capacity: Capacity;
+      discipline: "fifo" | "lifo" | "priority";
+      /** What a full queue does with an arriving entity: refuse it, or drop it. */
+      whenFull: "block" | "drop";
+    })
   | (BlockBase & { kind: "delay"; duration: Distribution; capacity: Capacity })
   | (BlockBase & {
       kind: "processor";
@@ -93,12 +107,18 @@ export type Block =
   | (BlockBase & { kind: "router"; probabilityTrue: number })
   | (BlockBase & { kind: "batch"; size: number })
   | (BlockBase & { kind: "split"; copies: number })
-  | (BlockBase & { kind: "transportLink"; speed: number; capacity: Capacity })
+  | (BlockBase & {
+      kind: "transportLink";
+      speed: number;
+      capacity: Capacity;
+      /** Floor path the move follows; its drawn length sets the distance. null: the modelled distance. */
+      path: string | null;
+    })
   | (BlockBase & { kind: "storage"; capacity: Capacity });
 
 export type BlockOfKind<K extends BlockKind> = Extract<Block, { kind: K }>;
 
-/** Output port names. SelectOutput has a "true" and a "false" port like AnyLogic's outT/outF. */
+/** Output port names. A Select Output has a "true" and a "false" port. */
 export type PortId = "out" | "outT" | "outF";
 
 export interface Connection {
@@ -179,15 +199,59 @@ export interface ScenarioOverride {
   value: string;
 }
 
+/** How runs of the project are set up, as saved with it. */
+export interface RunSettingsSummary {
+  horizon: Duration;
+  warmup: Duration;
+  replications: number;
+  seed: { kind: "sequential"; base: number } | { kind: "explicit"; count: number };
+}
+
 export interface ProjectSummary {
   name: string;
   revision: number;
   scenarios: readonly Scenario[];
+  runSettings: RunSettingsSummary;
 }
 
 /* ---------- run ---------- */
 
-export type RunStatus = "ready" | "running" | "paused" | "completed" | "cancelled" | "failed";
+/**
+ * Where a run is. `starting` covers the time between Run and the server's first frame (syncing
+ * the model, starting the job), so the UI can show that the request was heard.
+ */
+export type RunStatus =
+  | "ready"
+  | "starting"
+  | "running"
+  | "paused"
+  | "completed"
+  | "cancelled"
+  | "failed";
+
+/** Why a run failed, as a user can act on it; the server's own words stay in `message`. */
+export type RunFailureReason =
+  /** The server answered in a shape this app does not understand (versions differ). */
+  | "mismatch"
+  /** The connection to the local server dropped mid-run. */
+  | "disconnected"
+  /** The server stopped answering. */
+  | "timeout"
+  /** The server refused the model or the request. */
+  | "rejected"
+  /** The simulation itself stopped with an error. */
+  | "engine";
+
+export interface RunFailure {
+  readonly reason: RunFailureReason;
+  /** The full error text, for Console and the failure tooltip. */
+  readonly message: string;
+}
+
+/** A frame's status. A failed frame always carries why, and no other frame can. */
+export type RunOutcome =
+  | { readonly status: Exclude<RunStatus, "failed">; readonly failure?: undefined }
+  | { readonly status: "failed"; readonly failure: RunFailure };
 /** One list of block states for the whole app: the kit's, which every state shape and colour covers. */
 export type { BlockState };
 
@@ -228,10 +292,15 @@ export interface Kpis {
   arrived: number;
 }
 
-export interface RunFrame {
-  status: RunStatus;
+export type RunFrame = RunFrameData & RunOutcome;
+
+export interface RunFrameData {
   /** Model time, seconds since run start. */
   time: number;
+  /** Where the run ends, seconds of model time. */
+  horizon: number;
+  /** Statistics are collected from here on, seconds (0: no warm-up). */
+  warmup: number;
   speed: RunSpeed;
   events: number;
   blocks: Readonly<Record<string, BlockLive>>;
@@ -262,24 +331,71 @@ export interface Problem {
 
 export type McpScope = "read" | "write" | "run" | "export";
 
-export interface DiffRow {
+/** What kind of model item a diff row is about, in the editor's words. */
+export type DiffSubject =
+  | "block"
+  | "connection"
+  | "entityType"
+  | "schedule"
+  | "assumption"
+  | "scenario"
+  | "layout"
+  | "project";
+
+/**
+ * One changed field of one model item. An added or removed item is a single row with
+ * `field: null` (the whole item came or went).
+ */
+export type DiffRow = {
+  /** The item's id, so rows group per object and can be shown on the canvas. */
+  objectId: string;
+  /** Its display name (falls back to the id). */
   object: string;
-  field: string;
+  subject: DiffSubject;
   before: string;
   after: string;
-}
+} & ({ change: "changed"; field: string } | { change: "added" | "removed"; field: null });
+
+/**
+ * Where an agent command ended up. `proposed` waits for the user. Settled without changing
+ * anything: `rejected` (by the user), `expired` (nobody decided in time), `conflict` (the
+ * model moved on first), `denied` (the agent lacked the scope), `failed` (any other error).
+ */
+export type ActivityStatus =
+  | "proposed"
+  | "applied"
+  | "reverted"
+  | "rejected"
+  | "expired"
+  | "conflict"
+  | "denied"
+  | "failed";
+export type UnappliedStatus = Extract<
+  ActivityStatus,
+  "rejected" | "expired" | "conflict" | "denied" | "failed"
+>;
 
 export interface AgentActivity {
   id: string;
+  /** Wall-clock time, "14:12:08", for the row. */
   time: string;
+  /** The same moment in epoch milliseconds, for grouping into transactions. */
+  at: number;
   agent: string;
   command: string;
   scope: McpScope;
   summary: string;
   diff: readonly DiffRow[];
-  status: "applied" | "proposed" | "denied" | "reverted";
+  status: ActivityStatus;
   /** The model revision this transaction produced, when it changed the model and can be reverted. */
   revision: number | null;
+  /** Model time of the live run when it happened, seconds; null with no run active. */
+  simTime: number | null;
+  /**
+   * The approval this row is or settled: a waiting proposal's own id, or the approval an applied,
+   * rejected or expired entry waited for. Null for an edit the agent made without asking.
+   */
+  approvalId: string | null;
 }
 
 /* ---------- experiments ---------- */
@@ -304,18 +420,48 @@ export interface ExperimentDefinition {
   objectives: Readonly<Partial<Record<ObjectiveKey, Direction>>>;
 }
 
-export interface ReplicationProgress {
-  scenario: string;
-  replication: number;
-  /** 0…1 */
-  progress: number;
-  status: "queued" | "running" | "done" | "failed";
+/** Finished replications of one scenario (arm) of an experiment. */
+export interface ArmProgress {
+  readonly scenario: string;
+  readonly done: number;
+  readonly total: number;
 }
 
-export interface ExperimentProgress {
-  status: "idle" | "running" | "completed" | "cancelled";
-  replications: readonly ReplicationProgress[];
+/** Replication counts of an experiment job: per arm, and overall. */
+export interface ExperimentCounts {
+  readonly arms: readonly ArmProgress[];
+  readonly completed: number;
+  readonly total: number;
 }
+
+/** Wall-clock times of an experiment job (ms since the epoch), for elapsed and ETA. */
+interface Started {
+  readonly startedAt: number;
+}
+interface Finished extends Started {
+  readonly finishedAt: number;
+}
+
+/**
+ * An experiment job from the editor's point of view. Each status carries exactly what its view
+ * needs: a failure always has a message, only a running job knows its worker count, and idle has
+ * no counts at all. `summarizing` is the time between the last replication and the results.
+ */
+export type ExperimentProgress =
+  | { readonly status: "idle" }
+  | ({ readonly status: "starting" } & Started & ExperimentCounts)
+  | ({ readonly status: "running"; readonly workers: number } & Started & ExperimentCounts)
+  | ({ readonly status: "summarizing" } & Started & ExperimentCounts)
+  | ({ readonly status: "completed" } & Finished & ExperimentCounts)
+  | ({
+      readonly status: "cancelled";
+      /** Whether Results now shows the partial statistics of the replications that finished. */
+      readonly partialResults: boolean;
+    } & Finished &
+      ExperimentCounts)
+  | ({ readonly status: "failed"; readonly message: string } & Finished & ExperimentCounts);
+
+export type ExperimentStatus = ExperimentProgress["status"];
 
 export type KpiKey = "throughput" | "cycleTime" | "wip" | "utilization";
 /** KPIs that are a single engine metric, so an experiment can rank on them. */
@@ -326,10 +472,20 @@ export const OBJECTIVE_KEYS = [
 ] as const satisfies readonly KpiKey[];
 export type ObjectiveKey = (typeof OBJECTIVE_KEYS)[number];
 
+/** Every KPI number prints with one of these units; never a bare number. */
+export type KpiUnit = "/h" | "min" | "entities" | "%";
+
+/**
+ * Where a KPI's values can lie. A `nonNegative` quantity (a count, rate, time or share) gets axes
+ * and interval bands floored at 0, because a value below 0 cannot happen.
+ */
+export type KpiDomain = "nonNegative" | "signed";
+
 interface KpiBase {
   key: KpiKey;
   label: string;
-  unit: string;
+  unit: KpiUnit;
+  domain: KpiDomain;
   decimals: number;
   definition: string;
 }
@@ -356,10 +512,18 @@ export interface ScenarioResult {
   values: Readonly<Record<KpiKey, readonly number[]>>;
   /** Mean share of the window per station state (0…1), from real replication data. */
   utilizationByBlock: readonly ({ block: string } & Readonly<Record<UtilState, number>>)[];
+  /**
+   * Busy share (0…1) per replication by block id, aligned with `values` (paired by seed), for
+   * the blocks the engine measures. Bounded: replications × stations.
+   */
+  busyByBlock: Readonly<Record<string, readonly number[]>>;
   /** Mean WIP per time bucket (t in hours of model time) with its 95% interval. */
   wipSeries: readonly { t: number; mean: number; lo: number; hi: number }[];
-  cycleTimes: readonly number[];
+  /** The engine's constraint verdict for this scenario; "unknown" when none was declared. */
+  feasibility: ScenarioFeasibility;
 }
+
+export type ScenarioFeasibility = "feasible" | "infeasible" | "inconclusive" | "unknown";
 
 export interface ExperimentResults {
   experiment: string;
@@ -369,6 +533,11 @@ export interface ExperimentResults {
   seeds: readonly number[];
   /** What the results were computed from, to tell whether they still describe the model. */
   provenance: ResultsProvenance;
+  /**
+   * Set when the experiment was cancelled: the statistics cover only the replications that
+   * finished, `completed` of `planned` in total.
+   */
+  partial: { completed: number; planned: number } | null;
 }
 
 export interface ResultsProvenance {

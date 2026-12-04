@@ -1,4 +1,4 @@
-import { canonicalJson, type Model } from "@unbuilt/contracts";
+import { canonicalJson, type Model } from "@torvel/contracts";
 import { sha256Hex } from "./sha256.ts";
 
 /** SHA-256 of the canonical JSON of a parsed (defaults-applied) model. */

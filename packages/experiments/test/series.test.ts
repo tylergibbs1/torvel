@@ -1,4 +1,4 @@
-import { ExperimentResult } from "@unbuilt/contracts";
+import { ExperimentResult } from "@torvel/contracts";
 import { describe, expect, it } from "vitest";
 import { createInProcessExecutor } from "../src/index.ts";
 import { lineDefinition, run } from "./helpers.ts";

@@ -1,12 +1,32 @@
-import { cx, Stat, StatusDot } from "@unbuilt/ui";
+import { cx, Sparkline, STATE_LABEL, Stat, StatusDot } from "@torvel/ui";
 import type { ReactNode } from "react";
 import type { BlockLive } from "../../data/types.ts";
 import { fmt, pct } from "../../lib/format.ts";
 import { t } from "../../locales/t.ts";
+import { type TrendKpi, useKpiTrend } from "../../state/kpi-history.ts";
 import { useDoc } from "../../state/model-store.ts";
 import { useBlockLive, useKpi, useRun } from "../../state/run-store.ts";
+import {
+  BAR_STATES,
+  type BarState,
+  SERVICE_ROW,
+  stateBarLayout,
+  stateShares,
+} from "./state-bar.ts";
 
 export function RunCells() {
+  const live = useRun((s) => s.slow !== null);
+  // Before the first run there is nothing to read: one line instead of four empty cells.
+  if (!live)
+    return (
+      <p className="flex h-full items-center px-4 text-13 text-muted-foreground">
+        {t("kpi.idleLine")}
+      </p>
+    );
+  return <LiveCells />;
+}
+
+function LiveCells() {
   const doc = useDoc();
   const processors = doc.order.flatMap((id) => {
     const b = doc.blocks[id];
@@ -17,16 +37,16 @@ export function RunCells() {
     // Reflows on the dock's own width (the TabPanel is an @container): 2×2 KPIs when narrow, one
     // row of four from 42rem, and Service states joins that row as a fifth column from 56rem.
     <div className="grid h-full grid-cols-2 @2xl:grid-cols-4 @4xl:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,1.4fr)]">
-      <Cell>
+      <Cell trend="throughputPerHour" label={t("kpi.throughput")}>
         <ThroughputStat />
       </Cell>
-      <Cell>
+      <Cell trend="wip" label={t("kpi.wip")}>
         <WipStat />
       </Cell>
-      <Cell>
+      <Cell trend="meanCycleTimeMin" label={t("kpi.cycle")}>
         <CycleStat />
       </Cell>
-      <Cell>
+      <Cell trend="utilization" label={t("kpi.utilization")}>
         <UtilizationStat />
       </Cell>
       <div className="col-span-full flex min-w-0 flex-col gap-2 px-4 py-2.5 hairline-t @4xl:col-span-1 @4xl:py-3 @4xl:shadow-none">
@@ -34,7 +54,7 @@ export function RunCells() {
           <span className="text-muted-foreground">{t("kpi.serviceStates")}</span>
           <EventCount />
         </div>
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(56),1fr))] gap-x-6 gap-y-2 @4xl:grid-cols-1">
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(56),1fr))] gap-x-6 gap-y-1.5 @4xl:grid-cols-1">
           {processors.map((b) => (
             <ProcessorRow key={b.id} id={b.id} name={b.name} />
           ))}
@@ -82,7 +102,8 @@ function CycleStat() {
     <Stat
       label={<Titled text={t("kpi.cycle")} />}
       value={value == null ? t("kpi.empty") : fmt(value, 1)}
-      unit={t("kpi.min")}
+      // A dash is not a number of minutes: the unit comes with the first value.
+      {...(value == null ? {} : { unit: t("kpi.min") })}
       detail={
         <Titled
           text={
@@ -114,44 +135,31 @@ function EventCount() {
   const events = useRun((s) => s.slow?.events);
   return (
     <span className="font-mono text-11 text-faint tnum">
-      {events === undefined ? t("kpi.notRunning") : t("kpi.events", { n: fmt(events, 0) })}
+      {events === undefined ? t("kpi.notRunning") : t("kpi.events", { count: events })}
     </span>
   );
 }
 
-const TICKS = 40;
-
-/** Ticks of the state bar that `state` fills, rounded so small changes do not re-render. */
-const ticksOf = (b: BlockLive, state: (typeof ORDER)[number]) => {
-  const total = Object.values(b.stateTime).reduce((s, v) => s + v, 0);
-  return total > 0 ? Math.round((b.stateTime[state] / total) * TICKS) : 0;
+/** Each drawn state's share of the block's time, per mille, as one key: re-renders only on change. */
+const sharesKey = (b: BlockLive) => {
+  const shares = stateShares(b.stateTime);
+  return BAR_STATES.map((s) => Math.round(shares[s] * 1000)).join(",");
 };
 
 function ProcessorRow({ id, name }: { id: string; name: string }) {
   const state = useBlockLive(id, (b) => b.state);
-  const busy = useBlockLive(id, (b) => ticksOf(b, "busy"));
-  const blocked = useBlockLive(id, (b) => ticksOf(b, "blocked"));
-  const starved = useBlockLive(id, (b) => ticksOf(b, "starved"));
-  const down = useBlockLive(id, (b) => ticksOf(b, "down"));
-  const busyPct = useBlockLive(id, (b) => {
-    const total = Object.values(b.stateTime).reduce((s, v) => s + v, 0);
-    return total > 0 ? pct(b.stateTime.busy / total) : pct(0);
-  });
+  const key = useBlockLive(id, sharesKey);
+  const busyPct = useBlockLive(id, (b) => pct(stateShares(b.stateTime).busy));
   return (
-    <li className="grid grid-cols-[--spacing(24)_1fr_--spacing(11)] items-center gap-3">
+    // Sized by SERVICE_ROW (state-bar.ts), whose test checks it fits the dock's column.
+    <li className="grid grid-cols-[minmax(--spacing(14),1fr)_--spacing(16)_--spacing(10)] items-center gap-2">
       <span className="flex min-w-0 items-center gap-1.5 text-12">
         <StatusDot state={state ?? "idle"} />
         <span className="truncate" title={name}>
           {name}
         </span>
       </span>
-      <StateBar
-        ticks={
-          state === undefined
-            ? null
-            : { busy: busy ?? 0, blocked: blocked ?? 0, starved: starved ?? 0, down: down ?? 0 }
-        }
-      />
+      <StateBar shares={key === undefined ? null : parseShares(key)} />
       <span className="text-end font-mono text-11 text-muted-foreground tnum">
         {busyPct ?? t("kpi.empty")}
       </span>
@@ -159,38 +167,61 @@ function ProcessorRow({ id, name }: { id: string; name: string }) {
   );
 }
 
+const parseShares = (key: string): Record<BarState, number> => {
+  const [busy = 0, blocked = 0, starved = 0, down = 0] = key
+    .split(",")
+    .map((n) => Number(n) / 1000);
+  return { busy, blocked, starved, down };
+};
+
 /** Stat truncates its label and detail lines; the title keeps the full text reachable. */
 function Titled({ text }: { text: string }) {
   return <span title={text}>{text}</span>;
 }
 
-function Cell({ children }: { children: ReactNode }) {
-  return <div className="min-w-0 px-4 py-2.5 edge-r @4xl:py-3">{children}</div>;
+/** A KPI cell: the Stat, then its trend over model time. */
+function Cell({ children, trend, label }: { children: ReactNode; trend: TrendKpi; label: string }) {
+  const values = useKpiTrend(trend);
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5 px-4 py-2.5 edge-r @4xl:py-3">
+      {children}
+      <Sparkline values={values} label={t("kpi.trend", { kpi: label })} className="h-5 w-full" />
+    </div>
+  );
 }
 
-const ORDER = ["busy", "blocked", "starved", "down"] as const;
-const COLOR: Record<(typeof ORDER)[number], string> = {
+const COLOR: Record<BarState, string> = {
   busy: "bg-busy",
   blocked: "bg-blocked",
   starved: "bg-starved",
   down: "bg-down",
 };
 
-/** Stacked state-time bar drawn as 40 ticks, matching the instrument meter style. */
-function StateBar({ ticks }: { ticks: Record<(typeof ORDER)[number], number> | null }) {
-  const fills: string[] = [];
-  if (ticks) {
-    let acc = 0;
-    for (const s of ORDER) {
-      acc += ticks[s];
-      while (fills.length < Math.min(TICKS, acc)) fills.push(COLOR[s]);
-    }
-  }
+/**
+ * Stacked state-time bar: one gapless bar with whole-pixel segments, so every state with time
+ * shows at any width. The breakdown is also its accessible name, so colour never carries it alone.
+ */
+function StateBar({ shares }: { shares: Record<BarState, number> | null }) {
+  const segments = shares === null ? [] : stateBarLayout(shares, SERVICE_ROW.barPx);
+  const label =
+    shares === null
+      ? t("kpi.stateBreakdown")
+      : `${t("kpi.stateBreakdown")}: ${BAR_STATES.map((s) => `${STATE_LABEL[s]} ${pct(shares[s])}`).join(", ")}`;
   return (
-    <div className="flex h-2 gap-0.5" role="img" aria-label={t("kpi.stateBreakdown")}>
-      {Array.from({ length: TICKS }, (_, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: positional ticks
-        <span key={i} className={cx("flex-1 rounded-meter", fills[i] ?? "bg-surface-3")} />
+    <div
+      className="relative h-2 overflow-hidden rounded-meter bg-surface-3"
+      role="img"
+      aria-label={label}
+      title={label}
+      data-handle="dock:state-bar"
+    >
+      {segments.map((seg) => (
+        <span
+          key={seg.state}
+          data-state={seg.state}
+          className={cx("absolute inset-y-0", COLOR[seg.state])}
+          style={{ left: seg.x, width: seg.width }}
+        />
       ))}
     </div>
   );

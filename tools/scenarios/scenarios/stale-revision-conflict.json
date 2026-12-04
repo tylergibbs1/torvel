@@ -1,0 +1,54 @@
+{
+  "name": "stale-revision-conflict",
+  "about": "An agent edit sent against a revision the user has since moved past is refused as a conflict and applies nothing; resent at the current revision, both edits survive.",
+  "from": "tools/agent-evals task rename-under-concurrent-edit",
+  "sample": "warehouse",
+  "grant": ["write"],
+  "steps": [
+    { "command": "project.info", "save": "first" },
+    {
+      "as": "gui",
+      "command": "model.apply",
+      "input": {
+        "expectedRevision": "$revision",
+        "ops": [
+          {
+            "op": "set_parameter",
+            "objectId": "proc_receiving",
+            "path": ["name"],
+            "value": "Receiving bay"
+          }
+        ]
+      }
+    },
+    {
+      "command": "model.apply",
+      "input": {
+        "expectedRevision": "$first.revision",
+        "ops": [
+          { "op": "set_parameter", "objectId": "q_dock", "path": ["name"], "value": "Inbound dock" }
+        ]
+      },
+      "expect": { "error": "conflict", "applied": false }
+    },
+    {
+      "command": "model.apply",
+      "input": {
+        "expectedRevision": "$revision",
+        "ops": [
+          { "op": "set_parameter", "objectId": "q_dock", "path": ["name"], "value": "Inbound dock" }
+        ]
+      }
+    },
+    {
+      "command": "model.get_object",
+      "input": { "id": "q_dock" },
+      "expect": { "output": { "object": { "name": "Inbound dock" } } }
+    },
+    {
+      "command": "model.get_object",
+      "input": { "id": "proc_receiving" },
+      "expect": { "output": { "object": { "name": "Receiving bay" } } }
+    }
+  ]
+}

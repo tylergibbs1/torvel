@@ -1,11 +1,13 @@
 # UI code architecture (binding)
 
-Patterns adopted from SolidCraft's UI code (Rust/egui CAD familiar to SolidWorks users), translated to React/TS. Clean-room: we copy structure and discipline, not code, ids or text.
+Patterns adopted from SolidCraft's UI code (Rust/egui CAD familiar to Fusion users), translated to React/TS. Clean-room: we copy structure and discipline, not code, ids or text.
 
 ## 1. Everything is a command
 
-- `@unbuilt/commands` `CommandSpec` carries UI metadata alongside the schema: `id`, `label` (Title Case), `icon` (lucide name), `toolbar?: { group, order }`, `key?` (default shortcut), `enabled(session) → Ok | { reason }`, `undoable`, `scope`, zod `input`/`output`.
-- Toolbar, ⌘K palette, context menus, shortcuts, CLI and MCP all read the same registry. A disabled control shows the `reason` as its tooltip.
+- `@torvel/commands` `CommandSpec` carries UI metadata alongside the schema: `id`, `label` (Title Case), `icon` (lucide name), `toolbar?: { group, order }`, `key?` (default shortcut), `enabled(session) → Ok | { reason }`, `undoable`, `scope`, zod `input`/`output`.
+- Toolbar, ⌘K palette, context menus, shortcuts, CLI and MCP all read the same registry. A disabled control shows the `reason` as its tooltip and exposes it to assistive tech through `aria-describedby` (`CommandButton.tsx`), never tooltip-only.
+- Commands with a `presence` rule (`PRESENCE_COMMANDS`: approvals, agent tokens, widening permissions) need a human-presence proof from the desktop GUI; the registry refuses a rule on an unlisted command and a listed command without one. Failed `write` commands carry `applied: false`: handlers stage their document change and the session applies it only after the command succeeds.
+- The GUI publishes what the user sees (`workspace.publish`: view, selection, open panels, scenario, run state) so agents read it with `workspace.get` instead of scraping the window.
 - Two entry points in the web app: `run(id, params)` executes with no UI; `start(id)` is the interactive path (may open a dialog/tool whose only job is to build `params` and call `run`).
 
 ## 2. Layers (enforced)
@@ -25,11 +27,11 @@ Patterns adopted from SolidCraft's UI code (Rust/egui CAD familiar to SolidWorks
 
 ## 4. Text
 
-- All user-facing strings in `apps/web/src/locales/en.json` (sorted). `t('id', vars)` typed against the catalog keys and placeholders (TS template-literal types), so a missing id or placeholder fails typecheck. Command labels live at `cmd.<id>`. Sentence case except command labels. Glossary: one term per idea (AnyLogic-familiar terms, see DESIGN.md).
+- All user-facing strings in `apps/web/src/locales/en.json` (sorted). New strings go in `apps/web/src/locales/pending/<topic>.json`; the typed catalog includes them at once and `pnpm fold:pending` moves them into `en.json` on main, so parallel changes never conflict on the sorted file. An id defined twice fails. `t('id', vars)` typed against the catalog keys and placeholders (TS template-literal types), so a missing id or placeholder fails typecheck. Command labels live at `cmd.<id>`. Sentence case except command labels. Glossary: one term per idea (general DES terms, see DESIGN.md and CLEAN-ROOM.md "Vocabulary").
 
 ## 5. Units and expressions
 
-- Fields hold the text the user typed (`"triangular(2, 3, 5) min"`, `"12 s"`); the model stores durations as `{value, unit}` / distributions as typed objects, parsed by one `expressions` module (lives in `@unbuilt/model` so CLI/MCP share it). The kit calls an injected `Expressions` interface (`parse`, `format`, `complete`); it never parses itself. Label-drag scrubs numeric fields (Shift finer, Alt coarser).
+- Fields hold the text the user typed (`"triangular(2, 3, 5) min"`, `"12 s"`); the model stores durations as `{value, unit}` / distributions as typed objects, parsed by one `expressions` module (lives in `@torvel/model` so CLI/MCP share it). The kit calls an injected `Expressions` interface (`parse`, `format`, `complete`); it never parses itself. Label-drag scrubs numeric fields (Shift finer, Alt coarser).
 
 ## 6. Panels
 
@@ -42,11 +44,12 @@ Patterns adopted from SolidCraft's UI code (Rust/egui CAD familiar to SolidWorks
 ## 8. Testability
 
 - Components register a stable `data-handle` (e.g. `palette:service`, `canvas:node:proc_cutting`, `toolbar:run`). E2E scenarios are JSON (`apps/web/e2e/scenarios/*.json`: click/key/drag by handle, call command, expect model/selection) driven by Playwright.
+- A scenario that cannot pass yet may carry `"pending": "<why>"`; the runner fails a pending scenario that passes, so the mark is removed with the fix. Regression tests go in the area's existing test file.
 - UI changes ship with 1280×720 screenshots of the full flow plus a small-window check.
 
 ## 9. Familiarity as data
 
-- Keyboard profiles as JSON keyed by our command ids: `keymaps/unbuilt.json`, `keymaps/anylogic.json` (provenance line: written from public docs). Reserved keys (Esc, Delete, ⌘Z, ⌘S) cannot be rebound. Canvas mouse presets as a table.
+- Keyboard profiles as JSON keyed by our command ids: `keymaps/torvel.json`, `keymaps/eclipse.json` (Eclipse-style; provenance line: written by us from general conventions, docs/CLEAN-ROOM.md). Reserved keys (Esc, Delete, ⌘Z, ⌘S) cannot be rebound. Canvas mouse presets as a table.
 
 ## 10. 3D, Layout and canvas overlays (reference: Pascal editor)
 
@@ -90,7 +93,25 @@ Beyond 3D/Layout, add colour wherever it encodes information; never as decoratio
 - **Experiments:** grid-search results as a heatmap over the two swept parameters; infeasible cells hatched.
 - **Run dock / KPI cells:** sparkline of each KPI over sim time; small trend colour only when it crosses a configured constraint.
 - **Problems / validation:** severity colour + icon (error/warning/info).
-- **Agent activity:** scope chips (read/write/run/export) colour-coded; diff gutters green/red for added/removed.
+- **Agent activity:** scope chips (read/write/run/export) colour-coded. Diff gutters (green +, red −) only for a whole object added or removed; a changed field is one neutral line, "Assembly · Servers 2 → 3", never a pair of red/green bars.
 - **Assumptions:** status chips measured/imported/estimated/unknown colour-coded (already), and a "confidence" view tinting model objects by weakest assumption status.
 
 All colour roles are tokens with contrast/CVD tests; legends whenever an encoding is on; numbers available on hover.
+
+### 10.3 Blocks an agent proposal would change
+
+While an agent proposal waits for approval, every canvas marks the blocks it would change, so the user sees the reach of a decision before making it.
+
+- **Which blocks:** `usePendingBlockIds()` in `workspace/agent/pending.ts`, the same selector that counts approvals for the chip, strip, feed and toasts. Canvases never filter activity themselves (a test fails on any other `"proposed"` check).
+- **How:** set `data-agent-pending` on the block's outermost element. `app.css` draws it as a dashed amber outline outside the card (`--warning`, offset 2 px), so it reads as pending, sits outside the violet selection ring, and both can show at once. 3D and Layout use the same amber dashed footprint outline.
+- **When it goes:** the attribute follows the selector; accepting, rejecting or expiring the proposal removes it on the next activity push. No animation.
+
+## 11. Shared controls
+
+Process, Layout and 3D are three views of one model, so a gesture means the same thing in all three. A control that behaves differently in one canvas is a bug, even when the local idea is better: change it everywhere or not at all.
+
+- **One selection.** `selection` in `state/ui-store.ts` is the only selection. Every canvas reads and writes it; none keeps its own. The GUI publishes it (`workspace.publish`), so an agent sees the same set.
+- **One keymap.** Shortcuts are command ids bound in `keymaps/*.json` and resolved by `workspace/keymap.ts`. Delete, Escape, select-all and the camera keys come from there; a canvas never adds its own `keydown` binding for a command that already has one.
+- **One wheel mapping.** `workspace/canvas/wheel.ts` decides what a wheel event means: two fingers or a plain wheel pan, a pinch or ⌘/Ctrl + wheel zooms at the pointer. React Flow gets the same mapping as `FLOW_WHEEL`; other canvases call `wheelIntent`. `pnpm check:ui-discipline` fails (`own-wheel`) on a file that listens for wheel events without going through it.
+- **One camera bus.** Toolbar, ⌘K and shortcut camera commands (fit, frame selection, zoom step, reset) reach whichever canvas is mounted through `workspace/canvas/camera-bus.ts`.
+- **Options live in the tool.** A choice people switch while they work (snap, grid, colour-by) belongs in the canvas dock or the tool's own options. Settings holds what people set once. Do not add a setting to hide a behaviour that is wrong; fix the behaviour.

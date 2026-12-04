@@ -1,4 +1,4 @@
-import type { ProjectFiles } from "@unbuilt/persistence";
+import type { ProjectFiles } from "@torvel/persistence";
 import { z } from "zod";
 import type { Actor, ActorKind } from "./actor.ts";
 import type { SemanticDiff } from "./diff.ts";
@@ -60,9 +60,66 @@ export interface CommandUi {
   readonly key?: string;
 }
 
+/**
+ * A command that changes who may do what (approvals, agent tokens, agent
+ * permissions). From the desktop GUI it runs only with a human-presence proof
+ * (presence.ts), so an agent driving the window cannot approve itself.
+ */
+export interface PresenceRule {
+  /** The object the proof must name, e.g. the approval id. Null: the command as a whole. */
+  readonly target: (input: unknown) => string | null;
+  /** Whether this call needs presence (e.g. only when permissions widen). */
+  readonly required: (input: unknown, session: Session) => boolean;
+}
+
 export interface CommandExample {
   readonly title: string;
   readonly input: unknown;
+}
+
+/** What a non-read command does beyond its return value. MCP publishes it as tool annotations. */
+export interface Effects {
+  /** It may remove, replace or overwrite something (even undoably). False: it only adds. */
+  readonly destructive: boolean;
+  /** A repeat call with the same input has no further effect (a revisioned edit fails with `conflict`). */
+  readonly idempotent: boolean;
+  /** It reads or writes files outside the session (project folders, exports, CSVs). */
+  readonly openWorld: boolean;
+}
+
+/** MCP `ToolAnnotations`, derived once from scope and effects so every surface agrees. */
+export interface Annotations {
+  readonly readOnly: boolean;
+  readonly destructive: boolean;
+  readonly idempotent: boolean;
+  readonly openWorld: boolean;
+}
+
+/**
+ * A command that starts a background job: its input has `wait` and its output
+ * `jobId` and `status` (checked by the registry). Agents follow it with
+ * job.status and stop it with `cancel`, so MCP can report progress and
+ * honour cancellation for `wait: true` calls.
+ */
+export interface JobSpec {
+  readonly cancel: "job.cancel";
+}
+
+/** Scope, and the effects a non-read command must declare (a read changes nothing). */
+type ScopeEffects =
+  | { readonly scope: "read"; readonly effects?: { readonly openWorld: boolean } }
+  | { readonly scope: Exclude<Scope, "read">; readonly effects: Effects };
+
+export function annotationsOf(scoped: ScopeEffects): Annotations {
+  if (scoped.scope === "read") {
+    return {
+      readOnly: true,
+      destructive: false,
+      idempotent: true,
+      openWorld: scoped.effects?.openWorld ?? false,
+    };
+  }
+  return { readOnly: false, ...scoped.effects };
 }
 
 /** A registry entry with its types erased; build one with `defineCommand` or `defineEdit`. */
@@ -73,9 +130,17 @@ export interface Command {
   readonly use: string;
   readonly description: string;
   readonly scope: Scope;
+  readonly annotations: Annotations;
   readonly input: z.ZodType;
   readonly output: z.ZodType;
   readonly examples: readonly CommandExample[];
+  /**
+   * Input values agents (MCP) get for fields they omit, where the GUI keeps
+   * the schema default: e.g. `responseFormat: "concise"`.
+   */
+  readonly agentDefaults: Readonly<Record<string, unknown>>;
+  /** Set when the command starts a background job. */
+  readonly job: JobSpec | null;
   /** Input carries `expectedRevision`, checked before the handler runs. */
   readonly revisioned: boolean;
   /** Commits one undo step when it succeeds. */
@@ -84,25 +149,39 @@ export interface Command {
   readonly enabled: (session: Session) => Enabled;
   /** Restricts who may call it (e.g. approvals are GUI-only). Null: anyone with the scope. */
   readonly actors: readonly ActorKind[] | null;
+  /** Null: no presence check. Only `PRESENCE_COMMANDS` may set it (checked by the registry). */
+  readonly presence: PresenceRule | null;
   readonly execute: (input: unknown, ctx: CommandContext) => Promise<unknown>;
   readonly preview: ((input: unknown, session: Session) => SemanticDiff) | null;
 }
 
 /** `S`: the declared input shape; `H`: the shape the handler and examples see. */
-interface SpecOf<S extends z.ZodRawShape, H extends z.ZodRawShape, O extends z.ZodType> {
+type SpecOf<S extends z.ZodRawShape, H extends z.ZodRawShape, O extends z.ZodType> = SpecBase<
+  S,
+  H,
+  O
+> &
+  ScopeEffects;
+
+interface SpecBase<S extends z.ZodRawShape, H extends z.ZodRawShape, O extends z.ZodType> {
   readonly name: `${string}.${string}`;
   readonly title: string;
   /** One sentence starting "Use ..." saying when to call it (shown to agents with the description). */
   readonly use: `Use ${string}`;
   readonly description: string;
-  readonly scope: Scope;
   readonly ui: CommandUi;
   /** Default: always enabled for `defineCommand`, needs a project for `defineEdit`. */
   readonly enabled?: (session: Session) => Enabled;
   readonly input: S;
   readonly output: O;
   readonly examples: readonly { readonly title: string; readonly input: z.input<z.ZodObject<H>> }[];
+  readonly agentDefaults?: Partial<z.input<z.ZodObject<H>>>;
+  readonly job?: JobSpec;
   readonly actors?: readonly ActorKind[];
+  readonly presence?: {
+    readonly target?: (input: z.output<z.ZodObject<H>>) => string | null;
+    readonly required?: (input: z.output<z.ZodObject<H>>, session: Session) => boolean;
+  };
   readonly handler: (
     input: z.output<z.ZodObject<H>>,
     ctx: CommandContext,
@@ -110,6 +189,22 @@ interface SpecOf<S extends z.ZodRawShape, H extends z.ZodRawShape, O extends z.Z
 }
 
 type Spec<S extends z.ZodRawShape, O extends z.ZodType> = SpecOf<S, S, O>;
+
+function presenceRule<I>(
+  spec:
+    | {
+        readonly target?: (input: I) => string | null;
+        readonly required?: (input: I, session: Session) => boolean;
+      }
+    | undefined,
+): PresenceRule | null {
+  if (spec === undefined) return null;
+  const { target, required } = spec;
+  return {
+    target: (input) => (target ? target(input as I) : null),
+    required: (input, session) => (required ? required(input as I, session) : true),
+  };
+}
 
 export function defineCommand<S extends z.ZodRawShape, O extends z.ZodType>(
   spec: Spec<S, O>,
@@ -121,14 +216,18 @@ export function defineCommand<S extends z.ZodRawShape, O extends z.ZodType>(
     use: spec.use,
     description: spec.description,
     scope: spec.scope,
+    annotations: annotationsOf(spec),
     input,
     output: spec.output,
     examples: spec.examples,
+    agentDefaults: spec.agentDefaults ?? {},
+    job: spec.job ?? null,
     revisioned: false,
     undoable: false,
     ui: spec.ui,
     enabled: spec.enabled ?? (() => ENABLED),
     actors: spec.actors ?? null,
+    presence: presenceRule(spec.presence),
     execute: async (parsed, ctx) => spec.handler(parsed as z.output<z.ZodObject<S>>, ctx),
     preview: null,
   };
@@ -141,7 +240,9 @@ type WithRevision<S extends z.ZodRawShape> = S & { expectedRevision: typeof Revi
  * gains a required `expectedRevision`, so no edit can skip the conflict check.
  */
 export function defineEdit<S extends z.ZodRawShape, O extends z.ZodType>(
-  spec: Omit<SpecOf<S, WithRevision<S>, O>, "scope"> & {
+  spec: Omit<SpecBase<S, WithRevision<S>, O>, "presence" | "job"> & {
+    /** Whether it can remove or replace something (even undoably). False: it only adds. */
+    readonly destructive: boolean;
     readonly preview?: (
       input: z.output<z.ZodObject<WithRevision<S>>>,
       session: Session,
@@ -157,14 +258,24 @@ export function defineEdit<S extends z.ZodRawShape, O extends z.ZodType>(
     use: spec.use,
     description: `${spec.description} Requires expectedRevision (from model.inspect or project.info); fails with "conflict" if the model changed since.`,
     scope: "write",
+    // A repeat with the same expectedRevision fails with `conflict`, so edits are idempotent.
+    annotations: {
+      readOnly: false,
+      destructive: spec.destructive,
+      idempotent: true,
+      openWorld: false,
+    },
     input,
     output: spec.output,
     examples: spec.examples,
+    agentDefaults: spec.agentDefaults ?? {},
+    job: null,
     revisioned: true,
     undoable: true,
     ui: spec.ui,
     enabled: spec.enabled ?? needsProject,
     actors: spec.actors ?? null,
+    presence: null,
     execute: async (parsed, ctx) =>
       spec.handler(parsed as z.output<z.ZodObject<WithRevision<S>>>, ctx),
     preview: preview

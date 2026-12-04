@@ -10,11 +10,15 @@ export const COMMAND_IDS = [
   "project.save",
   "edit.undo",
   "edit.redo",
+  "edit.cut",
+  "edit.copy",
+  "edit.paste",
   "edit.duplicate",
   "edit.rename",
   "edit.delete",
   "edit.selectAll",
   "edit.deselect",
+  "edit.insert",
   "view.process",
   "view.layout",
   "view.3d",
@@ -22,12 +26,20 @@ export const COMMAND_IDS = [
   "view.results",
   "view.toggleProjects",
   "view.toggleDock",
+  "view.togglePalette",
+  "view.toggleProperties",
   "view.commandPalette",
   "view.shortcuts",
   "view.theme",
+  "view.settings",
+  "view.connectAgent",
   "view.split",
   "view.labels",
   "view.quality",
+  "view.minimap",
+  "view.zoomIn",
+  "view.zoomOut",
+  "view.zoomReset",
   "camera.topView",
   "camera.orbitLeft",
   "camera.orbitRight",
@@ -35,8 +47,33 @@ export const COMMAND_IDS = [
   "camera.frameSelection",
   "camera.projection",
   "camera.followAgent",
+  "view.timeline",
+  "timeline.playPause",
+  "timeline.playReverse",
+  "timeline.pause",
+  "timeline.playForward",
+  "timeline.stepBack",
+  "timeline.stepForward",
+  "timeline.panBack",
+  "timeline.panForward",
+  "timeline.zoomIn",
+  "timeline.zoomOut",
+  "timeline.zoomFit",
+  "timeline.toStart",
+  "timeline.follow",
 ] as const;
 export type CommandId = (typeof COMMAND_IDS)[number];
+
+/**
+ * Where a command's keys work (UI-ARCHITECTURE §9). Workspace keys work anywhere; timeline keys
+ * only while focus is in the run timeline or the run strip, where they win over a workspace
+ * command on the same key (L plays forward there and toggles labels everywhere else).
+ */
+export type KeyScope = "workspace" | "timeline";
+export type TimelineCommandId = Extract<CommandId, `timeline.${string}`>;
+
+export const keyScopeOf = (id: CommandId): KeyScope =>
+  id.startsWith("timeline.") ? "timeline" : "workspace";
 
 export const isCommandId = (k: unknown): k is CommandId =>
   typeof k === "string" && (COMMAND_IDS as readonly string[]).includes(k);

@@ -51,7 +51,7 @@ export const useViewLayout = create<ViewLayoutState>()(
       setRatio: (ratio) => set({ ratio: clampPaneRatio(ratio) }),
     }),
     {
-      name: "unbuilt.view-layout",
+      name: "torvel.view-layout",
       version: 1,
       partialize: (s) => ({ split: s.split, ratio: s.ratio }),
       merge: (persisted, current) => ({ ...current, ...parseViewLayout(persisted) }),

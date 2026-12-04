@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Kbd as ShadKbd } from "#components/kbd";
 import { cx } from "./cx.ts";
 
-/** shadcn Kbd at Unbuilt's dense size. */
+/** shadcn Kbd at Torvel's dense size. */
 export function Kbd({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <ShadKbd className={cx("h-4.5 min-w-4.5 rounded-sm bg-raised text-11 tnum", className)}>

@@ -1,5 +1,5 @@
-import { ReplicationRecord } from "@unbuilt/contracts";
-import type { EngineModel } from "@unbuilt/engine";
+import { ReplicationRecord } from "@torvel/contracts";
+import type { EngineModel } from "@torvel/engine";
 import { z } from "zod";
 import type { ReplicationTask } from "../executor.ts";
 

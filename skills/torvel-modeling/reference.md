@@ -1,0 +1,159 @@
+# Modelling reference: worked examples
+
+Each example is a list of tool calls with the result it must produce. Torvel's tests run every example in this file, so the calls and numbers here are current. In arguments, `"$revision"` stands for the `revision` from the previous reply and `"$runId"` for the `runId` of the last run. A check path walks the reply; a step such as `id=drill` picks the list item with that id.
+
+## Build a single-station line and check it by hand
+
+Parts arrive every 2 minutes on average (exponential), wait in a buffer and are drilled one at a time in 1.5 minutes on average (lognormal, sd 0.3 min).
+
+By hand: 30 parts an hour arrive, so throughput should be about 30 per hour. Drill utilization is 30 × 1.5 ÷ 60 = 0.75. The run below measures 7 h (8 h horizon minus 1 h warm-up) over 5 replications.
+
+```json
+{
+  "example": "build-a-line",
+  "calls": [
+    { "tool": "project_new", "arguments": { "name": "Drill line" } },
+    {
+      "tool": "model_apply",
+      "arguments": {
+        "expectedRevision": "$revision",
+        "ops": [
+          { "op": "add_entity_type", "entityType": { "id": "part", "name": "Part" } },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "src",
+              "kind": "Source",
+              "name": "Arrivals",
+              "entityType": "part",
+              "interarrival": { "kind": "exponential", "mean": 2, "unit": "min" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "q",
+              "kind": "Queue",
+              "name": "Buffer",
+              "capacity": { "kind": "unbounded" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "drill",
+              "kind": "Service",
+              "name": "Drill",
+              "capacity": 1,
+              "processTime": { "kind": "lognormal", "mean": 1.5, "sd": 0.3, "unit": "min" }
+            }
+          },
+          { "op": "add_object", "object": { "id": "out", "kind": "Sink", "name": "Done" } },
+          { "op": "connect", "from": "src", "to": "q" },
+          { "op": "connect", "from": "q", "to": "drill" },
+          { "op": "connect", "from": "drill", "to": "out" }
+        ]
+      }
+    },
+    {
+      "tool": "simulation_start",
+      "arguments": {
+        "wait": true,
+        "replications": 5,
+        "seed": 1,
+        "horizon": { "value": 8, "unit": "h" },
+        "warmup": { "value": 1, "unit": "h" }
+      }
+    },
+    { "tool": "results_get", "arguments": { "runId": "$runId" } }
+  ],
+  "check": [
+    { "path": "system.throughputPerHour.mean", "min": 26, "max": 34 },
+    { "path": "objects.id=drill.metrics.utilizationCalendar.mean", "min": 0.68, "max": 0.82 }
+  ]
+}
+```
+
+## An edit that does not move the KPI
+
+The line above is limited by arrivals, so a second drill cannot raise throughput. Stating the expectation makes the miss an error result instead of a quiet success; the run is still stored.
+
+```json
+{
+  "example": "edit-that-does-not-help",
+  "calls": [
+    { "tool": "project_new", "arguments": { "name": "Drill line" } },
+    {
+      "tool": "model_apply",
+      "arguments": {
+        "expectedRevision": "$revision",
+        "ops": [
+          { "op": "add_entity_type", "entityType": { "id": "part", "name": "Part" } },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "src",
+              "kind": "Source",
+              "name": "Arrivals",
+              "entityType": "part",
+              "interarrival": { "kind": "exponential", "mean": 2, "unit": "min" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "drill",
+              "kind": "Service",
+              "name": "Drill",
+              "capacity": 2,
+              "processTime": { "kind": "lognormal", "mean": 1.5, "sd": 0.3, "unit": "min" }
+            }
+          },
+          { "op": "add_object", "object": { "id": "out", "kind": "Sink", "name": "Done" } },
+          { "op": "connect", "from": "src", "to": "drill" },
+          { "op": "connect", "from": "drill", "to": "out" }
+        ]
+      }
+    },
+    {
+      "tool": "simulation_start",
+      "expectError": true,
+      "arguments": {
+        "wait": true,
+        "replications": 5,
+        "seed": 1,
+        "horizon": { "value": 8, "unit": "h" },
+        "warmup": { "value": 1, "unit": "h" },
+        "expect": [{ "metric": { "scope": "system", "metric": "throughputPerHour" }, "min": 40 }]
+      }
+    }
+  ],
+  "check": [{ "path": "expectation.ok", "equals": false }]
+}
+```
+
+## An edit that breaks the model is flagged
+
+Disconnecting the station from the exit leaves its output unconnected. The reply is an error result, but `applied` is true: the edit is in the model and must be fixed forward, not re-sent.
+
+```json
+{
+  "example": "flagged-edit",
+  "calls": [
+    { "tool": "sample_open", "arguments": { "name": "production-line" } },
+    { "tool": "model_inspect", "arguments": {} },
+    {
+      "tool": "model_apply",
+      "expectError": true,
+      "arguments": {
+        "expectedRevision": "$revision",
+        "ops": [{ "op": "disconnect", "from": "proc_inspection", "to": "router_quality" }]
+      }
+    }
+  ],
+  "check": [
+    { "path": "applied", "equals": true },
+    { "path": "newIssues.objectId=proc_inspection.object", "equals": "Inspection" }
+  ]
+}
+```

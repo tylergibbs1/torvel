@@ -2,15 +2,14 @@ import { OrthographicCamera } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
 import {
   BLOCK_STATES,
-  DockButton,
   DockSeparator,
   FloatingCard,
   FloatingDock,
   SCENE_THEMES,
-  STATE_TOKEN,
+  StateGlyph,
+  StateLegend,
   useToast,
-} from "@unbuilt/ui";
-import { Minus, Plus } from "lucide-react";
+} from "@torvel/ui";
 import {
   type DragEvent,
   type PointerEvent,
@@ -22,29 +21,43 @@ import {
   useState,
   type WheelEvent,
 } from "react";
-import { pathPoints, pointAlong, polylineLength, travelSeconds } from "../../data/geometry.ts";
-import type { BlockKind, BlockState, ModelDocument, XY } from "../../data/types.ts";
+import { pathPoints, polylineLength, travelSeconds } from "../../data/geometry.ts";
+import type { BlockKind, Footprint, ModelDocument, XY } from "../../data/types.ts";
 import { fmt, formatDuration } from "../../lib/format.ts";
 import { t } from "../../locales/t.ts";
 import { useDoc, useModelStore } from "../../state/model-store.ts";
 import { useBlockLive, useRun } from "../../state/run-store.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { useViewLayout } from "../../state/view-layout.ts";
+import { usePendingBlockIds } from "../agent/pending.ts";
+import { GESTURE, SELECTION } from "../canvas/accent.ts";
+import { useLiveStates } from "../canvas/accessible-names.ts";
+import type { Guide } from "../canvas/align-guides.ts";
 import { cameraCommands, lastSyncedView, navSync } from "../canvas/camera-bus.ts";
 import { DockCommand } from "../canvas/DockCommand.tsx";
+import { EmptyView } from "../canvas/EmptyView.tsx";
+import { GuideLines } from "../canvas/GuideLines.tsx";
+import { GESTURE_KEY_VARS } from "../canvas/gesture-keys.ts";
 import { beginMove } from "../canvas/move-gesture.ts";
+import { ObjectList } from "../canvas/ObjectList.tsx";
+import { Anchored, OverlayLayout } from "../canvas/OverlayLayout.tsx";
+import { RULER_INSETS } from "../canvas/overlay-layout.ts";
 import {
+  GestureChip,
   HoverPill,
-  OverlayBand,
   ShortcutHud,
   SnapChip,
+  ToolHint,
   usePolicy,
   useSnapKeys,
   visibilityClass,
 } from "../canvas/overlays.tsx";
+import { ADORNMENT } from "../canvas/screen-space.ts";
 import { clampToFloor, snapPoint } from "../canvas/snapping.ts";
 import { useSpatial } from "../canvas/spatial-store.ts";
+import { wheelIntent } from "../canvas/wheel.ts";
 import { ColourByMenu, ColourLegend } from "../colour-by/ColourBy.tsx";
+import { useColourMode } from "../colour-by/live.ts";
 import { useCommands } from "../commands.tsx";
 import { DRAG_MIME } from "../LeftRail.tsx";
 import { FrameDriver } from "../three/FrameDriver.tsx";
@@ -61,19 +74,11 @@ import {
 } from "../three/framing.ts";
 import { Entities } from "../three/Scene.tsx";
 import { useGridMaterial } from "../three/ShaderGrid.tsx";
-import {
-  type Box,
-  estimateWidth,
-  LABEL_FONT,
-  type LabelRequest,
-  type Obstacle,
-  placeLabels,
-} from "./labels.ts";
+import { FootprintHandles } from "./FootprintHandles.tsx";
+import { type FloorLabelPlan, planFloorLabels } from "./floor-labels.ts";
+import { LABEL_FONT } from "./labels.ts";
 import { PlanCamera, PlanScene } from "./PlanScene.tsx";
-
-const STATE_VAR = Object.fromEntries(
-  BLOCK_STATES.map((s) => [s, `var(--${STATE_TOKEN[s]})`]),
-) as Record<BlockState, string>;
+import { beginTransform, type TransformGrip } from "./transform-gesture.ts";
 
 /** Travel-time preview for every path-bound connection touching `id`. */
 function boundTravel(doc: ModelDocument, id: string) {
@@ -90,11 +95,19 @@ function boundTravel(doc: ModelDocument, id: string) {
     });
 }
 
+/** A footprint being resized or rotated, before release commits it. */
+type LiveFootprint = { readonly id: string; readonly fp: Footprint };
+
 /** The document with live drag positions applied (draw-only; never committed from here). */
-function withOverrides(doc: ModelDocument, overrides: Readonly<Record<string, XY>>): ModelDocument {
+function withOverrides(
+  doc: ModelDocument,
+  overrides: Readonly<Record<string, XY>>,
+  live: LiveFootprint | null,
+): ModelDocument {
   const ids = Object.keys(overrides);
-  if (ids.length === 0) return doc;
+  if (ids.length === 0 && !live) return doc;
   const footprints = { ...doc.layout.footprints };
+  if (live) footprints[live.id] = live.fp;
   for (const id of ids) {
     const fp = footprints[id];
     const at = overrides[id];
@@ -109,13 +122,19 @@ type Pan = { x: number; y: number; view: PlanView };
  * The Layout view: the top-down plan of the same scene as 3D. An orthographic WebGL layer
  * draws the floor, the shared shader grid, paths, footprints and entities; an SVG layer on top
  * names things, marks the selection and takes the pointer. Left-drag moves equipment or draws
- * a selection box, right/middle-drag (or Space+drag) pans, the wheel zooms.
+ * a selection box, right/middle-drag (or Space+drag) and two fingers pan, a pinch or
+ * ⌘/Ctrl + wheel zooms (canvas/wheel.ts).
  */
 export function LayoutView() {
   const committed = useDoc();
   const store = useModelStore();
   const overrides = useSpatial((s) => s.overrides);
-  const doc = useMemo(() => withOverrides(committed, overrides), [committed, overrides]);
+  const [live, setLive] = useState<LiveFootprint | null>(null);
+  const [guides, setGuides] = useState<readonly Guide[]>([]);
+  const doc = useMemo(
+    () => withOverrides(committed, overrides, live),
+    [committed, overrides, live],
+  );
   const themeName = useUi((s) => s.theme);
   const theme = SCENE_THEMES[themeName];
   const selection = useUi((s) => s.selection);
@@ -125,6 +144,10 @@ export function LayoutView() {
   const split = useViewLayout((s) => s.split);
   const running = useRun((s) => s.slow?.status === "running");
   const policy = usePolicy("plan");
+  const liveStates = useLiveStates();
+  const pendingIds = usePendingBlockIds();
+  const colourMode = useColourMode("plan");
+  const snapBypass = useSpatial((s) => s.snapBypass);
   const commands = useCommands();
   const toast = useToast();
   const grid = useGridMaterial(theme, doc.layout);
@@ -141,8 +164,14 @@ export function LayoutView() {
   sizeRef.current = size;
   const splitRef = useRef(split);
   splitRef.current = split;
+  const viewRef = useRef(view);
+  viewRef.current = view;
 
-  useSnapKeys(interaction.kind === "moving" || interaction.kind === "placing");
+  useSnapKeys(
+    interaction.kind === "moving" ||
+      interaction.kind === "placing" ||
+      (interaction.kind === "transforming" && interaction.mode === "resize"),
+  );
 
   useLayoutEffect(() => {
     const el = host.current;
@@ -162,6 +191,16 @@ export function LayoutView() {
     ro.observe(el);
     return () => ro.disconnect();
   }, [committed.layout]);
+
+  // A pinch arrives as a ctrl+wheel: keep the browser from zooming the page (React's onWheel
+  // is passive and cannot).
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const stop = (e: globalThis.WheelEvent) => e.preventDefault();
+    el.addEventListener("wheel", stop, { passive: false });
+    return () => el.removeEventListener("wheel", stop);
+  }, []);
 
   const azimuthRef = useRef(azimuth);
   azimuthRef.current = azimuth;
@@ -201,7 +240,10 @@ export function LayoutView() {
         else if (cmd.type === "frame-selection" || cmd.type === "frame-ids") {
           const b = footprintBounds(l.footprints, cmd.ids);
           if (b) navigate(fitPlan(b, s, 120));
-        }
+        } else if (cmd.type === "zoom" && viewRef.current && useUi.getState().tab !== "process")
+          navigate(
+            zoomPlanAt(viewRef.current, cmd.direction > 0 ? 1.25 : 1 / 1.25, s.w / 2, s.h / 2),
+          );
       }),
     [store, navigate],
   );
@@ -236,8 +278,13 @@ export function LayoutView() {
   const dispatch = useSpatial.getState().dispatch;
 
   function onWheel(e: WheelEvent) {
+    const intent = wheelIntent(e);
+    if (intent.kind === "pan") {
+      navigate({ ...v, tx: v.tx + intent.dx, ty: v.ty + intent.dy });
+      return;
+    }
     const p = local(e.clientX, e.clientY);
-    navigate(zoomPlanAt(v, Math.exp(-e.deltaY * 0.0015), p.x, p.y));
+    navigate(zoomPlanAt(v, intent.factor, p.x, p.y));
   }
 
   function onPointerDown(e: PointerEvent<SVGSVGElement>) {
@@ -260,6 +307,8 @@ export function LayoutView() {
         floor: at,
         additive: e.shiftKey || e.metaKey || e.ctrlKey,
         toFloor,
+        pxPerMetre: () => viewRef.current?.s ?? v.s,
+        onGuides: setGuides,
         onEnd: travelToast,
       });
       return;
@@ -301,6 +350,19 @@ export function LayoutView() {
       }
       dispatch("plan", { type: "release" });
     }
+  }
+
+  function startTransform(id: string, grip: TransformGrip, e: PointerEvent<SVGElement>) {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    beginTransform({
+      store,
+      id,
+      grip,
+      floor: toFloor(e.clientX, e.clientY),
+      toFloor,
+      onLive: (fp) => setLive(fp ? { id, fp } : null),
+    });
   }
 
   function travelToast() {
@@ -359,7 +421,21 @@ export function LayoutView() {
   const movingNow =
     moveBefore.current && moving.length > 0 ? boundTravel(doc, moveBefore.current.id) : [];
   const scaleBar = [1, 2, 5, 10, 20].find((m) => m * v.s >= 60) ?? 20;
+  // Every state glyph on the floor gets a key, unless the colour legend already is one.
+  const statesShown = BLOCK_STATES.filter((st) =>
+    doc.order.some((id) => layout.footprints[id] && liveStates.get(id) === st),
+  );
   const box = interaction.kind === "box-select" ? interaction : null;
+  // Handles for one selected footprint; they step back while another drag owns the pointer.
+  const handlesFor =
+    selection.length === 1 && selection[0] && layout.footprints[selection[0]] ? selection[0] : null;
+  const handledFp = handlesFor ? layout.footprints[handlesFor] : undefined;
+  const handlesVisibility =
+    interaction.kind === "transforming"
+      ? "shown"
+      : interaction.kind === "moving"
+        ? "hidden"
+        : policy.otherHandles;
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: palette drop target; the palette's own click-to-add is the keyboard path
@@ -404,29 +480,67 @@ export function LayoutView() {
             if (!b) return null;
             const isSel = selected.has(id);
             const isHover = interaction.kind === "hovering" && interaction.id === id;
+            // A single selection gets the handles (and their outline) instead of the plain ring.
+            const handled = isSel && handlesFor === id;
             return (
               <g key={id} data-object={id}>
-                {(isSel || isHover) && (
+                {(isSel || isHover) && !handled && (
                   <rect
-                    x={sx(b.minX) - 2}
-                    y={sy(b.minY) - 2}
-                    width={(b.maxX - b.minX) * v.s + 4}
-                    height={(b.maxY - b.minY) * v.s + 4}
+                    x={sx(b.minX) - ADORNMENT.outlinePad}
+                    y={sy(b.minY) - ADORNMENT.outlinePad}
+                    width={(b.maxX - b.minX) * v.s + 2 * ADORNMENT.outlinePad}
+                    height={(b.maxY - b.minY) * v.s + 2 * ADORNMENT.outlinePad}
                     rx={3}
                     fill="none"
-                    stroke={isSel ? "var(--accent)" : "var(--accent-ink)"}
-                    strokeOpacity={isSel ? 1 : 0.6}
-                    strokeWidth={isSel ? 2 : 1}
+                    stroke={isSel ? SELECTION.stroke : theme.outline.hover}
+                    strokeOpacity={isSel ? 1 : 0.8}
+                    strokeWidth={isSel ? 1.5 : 1}
+                  />
+                )}
+                {pendingIds.has(id) && (
+                  // UI-ARCHITECTURE §10.3: dashed amber, outside the selection ring.
+                  <rect
+                    data-agent-pending
+                    x={sx(b.minX) - ADORNMENT.outlinePad - 2}
+                    y={sy(b.minY) - ADORNMENT.outlinePad - 2}
+                    width={(b.maxX - b.minX) * v.s + 2 * (ADORNMENT.outlinePad + 2)}
+                    height={(b.maxY - b.minY) * v.s + 2 * (ADORNMENT.outlinePad + 2)}
+                    rx={4}
+                    fill="none"
+                    stroke="var(--warning)"
+                    strokeDasharray="4 3"
                   />
                 )}
                 <FootprintStatus id={id} x={sx(b.maxX) - 7} y={sy(b.minY) + 7} />
               </g>
             );
           })}
-          {labelsOn && (
-            <g className={`transition-opacity duration-150 ${visibilityClass(policy.labels)}`}>
-              <FloorLabels doc={doc} v={v} selected={selected} />
+          <g className={`transition-opacity duration-150 ${visibilityClass(policy.labels)}`}>
+            <FloorLabels
+              plan={planFloorLabels({
+                doc,
+                v,
+                size,
+                selected,
+                hovered: interaction.kind === "hovering" ? interaction.id : null,
+                labelsOn,
+                handled: handledFp ?? null,
+              })}
+              selected={selected}
+            />
+          </g>
+          {handledFp && handlesFor && (
+            <g className={`transition-opacity duration-150 ${visibilityClass(handlesVisibility)}`}>
+              <FootprintHandles
+                fp={handledFp}
+                v={v}
+                onResize={(h, e) => startTransform(handlesFor, { kind: "resize", handle: h }, e)}
+                onRotate={(e) => startTransform(handlesFor, { kind: "rotate" }, e)}
+              />
             </g>
+          )}
+          {guides.length > 0 && (
+            <GuideLines guides={guides} toScreen={(p) => ({ x: sx(p.x), y: sy(p.y) })} />
           )}
           {azimuth !== null && <ViewCone size={size} azimuth={azimuth} />}
           {ghost && (
@@ -436,8 +550,8 @@ export function LayoutView() {
               width={2 * v.s}
               height={2 * v.s}
               rx={3}
-              fill="var(--accent-soft)"
-              stroke="var(--accent)"
+              fill={GESTURE.fill}
+              stroke={GESTURE.stroke}
               strokeDasharray="4 3"
             />
           )}
@@ -447,83 +561,93 @@ export function LayoutView() {
               y={Math.min(sy(box.from.y), sy(box.to.y))}
               width={Math.abs(box.to.x - box.from.x) * v.s}
               height={Math.abs(box.to.y - box.from.y) * v.s}
-              fill="var(--accent-soft)"
-              stroke="var(--accent)"
+              fill={GESTURE.fill}
+              stroke={GESTURE.stroke}
             />
           )}
           <Rulers v={v} size={size} layout={layout} />
         </svg>
       )}
 
-      <OverlayBand>
-        <HoverPill canvas="plan" doc={doc} />
-        <SnapChip canvas="plan" />
-        <ShortcutHud canvas="plan" />
-        <ColourLegend canvas="plan" doc={doc} />
-        <div
-          className="absolute bottom-4 left-10 flex flex-col items-start gap-0.5"
-          role="img"
-          aria-label={t("layout.scaleBar", { n: scaleBar })}
-        >
-          <span className="font-mono text-11 text-faint">
-            {t("layout.metres", { n: scaleBar })}
-          </span>
-          <span
-            className="block h-1 border-x border-b border-muted-foreground"
-            style={{ width: scaleBar * v.s }}
-          />
-        </div>
-        <div
-          className={`absolute bottom-3 left-1/2 -translate-x-1/2 transition-opacity duration-150 ${visibilityClass(policy.chromeInteractive ? "shown" : "faded")}`}
-        >
-          <FloatingDock label={t("spatial.dock")}>
-            <DockButton
-              label={t("layout.zoomOut")}
-              icon={<Minus />}
-              data-handle="layout:zoom-out"
-              onClick={() => navigate(zoomPlanAt(v, 1 / 1.25, size.w / 2, size.h / 2))}
-            />
-            <span className="w-14 text-center font-mono text-11 text-muted-foreground tnum">
-              {t("layout.scale", { n: fmt(v.s, 0) })}
-            </span>
-            <DockButton
-              label={t("layout.zoomIn")}
-              icon={<Plus />}
-              data-handle="layout:zoom-in"
-              onClick={() => navigate(zoomPlanAt(v, 1.25, size.w / 2, size.h / 2))}
-            />
-            <DockCommand commands={commands} id="camera.fitScene" />
-            <DockCommand commands={commands} id="camera.frameSelection" />
-            <DockSeparator />
-            <ColourByMenu canvas="plan" />
-            <DockCommand commands={commands} id="view.labels" active={labelsOn} />
-            <DockCommand commands={commands} id="view.split" active={split} />
-            <DockCommand commands={commands} id="view.shortcuts" active={hudOpen} />
-          </FloatingDock>
-        </div>
-        {movingNow.length > 0 && moveBefore.current && (
-          <FloatingCard
-            className="absolute top-14 left-1/2 flex -translate-x-1/2 flex-col gap-0.5 px-3 py-2"
-            role="status"
-          >
-            {movingNow.map((m) => {
-              const b = moveBefore.current?.before.find((x) => x.id === m.id);
-              return (
-                <span key={m.id} className="font-mono text-11 tnum">
-                  <span className="text-muted-foreground">{m.name}</span> {fmt(b?.length ?? 0, 1)} →{" "}
-                  <span className="text-accent-ink">
-                    {t("layout.metres", { n: fmt(m.length, 1) })}
-                  </span>
-                  <span className="text-faint">{t("layout.travel")}</span>
-                  {formatDuration(b?.seconds ?? 0)} →{" "}
-                  <span className="text-accent-ink">{formatDuration(m.seconds)}</span>
+      <ObjectList canvas="plan" doc={doc} />
+      <OverlayLayout
+        canvas="plan"
+        insets={RULER_INSETS}
+        overlays={
+          <>
+            <HoverPill canvas="plan" doc={doc} />
+            <SnapChip canvas="plan" />
+            {interaction.kind === "transforming" && interaction.mode === "rotate" && live && (
+              <GestureChip
+                canvas="plan"
+                free={snapBypass}
+                value={t("layout.angle", { n: fmt(live.fp.rotation, 0) })}
+                hint={t("spatial.rotateHint", GESTURE_KEY_VARS)}
+              />
+            )}
+            <ToolHint canvas="plan" />
+            <ShortcutHud canvas="plan" />
+            {!split && (
+              <div className={`transition-opacity duration-150 ${visibilityClass(policy.chrome)}`}>
+                <ColourLegend canvas="plan" doc={doc} />
+              </div>
+            )}
+            {statesShown.length > 0 && colourMode !== "state" && (
+              <Anchored id="state-legend">
+                <FloatingCard
+                  className="flex w-52 flex-col gap-1.5 px-3 py-2"
+                  role="group"
+                  aria-label={t("colour.legend")}
+                  data-handle="plan:state-legend"
+                >
+                  <span className="text-12 font-medium">{t("colour.mode.state")}</span>
+                  <StateLegend states={statesShown} label={(st) => t(`state.${st}`)} />
+                </FloatingCard>
+              </Anchored>
+            )}
+            <Anchored
+              id="scale-bar"
+              role="img"
+              aria-label={t("layout.scaleBar", { count: scaleBar })}
+            >
+              <span className="flex flex-col items-start gap-0.5">
+                <span className="font-mono text-11 text-faint">
+                  {t("layout.metres", { n: scaleBar })}
                 </span>
-              );
-            })}
-            <span className="text-11 text-faint">{t("layout.movingNote")}</span>
-          </FloatingCard>
-        )}
-      </OverlayBand>
+                <span
+                  className="block h-1 border-x border-b border-line-strong"
+                  style={{ width: scaleBar * v.s }}
+                />
+              </span>
+            </Anchored>
+            {/* In split view the stage draws one dock for both panes; the plan follows its camera. */}
+            {!split && (
+              <Anchored
+                id="dock"
+                className={`transition-opacity duration-150 ${visibilityClass(policy.chrome)}`}
+              >
+                <FloatingDock label={t("spatial.dock")}>
+                  <DockCommand commands={commands} id="view.zoomOut" />
+                  <DockCommand commands={commands} id="view.zoomIn" />
+                  <DockCommand commands={commands} id="camera.fitScene" />
+                  <DockCommand commands={commands} id="camera.frameSelection" />
+                  <DockSeparator />
+                  <ColourByMenu canvas="plan" />
+                  <DockCommand commands={commands} id="view.labels" active={labelsOn} />
+                  <DockCommand commands={commands} id="view.split" active={split} />
+                  <DockCommand commands={commands} id="view.shortcuts" active={hudOpen} />
+                </FloatingDock>
+              </Anchored>
+            )}
+            {movingNow.length > 0 && moveBefore.current && (
+              <Anchored id="travel">
+                <TravelCard moving={movingNow} before={moveBefore.current.before} />
+              </Anchored>
+            )}
+            {doc.order.length === 0 && <EmptyView canvas="plan" />}
+          </>
+        }
+      />
     </div>
   );
 }
@@ -550,13 +674,13 @@ function ViewCone({ size, azimuth }: { size: { w: number; h: number }; azimuth: 
       <title>{t("spatial.viewCone")}</title>
       <path
         d={`M ${ex} ${ey} L ${cx} ${cy} M ${l.x} ${l.y} L ${cx} ${cy} L ${rr.x} ${rr.y}`}
-        stroke="var(--accent)"
+        stroke="var(--text-muted)"
         strokeWidth={1.5}
         fill="none"
         opacity={0.8}
       />
-      <circle cx={ex} cy={ey} r={4} fill="var(--accent)" />
-      <circle cx={cx} cy={cy} r={2.5} fill="var(--accent-ink)" />
+      <circle cx={ex} cy={ey} r={4} fill="var(--text-muted)" />
+      <circle cx={cx} cy={cy} r={2.5} fill="var(--text)" />
     </g>
   );
 }
@@ -594,71 +718,17 @@ function Rulers({
   );
 }
 
-/**
- * Every name on the floor in one layer, so nothing paints over a label: blocks are named
- * outside their footprint, paths at their midpoint, areas in their corner.
- */
-function FloorLabels({
-  doc,
-  v,
-  selected,
-}: {
-  doc: ModelDocument;
-  v: PlanView;
-  selected: ReadonlySet<string>;
-}) {
-  const layout = doc.layout;
-  const sx = (x: number) => v.tx + x * v.s;
-  const sy = (y: number) => v.ty + y * v.s;
-
-  const areas = layout.areas.map((a) => ({
-    id: a.id,
-    text: a.name,
-    box: { x: sx(a.x) + 6, y: sy(a.y) + 3, w: estimateWidth(a.name), h: 14 } satisfies Box,
-  }));
-  const footprints: Obstacle[] = doc.order.flatMap((id) => {
-    const b = footprintBounds(layout.footprints, [id]);
-    if (!b || !doc.blocks[id]) return [];
-    return [
-      {
-        id,
-        box: {
-          x: sx(b.minX),
-          y: sy(b.minY),
-          w: (b.maxX - b.minX) * v.s,
-          h: (b.maxY - b.minY) * v.s,
-        },
-      },
-    ];
-  });
-  const requests: LabelRequest[] = [
-    ...footprints.map((f) => ({ id: f.id, text: doc.blocks[f.id]?.name ?? f.id, anchor: f.box })),
-    ...layout.paths.map((p) => {
-      const pts = pathPoints(layout, p);
-      const mid = pointAlong(pts, 0.5);
-      const thick = p.via.length === 0 ? Math.max(6, v.s * 0.7) : 2;
-      return {
-        id: `path:${p.id}`,
-        text: `${p.name} · ${fmt(polylineLength(pts), 1)} m`,
-        anchor: { x: sx(mid.x) - 12, y: sy(mid.y) - thick / 2, w: 24, h: thick },
-      };
-    }),
-  ];
-  const placed = placeLabels(
-    requests,
-    footprints,
-    areas.map((a) => a.box),
-  );
+/** Every name on the floor in one layer (see `planFloorLabels`). */
+function FloorLabels({ plan, selected }: { plan: FloorLabelPlan; selected: ReadonlySet<string> }) {
   const halo = {
     stroke: "var(--bg)",
     strokeWidth: 3,
     strokeLinejoin: "round" as const,
     paintOrder: "stroke",
   };
-
   return (
     <g className="pointer-events-none" data-handle="layout:labels">
-      {areas.map((a) => (
+      {plan.areas.map((a) => (
         <text
           key={a.id}
           x={a.box.x}
@@ -670,7 +740,7 @@ function FloorLabels({
           {a.text}
         </text>
       ))}
-      {placed.map((l) => {
+      {plan.labels.map((l) => {
         const isPath = l.id.startsWith("path:");
         return (
           <g key={l.id} data-handle={`layout:label:${l.id}`}>
@@ -690,11 +760,7 @@ function FloorLabels({
               fontSize={LABEL_FONT}
               fontWeight={isPath ? 400 : 500}
               fill={
-                selected.has(l.id)
-                  ? "var(--accent-ink)"
-                  : isPath
-                    ? "var(--text-muted)"
-                    : "var(--text)"
+                selected.has(l.id) ? SELECTION.ink : isPath ? "var(--text-muted)" : "var(--text)"
               }
               className={isPath ? "font-mono" : undefined}
               {...halo}
@@ -708,10 +774,36 @@ function FloorLabels({
   );
 }
 
-/** A footprint's live state dot; the only part of the plan that re-renders during a run. */
+/** A footprint's live state glyph (shape and colour); the only part of the plan that re-renders during a run. */
 function FootprintStatus({ id, x, y }: { id: string; x: number; y: number }) {
   const state = useBlockLive(id, (b) => b.state);
-  return state ? (
-    <circle cx={x} cy={y} r={3.5} fill={STATE_VAR[state]} stroke="var(--bg)" strokeWidth={1} />
-  ) : null;
+  return state ? <StateGlyph state={state} cx={x} cy={y} label={t(`state.${state}`)} /> : null;
+}
+
+/** Path length and travel time before → after while a path-bound block moves. */
+function TravelCard({
+  moving,
+  before,
+}: {
+  moving: ReturnType<typeof boundTravel>;
+  before: ReturnType<typeof boundTravel>;
+}) {
+  return (
+    <FloatingCard className="flex flex-col gap-0.5 px-3 py-2" role="status">
+      {moving.map((m) => {
+        const b = before.find((x) => x.id === m.id);
+        return (
+          <span key={m.id} className="font-mono text-11 whitespace-nowrap tnum">
+            <span className="text-muted-foreground">{m.name}</span>{" "}
+            <span className="text-faint">{fmt(b?.length ?? 0, 1)} →</span>{" "}
+            <span className="text-foreground">{t("layout.metres", { n: fmt(m.length, 1) })}</span>
+            <span className="text-faint">{t("layout.travel")}</span>
+            <span className="text-faint">{formatDuration(b?.seconds ?? 0)} →</span>{" "}
+            <span className="text-foreground">{formatDuration(m.seconds)}</span>
+          </span>
+        );
+      })}
+      <span className="text-11 text-faint">{t("layout.movingNote")}</span>
+    </FloatingCard>
+  );
 }

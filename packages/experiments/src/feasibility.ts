@@ -4,8 +4,8 @@ import type {
   Estimate,
   Feasibility,
   MetricSummary,
-} from "@unbuilt/contracts";
-import { metricKey } from "@unbuilt/contracts";
+} from "@torvel/contracts";
+import { metricKey } from "@torvel/contracts";
 
 const meets = (op: Constraint["op"], value: number, threshold: number): boolean => {
   switch (op) {

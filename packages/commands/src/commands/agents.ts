@@ -9,10 +9,12 @@ export const agentCreateToken = defineCommand({
   title: "Create agent token",
   use: "Use from the GUI when the user wants to connect an external agent with limited scopes.",
   description:
-    "Issues a bearer token for an external agent. Requests made with it act as mcp:<name> with exactly these scopes (read is always included); what the request claims about its actor is ignored. Pass the token to `unbuilt mcp --connect <url> --token <token>`. It is shown once. GUI only.",
+    "Issues a bearer token for an external agent. Requests made with it act as mcp:<name> with exactly these scopes (read is always included); what the request claims about its actor is ignored. Pass the token to `torvel mcp --connect <url> --token <token>`. It is shown once. GUI only; the desktop app asks the user to confirm with Touch ID, Windows Hello or their password first.",
   scope: "write",
+  effects: { destructive: false, idempotent: false, openWorld: false },
   actors: ["gui"],
   ui: { label: "Create Agent Token", icon: "key-round" },
+  presence: {},
   input: {
     name: AgentName.describe("Agent name; requests are audited as mcp:<name>."),
     scopes: z.array(Scope).max(4).describe("Scopes granted to the token."),
@@ -60,6 +62,7 @@ export const agentRevokeToken = defineCommand({
   description:
     "Invalidates an agent token at once; later requests with it are unauthorized. GUI only.",
   scope: "write",
+  effects: { destructive: true, idempotent: true, openWorld: false },
   actors: ["gui"],
   ui: { label: "Revoke Agent Token", icon: "key-round" },
   input: { name: AgentName },
@@ -81,11 +84,21 @@ export const sessionWhoami = defineCommand({
   ui: { label: "Who Am I", icon: "user-round" },
   input: {},
   output: z
-    .object({ actor: z.string(), granted: z.array(Scope), requireApproval: z.array(Scope) })
+    .object({
+      actor: z.string(),
+      granted: z.array(Scope),
+      requireApproval: z.array(Scope),
+      presenceProtected: z
+        .boolean()
+        .describe(
+          "Whether approving changes and creating tokens in the GUI needs the user's OS authentication (desktop app). False in a plain browser.",
+        ),
+    })
     .strict(),
   examples: [{ title: "Identity and scopes", input: {} }],
   handler: (_input, { session, actor }) => ({
     actor: actorLabel(actor),
     ...policyToWire(session.policyFor(actor)),
+    presenceProtected: session.presence !== null,
   }),
 });

@@ -1,4 +1,4 @@
-import { type ThemeName, TooltipProvider } from "@unbuilt/ui";
+import { type ThemeName, ToastProvider, TooltipProvider } from "@torvel/ui";
 import { demo, docs, SPECIMEN_IDS, SPECIMENS, type SpecimenId } from "./specimens.tsx";
 
 /** One kit component: its docs and a live specimen rendered in the given theme. */
@@ -32,25 +32,27 @@ export function SpecimenCard({ id, theme }: { id: SpecimenId; theme: ThemeName }
 export function KitGallery() {
   return (
     <TooltipProvider>
-      <div className="h-full overflow-y-auto bg-canvas text-fg">
-        <div className="mx-auto flex max-w-300 flex-col gap-10 px-8 py-10">
-          <header className="flex flex-col gap-1">
-            <h1 className="text-20 font-semibold">{demo.gallery}</h1>
-            <p className="text-13 text-muted-foreground">{demo.galleryBody}</p>
-          </header>
-          {SPECIMEN_IDS.map((id) => (
-            <section key={id} className="flex flex-col gap-3" aria-labelledby={`kit-${id}`}>
-              <h2 id={`kit-${id}`} className="text-15 font-semibold">
-                {docs[id].name}
-              </h2>
-              <div className="grid grid-cols-2 gap-4">
-                <SpecimenCard id={id} theme="dark" />
-                <SpecimenCard id={id} theme="light" />
-              </div>
-            </section>
-          ))}
+      <ToastProvider>
+        <div className="h-full overflow-y-auto bg-canvas text-fg">
+          <div className="mx-auto flex max-w-300 flex-col gap-10 px-8 py-10">
+            <header className="flex flex-col gap-1">
+              <h1 className="text-20 font-semibold">{demo.gallery}</h1>
+              <p className="text-13 text-muted-foreground">{demo.galleryBody}</p>
+            </header>
+            {SPECIMEN_IDS.map((id) => (
+              <section key={id} className="flex flex-col gap-3" aria-labelledby={`kit-${id}`}>
+                <h2 id={`kit-${id}`} className="text-15 font-semibold">
+                  {docs[id].name}
+                </h2>
+                <div className="grid grid-cols-2 gap-4">
+                  <SpecimenCard id={id} theme="dark" />
+                  <SpecimenCard id={id} theme="light" />
+                </div>
+              </section>
+            ))}
+          </div>
         </div>
-      </div>
+      </ToastProvider>
     </TooltipProvider>
   );
 }

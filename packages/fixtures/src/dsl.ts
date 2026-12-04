@@ -1,10 +1,14 @@
-import type { ProjectInput, TimeUnit } from "@unbuilt/contracts";
+import type { ProjectInput, TimeUnit } from "@torvel/contracts";
 
 /** Small authoring helpers so fixtures read like the hand calculations they encode. */
 export const constant = (value: number, unit: TimeUnit = "s") =>
   ({ kind: "constant", value, unit }) as const;
 export const exponential = (mean: number, unit: TimeUnit = "s") =>
   ({ kind: "exponential", mean, unit }) as const;
+export const lognormal = (mean: number, sd: number, unit: TimeUnit = "s") =>
+  ({ kind: "lognormal", mean, sd, unit }) as const;
+export const erlang = (k: number, mean: number, unit: TimeUnit = "s") =>
+  ({ kind: "erlang", k, mean, unit }) as const;
 export const seconds = (value: number) => ({ value, unit: "s" }) as const;
 export const finite = (value: number) => ({ kind: "finite", value }) as const;
 export const unbounded = { kind: "unbounded" } as const;

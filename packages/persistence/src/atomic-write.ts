@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { open, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { UnbuiltError } from "@unbuilt/contracts";
+import { TorvelError } from "@torvel/contracts";
 
 export interface FileContent {
   /** File name inside the target directory (no separators). */
@@ -57,8 +57,8 @@ async function syncDirectory(dir: string): Promise<void> {
   }
 }
 
-export function ioError(message: string, cause: unknown): UnbuiltError {
-  if (cause instanceof UnbuiltError) return cause;
+export function ioError(message: string, cause: unknown): TorvelError {
+  if (cause instanceof TorvelError) return cause;
   const detail = cause instanceof Error ? cause.message : String(cause);
-  return new UnbuiltError("io_error", `${message}: ${detail}`);
+  return new TorvelError("io_error", `${message}: ${detail}`);
 }

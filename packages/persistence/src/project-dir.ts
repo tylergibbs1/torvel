@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { type Layout, type Project, UnbuiltError } from "@unbuilt/contracts";
-import { parseLayout, parseProject } from "@unbuilt/model";
+import { type Layout, type Project, TorvelError } from "@torvel/contracts";
+import { parseLayout, parseProject } from "@torvel/model";
 import { type FileContent, writeFilesAtomic } from "./atomic-write.ts";
 import { serializeDocument } from "./document.ts";
 import { readJsonFile, readTextFile } from "./json-file.ts";
@@ -39,7 +39,7 @@ export function parseProjectFiles(
   const migration = projectMigrator.migrate(rawProject, projectFile);
   const project = parseProject(migration.raw);
   if (!project.ok) {
-    throw new UnbuiltError(
+    throw new TorvelError(
       "malformed_file",
       `${projectFile} does not match the project schema (${project.issues.length} issue(s))`,
       project.issues,
@@ -50,14 +50,14 @@ export function parseProjectFiles(
     const layoutFile = join(where, LAYOUT_FILE);
     const version = (rawLayout as { schemaVersion?: unknown } | null)?.schemaVersion;
     if (typeof version === "number" && version > LAYOUT_SCHEMA_VERSION) {
-      throw new UnbuiltError(
+      throw new TorvelError(
         "unsupported_schema",
         `${layoutFile} uses layout schema version ${version}, newer than supported (${LAYOUT_SCHEMA_VERSION}); the file was not modified.`,
       );
     }
     const parsed = parseLayout(rawLayout);
     if (!parsed.ok) {
-      throw new UnbuiltError(
+      throw new TorvelError(
         "malformed_file",
         `${layoutFile} does not match the layout schema (${parsed.issues.length} issue(s))`,
         parsed.issues,
@@ -76,14 +76,14 @@ export function parseProjectFiles(
 export async function readProjectDir(dir: string): Promise<LoadedProject> {
   const rawProject = await readJsonFile(join(dir, PROJECT_FILE));
   if (rawProject === null) {
-    throw new UnbuiltError("not_found", `No ${PROJECT_FILE} in ${dir}`);
+    throw new TorvelError("not_found", `No ${PROJECT_FILE} in ${dir}`);
   }
   const rawLayout = await readJsonFile(join(dir, LAYOUT_FILE));
   return { dir, ...parseProjectFiles(rawProject, rawLayout, dir) };
 }
 
 /** What a new project folder ignores in version control (see README, "Project format"). */
-export const PROJECT_GITIGNORE = `# Unbuilt: stored simulation results are regenerable from the model.
+export const PROJECT_GITIGNORE = `# Torvel: stored simulation results are regenerable from the model.
 ${RUNS_DIR}/
 # Temp files left by an interrupted save.
 .*.tmp
@@ -125,7 +125,7 @@ function refuseNewerSchema(text: string, path: string): void {
   }
   const version = (existing as { schemaVersion?: unknown } | null)?.schemaVersion;
   if (typeof version === "number" && version > projectMigrator.currentVersion) {
-    throw new UnbuiltError(
+    throw new TorvelError(
       "unsupported_schema",
       `${path} was written with newer project schema version ${version}; refusing to overwrite it.`,
     );

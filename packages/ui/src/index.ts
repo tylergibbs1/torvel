@@ -1,5 +1,6 @@
 export { Alert, AlertAction, AlertDescription, AlertTitle } from "#components/alert";
 export { Card, CardContent, CardDescription, CardHeader, CardTitle } from "#components/card";
+export { Collapsible, CollapsibleContent, CollapsibleTrigger } from "#components/collapsible";
 export {
   Command,
   CommandEmpty,
@@ -14,7 +15,9 @@ export { ScrollArea } from "#components/scroll-area";
 export { Separator } from "#components/separator";
 export { Slider } from "#components/slider";
 export { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "#components/table";
+export { AskCard, type AskChoice } from "./AskCard.tsx";
 export { Badge, type BadgeTone } from "./Badge.tsx";
+export { type Bounded, BoundedInput } from "./Bounded.tsx";
 export {
   Button,
   type ButtonProps,
@@ -22,8 +25,24 @@ export {
   type ButtonVariant,
   IconButton,
 } from "./Button.tsx";
+export { ChangeDiff, type ChangeDiffLabels, type ChangedObject } from "./ChangeDiff.tsx";
 export { cx } from "./cx.ts";
 export { Dialog, DialogClose } from "./Dialog.tsx";
+export {
+  type ControlStatus,
+  EDITABLE,
+  Field,
+  FieldHelp,
+  type FieldMessages,
+  FieldMessagesProvider,
+  type FieldProps,
+  type FieldState,
+  FieldValue,
+  type NumberRule,
+  Section,
+  type SectionToggle,
+  useFieldControl,
+} from "./Field.tsx";
 export {
   DockButton,
   type DockButtonProps,
@@ -42,35 +61,55 @@ export {
 } from "./floating.ts";
 export { fieldFrame, Input, NumberInput, parseNumber } from "./Input.tsx";
 export { Kbd, Shortcut } from "./Kbd.tsx";
-export { ContextMenu, Menu, type MenuEntry } from "./Menu.tsx";
+export { Logo, type LogoProps, type LogoSize } from "./Logo.tsx";
+export {
+  ContextMenu,
+  type ContextMenuEntry,
+  type DisabledReason,
+  Menu,
+  type MenuEntry,
+} from "./Menu.tsx";
 export { litSegments, Meter, type MeterTone } from "./Meter.tsx";
-export { Field, Panel, PanelHeader, Section } from "./Panel.tsx";
+export { Panel, PanelHeader } from "./Panel.tsx";
 export { Popover, PopoverDescription, PopoverTitle } from "./Popover.tsx";
 export { Pressable, type PressableProps, type PressableVariant } from "./Pressable.tsx";
 export {
+  CELL_TINT_ALPHA,
   type Cvd,
+  cellTint,
   deltaE,
+  HATCH,
+  hatchBackground,
+  inkOn,
   type Oklab,
   oklab,
+  RAMP_INK,
   RAMPS,
   type RampKind,
   rampGradient,
   sampleRamp,
   simulateCvd,
+  verdictRampPosition,
 } from "./ramps.ts";
 export { SegmentedControl, type SegmentOption } from "./SegmentedControl.tsx";
-export { Select, type SelectItem } from "./Select.tsx";
+export { Select, type SelectItem, UnitSelect } from "./Select.tsx";
+export { breaksLimit, Sparkline, type SparklineLimit, sparklinePoints } from "./Sparkline.tsx";
 export { Stat } from "./Stat.tsx";
 export {
   BLOCK_STATES,
   type BlockState,
+  RUN_GLYPHS,
+  type RunGlyph,
+  RunStatusGlyph,
   STATE_LABEL,
   STATE_SHAPE,
   STATE_TOKEN,
+  StateGlyph,
   StateLegend,
   type StateShape,
   StatusDot,
 } from "./StatusDot.tsx";
+export { type Step, StepGroup, type StepOutcome } from "./StepGroup.tsx";
 export { Switch } from "./Switch.tsx";
 export {
   inkColorFor,
@@ -82,6 +121,12 @@ export {
   type SurfaceRole,
 } from "./scene-themes.ts";
 export { Tab, TabPanel, Tabs, TabsList } from "./Tabs.tsx";
+export {
+  type NoticeOutcome,
+  showTaskNotice,
+  TaskNotice,
+  type TaskNoticeProps,
+} from "./TaskNotice.tsx";
 export {
   showToast,
   type ToastAction,
@@ -96,6 +141,7 @@ export {
   colors,
   controlHeight,
   cssVar,
+  duration,
   fontSize,
   panel,
   radii,
@@ -105,3 +151,4 @@ export {
   space,
   type ThemeName,
 } from "./tokens.ts";
+export { Working } from "./Working.tsx";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ServerError } from "../src/data/server/client.ts";
-import messages from "../src/locales/en.json" with { type: "json" };
+import { en as messages } from "../src/locales/en.gen.ts";
 import { type SaveProblem, saveFailure } from "../src/workspace/save-errors.ts";
 
 const desktop = { pickFolder: true, folder: "/projects/line" };

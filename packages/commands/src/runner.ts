@@ -3,13 +3,16 @@ import {
   type ReplicationResult,
   type RunStatus,
   type ScenarioRef,
-  UnbuiltError,
-} from "@unbuilt/contracts";
-import { createSimulation, runReplication } from "@unbuilt/engine";
-import { startExperiment } from "@unbuilt/experiments";
-import type { RunPlan } from "@unbuilt/model";
-import { newExperimentId, newRunId } from "@unbuilt/persistence";
-import type { Job } from "./jobs.ts";
+  TorvelError,
+} from "@torvel/contracts";
+import { createSimulation, DEFAULT_HISTORY, runReplication } from "@torvel/engine";
+import { type ReplicationTally, startExperiment } from "@torvel/experiments";
+import type { RunPlan } from "@torvel/model";
+import { newExperimentId, newRunId } from "@torvel/persistence";
+import type { ArmExpectation, RunExpectation } from "./checks.ts";
+import { checkExperiment, checkRun, expectationAlert } from "./expect.ts";
+import type { Job, JobStatus } from "./jobs.ts";
+import { Playback } from "./playback.ts";
 import { summarizeRun } from "./results.ts";
 import type { Session } from "./session.ts";
 
@@ -20,8 +23,14 @@ const yieldToEventLoop = () => new Promise<void>((resolve) => setImmediate(resol
  * progress events flow and cancellation is noticed between (and, through the
  * engine's control, within) replications. Stores the run when done.
  */
-export function startBatchJob(session: Session, plan: RunPlan, scenario: ScenarioRef): Job {
+export function startBatchJob(
+  session: Session,
+  plan: RunPlan,
+  scenario: ScenarioRef,
+  expect: readonly RunExpectation[] = [],
+): Job {
   const { seeds, horizon, warmup } = plan.settings;
+  const project = session.requireDoc().files.project;
   const job = session.jobs.create("simulation", [scenario], seeds.length, session.revision);
   const signal = job.abort.signal;
   job.done = (async () => {
@@ -50,7 +59,9 @@ export function startBatchJob(session: Session, plan: RunPlan, scenario: Scenari
         status = "cancelled";
         break;
       }
-      session.jobs.update(job, { progress: { completed: replication + 1, total: seeds.length } });
+      session.jobs.update(job, {
+        progress: { completed: replication + 1, total: seeds.length, arms: [] },
+      });
     }
     const runIds: string[] = [];
     if (results.length > 0) {
@@ -64,12 +75,27 @@ export function startBatchJob(session: Session, plan: RunPlan, scenario: Scenari
       });
       runIds.push(runId);
     }
-    session.jobs.update(job, { status, runIds, error });
+    const checked =
+      status === "completed" && expect.length > 0 ? checkRun(expect, results, project) : null;
+    session.jobs.update(job, {
+      status,
+      runIds,
+      error,
+      expectation: checked,
+      alert:
+        checked === null
+          ? null
+          : expectationAlert(checked, `The run is kept as ${runIds[0]} (results.get).`),
+    });
   })();
   return job;
 }
 
-/** An interactive replication advanced by simulation.step / simulation.advance. */
+/**
+ * An interactive replication advanced by simulation.step / simulation.advance,
+ * recording its history (simulation.history). Recording costs time per event,
+ * so batch runs and experiments never record.
+ */
 export function startPlaybackJob(
   session: Session,
   plan: RunPlan,
@@ -77,41 +103,48 @@ export function startPlaybackJob(
   seed: number,
 ): Job {
   const { horizon, warmup } = plan.settings;
-  const simulation = createSimulation(plan.engineModel, { seed, horizon, warmup });
-  return session.jobs.create("playback", [scenario], horizon, session.revision, simulation);
+  const playback = new Playback(() =>
+    createSimulation(plan.engineModel, { seed, horizon, warmup, history: DEFAULT_HISTORY }),
+  );
+  return session.jobs.create("playback", [scenario], horizon, session.revision, playback);
 }
 
 /** Starts an experiment on the session's executor. Fails fast when it cannot be planned. */
-export function startExperimentJob(session: Session, definition: ExperimentDefinition): Job {
-  const project = session.requireDoc().files.project;
+export function startExperimentJob(
+  session: Session,
+  definition: ExperimentDefinition,
+  expect: readonly ArmExpectation[] = [],
+): Job {
+  const { project, layout } = session.requireDoc().files;
   const revision = session.revision;
   let job: Job | null = null;
   const started = startExperiment({
     project,
+    layout,
     definition,
     executor: session.executor,
     onEvent: (e) => {
-      if (job && e.type === "replication") {
-        session.jobs.update(job, { progress: { completed: e.done, total: e.total } });
-      }
+      if (job && e.type === "replication")
+        session.jobs.update(job, { progress: progressOf(e.tally) });
     },
   });
   if (!started.ok) {
-    throw new UnbuiltError(
+    throw new TorvelError(
       "validation_failed",
       `The experiment cannot run: ${started.issues[0]?.message ?? "invalid"}`,
       started.issues,
     );
   }
   const scenarios = [definition.baseline, ...definition.candidates.map((c) => c.id)];
+  const experimentId = newExperimentId();
   const created = session.jobs.create(
     "experiment",
     scenarios,
     Math.max(1, started.job.total),
     revision,
+    null,
+    { experimentId, workers: session.executor.concurrency },
   );
-  const experimentId = newExperimentId();
-  created.experimentId = experimentId;
   job = created;
   created.abort.signal.addEventListener("abort", () => started.job.cancel());
   session.jobs.update(created, { status: "running" });
@@ -119,8 +152,18 @@ export function startExperimentJob(session: Session, definition: ExperimentDefin
     async (result) => {
       created.experiment = result;
       await session.addExperiment({ experimentId, result, revision });
+      const completed = result.status !== "cancelled";
+      const checked =
+        completed && expect.length > 0
+          ? checkExperiment(expect, result, definition.baseline, project)
+          : null;
       session.jobs.update(created, {
-        status: result.status === "cancelled" ? "cancelled" : "completed",
+        status: completed ? "completed" : "cancelled",
+        expectation: checked,
+        alert:
+          checked === null
+            ? null
+            : expectationAlert(checked, `The experiment is kept as ${experimentId} (results.get).`),
       });
     },
     (err: unknown) => {
@@ -131,4 +174,13 @@ export function startExperimentJob(session: Session, definition: ExperimentDefin
     },
   );
   return created;
+}
+
+/** Job progress from the orchestrator's tally: only completed replications count as done. */
+function progressOf(tally: ReplicationTally): JobStatus["progress"] {
+  return {
+    completed: tally.completed,
+    total: Math.max(1, tally.total),
+    arms: tally.arms.map((a) => ({ arm: a.arm, completed: a.completed, total: a.total })),
+  };
 }

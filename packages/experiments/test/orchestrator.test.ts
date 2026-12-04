@@ -1,5 +1,5 @@
-import { ExperimentResult, type ReplicationRecord } from "@unbuilt/contracts";
-import { executeRun, planRun } from "@unbuilt/model";
+import { ExperimentResult, ExperimentResultV1, type ReplicationRecord } from "@torvel/contracts";
+import { executeRun, planRun } from "@torvel/model";
 import { describe, expect, it } from "vitest";
 import {
   createInProcessExecutor,
@@ -7,11 +7,15 @@ import {
   executeTask,
   planExperiment,
   type ReplicationExecutor,
+  type ReplicationTally,
   replicationsCsv,
   startExperiment,
   summaryCsv,
+  upgradeResult,
 } from "../src/index.ts";
 import { ASSEMBLY_UTIL, lineDefinition, productionLine, run, THROUGHPUT } from "./helpers.ts";
+
+const HOLM_3 = { method: "holm", alpha: 0.05, size: 3 };
 
 describe("startExperiment (in-process)", () => {
   it("runs every arm on the common seeds and reports per-replication progress", async () => {
@@ -56,10 +60,26 @@ describe("startExperiment (in-process)", () => {
     expect(result.ranking?.statement).toMatch(/not a proven global optimum/);
 
     const progress = events.filter((e) => e.type === "replication");
-    expect(progress.map((e) => e.done)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+    expect(progress.map((e) => e.tally.settled)).toEqual(
+      Array.from({ length: 16 }, (_, i) => i + 1),
+    );
+    expect(progress.at(-1)?.tally.arms.map((a) => a.completed)).toEqual([4, 4, 4, 4]);
     expect(events.at(-1)).toEqual({ type: "finished", jobId: "job-1", status: "completed" });
 
     expect(ExperimentResult.parse(JSON.parse(JSON.stringify(result)))).toEqual(result);
+
+    // Every candidate's comparison on every metric is judged in one Holm family of three.
+    for (const arm of result.arms.slice(1))
+      for (const s of arm.summaries) expect(s.test?.family).toEqual(HOLM_3);
+
+    // A result stored before families existed is re-judged on read, identical to a fresh one.
+    const stored = JSON.parse(JSON.stringify(result));
+    stored.resultVersion = 1;
+    stored.assumptions = { intervals: "", pairing: "", quantiles: "", ranking: "" };
+    stored.ranking = { verdict: { kind: "no-candidate" } };
+    for (const arm of stored.arms) for (const s of arm.summaries) delete s.test;
+    expect(ExperimentResult.safeParse(stored).success).toBe(false);
+    expect(upgradeResult(ExperimentResultV1.parse(stored))).toEqual(result);
   });
 
   it("names no best on the arrival-limited line, where no candidate moves throughput", async () => {
@@ -71,6 +91,7 @@ describe("startExperiment (in-process)", () => {
       kind: "no-difference",
       reason: "within-noise",
       compared: ["assembly_three_stations", "faster_repair", "faster_inspection"],
+      family: HOLM_3,
     });
   });
 
@@ -153,22 +174,58 @@ describe("startExperiment (in-process)", () => {
 
   it("cancels: stops dispatching and marks the rest cancelled", async () => {
     let job: { cancel(): void } | undefined;
+    let last: ReplicationTally | undefined;
     const started = startExperiment({
       project: productionLine(),
       definition: lineDefinition(),
       executor: createInProcessExecutor(),
       onEvent: (e) => {
-        if (e.type === "replication" && e.done === 2) job?.cancel();
+        if (e.type === "replication") {
+          last = e.tally;
+          if (e.tally.completed === 2) job?.cancel();
+        }
       },
     });
     if (!started.ok) throw new Error("plan failed");
     job = started.job;
     const result = await started.job.result;
     expect(result.status).toBe("cancelled");
-    const statuses = result.arms.flatMap((a) => a.replications.map((r) => r.status));
-    expect(statuses.slice(0, 2)).toEqual(["completed", "completed"]);
-    expect(statuses.slice(2).every((s) => s === "cancelled")).toBe(true);
+    const completed = result.arms
+      .flatMap((a) => a.replications)
+      .filter((r) => r.status === "completed");
+    expect(completed).toHaveLength(2);
     expect(result.arms[0]?.manifest?.status).toBe("cancelled");
+    // Cancelled replications settle but never count as completed evidence.
+    expect(last?.completed).toBe(2);
+    expect(last?.settled).toBe(last?.total);
+  });
+
+  // The bug: arms ran one after another, so a cancel left the baseline full and the rest empty,
+  // with no replication paired across arms. Replication-major dispatch keeps arms in step.
+  it("keeps arms in step, so a cancelled experiment still has paired replications", async () => {
+    let job: { cancel(): void } | undefined;
+    const definition = lineDefinition({ replications: 6 });
+    const arms = 1 + definition.candidates.length;
+    const started = startExperiment({
+      project: productionLine(),
+      definition,
+      executor: createInProcessExecutor(),
+      onEvent: (e) => {
+        if (e.type === "replication" && e.tally.completed === arms * 2) job?.cancel();
+      },
+    });
+    if (!started.ok) throw new Error("plan failed");
+    job = started.job;
+    const result = await started.job.result;
+    for (const arm of result.arms)
+      expect(arm.replications.map((r) => r.status)).toEqual([
+        "completed",
+        "completed",
+        "cancelled",
+        "cancelled",
+        "cancelled",
+        "cancelled",
+      ]);
   });
 
   it("rejects experiments with unknown scenarios, metrics, or clashing candidate ids", () => {

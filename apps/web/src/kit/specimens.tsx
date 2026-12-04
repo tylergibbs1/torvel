@@ -1,34 +1,114 @@
 import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  AlertTitle,
+  AskCard,
   Badge,
   BLOCK_STATES,
+  type Bounded,
+  BoundedInput,
   Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  ChangeDiff,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandShortcut,
+  ContextMenu,
   Dialog,
+  DialogClose,
+  DockButton,
+  DockSeparator,
   Field,
+  FieldHelp,
+  type FieldMessages,
+  FieldMessagesProvider,
+  FieldValue,
+  FloatingCard,
+  FloatingDock,
+  FloatingPill,
+  fieldFrame,
   IconButton,
   Input,
   Kbd,
+  Logo,
   Menu,
   Meter,
   NumberInput,
+  Panel,
+  PanelHeader,
   Popover,
+  PopoverDescription,
+  PopoverTitle,
   Pressable,
+  type RampKind,
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+  RUN_GLYPHS,
+  type RunGlyph,
+  RunStatusGlyph,
+  rampGradient,
+  ScrollArea,
   Section,
   SegmentedControl,
   Select,
+  Separator,
   Shortcut,
   Slider,
+  Sparkline,
   STATE_LABEL,
   Stat,
+  StateGlyph,
   StateLegend,
   StatusDot,
-  Switch,
+  type Step,
+  StepGroup,
+  showTaskNotice,
+  showToast,
   Tab,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TabPanel,
   Tabs,
   TabsList,
+  TaskNotice,
   Tooltip,
   Tree,
-} from "@unbuilt/ui";
-import { Copy, Pencil, Play, Search, Settings, Trash2 } from "lucide-react";
+  UnitSelect,
+  Working,
+} from "@torvel/ui";
+import {
+  Check,
+  ChevronRight,
+  Copy,
+  Crosshair,
+  Grid3x3,
+  Pencil,
+  Play,
+  Plus,
+  Search,
+  Settings,
+  Square,
+  Trash2,
+  TriangleAlert,
+  X,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import demo from "./demo.json";
 import docs from "./docs.json";
@@ -86,9 +166,58 @@ function SegmentedSpecimen() {
 function SwitchSpecimen() {
   const [on, setOn] = useState(true);
   return (
-    <Field label={demo.failures}>
-      <Switch aria-label={demo.failures} checked={on} onCheckedChange={setOn} />
-    </Field>
+    <div className="w-72">
+      <Section title={demo.downtime} toggle={{ checked: on, onCheckedChange: setOn }}>
+        {on ? (
+          <Field label={demo.failures}>
+            <NumberInput aria-label={demo.failures} value={4} onChange={() => {}} />
+          </Field>
+        ) : null}
+      </Section>
+    </div>
+  );
+}
+
+function BoundedSpecimen() {
+  const [value, setValue] = useState<Bounded>({ kind: "unbounded" });
+  return (
+    <div className="w-72">
+      <Field label={demo.maxArrivals}>
+        <BoundedInput
+          aria-label={demo.maxArrivals}
+          value={value}
+          onChange={setValue}
+          labels={{ unlimited: demo.unlimited, limit: demo.limit }}
+          unit={demo.entities}
+        />
+      </Field>
+    </div>
+  );
+}
+
+function FieldStatesSpecimen() {
+  const [n, setN] = useState(2);
+  return (
+    <div className="flex w-72 flex-col gap-1">
+      <Field label={demo.servers}>
+        <NumberInput aria-label={demo.servers} value={n} onChange={setN} min={1} integer />
+      </Field>
+      <Field label={demo.addPool} state={{ kind: "disabled", reason: demo.seizedReason }}>
+        <Select
+          aria-label={demo.addPool}
+          value=""
+          placeholder={demo.addPool}
+          items={[]}
+          onValueChange={() => {}}
+        />
+      </Field>
+      <Field label={demo.horizon} state={{ kind: "readOnly", reason: demo.horizonReason }}>
+        {demo.horizonText}
+      </Field>
+      <Field label={demo.servers} state={{ kind: "pending", proposed: demo.proposedThree }}>
+        <NumberInput aria-label={demo.servers} value={n} onChange={setN} min={1} integer />
+      </Field>
+    </div>
   );
 }
 
@@ -96,14 +225,7 @@ function NumberSpecimen() {
   const [n, setN] = useState(2);
   return (
     <Field label={demo.servers}>
-      <NumberInput
-        aria-label={demo.servers}
-        value={n}
-        onChange={setN}
-        min={1}
-        integer
-        unit={demo.parallel}
-      />
+      <NumberInput aria-label={demo.servers} value={n} onChange={setN} min={1} integer />
     </Field>
   );
 }
@@ -118,6 +240,9 @@ function TabsSpecimen() {
           <Tab value="layout">{demo.tabLayout}</Tab>
         </TabsList>
       </div>
+      <TabPanel value="process" className="pt-2 text-12 text-muted-foreground">
+        {demo.tabPanelBody}
+      </TabPanel>
     </Tabs>
   );
 }
@@ -158,7 +283,12 @@ function DialogSpecimen() {
   return (
     <>
       <Button onClick={() => setOpen(true)}>{demo.dialog}</Button>
-      <Dialog open={open} onOpenChange={setOpen} title={demo.dialogTitle}>
+      <Dialog
+        open={open}
+        onOpenChange={setOpen}
+        title={demo.dialogTitle}
+        footer={<DialogClose render={<Button />}>{demo.dialogClose}</DialogClose>}
+      >
         <p className="px-4 pt-2 pb-4 text-13 text-muted-foreground">{demo.dialogBody}</p>
       </Dialog>
     </>
@@ -194,6 +324,7 @@ function SliderSpecimen() {
     <Field label={demo.utilization}>
       <div className="flex h-7 items-center gap-3">
         <Slider
+          className="w-48"
           aria-label={demo.utilization}
           value={value}
           onValueChange={(v) => setValue(typeof v === "number" ? v : (v[0] ?? 0))}
@@ -201,6 +332,207 @@ function SliderSpecimen() {
         <span className="w-8 text-end font-mono text-12 tnum">{value}</span>
       </div>
     </Field>
+  );
+}
+
+const LOG_LINES = Array.from({ length: 24 }, (_, i) =>
+  demo.logLine.replaceAll("{n}", String(i + 1).padStart(2, "0")),
+);
+
+const FIELD_MESSAGES: FieldMessages = {
+  enterToApply: demo.enterToApply,
+  numberRule: () => demo.numberRule,
+  proposed: (value) => demo.proposedPrefix.replace("{value}", value),
+};
+
+function FieldPartsSpecimen() {
+  const [unit, setUnit] = useState<"s" | "min" | "h">("min");
+  return (
+    <FieldMessagesProvider messages={FIELD_MESSAGES}>
+      <div className="flex w-72 flex-col gap-2">
+        <Field label={demo.meanTime}>
+          <NumberInput
+            aria-label={demo.meanTime}
+            value={1.6}
+            onChange={() => {}}
+            unitSelect={
+              <UnitSelect
+                aria-label={demo.unit}
+                value={unit}
+                onValueChange={setUnit}
+                units={["s", "min", "h"]}
+              />
+            }
+          />
+        </Field>
+        <FieldHelp
+          status={{ kind: "invalid", message: demo.fieldPartsInvalid }}
+          state={{ kind: "editable" }}
+        />
+        <FieldHelp
+          status={{ kind: "idle" }}
+          state={{ kind: "editable" }}
+          derived={demo.fieldPartsDerived}
+          note={demo.fieldPartsNote}
+        />
+        <div className={fieldFrame}>
+          <FieldValue>{demo.horizonText}</FieldValue>
+        </div>
+      </div>
+    </FieldMessagesProvider>
+  );
+}
+
+function CollapsibleSpecimen() {
+  return (
+    <Collapsible className="group/collapsible w-72">
+      <CollapsibleTrigger render={<Pressable variant="trigger" />}>
+        <ChevronRight
+          aria-hidden
+          className="size-3 transition-transform duration-150 group-data-open/collapsible:rotate-90"
+        />
+        {demo.collapsibleTrigger}
+      </CollapsibleTrigger>
+      <CollapsibleContent className="px-2 pt-1 text-12 text-muted-foreground">
+        {demo.collapsibleBody}
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+const RAMP_LEGEND: readonly { kind: RampKind; name: string; low: string; high: string }[] = [
+  { kind: "sequential", name: demo.rampSequential, low: demo.rampLow, high: demo.rampHigh },
+  { kind: "diverging", name: demo.rampDiverging, low: demo.rampBetter, high: demo.rampWorse },
+];
+
+const TABLE_ROWS = [
+  [demo.rowCutting, demo.valCutting, demo.qCutting],
+  [demo.rowAssembly, demo.valAssembly, demo.qAssembly],
+  [demo.rowInspection, demo.valInspection, demo.qInspection],
+] as const;
+
+const RUN_DEMO: Record<RunGlyph, string> = {
+  starting: demo.runStarting,
+  running: demo.runRunning,
+  paused: demo.runPaused,
+  finished: demo.runFinished,
+  stopped: demo.runStopped,
+  failed: demo.runFailed,
+};
+
+const DIFF_LABELS = { to: demo.diffTo, added: demo.diffNew, removed: demo.diffGone };
+
+function DiffSpecimen() {
+  return (
+    <ChangeDiff
+      labels={DIFF_LABELS}
+      objects={[
+        {
+          key: "assembly",
+          name: demo.diffObject,
+          change: "changed",
+          fields: [{ field: demo.diffField, before: "2", after: "3" }],
+        },
+        { key: "buffer", name: demo.diffAdded, change: "added" },
+        { key: "rework", name: demo.diffRemoved, change: "removed" },
+      ]}
+    />
+  );
+}
+
+const STEPS: readonly Step[] = [
+  {
+    id: "1",
+    label: demo.stepRead,
+    outcome: "finished",
+    outcomeLabel: demo.stepDone,
+    time: "10:41:02",
+  },
+  {
+    id: "2",
+    label: demo.stepRan,
+    outcome: "failed",
+    outcomeLabel: demo.stepFailed,
+    time: "10:41:09",
+  },
+  {
+    id: "3",
+    label: demo.stepChanged,
+    outcome: "finished",
+    outcomeLabel: demo.stepDone,
+    time: "10:41:15",
+    detail: <DiffSpecimen />,
+  },
+];
+
+function StepGroupSpecimen() {
+  return (
+    <div className="flex w-80 flex-col gap-3">
+      <StepGroup title={demo.stepsTitle} steps={STEPS} defaultOpen handle="kit:steps" />
+      <StepGroup
+        title={demo.stepRead}
+        steps={[
+          { id: "w", label: demo.stepRead, outcome: "working", outcomeLabel: demo.stepWorking },
+        ]}
+        working={demo.agentWorking}
+      />
+    </div>
+  );
+}
+
+function AskCardSpecimen() {
+  return (
+    <AskCard
+      className="w-80"
+      question={demo.askQuestion}
+      handle="kit:ask"
+      meta={<span className="font-mono text-11 text-faint tnum">10:42:10</span>}
+      choices={[
+        { id: "accept", label: demo.accept, icon: <Check />, onChoose: () => {} },
+        { id: "reject", label: demo.reject, icon: <X />, onChoose: () => {} },
+      ]}
+    >
+      <DiffSpecimen />
+    </AskCard>
+  );
+}
+
+function TaskNoticeSpecimen() {
+  return (
+    <div className="flex w-96 flex-col gap-2">
+      <TaskNotice
+        outcome="finished"
+        outcomeLabel={demo.outcomeFinished}
+        title={demo.noticeFinished}
+        note={demo.noticeFinishedNote}
+        action={{ label: demo.openResults, onSelect: () => {}, handle: "kit:notice" }}
+      />
+      <TaskNotice outcome="stopped" outcomeLabel={demo.outcomeStopped} title={demo.noticeStopped} />
+      <TaskNotice
+        outcome="failed"
+        outcomeLabel={demo.outcomeFailed}
+        title={demo.noticeFailed}
+        note={demo.noticeFailedNote}
+        action={{ label: demo.showRun, onSelect: () => {} }}
+      />
+      <Button
+        size="sm"
+        className="self-start"
+        data-handle="kit:show-notice"
+        onClick={() =>
+          showTaskNotice({
+            id: "kit-notice",
+            outcome: "finished",
+            outcomeLabel: demo.outcomeFinished,
+            title: demo.noticeFinished,
+            note: demo.noticeFinishedNote,
+            action: { label: demo.openResults, onSelect: () => {} },
+          })
+        }
+      >
+        {demo.showNotice}
+      </Button>
+    </div>
   );
 }
 
@@ -233,6 +565,8 @@ export const SPECIMENS: Record<SpecimenId, () => ReactNode> = {
   select: SelectSpecimen,
   segmented: SegmentedSpecimen,
   switch: SwitchSpecimen,
+  bounded: BoundedSpecimen,
+  fieldStates: FieldStatesSpecimen,
   badge: () => (
     <div className="flex items-center gap-2">
       <Badge>{demo.imported}</Badge>
@@ -249,6 +583,21 @@ export const SPECIMENS: Record<SpecimenId, () => ReactNode> = {
         ))}
       </div>
       <StateLegend states={BLOCK_STATES} label={(s) => STATE_LABEL[s]} />
+      <svg width={BLOCK_STATES.length * 20} height={20} role="img" aria-label={demo.stateGlyph}>
+        {BLOCK_STATES.map((st, i) => (
+          <StateGlyph key={st} state={st} cx={10 + i * 20} cy={10} />
+        ))}
+      </svg>
+    </div>
+  ),
+  runStatus: () => (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-12 text-muted-foreground">
+      {RUN_GLYPHS.map((g) => (
+        <span key={g} className="flex items-center gap-1.5">
+          <RunStatusGlyph status={g} label={RUN_DEMO[g]} />
+          <span aria-hidden>{RUN_DEMO[g]}</span>
+        </span>
+      ))}
     </div>
   ),
   kbd: () => (
@@ -266,6 +615,16 @@ export const SPECIMENS: Record<SpecimenId, () => ReactNode> = {
   meter: () => <Meter label={demo.utilization} value={0.63} className="w-60" />,
   stat: () => (
     <Stat label={demo.throughput} value="43.7" unit={demo.perHour} detail={demo.last8h} />
+  ),
+  sparkline: () => (
+    <div className="flex items-center gap-4">
+      <Sparkline label={demo.throughputTrend} values={[31, 36, 35, 40, 42, 41, 44, 43.7]} />
+      <Sparkline
+        label={demo.wipTrend}
+        values={[4, 6, 9, 12, 15, 19]}
+        limit={{ value: 12, kind: "max" }}
+      />
+    </div>
   ),
   section: () => (
     <div className="w-72">
@@ -310,16 +669,197 @@ export const SPECIMENS: Record<SpecimenId, () => ReactNode> = {
     <ul className="grid grid-cols-4 gap-x-6 gap-y-2.5">
       {ROLES.map(([fill, name]) => (
         <li key={fill} className="flex items-center gap-2 text-12">
-          <span className={`size-3 shrink-0 rounded-sm ${fill}`} aria-hidden />
+          {/* The accent swatch documents the token itself, so it opts in to the accent role. */}
+          <span
+            className={`size-3 shrink-0 rounded-sm ${fill}`}
+            aria-hidden
+            {...(fill === "bg-accent" ? { "data-accent-role": "swatch" } : {})}
+          />
           {name}
         </li>
       ))}
     </ul>
   ),
+  logo: () => (
+    <div className="flex flex-wrap items-end gap-6">
+      <Logo size={16} label={demo.productName} />
+      <Logo size={20} label={demo.productName} />
+      <Logo size={32} label={demo.productName} />
+      <Logo size={64} label={demo.productName} />
+      <Logo size={32} tone="mono" label={demo.productName} />
+      <Logo kind="lockup" size={32} label={demo.productName} />
+    </div>
+  ),
   popover: () => (
     <Popover trigger={<Button>{demo.popover}</Button>}>
-      <span className="font-mono text-12 tnum">{demo.popoverBody}</span>
+      <PopoverTitle>{demo.popoverTitle}</PopoverTitle>
+      <PopoverDescription className="font-mono text-12 tnum">{demo.popoverBody}</PopoverDescription>
     </Popover>
+  ),
+  card: () => (
+    <Card className="w-72">
+      <CardHeader>
+        <CardTitle>{demo.cardTitle}</CardTitle>
+        <CardDescription>{demo.last8h}</CardDescription>
+      </CardHeader>
+      <CardContent className="text-muted-foreground">{demo.cardBody}</CardContent>
+    </Card>
+  ),
+  alert: () => (
+    <Alert role="status" className="w-96">
+      <TriangleAlert aria-hidden className="text-warning" />
+      <AlertTitle>{demo.alertTitle}</AlertTitle>
+      <AlertDescription>{demo.alertBody}</AlertDescription>
+      <AlertAction>
+        <Button size="sm">{demo.alertAction}</Button>
+      </AlertAction>
+    </Alert>
+  ),
+  table: () => (
+    <Table className="w-96">
+      <TableHeader>
+        <TableRow>
+          <TableHead>{demo.tableBlock}</TableHead>
+          <TableHead className="text-end">{demo.tableUtil}</TableHead>
+          <TableHead className="text-end">{demo.tableQueue}</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {TABLE_ROWS.map(([name, util, queue]) => (
+          <TableRow key={name}>
+            <TableCell>{name}</TableCell>
+            <TableCell className="text-end font-mono text-12 tnum">{util}</TableCell>
+            <TableCell className="text-end font-mono text-12 tnum">{queue}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  ),
+  command: () => (
+    <Command label={demo.commandLabel} className="w-80 rounded-panel bg-popover shadow-popover">
+      <CommandInput placeholder={demo.commandPlaceholder} />
+      <CommandList>
+        <CommandEmpty>{demo.commandEmpty}</CommandEmpty>
+        <CommandGroup heading={demo.commandGroup}>
+          <CommandItem value="run">
+            <Play />
+            {demo.commandRun}
+            <CommandShortcut>
+              <Shortcut keys="F5" />
+            </CommandShortcut>
+          </CommandItem>
+          <CommandItem value="add">
+            <Plus />
+            {demo.commandAdd}
+          </CommandItem>
+        </CommandGroup>
+      </CommandList>
+    </Command>
+  ),
+  contextMenu: () => (
+    <ContextMenu
+      className="flex h-20 w-60 items-center justify-center rounded-control text-12 text-muted-foreground edge"
+      entries={[
+        { label: demo.rename, icon: <Pencil />, shortcut: "F2", onSelect: () => {} },
+        { label: demo.duplicate, icon: <Copy />, shortcut: "Mod+D", onSelect: () => {} },
+        { kind: "separator" },
+        { label: demo.delete, icon: <Trash2 />, danger: true, onSelect: () => {} },
+      ]}
+    >
+      {demo.contextTarget}
+    </ContextMenu>
+  ),
+  resizable: () => (
+    <ResizablePanelGroup orientation="horizontal" className="h-24! w-96 rounded-control edge">
+      <ResizablePanel defaultSize="35%" minSize="20%">
+        <div className="p-3 text-12 text-muted-foreground">{demo.resizeLeft}</div>
+      </ResizablePanel>
+      <ResizableHandle aria-label={demo.resizeHandle} />
+      <ResizablePanel minSize="30%">
+        <div className="p-3 text-12 text-muted-foreground">{demo.resizeRight}</div>
+      </ResizablePanel>
+    </ResizablePanelGroup>
+  ),
+  scrollArea: () => (
+    <ScrollArea aria-label={demo.scrollLabel} className="h-28 w-80 rounded-control edge">
+      <ul className="flex flex-col px-3 py-2 font-mono text-12 text-muted-foreground tnum">
+        {LOG_LINES.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </ScrollArea>
+  ),
+  separator: () => (
+    <div className="flex h-7 items-center gap-3 text-13">
+      {demo.separatorLeft}
+      <Separator orientation="vertical" className="h-4 data-vertical:self-center" />
+      {demo.separatorRight}
+    </div>
+  ),
+  toast: () => (
+    <Button onClick={() => showToast({ title: demo.toastTitle, description: demo.toastBody })}>
+      {demo.toastShow}
+    </Button>
+  ),
+  panel: () => (
+    <div className="flex w-72 flex-col gap-3">
+      <Panel
+        title={demo.panelTitle}
+        actions={<IconButton size="sm" label={demo.settings} icon={<Settings />} />}
+        className="rounded-control edge"
+        bodyClassName="p-3 text-12 text-muted-foreground"
+      >
+        {demo.panelBody}
+      </Panel>
+      <div className="rounded-control edge">
+        <PanelHeader>{demo.panelTitle}</PanelHeader>
+      </div>
+    </div>
+  ),
+  floatingDock: () => (
+    <div className="flex flex-col items-center gap-3 rounded-control bg-bg p-4">
+      <FloatingPill>{demo.pillText}</FloatingPill>
+      <FloatingDock label={demo.dockLabel}>
+        <DockButton label={demo.dockFit} icon={<Square />} shortcut="Shift+1" />
+        <DockButton label={demo.dockGrid} icon={<Grid3x3 />} active />
+        <DockSeparator />
+        <DockButton label={demo.dockTop} icon={<Crosshair />} disabledReason={demo.dockDisabled} />
+      </FloatingDock>
+      <FloatingCard className="px-3 py-2 text-12 text-muted-foreground">
+        {demo.floatingCardText}
+      </FloatingCard>
+    </div>
+  ),
+  fieldParts: FieldPartsSpecimen,
+  collapsible: CollapsibleSpecimen,
+  stepGroup: StepGroupSpecimen,
+  askCard: AskCardSpecimen,
+  changeDiff: DiffSpecimen,
+  taskNotice: TaskNoticeSpecimen,
+  working: () => (
+    <span className="flex items-center gap-2 text-12 text-muted-foreground">
+      <Working label={demo.agentWorking} />
+      <span aria-hidden>{demo.agentWorking}</span>
+    </span>
+  ),
+  colourRamps: () => (
+    <div className="flex w-80 flex-col gap-3">
+      {RAMP_LEGEND.map(({ kind, name, low, high }) => (
+        <figure key={kind} className="flex flex-col gap-1">
+          <figcaption className="text-12">{name}</figcaption>
+          <div
+            className="h-2 rounded-meter"
+            style={{ backgroundImage: rampGradient(kind) }}
+            role="img"
+            aria-label={name}
+          />
+          <div className="flex justify-between text-11 text-faint">
+            <span>{low}</span>
+            <span>{high}</span>
+          </div>
+        </figure>
+      ))}
+    </div>
   ),
 };
 

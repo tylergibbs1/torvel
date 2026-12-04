@@ -4,7 +4,7 @@ import {
   Project,
   type ProjectInput,
   type TimeUnit,
-} from "@unbuilt/contracts";
+} from "@torvel/contracts";
 import { describe, expect, it } from "vitest";
 import { compile, parseProject, validateProject } from "../src/index.ts";
 
@@ -156,6 +156,39 @@ describe("validateProject", () => {
       "error:attribute_mismatch",
     ],
     [
+      "processor resource priority by an undefined attribute",
+      (p) =>
+        Object.assign(p.model.objects?.[1] ?? {}, {
+          resourcePriority: { attribute: "urgency" },
+        }),
+      "error:attribute_mismatch",
+    ],
+    [
+      "priority queue by a string attribute",
+      (p) => {
+        const types = p.model.entityTypes ?? [];
+        Object.assign(types[0]?.attributes ?? {}, { tier: { type: "string", default: "a" } });
+        p.model.objects?.splice(1, 0, {
+          kind: "queue",
+          id: "q",
+          name: "Q",
+          capacity: { kind: "unbounded" },
+          discipline: { kind: "priority", attribute: "tier" },
+        });
+        Object.assign(p.model.connections?.[0] ?? {}, { to: "q" });
+        p.model.connections?.push({ id: "c3", from: "q", to: "proc" });
+      },
+      "error:attribute_mismatch",
+    ],
+    [
+      "priority attribute missing on one entity type",
+      (p) => {
+        p.model.entityTypes?.push({ id: "box", name: "Box" });
+        Object.assign(p.model.objects?.[1] ?? {}, { resourcePriority: { attribute: "size" } });
+      },
+      "error:attribute_mismatch",
+    ],
+    [
       "warm-up not shorter than horizon",
       (p) => Object.assign(p.runSettings, { warmup: { value: 60, unit: "min" } }),
       "error:invalid_run_settings",
@@ -265,6 +298,89 @@ describe("validateProject", () => {
       severity: "warning",
       objectId: "belt",
     });
+  });
+});
+
+describe("Move To along a layout path", () => {
+  const pathLayout = (
+    paths: { id: string; transportLink: string; points: { x: number; y: number }[] }[],
+  ) => Layout.parse({ schemaVersion: 1, units: "m", paths });
+  const withPathLink: Mutator = (p) => {
+    p.model.objects?.push({
+      kind: "transportLink",
+      id: "belt",
+      name: "Belt",
+      travel: { kind: "path", path: "p", speed: { value: 2, unit: "m/s" } },
+      capacity: { kind: "unbounded" },
+    });
+    p.model.connections = [
+      { id: "c1", from: "src", to: "proc" },
+      { id: "c2", from: "proc", to: "belt" },
+      { id: "c3", from: "belt", to: "exit" },
+    ];
+  };
+  const ok = pathLayout([
+    {
+      id: "p",
+      transportLink: "belt",
+      points: [
+        { x: 0, y: 0 },
+        { x: 3, y: 4 },
+        { x: 3, y: 11 },
+      ],
+    },
+  ]);
+
+  it("accepts a link whose path is in the layout", () => {
+    expect(codes(issuesAfter(withPathLink, ok))).toEqual([]);
+  });
+
+  it.each<[string, Layout | undefined, string]>([
+    ["the layout lacks the path", pathLayout([]), 'path "p"'],
+    ["no layout is given", undefined, 'path "p"'],
+  ])("names the missing path when %s", (_, layout, named) => {
+    const issue = issuesAfter(withPathLink, layout).find((i) => i.code === "missing_path");
+    expect(issue).toMatchObject({ severity: "error", objectId: "belt" });
+    expect(issue?.message).toContain(named);
+  });
+
+  it("refuses a path drawn for another link", () => {
+    const other = pathLayout([
+      {
+        id: "p",
+        transportLink: "proc",
+        points: [
+          { x: 0, y: 0 },
+          { x: 0, y: 1 },
+        ],
+      },
+    ]);
+    const issue = issuesAfter(withPathLink, other).find((i) => i.code === "missing_path");
+    expect(issue).toMatchObject({ severity: "error", objectId: "belt" });
+  });
+
+  it("compiles travel time from the path length and speed", () => {
+    const input = clone(base()) as Parameters<Mutator>[0];
+    withPathLink(input);
+    const project = Project.parse(input);
+    expect(compile(project).ok).toBe(false);
+    const r = compile(project, { layout: ok });
+    if (!r.ok) throw new Error(r.issues.map((i) => i.message).join("; "));
+    const belt = r.engineModel.nodes.find((n) => n.id === "belt");
+    // 5 m + 7 m = 12 m at 2 m/s = 6 s.
+    expect(belt).toMatchObject({ travel: { kind: "constant", ticks: 6000 } });
+    const longer = pathLayout([
+      {
+        id: "p",
+        transportLink: "belt",
+        points: [
+          { x: 0, y: 0 },
+          { x: 0, y: 20 },
+        ],
+      },
+    ]);
+    const r2 = compile(project, { layout: longer });
+    expect(r2.ok && r2.modelHash).not.toBe(r.modelHash);
   });
 });
 

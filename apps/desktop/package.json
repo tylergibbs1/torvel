@@ -1,10 +1,10 @@
 {
-  "name": "@unbuilt/desktop",
+  "name": "@torvel/desktop",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
-  "description": "Unbuilt desktop shell",
+  "description": "Torvel desktop shell",
   "main": "dist/main.mjs",
   "scripts": {
     "build": "node scripts/build.ts",
@@ -13,12 +13,13 @@
     "dist": "node scripts/build.ts --prod && electron-builder --config electron-builder.yml"
   },
   "dependencies": {
-    "@unbuilt/contracts": "workspace:*",
+    "@torvel/commands": "workspace:*",
+    "@torvel/contracts": "workspace:*",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@unbuilt/server": "workspace:*",
-    "@unbuilt/web": "workspace:*",
+    "@torvel/server": "workspace:*",
+    "@torvel/web": "workspace:*",
     "electron": "45.6.0",
     "electron-builder": "26.18.0",
     "esbuild": "^0.27.0",

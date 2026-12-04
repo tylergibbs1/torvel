@@ -1,8 +1,48 @@
 import type { ReferenceFixture } from "../types.ts";
-import { finiteBufferBlocking, simultaneousEvents, zeroBufferBlocking } from "./blocking.ts";
-import { batchSplit, routing, transportBounded, transportDistance } from "./flow.ts";
+import {
+  blockedFeederBeatsNewcomer,
+  blockedFeedersFifo,
+  finiteBufferBlocking,
+  simultaneousEvents,
+  zeroBufferBlocking,
+} from "./blocking.ts";
+import {
+  availabilityBusyLight,
+  availabilityCalendarLight,
+  availabilityCalendarSaturated,
+  busyClockHandTrace,
+  failureFinishesCurrent,
+  failureWaitsForPart,
+} from "./downtime.ts";
+import { batchSplit, routing, transportBounded, transportDistance, transportPath } from "./flow.ts";
 import { bottleneck, deterministicLine, warmupReset } from "./lines.ts";
+import { lineSweep, machineRepairLoop, mmckSweep } from "./markov.ts";
+import { mek1Erlang, mg1Lognormal } from "./mg1.ts";
 import { mm1 } from "./mm1.ts";
+import {
+  erlangBLoss,
+  mm1kDrop,
+  priorityQueueCobham,
+  priorityQueueOrder,
+  queueDropsWhenFull,
+  resourcePriorityCobham,
+  resourcePriorityOrder,
+} from "./queue-rules.ts";
+import {
+  blockedSourcePauses,
+  blockedSourceQueues,
+  mmcPool,
+  mmcPoolExtraSlots,
+  tandemNoBuffer,
+} from "./queueing.ts";
+import {
+  grantOrderFifo,
+  grantOrderStrict,
+  operatorHeldWhileBlocked,
+  operatorReleasedAtProcessEnd,
+  resourceWaitBehindRouter,
+  unusedGrantReturned,
+} from "./resource-holding.ts";
 import {
   atomicAcquisition,
   downtimeResume,
@@ -18,13 +58,45 @@ export const REFERENCE_FIXTURES: readonly ReferenceFixture[] = [
   zeroBufferBlocking,
   finiteBufferBlocking,
   simultaneousEvents,
+  blockedFeedersFifo,
+  blockedFeederBeatsNewcomer,
   resourceContention,
   atomicAcquisition,
   downtimeResume,
   shiftCalendar,
+  operatorHeldWhileBlocked,
+  operatorReleasedAtProcessEnd,
+  grantOrderFifo,
+  grantOrderStrict,
+  resourceWaitBehindRouter,
+  unusedGrantReturned,
   batchSplit,
   transportDistance,
+  transportPath,
   transportBounded,
   routing,
+  failureWaitsForPart,
+  busyClockHandTrace,
   mm1,
+  mg1Lognormal,
+  mek1Erlang,
+  mmcPool,
+  mmcPoolExtraSlots,
+  blockedSourcePauses,
+  blockedSourceQueues,
+  tandemNoBuffer,
+  availabilityCalendarLight,
+  availabilityCalendarSaturated,
+  availabilityBusyLight,
+  failureFinishesCurrent,
+  machineRepairLoop,
+  queueDropsWhenFull,
+  mm1kDrop,
+  erlangBLoss,
+  priorityQueueOrder,
+  resourcePriorityOrder,
+  priorityQueueCobham,
+  resourcePriorityCobham,
+  ...lineSweep,
+  ...mmckSweep,
 ];

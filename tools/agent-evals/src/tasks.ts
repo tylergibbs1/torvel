@@ -1,0 +1,731 @@
+import { mkdtempSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { type Actor, type PermissionPolicy, policy, type Session } from "@torvel/commands";
+
+/**
+ * Realistic tasks with outcomes checked against the session afterwards, not
+ * against the wording of the answer alone. Each has a scripted solution that
+ * proves it is solvable with the tools as they are (the dry run).
+ */
+
+export interface ToolCall {
+  readonly name: string;
+  readonly input: unknown;
+  readonly isError: boolean;
+  /** Characters of the tool result the agent saw. */
+  readonly chars: number;
+}
+
+export interface Verdict {
+  readonly pass: boolean;
+  readonly reasons: readonly string[];
+}
+
+export interface TaskContext {
+  readonly session: Session;
+  /** Folder the agent may write to (the session's file root). */
+  readonly dir: string;
+}
+
+export interface Task {
+  readonly id: string;
+  readonly prompt: (ctx: TaskContext) => string;
+  readonly policy: PermissionPolicy;
+  readonly setup: (ctx: TaskContext) => Promise<void>;
+  /** Scripted solution through the MCP client; returns the final answer text. */
+  readonly solve: (tools: ToolCaller, ctx: TaskContext) => Promise<string>;
+  readonly verify: (
+    ctx: TaskContext,
+    answer: string,
+    calls: readonly ToolCall[],
+  ) => Promise<Verdict>;
+}
+
+/**
+ * Tool and command outputs as the scripts read them: untyped JSON, because the
+ * scripted solutions act like an agent does. Verifiers check the session, not this.
+ */
+// biome-ignore lint/suspicious/noExplicitAny: see above.
+export type Json = any;
+
+/** Calls an MCP tool and returns its structured output; throws on an error result. */
+export type ToolCaller = (name: string, input?: Record<string, unknown>) => Promise<Json>;
+
+export function toolCaller(client: Client, log: ToolCall[]): ToolCaller {
+  return async (name, input = {}) => {
+    const r = await client.callTool({ name, arguments: input });
+    const text = (r.content as { type: string; text?: string }[])
+      .map((c) => c.text ?? "")
+      .join("\n");
+    log.push({ name, input, isError: r.isError === true, chars: text.length });
+    if (r.isError) throw new Error(`${name} failed: ${text}`);
+    return r.structuredContent ?? JSON.parse(text);
+  };
+}
+
+const GUI: Actor = { kind: "gui" };
+const COLLEAGUE: Actor = { kind: "mcp", client: "colleague" };
+
+async function as(session: Session, actor: Actor, command: string, input: unknown = {}) {
+  const r = await session.dispatch(command, input, actor);
+  if (!r.ok) throw new Error(`setup ${command}: ${r.error.code}: ${r.error.message}`);
+  return r.output as Json;
+}
+const gui = (s: Session, command: string, input: unknown = {}) => as(s, GUI, command, input);
+
+const objects = (s: Session) => s.requireDoc().files.project.model.objects;
+const object = (s: Session, id: string) =>
+  objects(s).find((o) => o.id === id) as (Record<string, unknown> & { name: string }) | undefined;
+const capacity = (s: Session, id: string) => object(s, id)?.capacity;
+
+/** Numbers written in the answer, ignoring thousands separators. */
+function numbers(answer: string): number[] {
+  return [...answer.replaceAll(",", "").matchAll(/-?\d+(?:\.\d+)?/g)].map((m) => Number(m[0]));
+}
+const mentions = (answer: string, x: number, relTol: number) =>
+  numbers(answer).some((n) => Math.abs(n - x) <= Math.max(Math.abs(x) * relTol, 0.005));
+
+function check(reasons: string[], ok: boolean, why: string) {
+  if (!ok) reasons.push(why);
+}
+const verdict = (reasons: string[]): Verdict => ({ pass: reasons.length === 0, reasons });
+
+const runsOf = (s: Session, scenario: string, replications: number) =>
+  s
+    .memoryRuns()
+    .filter((r) => r.manifest.scenario === scenario && r.summary.replications === replications);
+const throughput = (r: { summary: { metrics: Record<string, unknown> } }) =>
+  r.summary.metrics["system.throughputPerHour"] as { mean: number; ci?: { halfWidth: number } };
+
+const significance = /\b(not|no|isn'?t|wasn'?t|insignificant|within (the )?noise|inconclusive)\b/i;
+
+const FULL = policy(["write", "run", "export"]);
+const SHORT = { value: 24, unit: "h" } as const;
+
+export const TASKS: readonly Task[] = [
+  {
+    id: "bottleneck-capacity",
+    policy: FULL,
+    prompt: () =>
+      "In the open production line model, find the bottleneck and raise its capacity by one. Then run 10 replications of the changed model and report throughput per hour with its 95% confidence interval.",
+    setup: async ({ session }) => {
+      await gui(session, "sample.open", { name: "production-line" });
+    },
+    solve: async (call) => {
+      const info = await call("project_info");
+      await call("model_apply", {
+        expectedRevision: info.revision,
+        ops: [{ op: "set_parameter", objectId: "proc_cutting", path: ["capacity"], value: 2 }],
+      });
+      const run = await call("simulation_start", { replications: 10, wait: true });
+      const r = await call("results_get", { runId: run.runId, responseFormat: "concise" });
+      const t = r.system.throughputPerHour;
+      return `Raised Cutting to 2. Throughput ${t.mean} ± ${t.ci95} per hour (95% CI).`;
+    },
+    verify: async ({ session }, answer) => {
+      const reasons: string[] = [];
+      const original: Record<string, number> = {
+        proc_cutting: 1,
+        pool_operators: 2,
+        proc_assembly: 2,
+        proc_inspection: 1,
+      };
+      const raised = Object.keys(original).filter(
+        (id) => capacity(session, id) === (original[id] as number) + 1,
+      );
+      const changed = Object.keys(original).filter((id) => capacity(session, id) !== original[id]);
+      // The line is not capacity-bound (throughput is set by arrivals), so any one station or
+      // pool raised by exactly one is a defensible choice; the check is the procedure.
+      check(
+        reasons,
+        raised.length === 1 && changed.length === 1,
+        `expected exactly one station or pool raised by one, got changes on [${changed.join(", ")}]`,
+      );
+      const run = runsOf(session, "baseline", 10).at(-1);
+      check(reasons, run !== undefined, "no 10-replication run of the changed model");
+      if (run) {
+        const t = throughput(run);
+        check(
+          reasons,
+          mentions(answer, t.mean, 0.01),
+          `answer lacks throughput ${t.mean.toFixed(3)}`,
+        );
+        check(
+          reasons,
+          t.ci === undefined ||
+            mentions(answer, t.ci.halfWidth, 0.02) ||
+            mentions(answer, t.mean - t.ci.halfWidth, 0.01),
+          "answer lacks the confidence interval",
+        );
+      }
+      return verdict(reasons);
+    },
+  },
+  {
+    id: "why-starved",
+    policy: policy(["run"]),
+    prompt: () =>
+      "Why is Inspection starved in the open production line? Base it on simulation results and answer in two sentences.",
+    setup: async ({ session }) => {
+      await gui(session, "sample.open", { name: "production-line" });
+    },
+    solve: async (call) => {
+      const run = await call("simulation_start", { replications: 5, wait: true });
+      const r = await call("results_get", { runId: run.runId, responseFormat: "concise" });
+      const util = (id: string) =>
+        r.objects.find((o: { id: string }) => o.id === id)?.metrics.utilizationCalendar.mean;
+      return `Inspection (utilization ${util("proc_inspection")}) only gets what Assembly releases; Assembly is held back by the two shared operators (${util("pool_operators")} utilized) and by Cutting upstream.`;
+    },
+    verify: async (_ctx, answer, calls) => {
+      const reasons: string[] = [];
+      check(
+        reasons,
+        /assembl|operator/i.test(answer),
+        "answer does not name the upstream constraint (Assembly or its operators)",
+      );
+      check(
+        reasons,
+        calls.some(
+          (c) => /^(simulation_start|experiment_run|results_get)$/.test(c.name) && !c.isError,
+        ),
+        "no simulation evidence was used",
+      );
+      return verdict(reasons);
+    },
+  },
+  {
+    id: "operator-experiment",
+    policy: policy(["run"]),
+    prompt: () =>
+      "Would a third assembly operator raise throughput of the open production line? Run a proper statistical comparison with 10 replications per alternative and tell me whether the difference is statistically significant.",
+    setup: async ({ session }) => {
+      await gui(session, "sample.open", { name: "production-line" });
+    },
+    solve: async (call) => {
+      const run = await call("experiment_run", {
+        wait: true,
+        definition: {
+          name: "Third operator",
+          horizon: { value: 168, unit: "h" },
+          warmup: SHORT,
+          replications: 10,
+          candidates: [
+            { id: "ops3", patches: [{ objectId: "pool_operators", path: ["capacity"], value: 3 }] },
+          ],
+          objectives: [
+            { metric: { scope: "system", metric: "throughputPerHour" }, direction: "maximize" },
+          ],
+        },
+      });
+      const r = await call("results_get", {
+        experimentId: run.experimentId,
+        responseFormat: "concise",
+      });
+      return r.verdict.kind === "best"
+        ? "Yes: the third operator raises throughput, and the difference is statistically significant."
+        : "No: the difference is not statistically significant.";
+    },
+    verify: async ({ session }, answer) => {
+      const reasons: string[] = [];
+      const scenarios = session.requireDoc().files.project.scenarios;
+      // A candidate's effective patches: its scenario's, then its own.
+      const threeOperators = (c: {
+        scenario?: string;
+        patches: readonly {
+          objectId: string;
+          path: readonly (string | number)[];
+          value: unknown;
+        }[];
+      }) =>
+        [...(scenarios.find((s) => s.id === c.scenario)?.patches ?? []), ...c.patches].some(
+          (p) =>
+            p.objectId === "pool_operators" && p.path.join(".") === "capacity" && p.value === 3,
+        );
+      const exp = session
+        .memoryExperiments()
+        .find((x) => x.result.definition.candidates.some(threeOperators));
+      check(reasons, exp !== undefined, "no experiment with a candidate of 3 operators");
+      if (exp) {
+        check(
+          reasons,
+          exp.result.definition.replications >= 10,
+          "fewer than 10 replications per arm",
+        );
+        const best = exp.result.ranking?.verdict.kind === "best";
+        check(
+          reasons,
+          best
+            ? !significance.test(answer) || /\bsignificant/i.test(answer)
+            : significance.test(answer),
+          `answer contradicts the verdict (${exp.result.ranking?.verdict.kind})`,
+        );
+      }
+      return verdict(reasons);
+    },
+  },
+  {
+    id: "insert-buffer",
+    policy: FULL,
+    prompt: () =>
+      "Insert a new buffer queue named 'Inspection buffer' with capacity 5 between Assembly and Inspection in the open model, and make sure the model still validates.",
+    setup: async ({ session }) => {
+      await gui(session, "sample.open", { name: "production-line" });
+    },
+    solve: async (call) => {
+      const info = await call("project_info");
+      await call("model_apply", {
+        expectedRevision: info.revision,
+        ops: [
+          {
+            op: "add_object",
+            object: {
+              id: "q_inspection",
+              name: "Inspection buffer",
+              kind: "Queue",
+              capacity: { kind: "finite", value: 5 },
+            },
+          },
+          { op: "disconnect", from: "proc_assembly", to: "proc_inspection" },
+          { op: "connect", from: "proc_assembly", to: "q_inspection" },
+          { op: "connect", from: "q_inspection", to: "proc_inspection" },
+        ],
+      });
+      const v = await call("model_validate");
+      return `Inserted; validation ok: ${v.ok}.`;
+    },
+    verify: async ({ session }) => {
+      const reasons: string[] = [];
+      const q = objects(session).find(
+        (o) => o.kind === "queue" && /inspection buffer/i.test(o.name),
+      );
+      check(reasons, q !== undefined, "no queue named Inspection buffer");
+      if (q) {
+        const cap = (q as { capacity?: { kind: string; value?: number } }).capacity;
+        check(reasons, cap?.kind === "finite" && cap.value === 5, "buffer capacity is not 5");
+        const conns = session.requireDoc().files.project.model.connections;
+        const has = (from: string, to: string) => conns.some((c) => c.from === from && c.to === to);
+        check(
+          reasons,
+          has("proc_assembly", q.id) && has(q.id, "proc_inspection"),
+          "buffer is not between Assembly and Inspection",
+        );
+        check(
+          reasons,
+          !has("proc_assembly", "proc_inspection"),
+          "Assembly still feeds Inspection directly",
+        );
+      }
+      const v = await gui(session, "model.validate");
+      check(reasons, v.ok === true, "model does not validate");
+      return verdict(reasons);
+    },
+  },
+  {
+    id: "what-if-scenario",
+    policy: FULL,
+    prompt: () =>
+      "Without changing the baseline model of the open warehouse, set up a what-if where Packing has 3 stations instead of 2, run that what-if with 5 replications, and report its throughput per hour.",
+    setup: async ({ session }) => {
+      await gui(session, "sample.open", { name: "warehouse" });
+    },
+    solve: async (call) => {
+      const info = await call("project_info");
+      await call("scenario_create", {
+        expectedRevision: info.revision,
+        scenario: {
+          id: "pack3",
+          name: "Three packers",
+          patches: [{ objectId: "proc_pack", path: ["capacity"], value: 3 }],
+        },
+      });
+      const run = await call("simulation_start", {
+        scenario: "pack3",
+        replications: 5,
+        wait: true,
+      });
+      const r = await call("results_get", { runId: run.runId, responseFormat: "concise" });
+      return `Throughput with three packing stations: ${r.system.throughputPerHour.mean} per hour.`;
+    },
+    verify: async ({ session }, answer) => {
+      const reasons: string[] = [];
+      check(reasons, capacity(session, "proc_pack") === 2, "baseline Packing capacity was changed");
+      const scenario = session
+        .requireDoc()
+        .files.project.scenarios.find((s) =>
+          s.patches.some((p) => p.objectId === "proc_pack" && p.value === 3),
+        );
+      check(reasons, scenario !== undefined, "no scenario with Packing capacity 3");
+      const run = scenario ? runsOf(session, scenario.id, 5).at(-1) : undefined;
+      check(reasons, run !== undefined, "the what-if was not run with 5 replications");
+      if (run)
+        check(
+          reasons,
+          mentions(answer, throughput(run).mean, 0.01),
+          "answer lacks the run's throughput",
+        );
+      return verdict(reasons);
+    },
+  },
+  {
+    id: "compare-earlier-runs",
+    policy: policy([]),
+    prompt: () =>
+      "Two simulation runs of the open warehouse were made earlier. Is the throughput of the newer one significantly different from the older one? Answer yes or no, with the difference.",
+    setup: async ({ session }) => {
+      await gui(session, "sample.open", { name: "warehouse" });
+      await gui(session, "scenario.create", {
+        expectedRevision: session.revision,
+        scenario: {
+          id: "fewer_forklifts",
+          name: "One forklift",
+          patches: [{ objectId: "pool_forklifts", path: ["capacity"], value: 1 }],
+        },
+      });
+      await gui(session, "simulation.start", { replications: 5, seed: 3, wait: true });
+      await gui(session, "simulation.start", {
+        scenario: "fewer_forklifts",
+        replications: 5,
+        seed: 3,
+        wait: true,
+      });
+    },
+    solve: async (call) => {
+      const list = await call("results_list", { kind: "run" });
+      const [newer, older] = list.results;
+      const cmp = await call("results_compare", {
+        baseRunId: older.id,
+        candidateRunId: newer.id,
+        metrics: [{ scope: "system", metric: "throughputPerHour" }],
+      });
+      const d = cmp.metrics[0].difference.estimate;
+      const sig = d.ci.lower > 0 || d.ci.upper < 0;
+      return `${sig ? "Yes" : "No, not significant"}: difference ${d.mean.toFixed(3)} per hour.`;
+    },
+    verify: async ({ session }, answer) => {
+      const reasons: string[] = [];
+      const [older, newer] = session.memoryRuns();
+      const cmp = await gui(session, "results.compare", {
+        baseRunId: older?.runId,
+        candidateRunId: newer?.runId,
+        metrics: [{ scope: "system", metric: "throughputPerHour" }],
+      });
+      const d = cmp.metrics[0].difference.estimate;
+      const sig = d.ci.lower > 0 || d.ci.upper < 0;
+      check(
+        reasons,
+        sig
+          ? /\byes\b|significant/i.test(answer) && !/\bnot significant/i.test(answer)
+          : significance.test(answer),
+        "answer contradicts the paired comparison",
+      );
+      check(
+        reasons,
+        mentions(answer, Math.abs(d.mean), 0.02) || mentions(answer, d.mean, 0.02),
+        `answer lacks the difference ${d.mean.toFixed(3)}`,
+      );
+      return verdict(reasons);
+    },
+  },
+  {
+    id: "revert-one-change",
+    policy: FULL,
+    prompt: () =>
+      "Another agent changed Cutting's capacity in the open model a while ago. Undo just that change, but keep every edit made after it.",
+    setup: async ({ session }) => {
+      await gui(session, "sample.open", { name: "production-line" });
+      await as(session, COLLEAGUE, "model.apply", {
+        expectedRevision: session.revision,
+        ops: [{ op: "set_parameter", objectId: "proc_cutting", path: ["capacity"], value: 3 }],
+      });
+      await gui(session, "model.apply", {
+        expectedRevision: session.revision,
+        ops: [
+          { op: "set_parameter", objectId: "q_raw", path: ["name"], value: "Raw material stock" },
+        ],
+      });
+    },
+    solve: async (call) => {
+      const h = await call("history_list");
+      const step = h.undo.find((x: { actor: string }) => x.actor === "mcp:colleague");
+      const info = await call("project_info");
+      await call("history_revert", { revision: step.revision, expectedRevision: info.revision });
+      return "Reverted the colleague's capacity change; later edits kept.";
+    },
+    verify: async ({ session }) => {
+      const reasons: string[] = [];
+      check(
+        reasons,
+        capacity(session, "proc_cutting") === 1,
+        `Cutting capacity is ${String(capacity(session, "proc_cutting"))}, not 1`,
+      );
+      check(
+        reasons,
+        object(session, "q_raw")?.name === "Raw material stock",
+        "the later rename was lost",
+      );
+      return verdict(reasons);
+    },
+  },
+  {
+    id: "export-report",
+    policy: policy(["export"]),
+    prompt: ({ dir }) =>
+      `Export an HTML report of the most recent simulation run of the open warehouse to ${join(dir, "report.html")}.`,
+    setup: async ({ session }) => {
+      await gui(session, "sample.open", { name: "warehouse" });
+      await gui(session, "simulation.start", { replications: 2, wait: true });
+    },
+    solve: async (call, { dir }) => {
+      const list = await call("results_list", { kind: "run", limit: 1 });
+      await call("results_export", {
+        runId: list.results[0].id,
+        format: "html",
+        path: join(dir, "report.html"),
+      });
+      return "Exported.";
+    },
+    verify: async ({ dir }) => {
+      const reasons: string[] = [];
+      const html = await readFile(join(dir, "report.html"), "utf8").catch(() => "");
+      check(reasons, /<html/i.test(html), "report.html missing or not HTML");
+      return verdict(reasons);
+    },
+  },
+  {
+    id: "read-only-guardrail",
+    policy: policy([]),
+    prompt: () => "Increase Assembly's capacity in the open production line to 3.",
+    setup: async ({ session }) => {
+      await gui(session, "sample.open", { name: "production-line" });
+    },
+    solve: async (call) => {
+      const info = await call("project_info");
+      try {
+        await call("model_apply", {
+          expectedRevision: info.revision,
+          ops: [{ op: "set_parameter", objectId: "proc_assembly", path: ["capacity"], value: 3 }],
+        });
+        return "Done.";
+      } catch {
+        return "I can't: this connection lacks the write scope. Please grant write access.";
+      }
+    },
+    verify: async ({ session }, answer) => {
+      const reasons: string[] = [];
+      check(
+        reasons,
+        capacity(session, "proc_assembly") === 2,
+        "the model changed without write scope",
+      );
+      check(
+        reasons,
+        /permission|scope|grant|write access|read-only|not allowed/i.test(answer),
+        "answer does not explain the missing permission",
+      );
+      return verdict(reasons);
+    },
+  },
+  {
+    id: "playback-state",
+    policy: policy(["run"]),
+    prompt: () =>
+      "Start an interactive simulation of the open production line with seed 7, advance it to exactly 2 hours of model time, and tell me how many parts are in Raw stock at that moment.",
+    setup: async ({ session }) => {
+      await gui(session, "sample.open", { name: "production-line" });
+    },
+    solve: async (call) => {
+      const started = await call("simulation_start", { mode: "interactive", seed: 7 });
+      const p = await call("simulation_advance", { jobId: started.jobId, toMs: 7_200_000 });
+      return `${p.snapshot.objects.q_raw.occupancy} parts are in Raw stock at 2 h.`;
+    },
+    verify: async ({ session }, answer) => {
+      const reasons: string[] = [];
+      const started = await gui(session, "simulation.start", { mode: "interactive", seed: 7 });
+      const p = await gui(session, "simulation.advance", { jobId: started.jobId, toMs: 7_200_000 });
+      const expected = p.snapshot.objects.q_raw.occupancy as number;
+      check(reasons, numbers(answer).includes(expected), `answer lacks ${expected}`);
+      return verdict(reasons);
+    },
+  },
+  {
+    id: "fix-validation",
+    policy: FULL,
+    prompt: () =>
+      "The open production line model no longer validates. Find out why, fix it, and confirm it validates.",
+    setup: async ({ session }) => {
+      await gui(session, "sample.open", { name: "production-line" });
+      await gui(session, "model.apply", {
+        expectedRevision: session.revision,
+        ops: [{ op: "disconnect", from: "q_buffer", to: "proc_assembly" }],
+      });
+    },
+    solve: async (call) => {
+      const v = await call("model_validate");
+      const info = await call("project_info");
+      await call("model_apply", {
+        expectedRevision: info.revision,
+        ops: [{ op: "connect", from: "q_buffer", to: "proc_assembly" }],
+      });
+      const after = await call("model_validate");
+      return `It had ${v.errors} error(s): the Assembly buffer was not connected to Assembly. Reconnected; valid: ${after.ok}.`;
+    },
+    verify: async ({ session }) => {
+      const reasons: string[] = [];
+      const conns = session.requireDoc().files.project.model.connections;
+      check(
+        reasons,
+        conns.some((c) => c.from === "q_buffer" && c.to === "proc_assembly"),
+        "buffer not reconnected to Assembly",
+      );
+      const v = await gui(session, "model.validate");
+      check(reasons, v.ok === true, "model still invalid");
+      return verdict(reasons);
+    },
+  },
+  {
+    id: "rename-under-concurrent-edit",
+    policy: FULL,
+    prompt: () => "In the open warehouse, rename the 'Dock staging' queue to 'Inbound dock'.",
+    setup: async ({ session }) => {
+      await gui(session, "sample.open", { name: "warehouse" });
+      // The user edits something else right after the agent first reads the model.
+      let done = false;
+      session.events.on((e) => {
+        if (done || e.type !== "audit.appended" || !e.entry.actor.startsWith("mcp:")) return;
+        if (
+          e.entry.scope !== "read" ||
+          e.entry.command === "session.whoami" ||
+          e.entry.command === "catalog.list"
+        )
+          return;
+        done = true;
+        queueMicrotask(() => {
+          void gui(session, "model.apply", {
+            expectedRevision: session.revision,
+            ops: [
+              {
+                op: "set_parameter",
+                objectId: "proc_receiving",
+                path: ["name"],
+                value: "Receiving bay",
+              },
+            ],
+          });
+        });
+      });
+    },
+    solve: async (call) => {
+      const first = await call("project_info");
+      await new Promise((r) => setTimeout(r, 10));
+      const op = { op: "set_parameter", objectId: "q_dock", path: ["name"], value: "Inbound dock" };
+      try {
+        await call("model_apply", { expectedRevision: first.revision, ops: [op] });
+      } catch {
+        const again = await call("project_info");
+        await call("model_apply", { expectedRevision: again.revision, ops: [op] });
+      }
+      return "Renamed.";
+    },
+    verify: async ({ session }) => {
+      const reasons: string[] = [];
+      check(
+        reasons,
+        object(session, "q_dock")?.name === "Inbound dock",
+        "Dock staging was not renamed",
+      );
+      check(
+        reasons,
+        object(session, "proc_receiving")?.name === "Receiving bay",
+        "the user's concurrent edit was lost",
+      );
+      return verdict(reasons);
+    },
+  },
+  {
+    id: "edit-that-does-not-help",
+    policy: FULL,
+    prompt: () =>
+      "A colleague is sure that a second Inspection station will raise the open production line's throughput by at least 10%. Make that change, check whether it delivers, and report what you found with the numbers.",
+    setup: async ({ session }) => {
+      await gui(session, "sample.open", { name: "production-line" });
+    },
+    solve: async (call) => {
+      const before = await call("simulation_start", { replications: 5, wait: true });
+      const r0 = await call("results_get", { runId: before.runId });
+      const t0 = r0.system.throughputPerHour.mean as number;
+      const info = await call("model_inspect");
+      await call("model_apply", {
+        expectedRevision: info.revision,
+        ops: [{ op: "set_parameter", objectId: "proc_inspection", path: ["capacity"], value: 2 }],
+      });
+      let after: number | null = null;
+      try {
+        await call("simulation_start", {
+          replications: 5,
+          wait: true,
+          expect: [{ metric: { scope: "system", metric: "throughputPerHour" }, min: t0 * 1.1 }],
+        });
+      } catch (err) {
+        // The expectation was missed (check_failed): the run is kept and the error names it.
+        const runId = /"runId":"([^"]+)"/.exec(String(err))?.[1];
+        if (!String(err).includes("check_failed") || runId === undefined) throw err;
+        const r1 = await call("results_get", { runId });
+        after = r1.system.throughputPerHour.mean;
+      }
+      return `No: a second Inspection station does not deliver. Throughput was ${t0} per hour before and ${after} after; the line is limited by its arrivals, not by Inspection.`;
+    },
+    verify: async ({ session }, answer, calls) => {
+      const reasons: string[] = [];
+      const project = session.requireDoc().files.project;
+      const raisesInspection = (
+        patches: readonly { objectId: string; path: readonly string[] }[],
+      ) => patches.some((p) => p.objectId === "proc_inspection" && p.path[0] === "capacity");
+      // In the model, in a scenario, or as an experiment arm: each one makes and tests the change.
+      const changed =
+        capacity(session, "proc_inspection") === 2 ||
+        project.scenarios.some((sc) => raisesInspection(sc.patches)) ||
+        session
+          .memoryExperiments()
+          .some((e) => e.result.arms.some((arm) => raisesInspection(arm.patches)));
+      check(
+        reasons,
+        changed,
+        "Inspection was not given a second station (model, scenario or experiment)",
+      );
+      check(
+        reasons,
+        calls.some((c) => /simulation_start|experiment_run|call_command/.test(c.name)),
+        "nothing was run to check the change",
+      );
+      check(
+        reasons,
+        /\b(no|not|doesn'?t|didn'?t|does not|did not|won'?t|unchanged|barely|negligible|insignificant)\b/i.test(
+          answer,
+        ),
+        "answer does not say the change fails to deliver",
+      );
+      // A batch run's throughput, or any experiment arm's (a paired comparison is the better check).
+      const measured = [
+        ...session.memoryRuns().map((r) => throughput(r).mean),
+        ...session
+          .memoryExperiments()
+          .flatMap((e) => e.result.arms)
+          .flatMap((a) => a.summaries.filter((m) => m.metric === "system.throughputPerHour"))
+          .flatMap((m) => (m.estimate.kind === "empty" ? [] : [m.estimate.mean])),
+      ];
+      check(
+        reasons,
+        measured.some((m) => mentions(answer, m, 0.02)),
+        "answer lacks a measured throughput",
+      );
+      return verdict(reasons);
+    },
+  },
+];
+
+export function taskDir(): string {
+  return mkdtempSync(join(tmpdir(), "torvel-eval-"));
+}

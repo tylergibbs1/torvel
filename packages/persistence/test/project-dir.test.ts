@@ -1,8 +1,8 @@
 import { mkdtemp, readdir, readFile, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { canonicalJson, UnbuiltError } from "@unbuilt/contracts";
-import { loadSample } from "@unbuilt/fixtures";
+import { canonicalJson, TorvelError } from "@torvel/contracts";
+import { loadSample } from "@torvel/fixtures";
 import { describe, expect, it } from "vitest";
 import {
   createMigrator,
@@ -17,16 +17,16 @@ import {
   writeProjectDir,
 } from "../src/index.ts";
 
-const tempDir = () => mkdtemp(join(tmpdir(), "unbuilt-persist-"));
+const tempDir = () => mkdtemp(join(tmpdir(), "torvel-persist-"));
 
-async function expectCode(p: Promise<unknown>, code: string): Promise<UnbuiltError> {
+async function expectCode(p: Promise<unknown>, code: string): Promise<TorvelError> {
   const err = await p.then(
     () => null,
     (e: unknown) => e,
   );
-  expect(err).toBeInstanceOf(UnbuiltError);
-  expect((err as UnbuiltError).code).toBe(code);
-  return err as UnbuiltError;
+  expect(err).toBeInstanceOf(TorvelError);
+  expect((err as TorvelError).code).toBe(code);
+  return err as TorvelError;
 }
 
 describe("project directory", () => {
@@ -70,8 +70,11 @@ describe("project directory", () => {
     await writeProjectDir(dir, loadSample("warehouse"));
     expect(await readFile(join(dir, ".gitignore"), "utf8")).toBe(PROJECT_GITIGNORE);
     expect(PROJECT_GITIGNORE).toMatch(/^runs\/$/m);
-    const readme = await readFile(join(import.meta.dirname, "../../../README.md"), "utf8");
-    expect(readme, "README 'Project format' shows the .gitignore Unbuilt writes").toContain(
+    const doc = await readFile(
+      join(import.meta.dirname, "../../../docs/project-format.md"),
+      "utf8",
+    );
+    expect(doc, "docs/project-format.md shows the .gitignore Torvel writes").toContain(
       PROJECT_GITIGNORE,
     );
     await writeFile(join(dir, ".gitignore"), "custom\n");
@@ -131,23 +134,23 @@ describe("recovery store", () => {
     expect(await store.read(dir)).toBeNull();
   });
 
-  it("resolves the per-OS app data folder, overridable with UNBUILT_DATA_DIR", () => {
+  it("resolves the per-OS app data folder, overridable with TORVEL_DATA_DIR", () => {
     const home = "/home/u";
     expect(defaultAppDataDir({ platform: "darwin", home, env: {} })).toBe(
-      "/home/u/Library/Application Support/Unbuilt",
+      "/home/u/Library/Application Support/Torvel",
     );
     expect(defaultAppDataDir({ platform: "linux", home, env: {} })).toBe(
-      "/home/u/.local/share/Unbuilt",
+      "/home/u/.local/share/Torvel",
     );
     expect(defaultAppDataDir({ platform: "linux", home, env: { XDG_DATA_HOME: "/x" } })).toBe(
-      "/x/Unbuilt",
+      "/x/Torvel",
     );
     expect(defaultAppDataDir({ platform: "win32", home, env: { APPDATA: "C:/A" } })).toMatch(
-      /^C:\/A.Unbuilt$/,
+      /^C:\/A.Torvel$/,
     );
-    expect(
-      defaultAppDataDir({ platform: "darwin", home, env: { UNBUILT_DATA_DIR: "/data" } }),
-    ).toBe("/data");
+    expect(defaultAppDataDir({ platform: "darwin", home, env: { TORVEL_DATA_DIR: "/data" } })).toBe(
+      "/data",
+    );
   });
 });
 
@@ -186,7 +189,7 @@ describe("assets", () => {
     "ok/script.html",
     "",
   ])("rejects unsafe path %j", (p) => {
-    expect(() => parseAssetPath(p)).toThrow(UnbuiltError);
+    expect(() => parseAssetPath(p)).toThrow(TorvelError);
   });
 
   it("imports and reads assets inside the project", async () => {

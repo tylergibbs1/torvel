@@ -1,6 +1,10 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { Button } from "../src/Button.tsx";
 import { parseNumber } from "../src/Input.tsx";
 import { litSegments } from "../src/Meter.tsx";
+import { TooltipProvider } from "../src/Tooltip.tsx";
 
 describe("litSegments", () => {
   it("lights only fully reached segments", () => {
@@ -30,5 +34,36 @@ describe("parseNumber", () => {
     expect(parseNumber("Infinity", any)).toBeNull();
     expect(parseNumber("-1", { ...any, min: 0 })).toBeNull();
     expect(parseNumber("1.5", { ...any, integer: true })).toBeNull();
+  });
+});
+
+describe("toasts", () => {
+  it("use kit type and token colours, not Sonner's defaults", async () => {
+    const { Toaster } = await import("../src/components/sonner.tsx");
+    const el = Toaster({}) as { props: { toastOptions: { classNames: Record<string, string> } } };
+    const { toast, description } = el.props.toastOptions.classNames;
+    expect(toast).toContain("font-sans");
+    expect(description).toContain("text-muted-foreground");
+    // Sonner dims the body with opacity, which fails contrast on the popover surface.
+    expect(description).toContain("opacity-100");
+  });
+});
+
+describe("Button disabledReason", () => {
+  it("stays in the tab order, says why and swallows the click", () => {
+    let clicked = false;
+    const html = renderToStaticMarkup(
+      createElement(TooltipProvider, null, [
+        createElement(
+          Button,
+          { key: "b", disabledReason: "Stop the run first", onClick: () => (clicked = true) },
+          "Edit",
+        ),
+      ]),
+    );
+    expect(html).toContain('aria-disabled="true"');
+    expect(html).toContain('aria-description="Stop the run first"');
+    expect(html).not.toMatch(/\sdisabled=""/);
+    expect(clicked).toBe(false);
   });
 });

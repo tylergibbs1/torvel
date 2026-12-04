@@ -4,11 +4,20 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark light" />
-    <title>Unbuilt</title>
+    <title>Torvel</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- The canvas colour before any CSS loads, so the window never flashes white (tokens.ts canvas). -->
+    <style>
+      html { background: #09090b; }
+      html[data-theme="light"] { background: #f6f6f7; }
+    </style>
     <script>
       try {
-        const s = JSON.parse(localStorage.getItem("unbuilt.workspace.ui") || "{}");
-        if (s.state?.theme) document.documentElement.dataset.theme = s.state.theme;
+        const s = JSON.parse(localStorage.getItem("torvel.workspace.ui") || "{}");
+        const system = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        document.documentElement.dataset.theme = s.state?.theme || system;
       } catch {}
     </script>
   </head>

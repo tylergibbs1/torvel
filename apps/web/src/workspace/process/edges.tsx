@@ -8,6 +8,8 @@ import {
 import { memo, useEffect, useRef } from "react";
 import { t } from "../../locales/t.ts";
 import { edgeT, onDraw } from "../../state/frame-bus.ts";
+import { SELECTION } from "../canvas/accent.ts";
+import { TEXT_HALO } from "../canvas/text-halo.ts";
 
 export type FlowEdgeData = { label?: string; bound?: string };
 export type FlowEdgeType = Edge<FlowEdgeData, "flow">;
@@ -16,7 +18,7 @@ export type UsesEdgeType = Edge<Record<string, never>, "uses">;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 /**
- * A 1px orthogonal connector. Entity tokens are drawn imperatively from the frame bus on
+ * An orthogonal connector, 1px unless "Colour by: Flow" thickens it. Entity tokens are drawn imperatively from the frame bus on
  * every animation frame so the canvas never re-renders React at animation rate.
  */
 export const FlowEdge = memo(function FlowEdge(props: EdgeProps<FlowEdgeType>) {
@@ -81,8 +83,9 @@ export const FlowEdge = memo(function FlowEdge(props: EdgeProps<FlowEdgeType>) {
         {...(markerEnd ? { markerEnd } : {})}
         interactionWidth={14}
         style={{
-          strokeWidth: 1,
-          stroke: selected ? "var(--accent)" : undefined,
+          // "Colour by: Flow" sets the width (and `--xy-edge-stroke`) on the edge's group.
+          strokeWidth: "var(--colour-width, 1px)",
+          stroke: selected ? SELECTION.stroke : undefined,
           strokeDasharray: data?.bound ? "4 3" : undefined,
         }}
       />
@@ -95,8 +98,15 @@ export const FlowEdge = memo(function FlowEdge(props: EdgeProps<FlowEdgeType>) {
       {(data?.label || (selected && data?.bound)) && (
         <EdgeLabelRenderer>
           <div
-            className="nodrag nopan pointer-events-none absolute flex items-center gap-1 rounded-chip bg-surface-1 px-1 font-mono text-13 text-faint tnum edge-out"
-            style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
+            className="nodrag nopan pointer-events-none absolute flex items-center gap-1 px-1 font-mono text-13 text-faint tnum group-data-[detail=overview]/flow:invisible"
+            // A router's branch label sits at the end of its branch, beside the target's input,
+            // so labels of a fork land on separate rows and never on the router's ports.
+            style={{
+              ...TEXT_HALO,
+              transform: data.label
+                ? `translate(-100%, -50%) translate(${targetX - 8}px, ${targetY}px)`
+                : `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+            }}
           >
             {data.label}
             {selected && data.bound && (

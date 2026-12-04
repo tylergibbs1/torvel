@@ -1,8 +1,8 @@
 import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { SimSnapshot } from "@unbuilt/contracts";
-import { hashProjectDir, RecoveryStore } from "@unbuilt/persistence";
+import type { SimSnapshot } from "@torvel/contracts";
+import { hashProjectDir, RecoveryStore } from "@torvel/persistence";
 import { describe, expect, it } from "vitest";
 import type { JobStatus } from "../src/index.ts";
 import { err, GUI, ok, session } from "./helpers.ts";
@@ -193,7 +193,7 @@ describe("results", () => {
     expect(html.content).not.toContain("<script");
   });
 
-  it("runs an experiment through @unbuilt/experiments and exports it", async () => {
+  it("runs an experiment through @torvel/experiments and exports it", async () => {
     const s = await sample();
     const run = await ok<{ jobId: string; experimentId: string; status: string }>(
       s,
@@ -252,8 +252,8 @@ describe("results", () => {
 
 describe("project files", () => {
   it("saves, reopens, stores runs and recovers autosaved work", async () => {
-    const dir = await tempDir("unbuilt-cmd-");
-    const store = new RecoveryStore(join(await tempDir("unbuilt-appdata-"), "recovery"));
+    const dir = await tempDir("torvel-cmd-");
+    const store = new RecoveryStore(join(await tempDir("torvel-appdata-"), "recovery"));
     const s = session({ recovery: { store, autosaveDelayMs: 5 } });
     await ok(s, "sample.open", { name: "warehouse" });
     await ok(s, "project.save", { path: dir });
@@ -286,8 +286,8 @@ describe("project files", () => {
   });
 
   it("drops the recovery copy on save and offers none afterwards", async () => {
-    const dir = await tempDir("unbuilt-cmd-");
-    const store = new RecoveryStore(join(await tempDir("unbuilt-appdata-"), "recovery"));
+    const dir = await tempDir("torvel-cmd-");
+    const store = new RecoveryStore(join(await tempDir("torvel-appdata-"), "recovery"));
     const s = session({ recovery: { store, autosaveDelayMs: 60_000 } });
     await ok(s, "sample.open", { name: "warehouse" });
     await ok(s, "project.save", { path: dir });
@@ -303,7 +303,7 @@ describe("project files", () => {
   });
 
   it("stores experiments and runs in runs/, reloadable after reopening, within retention", async () => {
-    const dir = await tempDir("unbuilt-cmd-");
+    const dir = await tempDir("torvel-cmd-");
     const s = session({ keepResults: 3 });
     await ok(s, "sample.open", { name: "production-line" });
     // Results produced before the first save are stored when the project is saved.
@@ -326,10 +326,10 @@ describe("project files", () => {
       t,
       "results.list",
     );
-    // keepResults 3: the oldest (the early run) was pruned.
-    expect(listed.results.map((r) => r.id)).toEqual([experimentId, ...later]);
+    // keepResults 3: the oldest (the early run) was pruned. Newest first.
+    expect(listed.results.map((r) => r.id)).toEqual([...later].reverse().concat(experimentId));
     expect(listed.results.every((r) => r.stored)).toBe(true);
-    expect(listed.results[0]?.kind).toBe("experiment");
+    expect(listed.results.at(-1)?.kind).toBe("experiment");
     const exp = await ok<{ kind: string; result: { arms: unknown[] } }>(t, "results.get", {
       experimentId,
     });

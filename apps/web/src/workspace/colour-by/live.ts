@@ -1,26 +1,30 @@
-import { colors, STATE_TOKEN, type ThemeName } from "@unbuilt/ui";
+import { colors, STATE_TOKEN, type ThemeName } from "@torvel/ui";
 import { useEffect, useState } from "react";
 import type { BlockState, ModelDocument } from "../../data/types.ts";
 import { useRun } from "../../state/run-store.ts";
 import { useUi } from "../../state/ui-store.ts";
-import type { CanvasId } from "../canvas/spatial-store.ts";
+import { useViewLayout } from "../../state/view-layout.ts";
 import { useSpatial } from "../canvas/spatial-store.ts";
 import { latestExperimentResults, subscribeExperimentResults } from "../results/results-store.ts";
 import { type ColourField, colourField } from "./field.ts";
-import { type ColourMode, resolveMode } from "./modes.ts";
+import { type ColourCanvas, type ColourMode, choiceFor, resolveMode } from "./modes.ts";
 
 /** The mode a canvas draws now. */
-export function currentMode(canvas: CanvasId): ColourMode {
-  return resolveMode(useSpatial.getState().colourBy[canvas], useRun.getState().slow !== null);
+export function currentMode(canvas: ColourCanvas): ColourMode {
+  return resolveMode(
+    choiceFor(canvas, useSpatial.getState().colourBy, useViewLayout.getState().split),
+    useRun.getState().slow !== null,
+  );
 }
 
-export function useColourMode(canvas: CanvasId): ColourMode {
-  const choice = useSpatial((s) => s.colourBy[canvas]);
+export function useColourMode(canvas: ColourCanvas): ColourMode {
+  const split = useViewLayout((s) => s.split);
+  const choice = useSpatial((s) => choiceFor(canvas, s.colourBy, split));
   const live = useRun((s) => s.slow !== null);
   return resolveMode(choice, live);
 }
 
-function compute(canvas: CanvasId, doc: ModelDocument, theme: ThemeName): ColourField {
+function compute(canvas: ColourCanvas, doc: ModelDocument, theme: ThemeName): ColourField {
   const stateColour = (s: BlockState) => colors[theme][STATE_TOKEN[s]];
   return colourField(currentMode(canvas), {
     doc,
@@ -37,7 +41,7 @@ function compute(canvas: CanvasId, doc: ModelDocument, theme: ThemeName): Colour
  * For imperative painters; nothing re-renders.
  */
 export function watchColourField(
-  canvas: CanvasId,
+  canvas: ColourCanvas,
   doc: ModelDocument,
   theme: ThemeName,
   paint: (field: ColourField) => void,
@@ -56,7 +60,10 @@ export function watchColourField(
       if (s.slow !== p.slow) run();
     }),
     useSpatial.subscribe((s, p) => {
-      if (s.colourBy[canvas] !== p.colourBy[canvas]) run();
+      if (s.colourBy !== p.colourBy) run();
+    }),
+    useViewLayout.subscribe((s, p) => {
+      if (s.split !== p.split) run();
     }),
     useUi.subscribe((s, p) => {
       if (s.scenario !== p.scenario) run();
@@ -70,7 +77,7 @@ export function watchColourField(
 
 /** The colour field for React overlays (legend, hover value); re-renders on readout cadence. */
 export function useColourField(
-  canvas: CanvasId,
+  canvas: ColourCanvas,
   doc: ModelDocument,
   theme: ThemeName,
 ): ColourField {

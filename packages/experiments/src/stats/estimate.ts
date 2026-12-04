@@ -1,4 +1,4 @@
-import type { Estimate, PairedDifference, QuantileSet, ScenarioRef } from "@unbuilt/contracts";
+import type { Estimate, PairedDifference, QuantileSet, ScenarioRef } from "@torvel/contracts";
 import { studentTQuantile } from "./student-t.ts";
 
 export const CONFIDENCE_LEVEL = 0.95;
@@ -15,7 +15,7 @@ export function estimate(values: readonly number[]): Estimate {
   const mean = sum / n;
   if (n === 1) return { kind: "insufficient", n: 1, mean, reason: INSUFFICIENT };
   let squares = 0;
-  for (const v of values) squares += (v - mean) ** 2;
+  for (const v of values) squares += (v - mean) * (v - mean);
   const stdDev = Math.sqrt(squares / (n - 1));
   const halfWidth =
     (studentTQuantile(1 - (1 - CONFIDENCE_LEVEL) / 2, n - 1) * stdDev) / Math.sqrt(n);

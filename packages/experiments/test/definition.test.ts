@@ -2,7 +2,7 @@ import {
   ExperimentDefinition,
   type ExperimentDefinitionInput,
   generateJsonSchemas,
-} from "@unbuilt/contracts";
+} from "@torvel/contracts";
 import { describe, expect, it } from "vitest";
 import { expandGrid, parseExperimentDefinition } from "../src/index.ts";
 

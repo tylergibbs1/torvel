@@ -1,0 +1,385 @@
+import { ChevronRight, CircleAlert, Lock } from "lucide-react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useId,
+  useMemo,
+  useState,
+} from "react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "#components/collapsible";
+import { Label } from "#components/label";
+import { cx } from "./cx.ts";
+import { Switch } from "./Switch.tsx";
+import { Tooltip } from "./Tooltip.tsx";
+
+/**
+ * The one state a form row is in. Every kit control reads it from the row, so a row cannot be
+ * "disabled" without a reason or "read-only" while its control still accepts input.
+ */
+export type FieldState =
+  | { kind: "editable" }
+  | { kind: "readOnly"; reason: string }
+  | { kind: "disabled"; reason: string }
+  | { kind: "pending"; proposed: string };
+
+export const EDITABLE: FieldState = { kind: "editable" };
+
+/** What a control tells its row about the text being typed. */
+export type ControlStatus =
+  | { kind: "idle"; derived?: string }
+  | { kind: "draft"; derived?: string }
+  | { kind: "invalid"; message: string; detail?: string };
+
+const IDLE: ControlStatus = { kind: "idle" };
+
+/** The words a row needs. The app supplies them once, from its message catalogue. */
+export interface FieldMessages {
+  enterToApply: string;
+  /** "Whole number, 1 or more": why a number draft is not accepted. */
+  numberRule(rule: NumberRule): string;
+  proposed(value: string): string;
+}
+
+export interface NumberRule {
+  integer: boolean;
+  min: number | null;
+  max: number | null;
+}
+
+const MessagesContext = createContext<FieldMessages | null>(null);
+
+export function FieldMessagesProvider({
+  messages,
+  children,
+}: {
+  messages: FieldMessages;
+  children: ReactNode;
+}) {
+  return <MessagesContext.Provider value={messages}>{children}</MessagesContext.Provider>;
+}
+
+export function useFieldMessages(): FieldMessages | null {
+  return useContext(MessagesContext);
+}
+
+interface FieldContextValue {
+  controlId: string;
+  helpId: string;
+  label: string | undefined;
+  state: FieldState;
+  report(status: ControlStatus): void;
+}
+
+const FieldContext = createContext<FieldContextValue | null>(null);
+
+/** The row a control sits in, or null outside a Field. */
+export function useFieldControl(): FieldContextValue | null {
+  return useContext(FieldContext);
+}
+
+const sameStatus = (a: ControlStatus, b: ControlStatus) =>
+  a.kind === b.kind &&
+  (a.kind === "invalid"
+    ? b.kind === "invalid" && a.message === b.message && a.detail === b.detail
+    : a.derived === (b as { derived?: string }).derived);
+
+/**
+ * The helper line under a control: one 16 px line, one message, chosen by priority (error, draft
+ * hint, disabled reason, derived value, field hint). `note` (assumption status) follows the
+ * derived value or hint, never an error.
+ */
+export function FieldHelp({
+  id,
+  status,
+  state,
+  derived,
+  hint,
+  note,
+}: {
+  id?: string;
+  status: ControlStatus;
+  state: FieldState;
+  derived?: ReactNode;
+  hint?: ReactNode;
+  note?: ReactNode;
+}) {
+  const messages = useFieldMessages();
+  if (status.kind === "invalid") {
+    const body = (
+      <span
+        id={id}
+        role="alert"
+        data-slot="field-help"
+        data-tone="error"
+        className="flex min-w-0 items-start gap-1 text-12 leading-4 text-danger"
+      >
+        <CircleAlert aria-hidden className="mt-0.5 size-3 shrink-0" />
+        <span className="line-clamp-2 min-w-0">{status.message}</span>
+      </span>
+    );
+    return status.detail ? (
+      <Tooltip content={<span className="block max-w-72">{status.detail}</span>} side="left">
+        {body}
+      </Tooltip>
+    ) : (
+      body
+    );
+  }
+  const primary =
+    status.kind === "draft"
+      ? [status.derived, messages?.enterToApply].filter(Boolean).join(" · ")
+      : state.kind === "disabled"
+        ? state.reason
+        : state.kind === "pending"
+          ? (messages?.proposed(state.proposed) ?? state.proposed)
+          : (status.derived ?? derived ?? hint);
+  if (!primary && !note) return null;
+  return (
+    <span
+      id={id}
+      data-slot="field-help"
+      data-tone={status.kind === "draft" ? "draft" : "quiet"}
+      className={cx(
+        "flex h-4 min-w-0 items-center gap-1 text-12 leading-4 whitespace-nowrap tnum",
+        status.kind === "draft" ? "text-muted-foreground" : "text-faint",
+      )}
+    >
+      {primary && (
+        <span
+          className="min-w-0 truncate"
+          title={typeof primary === "string" ? primary : undefined}
+        >
+          {primary}
+        </span>
+      )}
+      {primary && note && (
+        <span aria-hidden className="shrink-0">
+          ·
+        </span>
+      )}
+      {note && <span className="flex shrink-0 items-center">{note}</span>}
+    </span>
+  );
+}
+
+export interface FieldProps {
+  /** Visible label, 96 px column, wraps to two lines. */
+  label: ReactNode;
+  /**
+   * The label is said by the section title (a section with one field): the row keeps it as the
+   * accessible name only, and the control takes the full width.
+   */
+  labelHidden?: boolean;
+  state?: FieldState;
+  /** A value computed from the field ("mean 6.0 min"). */
+  derived?: ReactNode;
+  /** What the field means, when nothing more specific is shown. */
+  hint?: ReactNode;
+  /** Trailing helper content, e.g. the assumption status. */
+  note?: ReactNode;
+  children: ReactNode;
+  "data-handle"?: string;
+}
+
+/**
+ * Label-left form row on the 4 px grid: 96 px label, 8 px gap, a 28 px control and one 16 px
+ * helper line. The row owns the helper slot; controls report drafts and errors to it.
+ */
+export function Field({
+  label,
+  labelHidden = false,
+  state = EDITABLE,
+  derived,
+  hint,
+  note,
+  children,
+  ...rest
+}: FieldProps) {
+  const controlId = useId();
+  const helpId = useId();
+  const [status, setStatus] = useState<ControlStatus>(IDLE);
+  const report = useCallback(
+    (next: ControlStatus) => setStatus((prev) => (sameStatus(prev, next) ? prev : next)),
+    [],
+  );
+  const ctx = useMemo<FieldContextValue>(
+    () => ({
+      controlId,
+      helpId,
+      label: typeof label === "string" ? label : undefined,
+      state,
+      report,
+    }),
+    [controlId, helpId, label, state, report],
+  );
+
+  const help = (
+    <FieldHelp
+      id={helpId}
+      status={status}
+      state={state}
+      derived={derived}
+      hint={hint}
+      note={note}
+    />
+  );
+
+  const control =
+    state.kind === "readOnly" ? (
+      <Tooltip content={state.reason} side="left">
+        {/* biome-ignore lint/a11y/useSemanticElements: the value can hold links, so it is not an input */}
+        <div
+          role="textbox"
+          tabIndex={0}
+          aria-readonly
+          id={controlId}
+          aria-describedby={helpId}
+          data-slot="field-readonly"
+          className="group/ro flex min-h-7 min-w-0 items-center gap-1.5 rounded-sm text-13 text-foreground tnum"
+        >
+          <span className="min-w-0 flex-1 truncate">{children}</span>
+          <Lock
+            aria-hidden
+            className="size-3 shrink-0 text-faint opacity-0 transition-opacity duration-150 group-hover/ro:opacity-100 group-focus-visible/ro:opacity-100"
+          />
+          <span className="sr-only">{state.reason}</span>
+        </div>
+      </Tooltip>
+    ) : (
+      <div
+        className={cx(
+          "min-w-0",
+          state.kind === "pending" &&
+            "rounded-md outline-1 outline-offset-2 outline-line-strong outline-dashed",
+        )}
+      >
+        {children}
+      </div>
+    );
+
+  return (
+    <FieldContext.Provider value={ctx}>
+      <div
+        data-slot="field-row"
+        data-state={state.kind}
+        data-invalid={status.kind === "invalid" || undefined}
+        data-handle={rest["data-handle"]}
+        className={cx(
+          "grid items-start gap-x-2",
+          labelHidden ? "grid-cols-1" : "grid-cols-[--spacing(24)_minmax(0,1fr)]",
+        )}
+      >
+        <Label
+          htmlFor={controlId}
+          data-slot="field-label"
+          className={cx(
+            labelHidden
+              ? "sr-only"
+              : "block min-h-7 py-1.5 text-12 leading-4 font-normal break-words text-muted-foreground",
+          )}
+        >
+          {label}
+        </Label>
+        <div className="flex min-w-0 flex-col gap-1">
+          {control}
+          {help}
+        </div>
+      </div>
+    </FieldContext.Provider>
+  );
+}
+
+/** Plain text for a read-only value, sized like a control line. */
+export function FieldValue({ children }: { children: ReactNode }) {
+  return <span className="text-13 text-foreground tnum">{children}</span>;
+}
+
+/** The section header's trailing switch: turns a whole feature on, labelled by the title. */
+export interface SectionToggle {
+  checked: boolean;
+  onCheckedChange: (on: boolean) => void;
+  "data-handle"?: string;
+}
+
+/**
+ * Collapsible form section (shadcn Collapsible). A `toggle` puts a switch in the header for a
+ * feature whose fields appear when on; `summary` says what a collapsed section holds.
+ */
+export function Section({
+  title,
+  children,
+  aside,
+  toggle,
+  summary,
+  defaultOpen = true,
+  "data-handle": handle,
+}: {
+  title: string;
+  children?: ReactNode;
+  aside?: ReactNode;
+  defaultOpen?: boolean;
+  "data-handle"?: string;
+} & ({ toggle: SectionToggle; summary?: never } | { toggle?: never; summary?: string })) {
+  const [open, setOpen] = useState(defaultOpen);
+  const empty = children === undefined || children === null || children === false;
+  const trailing = (
+    <>
+      {summary && !open && (
+        <span className="shrink-0 truncate text-12 text-faint tnum" data-slot="section-summary">
+          {summary}
+        </span>
+      )}
+      {aside}
+      {toggle && (
+        <Switch
+          aria-label={title}
+          checked={toggle.checked}
+          onCheckedChange={(on) => {
+            if (on) setOpen(true);
+            toggle.onCheckedChange(on);
+          }}
+          {...(toggle["data-handle"] ? { "data-handle": toggle["data-handle"] } : {})}
+        />
+      )}
+    </>
+  );
+  if (empty)
+    return (
+      <section
+        aria-label={title}
+        data-slot="section"
+        data-handle={handle}
+        className="flex h-8 items-center gap-2 pr-3 pl-3 hairline-b"
+      >
+        <h3 className="flex-1 truncate ps-4 text-13 font-medium text-fg">{title}</h3>
+        {trailing}
+      </section>
+    );
+  return (
+    <Collapsible
+      open={open}
+      onOpenChange={setOpen}
+      data-slot="section"
+      data-handle={handle}
+      className="group/section hairline-b"
+    >
+      <div className="flex h-8 items-center gap-2 pr-3 transition-colors duration-150 hover:bg-hover">
+        <CollapsibleTrigger className="flex h-full min-w-0 flex-1 cursor-default items-center gap-1 rounded-sm pl-3 text-left text-13 font-medium text-fg select-none focus-ring-inset">
+          <ChevronRight
+            aria-hidden
+            className="size-3 shrink-0 text-faint transition-transform duration-150 ease-out group-data-open/section:rotate-90"
+          />
+          <span className="min-w-0 flex-1 truncate" data-slot="section-title">
+            {title}
+          </span>
+        </CollapsibleTrigger>
+        {trailing}
+      </div>
+      <CollapsibleContent className="flex flex-col gap-1 px-3 pt-1 pb-3">
+        {children}
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}

@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { UnbuiltError } from "@unbuilt/contracts";
+import { TorvelError } from "@torvel/contracts";
 import { z } from "zod";
 import type { Actor } from "./actor.ts";
 import type { AgentTokenInfo } from "./agent-info.ts";
@@ -33,7 +33,7 @@ export class AgentTokens {
 
   issue(name: string, policy: PermissionPolicy): { token: string; credential: AgentCredential } {
     if (this.byName(name) !== undefined) {
-      throw new UnbuiltError(
+      throw new TorvelError(
         "conflict",
         `An agent token named "${name}" already exists; revoke it first or pick another name.`,
       );
@@ -60,7 +60,7 @@ export class AgentTokens {
 
   revoke(name: string): void {
     const found = this.byName(name);
-    if (found === undefined) throw new UnbuiltError("not_found", `No agent token "${name}"`);
+    if (found === undefined) throw new TorvelError("not_found", `No agent token "${name}"`);
     this.byDigest.delete(found[0]);
   }
 

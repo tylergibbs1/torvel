@@ -1,4 +1,4 @@
-import { UnbuiltError } from "@unbuilt/contracts";
+import { TorvelError } from "@torvel/contracts";
 import { z } from "zod";
 import {
   type CommandContext,
@@ -35,6 +35,7 @@ export const historyUndo = defineEdit({
   name: "history.undo",
   title: "Undo",
   use: "Use when the last change (yours or the user's) should be reverted.",
+  destructive: true,
   description:
     "Reverts the latest transaction (one model.apply batch, scenario change, ...) exactly. Returns the diff it applied.",
   ui: { label: "Undo", icon: "undo-2", toolbar: { group: "history", order: 1 }, key: "Mod+Z" },
@@ -49,6 +50,7 @@ export const historyRedo = defineEdit({
   name: "history.redo",
   title: "Redo",
   use: "Use right after history.undo to re-apply the step it reverted.",
+  destructive: true,
   description: "Re-applies the most recently undone transaction.",
   ui: {
     label: "Redo",
@@ -67,6 +69,7 @@ export const historyRevert = defineEdit({
   name: "history.revert",
   title: "Revert transaction",
   use: "Use to undo one specific earlier transaction (an agent's edit, say) without undoing what came after it.",
+  destructive: true,
   description:
     "Reverts the transaction that produced `revision` as a new undoable transaction, keeping every later change. Fails with conflict when a later transaction changed one of the same items; undo that one first.",
   ui: { label: "Revert Transaction", icon: "undo-dot" },
@@ -78,7 +81,7 @@ export const historyRevert = defineEdit({
   handler: (input, ctx) => {
     const step = ctx.session.history.stepAt(input.revision);
     if (step === null) {
-      throw new UnbuiltError(
+      throw new TorvelError(
         "not_found",
         `No undoable transaction produced revision ${input.revision}; it may already be undone or too old.`,
       );
@@ -91,7 +94,8 @@ export const historyList = defineCommand({
   name: "history.list",
   title: "List history",
   use: "Use to see recent undoable steps and who made them before undoing or redoing.",
-  description: "Undo and redo stacks, newest first, with who made each change.",
+  description:
+    "Undo and redo stacks, newest first: each step with the revision it produced (pass it to history.revert), the command, who made it and a summary.",
   scope: "read",
   ui: { label: "History", icon: "history" },
   enabled: needsProject,

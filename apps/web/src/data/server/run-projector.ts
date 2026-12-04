@@ -1,5 +1,5 @@
-import type { ObjectState, SimSnapshot } from "@unbuilt/contracts";
-import { BLOCK_STATES } from "@unbuilt/ui";
+import type { ObjectState, SimSnapshot } from "@torvel/contracts";
+import { BLOCK_STATES } from "@torvel/ui";
 import {
   type BlockLive,
   type BlockState,
@@ -8,8 +8,8 @@ import {
   type ModelDocument,
   objectId,
   type RunFrame,
+  type RunOutcome,
   type RunSpeed,
-  type RunStatus,
 } from "../types.ts";
 import { keyed } from "./mapping/shared.ts";
 
@@ -27,6 +27,7 @@ const LOG_LIMIT = 200;
 const EMPTY: SimSnapshot = {
   timeMs: 0,
   horizonMs: 1,
+  warmupMs: 0,
   eventCount: 0,
   finished: false,
   objects: {},
@@ -41,7 +42,9 @@ const zeroStates = (): Record<BlockState, number> =>
  * frames: folds queues drawn inside processors into them, accumulates time per
  * state and entries per block, estimates the live KPIs from entity ids and
  * lifetimes, and logs state changes worth noticing. Snapshots older than the
- * newest one seen are ignored (responses and pushed events can interleave).
+ * newest one seen are ignored (responses and pushed events can interleave),
+ * unless they come from a later epoch: the playback was sought back, so what
+ * was accumulated restarts from that snapshot.
  */
 export class RunProjector {
   private readonly doc: ModelDocument;
@@ -52,6 +55,7 @@ export class RunProjector {
   private readonly lastState = new Map<string, BlockState>();
   private readonly whereIs = new Map<number, string>();
   private readonly bornAt = new Map<number, number>();
+  private epoch = 0;
   private lastTimeMs = -1;
   private lastEvents = -1;
   private maxEntityId = -1;
@@ -72,8 +76,13 @@ export class RunProjector {
     return this.logEntries;
   }
 
-  /** Feeds one snapshot; returns false when it is older than what was already seen. */
-  accept(snapshot: SimSnapshot): boolean {
+  /**
+   * Feeds one snapshot of seek `epoch`; returns false when it is older than
+   * what was already seen.
+   */
+  accept(snapshot: SimSnapshot, epoch: number): boolean {
+    if (epoch < this.epoch) return false;
+    if (epoch > this.epoch) this.rewind(epoch, snapshot.timeMs);
     if (snapshot.timeMs < this.lastTimeMs || snapshot.eventCount < this.lastEvents) return false;
     if (snapshot.eventCount === this.lastEvents && snapshot.timeMs === this.lastTimeMs)
       return false;
@@ -96,7 +105,30 @@ export class RunProjector {
     return true;
   }
 
-  frame(status: RunStatus, speed: RunSpeed): RunFrame {
+  /** The playback was replayed from the start: drop what the earlier pass accumulated. */
+  private rewind(epoch: number, timeMs: number): void {
+    this.epoch = epoch;
+    this.stateTime.clear();
+    this.entered.clear();
+    this.lastState.clear();
+    this.whereIs.clear();
+    this.bornAt.clear();
+    this.lastTimeMs = -1;
+    this.lastEvents = -1;
+    this.maxEntityId = -1;
+    this.cycleSum = 0;
+    this.cycleCount = 0;
+    this.last = null;
+    this.push({
+      seq: this.seq++,
+      time: timeMs / 1000,
+      level: "info",
+      object: null,
+      message: `Went back to ${timeMs / 1000} s`,
+    });
+  }
+
+  frame(outcome: RunOutcome, speed: RunSpeed): RunFrame {
     const s = this.last ?? EMPTY;
     const perBlock = new Map<string, SimSnapshot["entities"]>();
     for (const e of s.entities) {
@@ -143,8 +175,10 @@ export class RunProjector {
     const completed = Math.max(0, arrived - s.entities.length);
     const hours = s.timeMs / 3_600_000;
     return {
-      status,
+      ...outcome,
       time: s.timeMs / 1000,
+      horizon: s.horizonMs / 1000,
+      warmup: s.warmupMs / 1000,
       speed,
       events: s.eventCount,
       blocks,

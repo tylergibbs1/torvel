@@ -1,0 +1,13 @@
+{
+  "askAccepted": "You accepted: claude changed 1 block",
+  "disabledReason": "Stop the run to edit the model",
+  "enterToApply": "Press Enter to apply",
+  "longAgent": "claude-code-assistant-for-line-balancing",
+  "longBlock": "Final assembly station for the left-hand door module, second shift",
+  "longChip": "Estimated from two weeks of shift logs",
+  "longSteps": "Changed 4 blocks · Added 2 connections · Ran 1 experiment · Read the model 6 times · 13 steps",
+  "notFound": "Unknown fixture. Pass ?fixture=<id> with an id from KIT_FIXTURE_IDS.",
+  "numberRule": "Whole number, 1 or more",
+  "parallel": "parallel",
+  "proposed": "Agent proposes {value}"
+}

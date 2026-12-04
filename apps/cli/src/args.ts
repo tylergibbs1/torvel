@@ -1,4 +1,4 @@
-import { UnbuiltError } from "@unbuilt/contracts";
+import { TorvelError } from "@torvel/contracts";
 
 export interface ParsedArgs {
   readonly positionals: readonly string[];
@@ -48,7 +48,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
   }
   const str = (k: string) => {
     const v = flags.get(k);
-    if (v === true) throw new UnbuiltError("invalid_input", `--${k} needs a value`);
+    if (v === true) throw new TorvelError("invalid_input", `--${k} needs a value`);
     return v ?? null;
   };
   const rawInput = str("input");
@@ -56,7 +56,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
   if (rawInput !== null) {
     const parsed = value(rawInput);
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      throw new UnbuiltError("invalid_input", "--input must be a JSON object");
+      throw new TorvelError("invalid_input", "--input must be a JSON object");
     }
     input = parsed as Record<string, unknown>;
   }

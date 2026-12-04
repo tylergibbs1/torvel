@@ -1,4 +1,4 @@
-import type { SampleStat, TimeWeightedStat } from "@unbuilt/contracts";
+import type { SampleStat, TimeWeightedStat } from "@torvel/contracts";
 
 /** Piecewise-constant signal integrated over time since the last reset. */
 export class TimeWeighted {
@@ -51,6 +51,7 @@ export class TimeWeighted {
 /** Running mean/variance (Welford) with min and max. */
 export class SampleAccumulator {
   private n = 0;
+  private sum = 0;
   private mean = 0;
   private m2 = 0;
   private lo = Number.POSITIVE_INFINITY;
@@ -60,8 +61,14 @@ export class SampleAccumulator {
     return this.n;
   }
 
+  /** Sum of the values since the last reset. */
+  get total(): number {
+    return this.sum;
+  }
+
   add(x: number): void {
     this.n++;
+    this.sum += x;
     const d = x - this.mean;
     this.mean += d / this.n;
     this.m2 += d * (x - this.mean);
@@ -71,6 +78,7 @@ export class SampleAccumulator {
 
   reset(): void {
     this.n = 0;
+    this.sum = 0;
     this.mean = 0;
     this.m2 = 0;
     this.lo = Number.POSITIVE_INFINITY;

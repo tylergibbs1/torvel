@@ -1,68 +1,114 @@
-# Unbuilt
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/wordmark-dark.svg">
+    <img alt="Torvel" src="docs/media/wordmark-light.svg" width="196">
+  </picture>
+</p>
 
-Run it before you build it. An open-source, local-first discrete-event simulation workbench for factories and warehouses.
+<p align="center"><strong>Run it before you build it.</strong></p>
 
-Status: early development. Requirements live in [docs/PRD.md](docs/PRD.md); shared architecture decisions in [docs/PLAN.md](docs/PLAN.md).
+<p align="center">
+Torvel is an open-source simulation workbench for the engineers who plan factories and warehouses. Draw the line, run it, and find the bottleneck before you buy a machine or move a wall.
+</p>
 
-## Packages
+<p align="center">
+  <a href="#get-started">Get started</a> ·
+  <a href="#use-it-with-your-agent">Use it with your agent</a> ·
+  <a href="packages/fixtures/samples">Sample models</a> ·
+  <a href="docs/PRD.md">Roadmap</a>
+</p>
 
-| Package              | Role                                                                                                                      |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `@unbuilt/contracts` | Zod schemas and types: model, layout, scenarios, run settings, manifests, metrics, snapshots, errors. JSON Schema export. |
-| `@unbuilt/engine`    | Pure TypeScript DES engine: event heap, PCG32 substreams, object behaviors, metrics, snapshots. No Node APIs.             |
-| `@unbuilt/model`     | Parse, validate and compile projects (with scenario patches) into engine models; model hashing; run planning.             |
-| `@unbuilt/fixtures`  | PRD §9 reference verification suite and the `production-line` and `warehouse` sample projects.                            |
+<p align="center">
+  <img alt="Licence: Apache-2.0" src="https://img.shields.io/badge/licence-Apache--2.0-blue">
+  <img alt="Status: early development" src="https://img.shields.io/badge/status-early%20development-orange">
+</p>
 
-## Develop
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/run-dark.gif">
+    <img alt="The production-line sample running on the floor plan: stations turn busy or starved as parts move through, while throughput and work in progress update live." src="docs/media/run-light.gif" width="900">
+  </picture>
+</p>
+
+## How it works
+
+1. **Model the flow.** Place blocks (Source, Queue, Service, Delay, Select Output, Sink) and connect them. Give each a distribution such as `triangular(2, 3, 5) min`.
+2. **Lay it out.** Put stations on the floor plan to scale, and see the same model in 3D.
+3. **Run it.** Watch every block go busy, blocked or starved, scrub back through time, and read throughput, utilization and cycle time.
+4. **Compare scenarios.** Run replications of each scenario and get verdicts that say whether a change really helps, with confidence intervals and the comparison count corrected for.
+
+Your project is a plain folder you can keep in git. Details: [project format](docs/project-format.md).
+
+## Features
+
+- 🧭 **Familiar if you know AnyLogic.** The same panel layout, block vocabulary and run controls, with a faster, calmer surface. Built clean-room: see [CLEAN-ROOM.md](docs/CLEAN-ROOM.md).
+- 🗺️ **One model, three views.** The flowchart, the floor plan and the 3D scene are the same model, so an edit in one shows everywhere.
+- 📈 **Results you can trust.** Confidence intervals on every number, paired comparisons against the baseline and Holm-adjusted verdicts. Noise is shown as noise.
+- ✅ **A verified engine.** The engine is tested against exact answers (M/M/1, M/G/1, M/M/c/K, machine-repair loops, lines with blocking) and cross-checked against the independent [Ciw](https://github.com/CiwPython/Ciw) simulator. Same seed, same results. [How it's checked](docs/simulation-semantics.md).
+- 🤖 **Bring your own agent.** Every action is a command your agent can call over MCP or the CLI. When an agent works on the model open in the app, its edits can wait for your approval, which the desktop app confirms with Touch ID or Windows Hello.
+- 🔒 **Local-first.** No account and no cloud. Your models and results stay on your machine.
+
+<table>
+  <tr>
+    <td><img alt="The 3D view of a production line" src="docs/media/3d-dark.png"></td>
+    <td><img alt="Comparing scenarios with Holm-adjusted verdicts" src="docs/media/experiments-dark.png"></td>
+  </tr>
+</table>
+
+## Get started
 
 Requires Node 24 and pnpm (via corepack).
 
 ```sh
+git clone https://github.com/tylergibbs1/torvel.git && cd torvel
 corepack pnpm install
-corepack pnpm check    # biome + tsc -b + vitest
-corepack pnpm test
-corepack pnpm format
+corepack pnpm desktop                 # the desktop app
 ```
 
-## Project format
+Or run it in the browser:
 
-A project is a folder you can keep in version control:
-
-| Path           | Content                                                                                        | Commit it? |
-| -------------- | ---------------------------------------------------------------------------------------------- | ---------- |
-| `project.json` | Model, scenarios and run settings. Canonical JSON: sorted keys, 2-space indent, final newline. | Yes        |
-| `layout.json`  | Positions and visuals.                                                                         | Yes        |
-| `assets/`      | Imported files (3D models, images, CSV data).                                                  | Yes        |
-| `runs/`        | Stored results, one folder per run or experiment (see below).                                  | No         |
-| `.gitignore`   | Written on first save if the folder has none.                                                  | Yes        |
-
-Each stored result is `runs/<id>/manifest.json` plus `summary.json`, where the id is `run_…` or `exp_…` with a millisecond timestamp. The newest 50 are kept (`unbuilt serve --keep-results <n>`); `results.list` and `results.get` read them back after reopening.
-
-Saves are atomic (temp file, fsync, rename, directory fsync) and skip files whose bytes did not change. The canonical project hash (`hashProjectDir`) covers `project.json`, `layout.json` and `assets/` only, so stored results never change it.
-
-The `.gitignore` Unbuilt writes:
-
-```gitignore
-# Unbuilt: stored simulation results are regenerable from the model.
-runs/
-# Temp files left by an interrupted save.
-.*.tmp
+```sh
+corepack pnpm --filter @torvel/web build
+corepack pnpm torvel serve --prod --project packages/fixtures/samples/production-line
+# prints {"port":…,"token":…}; open http://127.0.0.1:<port>/?server=<port>&token=<token>
 ```
 
-Crash-recovery copies of unsaved work never go into the project folder. They live in the per-user app data folder as `recovery/<sha256(absolute project path)>.json`: `~/Library/Application Support/Unbuilt` on macOS, `%APPDATA%\Unbuilt` on Windows, `$XDG_DATA_HOME/Unbuilt` (default `~/.local/share/Unbuilt`) on Linux, or `$UNBUILT_DATA_DIR` when set. `project.open` offers a copy only when it is newer than the saved `project.json`.
+Or from the terminal, no UI at all:
 
-## Agents
+```sh
+corepack pnpm torvel run packages/fixtures/samples/production-line --replications 10 --json
+```
 
-The local server prints a GUI session token with full access. External agents get their own token from the GUI (`agent.create_token {name, scopes, requireApproval}`); every request made with it acts as `mcp:<name>` with exactly those scopes, whatever the request claims. Connect an MCP client with `unbuilt mcp --connect <url> --token <agent token>`; without `--connect`, `unbuilt mcp --allow write,run` runs a local session.
+## Use it with your agent
 
-## Simulation semantics in brief
+Torvel has no built-in chatbot. Connect the agent you already use through MCP:
 
-- Time is integer ticks of 1 ms. Durations are converted once, rounded half-to-even. Events with `t < horizon` are processed.
-- Simultaneous events run by phase: departures, then failures/repairs/shift changes, then arrivals, then dispatch; ties by insertion order.
-- A finished entity keeps its processing slot until downstream accepts it. Multi-resource requests are acquired atomically.
-- Failures preempt processing; repaired stations resume with the remaining time. Shifts are non-preemptive.
-- Statistics cover `[warmup, horizon)`; every metric's definition is recorded in the run manifest.
+```json
+{
+  "mcpServers": {
+    "torvel": {
+      "command": "node",
+      "args": ["/path/to/torvel/apps/cli/bin/torvel.js", "mcp", "--allow", "write,run"]
+    }
+  }
+}
+```
 
-## License
+To work on the model open in the app, create an agent token in the app and run `torvel mcp --connect <url> --token <token>`. With the token's default settings, every edit the agent proposes shows up for you to approve. `torvel catalog` lists every command.
 
-Apache-2.0. See [LICENSE](LICENSE).
+## Contributing
+
+We want a welcoming, rigorous project: small, verified changes, honest results and no copied material.
+
+- AI coding agents start at [AGENTS.md](AGENTS.md).
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and the provenance checklist.
+- The [code of conduct](CODE_OF_CONDUCT.md) is the Contributor Covenant 2.1: be kind, criticise work rather than people, and report unacceptable behaviour privately to the maintainers.
+- `corepack pnpm check` runs every check: formatting, lint guards, types and tests.
+- Issues labelled [good first issue](https://github.com/tylergibbs1/torvel/labels/good%20first%20issue) are a good place to start.
+- Architecture: [packages](docs/packages.md), [design system](docs/DESIGN.md), [UI architecture](docs/UI-ARCHITECTURE.md).
+
+## Licence
+
+[Apache-2.0](LICENSE), with the attribution notice in [NOTICE](NOTICE). Third-party notices are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), and every shipped npm dependency with its licence in [THIRD-PARTY-DEPENDENCIES.md](THIRD-PARTY-DEPENDENCIES.md). AnyLogic is a trademark of its owner; Torvel is not affiliated with it.
+
+Simulation results are model outputs: validate the model against the real system before acting on them. See [DISCLAIMER.md](DISCLAIMER.md). To report a vulnerability, follow [SECURITY.md](SECURITY.md).

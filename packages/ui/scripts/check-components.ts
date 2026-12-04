@@ -21,7 +21,7 @@ export interface ComponentInputs {
 
 /**
  * shadcn styles hovered and highlighted rows with `bg-accent` (its accent is a grey surface). In
- * Unbuilt `accent` is the violet selection colour, so that idiom would paint every hovered menu
+ * Torvel `accent` is the violet selection colour, so that idiom would paint every hovered menu
  * row violet. Primitives use `bg-raised` / `bg-hover` instead.
  */
 /**
@@ -63,7 +63,7 @@ export function checkComponents({
     const hit = SHADCN_ACCENT.exec(source);
     if (hit)
       errors.push(
-        `packages/ui/src/components/${name}.tsx: "${hit[0]}" is shadcn's grey hover; in Unbuilt accent is the violet selection colour. Use bg-raised or bg-hover.`,
+        `packages/ui/src/components/${name}.tsx: "${hit[0]}" is shadcn's grey hover; in Torvel accent is the violet selection colour. Use bg-raised or bg-hover.`,
       );
     const bare = source.includes('from "cmdk"') ? CMDK_BARE_BOOLEAN.exec(source) : null;
     if (bare)

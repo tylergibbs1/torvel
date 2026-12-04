@@ -1,0 +1,27 @@
+# Packages
+
+Core packages never import UI, 3D, Electron or the DOM (`scripts/check-layers.mjs` enforces it).
+
+| Package               | Role                                                                                               |
+| --------------------- | -------------------------------------------------------------------------------------------------- |
+| `@torvel/contracts`   | Schemas and types for models, layouts, scenarios, run settings, manifests, metrics and errors.     |
+| `@torvel/engine`      | The discrete-event engine: integer 1 ms ticks, PCG32 random substreams, blocks, metrics, history.  |
+| `@torvel/model`       | Parses, validates and compiles projects (with scenario patches) into engine models; model hashing. |
+| `@torvel/experiments` | Replications on a worker pool, confidence intervals, paired comparisons, Holm-adjusted verdicts.   |
+| `@torvel/commands`    | The one command registry behind the GUI, CLI and MCP: sessions, approvals, presence, agent tokens. |
+| `@torvel/persistence` | Atomic project saves, stored results, crash-recovery copies.                                       |
+| `@torvel/fixtures`    | The reference suite (analytical and oracle truths) and the sample projects.                        |
+| `@torvel/ui`          | Design tokens and the component kit (shadcn on Base UI), generated into `docs/DESIGN.md`.          |
+
+| App            | Role                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------ |
+| `apps/web`     | The workbench UI: React, React Flow, React Three Fiber, ECharts.                     |
+| `apps/server`  | Local HTTP + WebSocket server the UI talks to.                                       |
+| `apps/cli`     | `torvel`: every command from the terminal, JSON-first.                               |
+| `apps/mcp`     | `torvel mcp`: the MCP server for your own agent.                                     |
+| `apps/desktop` | Electron shell; starts the server and gates approvals with Touch ID / Windows Hello. |
+
+| Tool                   | Role                                                                       |
+| ---------------------- | -------------------------------------------------------------------------- |
+| `tools/validation/ciw` | Cross-checks the engine against the Ciw simulator (`pnpm validate:ciw`).   |
+| `tools/agent-evals`    | Realistic agent tasks with checkable outcomes, run against the MCP server. |

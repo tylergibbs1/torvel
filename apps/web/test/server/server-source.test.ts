@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { policy } from "@torvel/commands";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { HistoryView } from "../../src/data/history/history-feed.ts";
 import type { ServerClient } from "../../src/data/server/client.ts";
 import { keyed } from "../../src/data/server/mapping/shared.ts";
 import { type FrameScheduler, ServerWorkspaceSource } from "../../src/data/server/server-source.ts";
@@ -9,6 +11,7 @@ import type {
   ExperimentResults,
   RunFrame,
 } from "../../src/data/types.ts";
+import { experimentNotice } from "../../src/workspace/task-notices.ts";
 import { connect, startTestServer, type TestServer } from "./harness.ts";
 
 let server: TestServer | null = null;
@@ -216,12 +219,139 @@ describe("ServerWorkspaceSource against a real server", () => {
     source.stepRun();
     expect((await stepped)?.status).toBe("paused");
 
+    // Stop keeps the run's last numbers under "Stopped" until the next Run.
+    const before = latest as RunFrame | null;
     const stopped = until<RunFrame | null>(
       (l) => source.subscribeRun(l),
-      (f) => f === null,
+      (f) => f?.status === "cancelled",
     );
     source.stopRun();
-    expect(await stopped).toBeNull();
+    const last = await stopped;
+    expect(last?.time).toBe(before?.time);
+    expect(last?.kpis).toEqual(before?.kpis);
+    expect(last?.events).toBe(before?.events);
+    // A new run replaces it.
+    const restarted = until<RunFrame | null>(
+      (l) => source.subscribeRun(l),
+      (f) => f?.status === "starting",
+    );
+    source.startRun(loaded.document, { scenario: "baseline", horizonSeconds: 3600, seed: 7 });
+    expect((await restarted)?.time).toBe(0);
+    source.stopRun();
+  });
+
+  it("plays a run to its horizon and ends Finished, not failed", async () => {
+    const { source, loaded, frames } = await setup();
+    source.setRunSpeed("virtual");
+    let latest: RunFrame | null = null;
+    source.subscribeRun((f) => {
+      latest = f;
+    });
+    // With an unsaved edit, as the GUI runs: the model syncs to the server first.
+    const cutting = loaded.document.blocks.proc_cutting;
+    if (cutting?.kind !== "processor") throw new Error("sample changed");
+    const edited = {
+      ...loaded.document,
+      blocks: { ...loaded.document.blocks, proc_cutting: { ...cutting, servers: 2 } },
+    };
+    source.startRun(edited, { scenario: "baseline", horizonSeconds: 8 * 3600, seed: 7 });
+    for (let i = 0; i < 2000; i++) {
+      const s = (latest as RunFrame | null)?.status;
+      if (s === "completed" || s === "failed") break;
+      frames.tick(16);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+    const end = latest as RunFrame | null;
+    expect(end?.failure?.message ?? "").toBe("");
+    expect(end?.status).toBe("completed");
+  }, 30_000);
+
+  it("fails a run whose server stops answering instead of freezing on Running", async () => {
+    server = await startTestServer();
+    client = connect(server.endpoint);
+    const frames = manualFrames();
+    const source = new ServerWorkspaceSource(client, {
+      scheduleFrame: frames.schedule,
+      runCallTimeoutMs: 50,
+    });
+    const loaded = await source.loadProject();
+    source.setRunSpeed(1000);
+    const running = until<RunFrame | null>(
+      (l) => source.subscribeRun(l),
+      (f) => f?.status === "running",
+    );
+    source.startRun(loaded.document, { scenario: "baseline", horizonSeconds: 3600, seed: 7 });
+    await running;
+    // The socket stays open, but playback calls never get an answer (a hung server).
+    const call = client.call.bind(client);
+    client.call = ((command: string, input: never, options?: never) =>
+      command === "simulation.advance"
+        ? new Promise(() => {})
+        : call(command as never, input, options)) as typeof client.call;
+    const failed = until<RunFrame | null>(
+      (l) => source.subscribeRun(l),
+      (f) => f?.status === "failed",
+    );
+    let done = false;
+    void failed.then(() => {
+      done = true;
+    });
+    // Drive frames until the playback call times out and the run reports it.
+    await vi.waitFor(
+      () => {
+        frames.tick(16);
+        expect(done).toBe(true);
+      },
+      { timeout: 3000, interval: 5 },
+    );
+    expect((await failed)?.failure?.reason).toBe("timeout");
+  });
+
+  it("streams the run's history and seeks back to the state the first pass had", async () => {
+    const { source, loaded, frames } = await setup();
+    source.setRunSpeed("virtual");
+    source.startRun(loaded.document, { scenario: "baseline", horizonSeconds: 8 * 3600, seed: 7 });
+    let latest: RunFrame | null = null;
+    source.subscribeRun((f) => {
+      latest = f;
+    });
+    const seen = new Map<number, RunFrame>();
+    for (let i = 0; i < 400 && ((latest as RunFrame | null)?.time ?? 0) < 3600; i++) {
+      frames.tick(16);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      const f = latest as RunFrame | null;
+      if (f !== null) seen.set(f.time, f);
+    }
+    source.pauseRun();
+    const reached = latest as RunFrame | null;
+    if (reached === null) throw new Error("no frame");
+    expect(reached.horizon).toBe(8 * 3600);
+    expect(reached.warmup).toBe(0);
+
+    const pushed = await until<HistoryView>(
+      (l) => source.subscribeHistory(l),
+      (v) => (v.history?.nowMs ?? 0) >= reached.time * 1000,
+    );
+    expect(await source.fetchHistory({ fromMs: 0 })).toMatchObject({
+      objects: pushed.history?.objects,
+      system: pushed.history?.system,
+    });
+
+    const earlier = [...seen.values()].find((f) => f.time > 0 && f.time < reached.time / 2);
+    if (earlier === undefined) throw new Error("no earlier frame");
+    const back = until<RunFrame | null>(
+      (l) => source.subscribeRun(l),
+      (f) => f?.time === earlier.time,
+    );
+    source.seekRun(earlier.time);
+    const replayed = await back;
+    expect(replayed?.status).toBe("paused");
+    expect(replayed?.events).toBe(earlier.events);
+    expect(replayed?.entities).toEqual(earlier.entities);
+    expect(
+      Object.fromEntries(Object.entries(replayed?.blocks ?? {}).map(([k, b]) => [k, b.state])),
+    ).toEqual(Object.fromEntries(Object.entries(earlier.blocks).map(([k, b]) => [k, b.state])));
+    source.stopRun();
   });
 
   it("reports agent commands and pending approvals as activity", async () => {
@@ -234,6 +364,15 @@ describe("ServerWorkspaceSource against a real server", () => {
     await server.session.dispatch("model.inspect", {}, { kind: "mcp", client: "claude" });
     const activity = await seen;
     expect(activity[0]).toMatchObject({ agent: "claude", status: "applied", scope: "read" });
+  });
+
+  it("loads the paged audit log as activity, newest first", async () => {
+    const { source, server } = await setup();
+    const claude = { kind: "mcp", client: "claude" } as const;
+    await server.session.dispatch("model.inspect", {}, claude);
+    await server.session.dispatch("model.validate", {}, claude);
+    const activity = await source.getAgentActivity();
+    expect(activity.map((a) => a.command).slice(0, 2)).toEqual(["model.validate", "model.inspect"]);
   });
 
   it("runs an experiment with progress, then publishes its results", async () => {
@@ -253,10 +392,21 @@ describe("ServerWorkspaceSource against a real server", () => {
       (l) => source.subscribeResults(l),
       (r) => r !== null,
     );
+    const statuses: string[] = [];
+    source.subscribeExperiment((p) => {
+      if (statuses.at(-1) !== p.status) statuses.push(p.status);
+      if (p.status === "running") expect(p.workers).toBeGreaterThanOrEqual(1);
+    });
     source.runExperiment(def, loaded.document);
     const progress = await done;
-    expect(progress.replications).toHaveLength(6);
-    expect(progress.replications.every((r) => r.status === "done")).toBe(true);
+    // Heard at once, then the job, then the results read, and only then "completed".
+    expect(statuses[0]).toBe("idle");
+    expect(statuses[1]).toBe("starting");
+    expect(statuses.slice(-2)).toEqual(["summarizing", "completed"]);
+    if (progress.status !== "completed") throw new Error(`experiment ${progress.status}`);
+    expect(progress.total).toBe(6);
+    expect(progress.completed).toBe(6);
+    expect(progress.arms.every((a) => a.done === a.total)).toBe(true);
 
     const results = await published;
     if (results === null) throw new Error("no results");
@@ -275,9 +425,208 @@ describe("ServerWorkspaceSource against a real server", () => {
     const cutting = results.scenarios[0]?.utilizationByBlock.find((b) => b.block === "Cutting");
     expect(cutting?.busy).toBeGreaterThan(0);
     expect(cutting?.offShift).toBeGreaterThan(0);
+    // Per-replication busy shares by block id, paired with the KPIs, for significance tests.
+    const cuttingReps = results.scenarios[0]?.busyByBlock.proc_cutting ?? [];
+    expect(cuttingReps).toHaveLength(2);
+    expect(cuttingReps.reduce((x, y) => x + y, 0) / 2).toBeCloseTo(cutting?.busy ?? Number.NaN);
     const wip = results.scenarios[0]?.wipSeries ?? [];
     expect(wip.length).toBeGreaterThan(0);
     expect(wip.length).toBeLessThanOrEqual(120);
+  });
+
+  // The bug: an experiment an agent started over MCP or the CLI never reached the app, so the
+  // app showed no progress and no notice when it finished.
+  it("follows an experiment an agent started: progress, results and the finished notice", async () => {
+    const { source, server } = await setup();
+    server.session.agentPolicy = policy(["run"]);
+    const progress: ExperimentProgress[] = [];
+    const done = until<ExperimentProgress>(
+      (l) => source.subscribeExperiment(l),
+      (p) => p.status === "completed",
+    );
+    const published = until<ExperimentResults | null>(
+      (l) => source.subscribeResults(l),
+      (r) => r !== null,
+    );
+    source.subscribeExperiment((p) => progress.push(p));
+    const started = await server.session.dispatch(
+      "experiment.run",
+      {
+        definition: {
+          name: "Agent's comparison",
+          baseline: "baseline",
+          candidates: [{ id: "faster_repair", scenario: "faster_repair" }],
+          horizon: { value: 4, unit: "h" },
+          warmup: { value: 0, unit: "h" },
+          replications: 2,
+          metrics: [{ scope: "system", metric: "throughputPerHour" }],
+        },
+      },
+      { kind: "mcp", client: "claude" },
+    );
+    expect(started.ok).toBe(true);
+    const end = await done;
+    if (end.status !== "completed") throw new Error(`experiment ${end.status}`);
+    expect(end.completed).toBe(4);
+    expect(end.arms.map((a) => [a.scenario, a.done])).toEqual([
+      ["baseline", 2],
+      ["faster_repair", 2],
+    ]);
+    const results = await published;
+    expect(results?.scenarios.map((s) => s.scenario)).toEqual(["baseline", "faster_repair"]);
+    // The app's notice logic, fed the stream the app sees, says it finished and offers Results.
+    const notices = progress.flatMap((p, i) => {
+      const n = i === 0 ? null : experimentNotice(progress[i - 1] as ExperimentProgress, p);
+      return n === null ? [] : [n];
+    });
+    expect(notices.map((n) => [n.outcome, n.action])).toEqual([["finished", "results"]]);
+  });
+
+  it("finishes its own experiment first, then follows one an agent started meanwhile", async () => {
+    const { source, server, loaded } = await setup();
+    server.session.agentPolicy = policy(["run"]);
+    const statuses: string[] = [];
+    source.subscribeExperiment((p) => statuses.push(p.status));
+    const def = {
+      ...(await source.getExperiment()),
+      replications: 2,
+      horizon: { value: 4, unit: "h" as const },
+      warmup: { value: 0, unit: "h" as const },
+    };
+    const both = until<ExperimentProgress>(
+      (l) => source.subscribeExperiment(l),
+      (p) => p.status === "completed" && p.arms.length === 2,
+    );
+    source.runExperiment(def, loaded.document);
+    const theirs = await server.session.dispatch(
+      "experiment.run",
+      {
+        definition: {
+          name: "Agent's comparison",
+          baseline: "baseline",
+          candidates: [{ id: "faster_repair", scenario: "faster_repair" }],
+          horizon: { value: 4, unit: "h" },
+          warmup: { value: 0, unit: "h" },
+          replications: 2,
+          metrics: [{ scope: "system", metric: "throughputPerHour" }],
+        },
+      },
+      { kind: "mcp", client: "claude" },
+    );
+    expect(theirs.ok).toBe(true);
+    await both;
+    // Each experiment ends once, in order: the editor's three arms, then the agent's two.
+    expect(statuses.filter((s) => s === "completed")).toHaveLength(2);
+  });
+
+  // The bug: a cancel at ~10 % read "Cancelled after 600 of 600" with every meter full, because
+  // cancelled replications counted as done and arms were filled in order from that total.
+  it("says how many replications really finished when an experiment is cancelled", async () => {
+    const { source, loaded } = await setup();
+    const def = {
+      ...(await source.getExperiment()),
+      replications: 400,
+      horizon: { value: 200, unit: "h" as const },
+    };
+    const seen: ExperimentProgress[] = [];
+    source.subscribeExperiment((p) => seen.push(p));
+    const progressed = until<ExperimentProgress>(
+      (l) => source.subscribeExperiment(l),
+      (p) => p.status === "running" && p.completed >= 2,
+    );
+    const ended = until<ExperimentProgress>(
+      (l) => source.subscribeExperiment(l),
+      (p) => p.status === "cancelled" || p.status === "completed" || p.status === "failed",
+    );
+    source.runExperiment(def, loaded.document);
+    await progressed;
+    source.cancelExperiment();
+    const end = await ended;
+    if (end.status !== "cancelled") throw new Error(`experiment ${end.status}`);
+    expect(end.completed).toBeGreaterThan(0);
+    expect(end.completed).toBeLessThan(end.total / 2);
+    expect(end.arms.reduce((n, a) => n + a.done, 0)).toBe(end.completed);
+    for (const p of seen)
+      if (p.status !== "idle") expect(p.arms.reduce((n, a) => n + a.done, 0)).toBe(p.completed);
+  });
+
+  it("cancels an experiment that was still starting once the server has its job", async () => {
+    const { source, loaded } = await setup();
+    const def = { ...(await source.getExperiment()), replications: 2000 };
+    const ended = until<ExperimentProgress>(
+      (l) => source.subscribeExperiment(l),
+      (p) => p.status === "cancelled" || p.status === "completed" || p.status === "failed",
+    );
+    source.runExperiment(def, loaded.document);
+    source.cancelExperiment();
+    const end = await ended;
+    if (end.status !== "cancelled") throw new Error(`experiment ${end.status}`);
+    expect(end.completed).toBeLessThan(end.total);
+  });
+
+  it("reports an experiment the server refuses as failed with its message, never as cancelled", async () => {
+    const { source, loaded } = await setup();
+    const def = { ...(await source.getExperiment()), baseline: "no_such_scenario" };
+    const ended = until<ExperimentProgress>(
+      (l) => source.subscribeExperiment(l),
+      (p) => p.status === "failed" || p.status === "cancelled" || p.status === "completed",
+    );
+    source.runExperiment(def, loaded.document);
+    const progress = await ended;
+    expect(progress.status).toBe("failed");
+    if (progress.status === "failed") expect(progress.message).not.toBe("");
+  });
+
+  it("says a run is starting at once, and why a run failed", async () => {
+    const { source, loaded } = await setup();
+    const frames: RunFrame[] = [];
+    source.subscribeRun((f) => {
+      if (f) frames.push(f);
+    });
+    const failed = until<RunFrame | null>(
+      (l) => source.subscribeRun(l),
+      (f) => f?.status === "failed",
+    );
+    source.startRun(loaded.document, { scenario: "no_such_scenario", horizonSeconds: 60, seed: 1 });
+    expect(frames[0]?.status).toBe("starting");
+    const frame = await failed;
+    if (frame?.status !== "failed") throw new Error("run did not fail");
+    expect(frame.failure.reason).toBe("rejected");
+    expect(frame.failure.message).toMatch(/no_such_scenario/);
+  });
+
+  // The bug: a call made after the connection dropped waited for a reconnect that never came,
+  // so the run (and an experiment) said "Running" for ever beside "Offline".
+  it("fails a live run and experiment when the connection to the server is lost", async () => {
+    const { server, source, frames, loaded } = await setup();
+    const running = until<RunFrame | null>(
+      (l) => source.subscribeRun(l),
+      (f) => f?.status === "running",
+    );
+    source.startRun(loaded.document, { scenario: "baseline", horizonSeconds: 8 * 3600, seed: 7 });
+    await running;
+    const def = { ...(await source.getExperiment()), replications: 2000 };
+    const expRunning = until<ExperimentProgress>(
+      (l) => source.subscribeExperiment(l),
+      (p) => p.status === "running",
+    );
+    source.runExperiment(def, loaded.document);
+    await expRunning;
+
+    const runFailed = until<RunFrame | null>(
+      (l) => source.subscribeRun(l),
+      (f) => f?.status === "failed",
+    );
+    const expEnded = until<ExperimentProgress>(
+      (l) => source.subscribeExperiment(l),
+      (p) => p.status === "failed" || p.status === "cancelled" || p.status === "completed",
+    );
+    await server.stop();
+    frames.tick(50);
+    const frame = await runFailed;
+    if (frame?.status !== "failed") throw new Error("run did not fail");
+    expect(frame.failure.reason).toBe("disconnected");
+    expect((await expEnded).status).toBe("failed");
   });
 
   it("runs experiments on the editor's model, unsaved edits included, and says which model", async () => {
@@ -354,7 +703,10 @@ describe("ServerWorkspaceSource against a real server", () => {
     const agents = source.agents;
     const { token } = await agents.createToken("claude", ["read", "write"], ["write"]);
     expect(agents.connectCommand(token)).toBe(
-      `unbuilt mcp --connect ${server.endpoint.url} --token ${token}`,
+      `torvel mcp --connect ${server.endpoint.url} --token ${token}`,
+    );
+    expect(agents.connectCommand(token, "codex")).toBe(
+      `torvel mcp setup codex --connect ${server.endpoint.url} --token ${token}`,
     );
     await source.getAgentActivity();
     const pending = until<readonly AgentActivity[]>(

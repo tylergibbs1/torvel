@@ -1,16 +1,7 @@
-import {
-  type BlockState,
-  floatingPill,
-  StateLegend,
-  Tab,
-  TabPanel,
-  Tabs,
-  TabsList,
-} from "@unbuilt/ui";
+import { Tab, TabPanel, Tabs, TabsList } from "@torvel/ui";
 import { Box, ChartColumn, FlaskConical, Map as MapIcon, Workflow } from "lucide-react";
 import { lazy, type ReactElement, Suspense } from "react";
 import { t } from "../locales/t.ts";
-import { useRun } from "../state/run-store.ts";
 import { useUi, type WorkspaceTab } from "../state/ui-store.ts";
 import { SpatialStage } from "./canvas/SpatialStage.tsx";
 import { PanelBoundary } from "./PanelBoundary.tsx";
@@ -61,7 +52,6 @@ export function Center() {
       <TabPanel value="process" className="relative">
         <PanelBoundary name="process">
           <ProcessCanvas />
-          <RunStateKey />
         </PanelBoundary>
       </TabPanel>
       <TabPanel value="layout" className="relative">
@@ -89,27 +79,5 @@ export function Center() {
         </PanelBoundary>
       </TabPanel>
     </Tabs>
-  );
-}
-
-const CANVAS_STATES = [
-  "busy",
-  "idle",
-  "blocked",
-  "starved",
-  "down",
-  "setup",
-] as const satisfies BlockState[];
-
-/** Key to the state shapes on the flowchart, shown while a run gives blocks a state. */
-function RunStateKey() {
-  const live = useRun((s) => s.slow !== null);
-  if (!live) return null;
-  return (
-    <StateLegend
-      states={CANVAS_STATES}
-      label={(s) => t(`state.${s}`)}
-      className={`pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 ${floatingPill}`}
-    />
   );
 }

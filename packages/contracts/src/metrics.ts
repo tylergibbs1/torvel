@@ -64,14 +64,17 @@ export const ObjectMetrics = z
     /** Seconds spent in each station state (processors only). */
     states: z.record(StationState, seconds).nullable(),
     utilization: Utilization.nullable(),
+    /** Entities a full queue with `whenFull: "drop"` removed during the window. */
+    dropped: count.default(0),
   })
   .strict();
 export type ObjectMetrics = z.infer<typeof ObjectMetrics>;
 
 /**
  * Entity accounting over the window:
- * inSystemAtStart + arrivals + created = completions + scrapped + consumed + inSystemAtEnd,
- * where `created`/`consumed` count entities produced/absorbed by batch and split.
+ * inSystemAtStart + arrivals + created = completions + scrapped + dropped + consumed + inSystemAtEnd,
+ * where `created`/`consumed` count entities produced/absorbed by batch and split and
+ * `dropped` those removed by full queues set to drop (0 in results saved before it existed).
  */
 export const Conservation = z
   .object({
@@ -80,6 +83,7 @@ export const Conservation = z
     created: count,
     completions: count,
     scrapped: count,
+    dropped: count.default(0),
     consumed: count,
     inSystemAtEnd: count,
     balanced: z.boolean(),
@@ -124,6 +128,8 @@ export const ReplicationResult = z
         arrivals: count,
         completions: count,
         scrapped: count,
+        /** Entities full queues dropped (`whenFull: "drop"`). */
+        dropped: count.default(0),
         throughputPerHour: z.number().finite().nullable(),
         wip: TimeWeightedStat,
         queueWait: SampleStat.nullable(),

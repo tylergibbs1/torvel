@@ -1,5 +1,5 @@
 {
-  "name": "@unbuilt/server",
+  "name": "@torvel/server",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -9,17 +9,17 @@
     "./main": "./src/main.ts"
   },
   "dependencies": {
-    "@unbuilt/commands": "workspace:*",
-    "@unbuilt/contracts": "workspace:*",
+    "@torvel/commands": "workspace:*",
+    "@torvel/contracts": "workspace:*",
     "ws": "^8.23.1",
     "zod": "^4.6.7",
-    "@unbuilt/experiments": "workspace:*"
+    "@torvel/experiments": "workspace:*"
   },
   "devDependencies": {
     "@types/ws": "^8.18.2",
-    "@unbuilt/fixtures": "workspace:*"
+    "@torvel/fixtures": "workspace:*"
   },
   "bin": {
-    "unbuilt-server": "./bin/unbuilt-server.js"
+    "torvel-server": "./bin/torvel-server.js"
   }
 }

@@ -7,9 +7,15 @@ import { join, relative } from "node:path";
 const root = new URL("..", import.meta.url).pathname;
 const CORE = ["contracts", "engine", "model", "experiments", "commands", "persistence"];
 const FORBIDDEN_MODULE =
-  /^(react|react-dom|three|electron)(\/|$)|^@react-three\/|^@unbuilt\/(ui|web|desktop)(\/|$)/;
+  /^(react|react-dom|three|electron)(\/|$)|^@react-three\/|^@torvel\/(ui|web|desktop)(\/|$)/;
 const IMPORT =
   /(?:import|export)\s[^"']*?from\s*["']([^"']+)["']|import\s*\(\s*["']([^"']+)["']\s*\)|import\s+["']([^"']+)["']/g;
+
+// Engines round these differently in the last bit (V8 vs JavaScriptCore, arm64
+// vs x64), so a seed would not reproduce across runtimes. Use DetMath from
+// @torvel/engine; Math.sqrt and + - * / are exactly rounded everywhere.
+const NONDETERMINISTIC_MATH =
+  /\bMath\.(log|log1p|log2|log10|exp|expm1|pow|sin|cos|tan|asin|acos|atan|atan2|sinh|cosh|tanh|asinh|acosh|atanh|cbrt|hypot)\b|\*\*/;
 
 const problems = [];
 
@@ -29,7 +35,9 @@ function effectiveLib(tsconfigPath) {
 }
 
 function stripComments(text) {
-  return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ""))
+    .replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 }
 
 for (const pkg of CORE) {
@@ -65,6 +73,39 @@ for (const pkg of CORE) {
         const spec = m[1] ?? m[2] ?? m[3];
         if (spec && FORBIDDEN_MODULE.test(spec)) problems.push(`${where}: imports ${spec}`);
       }
+      // Generated files are data (string literals), not arithmetic.
+      if (sub === "src" && !file.endsWith(".generated.ts")) {
+        code.split("\n").forEach((line, i) => {
+          const m = line.match(NONDETERMINISTIC_MATH);
+          if (m)
+            problems.push(
+              `${where}:${i + 1}: ${m[0]} is not reproducible across runtimes; use DetMath`,
+            );
+        });
+      }
+    }
+  }
+}
+
+// process.exit drops whatever a pipe has not taken yet; endProcess waits.
+const BARE_EXIT = /process\.exit\(/;
+const EXIT_HELPER = join("packages", "commands", "src", "exit.ts");
+for (const group of ["apps", "packages"]) {
+  for (const name of readdirSync(join(root, group))) {
+    let list;
+    try {
+      list = [...files(join(root, group, name, "src"))];
+    } catch {
+      continue;
+    }
+    for (const file of list) {
+      const lines = stripComments(readFileSync(file, "utf8")).split("\n");
+      lines.forEach((line, i) => {
+        if (BARE_EXIT.test(line) && relative(root, file) !== EXIT_HELPER)
+          problems.push(
+            `${relative(root, file)}:${i + 1}: process.exit can truncate piped output; use endProcess`,
+          );
+      });
     }
   }
 }

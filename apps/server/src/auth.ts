@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage } from "node:http";
-import { WS_BEARER_PREFIX } from "@unbuilt/contracts";
+import { WS_BEARER_PREFIX } from "@torvel/contracts";
 
 export function newToken(): string {
   return randomBytes(32).toString("base64url");

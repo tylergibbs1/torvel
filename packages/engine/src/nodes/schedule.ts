@@ -1,4 +1,4 @@
-import { Phase, type SimContext } from "../context.ts";
+import { type EventOwner, NOT_RECORDED, Phase, type SimContext } from "../context.ts";
 import type { EngineSchedule } from "../engine-model.ts";
 
 export interface ShiftListener {
@@ -6,7 +6,8 @@ export interface ShiftListener {
 }
 
 /** Drives a repeating shift calendar, telling listeners when work starts and stops. */
-export class ScheduleRuntime {
+export class ScheduleRuntime implements EventOwner {
+  historySlot = NOT_RECORDED;
   private readonly listeners: ShiftListener[] = [];
   private readonly boundaries: readonly number[];
   private readonly alwaysOn: boolean;
@@ -14,6 +15,10 @@ export class ScheduleRuntime {
 
   private readonly ctx: SimContext;
   private readonly spec: EngineSchedule;
+
+  get id(): string {
+    return this.spec.id;
+  }
 
   constructor(ctx: SimContext, spec: EngineSchedule) {
     this.ctx = ctx;
@@ -58,7 +63,7 @@ export class ScheduleRuntime {
     const next = this.boundaries.find((b) => b > pos);
     const at =
       next === undefined ? cycleStart + cycle + (this.boundaries[0] ?? 0) : cycleStart + next;
-    this.ctx.schedule(at - now, Phase.Failure, this.spec.id, () => {
+    this.ctx.schedule(at - now, Phase.Failure, this, () => {
       this.apply(this.isOnAt(this.ctx.now));
       this.scheduleNext();
     });

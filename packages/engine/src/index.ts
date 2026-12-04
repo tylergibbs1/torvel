@@ -1,25 +1,46 @@
 export type { EntityView } from "./context.ts";
 export { Phase } from "./context.ts";
+export * as DetMath from "./det-math.ts";
 export type {
   EngineAssignment,
+  EngineDowntime,
   EngineEntityType,
   EngineModel,
   EngineNode,
   EngineNodeOfKind,
   EnginePool,
+  EnginePriority,
+  EngineQueueDiscipline,
   EngineRouterRule,
   EngineSchedule,
+  ReleaseOn,
+  SourceBlocking,
 } from "./engine-model.ts";
 export { EventHeap, type HeapEvent } from "./heap.ts";
+export {
+  DEFAULT_HISTORY,
+  type HistoryOptions,
+  type HistoryRequest,
+  MAX_HISTORY_CAPACITY,
+  MIN_HISTORY_CAPACITY,
+} from "./history/recorder.ts";
 export { METRIC_DEFINITIONS } from "./metric-definitions.ts";
+export { normalQuantile } from "./normal-quantile.ts";
 export { fnv1a64, Pcg32, RNG_ALGORITHM, substream } from "./rng.ts";
 export { roundHalfEven } from "./rounding.ts";
 export { type ReplicationOutcome, runReplication } from "./run-replication.ts";
-export { cumulativeWeights, minTicks, sampleTicks, type TickDistribution } from "./sampling.ts";
+export {
+  cumulativeWeights,
+  lognormalTicks,
+  minTicks,
+  sampleTicks,
+  type TickDistribution,
+} from "./sampling.ts";
 export {
   type CancellationControl,
   createSimulation,
   DEFAULT_MAX_EVENTS_PER_INSTANT,
+  type RecordingSimulation,
   type Simulation,
   type SimulationOptions,
 } from "./simulation.ts";

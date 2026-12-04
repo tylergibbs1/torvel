@@ -1,6 +1,6 @@
 import { Line } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import type { SceneTheme } from "@unbuilt/ui";
+import { colors, type SceneTheme } from "@torvel/ui";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { entityFloorPosition, pathPoints } from "../../data/geometry.ts";
@@ -8,6 +8,7 @@ import type { EntityPlacement, FloorLayout, ModelDocument } from "../../data/typ
 import { latestSample, mixPoint, placeToken } from "../../state/frame-bus.ts";
 import { floorToWorld } from "./framing.ts";
 import { clay, signalMaterial } from "./materials.ts";
+import { pendingRings } from "./pending-outline.ts";
 
 /** Hemisphere sky/ground, a shadow-casting key light and a soft fill, from the theme record. */
 export function SceneLights({ theme, shadowMap }: { theme: SceneTheme; shadowMap: number }) {
@@ -111,6 +112,39 @@ export function FloorBase({
 }
 
 const noRaycast = () => null;
+
+/**
+ * Blocks a waiting agent proposal would change (UI-ARCHITECTURE §10.3): a dashed amber footprint
+ * outline, the plan's mark in 3D. `ids` is `usePendingBlockIds()`; no animation.
+ */
+export function PendingOutlines({
+  layout,
+  ids,
+  theme,
+}: {
+  layout: FloorLayout;
+  ids: ReadonlySet<string>;
+  theme: SceneTheme;
+}) {
+  const rings = useMemo(() => pendingRings(layout, ids), [layout, ids]);
+  return (
+    <group>
+      {rings.map((r) => (
+        <Line
+          key={r.id}
+          userData={{ agentPending: r.id }}
+          points={r.points as [number, number, number][]}
+          color={colors[theme.appearance].warning}
+          lineWidth={1.5}
+          dashed
+          dashSize={0.3}
+          gapSize={0.2}
+          raycast={noRaycast}
+        />
+      ))}
+    </group>
+  );
+}
 
 /** Conveyors (paths with no waypoints) as belts on legs; walked paths as floor markings. */
 export function Paths({ doc, theme }: { doc: ModelDocument; theme: SceneTheme }) {
@@ -237,7 +271,8 @@ export function Entities({
   return (
     <instancedMesh
       ref={mesh}
-      args={[undefined, material, MAX_ENTITIES]}
+      args={[undefined, undefined, MAX_ENTITIES]}
+      material={material}
       castShadow={!flat}
       frustumCulled={false}
       raycast={noRaycast}

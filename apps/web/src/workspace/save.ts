@@ -1,4 +1,4 @@
-import { showToast, type ToastAction } from "@unbuilt/ui";
+import { showToast, type ToastAction } from "@torvel/ui";
 import type { StoreApi } from "zustand";
 import { desktopActions } from "../data/desktop.ts";
 import { source } from "../data/source.ts";

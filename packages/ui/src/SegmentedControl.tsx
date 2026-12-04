@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ToggleGroup, ToggleGroupItem } from "#components/toggle-group";
 import { cn } from "#lib/utils";
+import { useFieldControl } from "./Field.tsx";
 
 export interface SegmentOption<T extends string> {
   value: T;
@@ -20,6 +21,8 @@ export function SegmentedControl<T extends string>({
   "aria-label": label,
   "data-handle": handle,
   size = "md",
+  fill = false,
+  disabled,
   className,
 }: {
   value: T;
@@ -28,10 +31,16 @@ export function SegmentedControl<T extends string>({
   "aria-label": string;
   "data-handle"?: string;
   size?: "sm" | "md";
+  /** Segments share the full width (form rows). */
+  fill?: boolean;
+  disabled?: boolean;
   className?: string;
 }) {
+  const field = useFieldControl();
   return (
     <ToggleGroup
+      disabled={disabled ?? field?.state.kind === "disabled"}
+      {...(field ? { "aria-describedby": field.helpId } : {})}
       aria-label={label}
       data-handle={handle}
       value={[value]}
@@ -39,8 +48,8 @@ export function SegmentedControl<T extends string>({
         const picked = next.find((v): v is T => options.some((o) => o.value === v));
         if (picked !== undefined) onValueChange(picked);
       }}
-      spacing={0}
-      className={cn("gap-0.5 rounded-md bg-raised p-0.5", className)}
+      spacing={0.5}
+      className={cn("rounded-md bg-raised p-0.5", fill && "flex w-full", className)}
     >
       {options.map((option) => (
         <ToggleGroupItem
@@ -51,6 +60,7 @@ export function SegmentedControl<T extends string>({
           className={cn(
             "min-w-0 rounded-sm font-medium tnum text-muted-foreground transition-[color,background-color,box-shadow] duration-200 ease-out hover:bg-transparent hover:text-foreground aria-pressed:bg-selected aria-pressed:text-foreground aria-pressed:shadow-selected aria-pressed:hover:bg-selected",
             "[&_svg:not([class*='size-'])]:size-3.5",
+            fill && "flex-1",
             size === "sm" ? "h-5 px-1.5 text-11" : "h-6 px-2 text-12",
           )}
         >

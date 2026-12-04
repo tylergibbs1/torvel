@@ -1,5 +1,5 @@
 import { Worker } from "node:worker_threads";
-import type { ReplicationRecord, ScenarioRef } from "@unbuilt/contracts";
+import type { ReplicationRecord, ScenarioRef } from "@torvel/contracts";
 import { defaultConcurrency, type ReplicationExecutor, type ReplicationTask } from "../executor.ts";
 import { type RunRequest, WorkerReply } from "./protocol.ts";
 

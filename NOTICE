@@ -1,0 +1,18 @@
+Torvel
+Copyright 2026 The Torvel contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+That includes the Torvel logo geometry, app icons and favicons, which are
+original work rendered from packages/ui/src/logo-geometry.ts.
+
+The licence does not grant permission to use the name "Torvel" or its logo
+as a trademark (Apache-2.0 section 6). A fork may reuse the artwork under the
+licence but should ship under its own name.
+
+Third-party material bundled with the apps (fonts and icons) is listed with
+its licence and source in THIRD-PARTY-NOTICES.md. Every npm package the apps
+ship is listed with its licence in THIRD-PARTY-DEPENDENCIES.md.
+
+Product names of other simulation tools mentioned in the documentation are
+trademarks of their owners and are used only to describe familiarity. Torvel
+is not affiliated with or endorsed by any of them.

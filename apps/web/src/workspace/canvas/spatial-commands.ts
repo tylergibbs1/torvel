@@ -5,11 +5,14 @@ import {
   Focus,
   Gauge,
   type LucideIcon,
+  Map as MapIcon,
   RotateCcw,
   RotateCw,
   ScanEye,
   SquareDashedMousePointer,
   Tags,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import { t } from "../../locales/t.ts";
 import { useViewLayout, visiblePanes } from "../../state/view-layout.ts";
@@ -25,6 +28,7 @@ export interface SpatialCommand {
   icon: LucideIcon;
   scope: "ui";
   enabled: Enabled;
+  checked?: boolean;
   run: () => void;
 }
 
@@ -34,19 +38,26 @@ export interface SpatialContext {
   split: boolean;
   /** Selected ids that have a footprint on the floor. */
   placedSelection: readonly string[];
+  /** The flowchart minimap is allowed to show. */
+  minimap: boolean;
 }
 
 const OK: Enabled = { ok: true };
 
 /**
- * Layout and 3D commands for the shared command list (toolbar, ⌘K, shortcuts). Camera
- * commands go out on the camera bus to whichever spatial canvas is on screen.
+ * Canvas commands for the shared command list (toolbar, ⌘K, shortcuts, dock buttons, context
+ * menus). Camera, fit and zoom commands go out on the camera bus to whichever canvas is on screen.
  */
 export function spatialCommands(ctx: SpatialContext): SpatialCommand[] {
   const panes = visiblePanes({ split: ctx.split, ratio: 0.5 }, ctx.tab);
   const anySpatial: Enabled =
     panes.plan || panes.scene ? OK : { ok: false, reason: t("spatial.needSpatial") };
   const scene: Enabled = panes.scene ? OK : { ok: false, reason: t("spatial.need3d") };
+  const flow: Enabled = ctx.tab === "process" ? OK : { ok: false, reason: t("canvas.needFlow") };
+  // Fit and zoom work on whichever canvas is on screen: the flowchart, the plan or the scene.
+  const anyCanvas: Enabled = flow.ok ? OK : anySpatial;
+  const zoomable: Enabled =
+    flow.ok || panes.plan ? OK : { ok: false, reason: t("canvas.needZoomable") };
   const s = () => useSpatial.getState();
   const selection: Enabled = !anySpatial.ok
     ? anySpatial
@@ -83,8 +94,41 @@ export function spatialCommands(ctx: SpatialContext): SpatialCommand[] {
       label: t("cmd.camera.fitScene"),
       icon: Focus,
       scope: "ui",
-      enabled: anySpatial,
+      enabled: anyCanvas,
       run: () => cameraCommands.emit({ type: "fit-scene" }),
+    },
+    {
+      id: "view.zoomIn",
+      label: t("cmd.view.zoomIn"),
+      icon: ZoomIn,
+      scope: "ui",
+      enabled: zoomable,
+      run: () => cameraCommands.emit({ type: "zoom", direction: 1 }),
+    },
+    {
+      id: "view.zoomOut",
+      label: t("cmd.view.zoomOut"),
+      icon: ZoomOut,
+      scope: "ui",
+      enabled: zoomable,
+      run: () => cameraCommands.emit({ type: "zoom", direction: -1 }),
+    },
+    {
+      id: "view.zoomReset",
+      label: t("cmd.view.zoomReset"),
+      icon: Focus,
+      scope: "ui",
+      enabled: flow,
+      run: () => cameraCommands.emit({ type: "zoom-reset" }),
+    },
+    {
+      id: "view.minimap",
+      label: t("cmd.view.minimap"),
+      icon: MapIcon,
+      scope: "ui",
+      enabled: flow,
+      checked: ctx.minimap,
+      run: () => s().toggleMinimap(),
     },
     {
       id: "camera.frameSelection",

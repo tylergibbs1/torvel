@@ -12,8 +12,10 @@ export interface TreeNode {
   id: string;
   label: string;
   icon?: ReactNode;
-  /** Right-aligned secondary content (count, status dot, kind). */
+  /** Right-aligned secondary content that matters at a glance (count, live state). */
   meta?: ReactNode;
+  /** Right-aligned detail shown only on hover, focus or selection (kind label). */
+  hint?: ReactNode;
   children?: readonly TreeNode[];
   /** Group nodes toggle on click instead of selecting. */
   selectable?: boolean;
@@ -163,8 +165,7 @@ export function Tree({
             onClick={(e) => onClick(e, row)}
             onDoubleClick={() => onActivate?.(node.id)}
             className={cx(
-              "group relative mx-1.5 flex h-7 cursor-default items-center gap-1.5 rounded-sm pr-2 text-13 outline-none select-none transition-colors duration-150",
-              "focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset",
+              "group relative mx-1.5 flex h-7 cursor-default items-center gap-1.5 rounded-sm pr-2 text-13 select-none transition-colors duration-150 focus-ring-inset",
               selected
                 ? "bg-accent-soft text-fg"
                 : "text-muted-foreground hover:bg-hover hover:text-fg",
@@ -212,6 +213,18 @@ export function Tree({
             >
               {node.label}
             </span>
+            {node.hint && (
+              <span
+                className={cx(
+                  "shrink-0 text-11 text-faint transition-opacity duration-150",
+                  selected
+                    ? "opacity-100"
+                    : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
+                )}
+              >
+                {node.hint}
+              </span>
+            )}
             {node.meta && (
               <span className="flex shrink-0 items-center gap-1.5 text-11 text-faint tnum">
                 {node.meta}

@@ -7,6 +7,21 @@ export {
   localBackend,
   remoteBackend,
 } from "./backend.ts";
-export { MCP_USAGE, runMcp } from "./main.ts";
+export { MAX_RESULT_CHARS, WAIT_LIMIT_MS } from "./calls.ts";
+export { CORE_TOOLS, type Toolset } from "./instructions.ts";
+export { MCP_USAGE, type McpConfig, mcpConfig, runMcp } from "./main.ts";
+export { META_TOOLS } from "./meta.ts";
+export { PROMPTS } from "./prompts.ts";
+export { RESOURCE_TEMPLATES, RESOURCES } from "./resources.ts";
 export { createMcpServer, type McpOptions } from "./server.ts";
-export { agentCommands, toolDescription, toolName, toolOutputSchema } from "./tools.ts";
+export { SKILL_NAMES, type SkillName, skillReference } from "./skills.ts";
+export {
+  agentCommands,
+  elideDeepSchemas,
+  NESTED_SCHEMA_BUDGET,
+  toolDescription,
+  toolInputSchema,
+  toolName,
+  toolNamer,
+  toolOutputSchema,
+} from "./tools.ts";

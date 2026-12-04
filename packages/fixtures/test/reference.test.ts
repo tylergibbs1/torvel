@@ -1,52 +1,48 @@
 import { describe, expect, it } from "vitest";
 import { REFERENCE_FIXTURES } from "../src/index.ts";
-import { completedReplications, expectDeterministic, meanCi, run, T_0995_DF29 } from "./helpers.ts";
+import { describeVerdict, judgeEquivalence } from "../src/oracle/equivalence.ts";
+import { mmcPool, mmcPoolExtraSlots } from "../src/reference/queueing.ts";
+import { analyticMetric, completedReplications, expectDeterministic, run } from "./helpers.ts";
 
 describe("PRD §9 reference suite", () => {
   for (const fixture of REFERENCE_FIXTURES) {
     if (fixture.kind === "deterministic") {
       it(`${fixture.id}: matches the hand calculation`, () => {
-        const [rep] = completedReplications(run(fixture.project));
+        const [rep] = completedReplications(run(fixture.project, fixture.layout));
         if (!rep) throw new Error("no replication");
         expectDeterministic(rep.result, rep.trace, fixture.expected);
       });
     } else {
-      it(`${fixture.id}: ${fixture.expected.confidence * 100}% intervals contain the closed form`, () => {
-        const reps = completedReplications(run(fixture.project)).map((r) => r.result);
-        expect(reps).toHaveLength(30);
-        const e = fixture.expected;
-        const util = meanCi(
-          reps.map(
-            (r) =>
-              r.objects[e.stationId as keyof typeof r.objects]?.utilization?.calendar ?? Number.NaN,
-          ),
-          T_0995_DF29,
-        );
-        const wip = meanCi(
-          reps.map((r) => r.system.wip.mean ?? Number.NaN),
-          T_0995_DF29,
-        );
-        const w = meanCi(
-          reps.map(
-            (r) =>
-              r.entityTypes[e.entityTypeId as keyof typeof r.entityTypes]?.cycleTime?.mean ??
-              Number.NaN,
-          ),
-          T_0995_DF29,
+      it(`${fixture.id}: 99% intervals lie within each stated tolerance of the truth`, () => {
+        const reps = completedReplications(run(fixture.project, fixture.layout)).map(
+          (r) => r.result,
         );
         for (const r of reps) expect(r.conservation.balanced).toBe(true);
-        expect(Math.abs(util.mean - e.utilization)).toBeLessThanOrEqual(util.half);
-        expect(Math.abs(wip.mean - e.meanWip)).toBeLessThanOrEqual(wip.half);
-        expect(Math.abs(w.mean - e.meanSystemTimeSeconds)).toBeLessThanOrEqual(w.half);
-        // The interval must be informative, not merely wide enough to pass.
-        expect(wip.half).toBeLessThan(0.1 * e.meanWip);
-        expect(w.half).toBeLessThan(0.1 * e.meanSystemTimeSeconds);
-        console.info(
-          `M/M/1 rho: ${util.mean.toFixed(4)} ± ${util.half.toFixed(4)} (0.7), ` +
-            `L: ${wip.mean.toFixed(3)} ± ${wip.half.toFixed(3)} (2.333), ` +
-            `W: ${w.mean.toFixed(3)} ± ${w.half.toFixed(3)} s (3.333)`,
-        );
+        for (const check of fixture.expected.checks) {
+          const label = `${fixture.id} ${JSON.stringify(check.metric)} (${check.source})`;
+          const samples = reps.map((r) => analyticMetric(r, check.metric));
+          const verdict = judgeEquivalence(samples, check.trueValue, check.tolerance);
+          const message = `${label}: ${describeVerdict(verdict, reps.length)}`;
+          console.info(message);
+          expect(verdict.kind, message).toBe("equivalent");
+        }
       });
     }
   }
+});
+
+describe("F1: the pool, not the slot count, binds", () => {
+  it("gives identical results with 3 or 5 slots in front of a 3-unit pool", () => {
+    const results = [mmcPool, mmcPoolExtraSlots].map((f) =>
+      completedReplications(
+        run({ ...f.project, runSettings: { ...f.project.runSettings, replications: 5 } }),
+      ).map(({ result: r }) => ({
+        system: r.system,
+        entityTypes: r.entityTypes,
+        queue: r.objects["queue" as keyof typeof r.objects],
+        pool: r.objects["op" as keyof typeof r.objects],
+      })),
+    );
+    expect(results[1]).toEqual(results[0]);
+  });
 });

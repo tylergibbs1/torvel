@@ -1,5 +1,7 @@
-import { studentTQuantile } from "@unbuilt/experiments/student-t";
-import { objectiveVerdict, type VerdictFor } from "@unbuilt/experiments/verdict";
+import type { ComparisonFamily } from "@torvel/contracts";
+import { judgeFamily } from "@torvel/experiments/holm";
+import { studentTQuantile } from "@torvel/experiments/student-t";
+import { objectiveVerdict, type VerdictFor } from "@torvel/experiments/verdict";
 import type { ExperimentResults, KpiDefinition, ObjectiveKpi } from "../data/types.ts";
 
 /** Two-sided 95% Student t critical value; the same quantile the experiment engine uses. */
@@ -25,44 +27,80 @@ export function estimate(values: readonly number[]): Estimate {
   return { n, mean, sd, half: (tCritical95(n - 1) * sd) / Math.sqrt(n) };
 }
 
-/** Paired differences candidate − baseline, replication by replication (same seeds). */
-export function pairedDifference(
-  candidate: readonly number[],
-  baseline: readonly number[],
-): Estimate {
-  if (candidate.length !== baseline.length) {
-    throw new Error(
-      `paired comparison needs equal replication counts (${candidate.length} vs ${baseline.length})`,
-    );
-  }
-  return estimate(candidate.map((v, i) => v - (baseline[i] ?? Number.NaN)));
-}
-
-/** Whether a CI excludes zero, i.e. the difference is distinguishable at 95%. */
-export function significant(e: Estimate): boolean {
-  return e.half !== null && Math.abs(e.mean) > e.half;
-}
-
 export type Verdict = "better" | "worse" | "unclear";
 
+/** How one comparison was judged: within its Holm family, at confidence `level`. */
+export interface Judgement {
+  family: ComparisonFamily;
+  adjustedP: number;
+  /** Level of the interval Holm judged at; the interval excludes zero exactly when significant. */
+  level: number;
+  significant: boolean;
+}
+
 /**
- * Reads a paired difference against a declared objective: only an interval clear of zero
- * decides. It takes an `ObjectiveKpi`, so a KPI without an objective cannot get a verdict.
+ * A paired difference (candidate − baseline) as judged within its family. `half` is the interval
+ * at `judged.level`, so a significant difference is the only kind whose interval clears zero.
+ * `judged` and `half` are null below two pairs: such a comparison cannot be tested.
  */
-export function verdict(d: Estimate, kpi: ObjectiveKpi): Verdict {
-  if (!significant(d)) return "unclear";
-  return (kpi.objective === "maximize" ? d.mean > 0 : d.mean < 0) ? "better" : "worse";
+export interface JudgedDifference {
+  n: number;
+  mean: number;
+  half: number | null;
+  judged: Judgement | null;
 }
 
 /** A candidate's paired difference as the results show it: judged for objectives, signed otherwise. */
 export type Comparison =
-  | { kind: "verdict"; difference: Estimate; verdict: Verdict }
-  | { kind: "difference"; difference: Estimate };
+  | { kind: "verdict"; difference: JudgedDifference; verdict: Verdict }
+  | { kind: "difference"; difference: JudgedDifference };
 
-export function compare(kpi: KpiDefinition, difference: Estimate): Comparison {
-  return kpi.objective === null
-    ? { kind: "difference", difference }
-    : { kind: "verdict", difference, verdict: verdict(difference, kpi) };
+const series = (values: readonly number[]) => values.map((v) => (Number.isFinite(v) ? v : null));
+
+/**
+ * Judges every candidate's paired difference against the baseline on one KPI as one Holm family
+ * (family-wise error ≤ 5%), in candidate order. This is the only way to get a `Comparison`: a
+ * verdict cannot be made for one candidate without the others it was compared alongside.
+ */
+export function judgeKpi(
+  kpi: KpiDefinition,
+  baseline: readonly number[],
+  candidates: readonly (readonly number[])[],
+): Comparison[] {
+  const judged = judgeFamily(
+    series(baseline),
+    candidates.map((values, i) => ({ arm: String(i), values: series(values) })),
+  );
+  return candidates.map((values, i) => {
+    const test = judged.get(String(i)) ?? null;
+    const raw = estimate(
+      values.flatMap((v, r) => {
+        const b = baseline[r];
+        return Number.isFinite(v) && b !== undefined && Number.isFinite(b) ? [v - b] : [];
+      }),
+    );
+    const difference: JudgedDifference =
+      test === null
+        ? { n: raw.n, mean: raw.mean, half: null, judged: null }
+        : {
+            n: test.n,
+            mean: test.mean,
+            half: test.interval.halfWidth,
+            judged: {
+              family: test.family,
+              adjustedP: test.adjustedP,
+              level: test.interval.level,
+              significant: test.significant,
+            },
+          };
+    if (kpi.objective === null) return { kind: "difference", difference };
+    const verdict: Verdict = !difference.judged?.significant
+      ? "unclear"
+      : (kpi.objective === "maximize" ? difference.mean > 0 : difference.mean < 0)
+        ? "better"
+        : "worse";
+    return { kind: "verdict", difference, verdict };
+  });
 }
 
 /** The experiment's verdict on its objective KPI, in the units the results view shows. */
@@ -72,20 +110,24 @@ export interface ObjectiveReading {
 }
 
 /**
- * Judges the first objective KPI with the engine's rule: only a paired 95% interval clear of zero
- * on the objective's side makes a best observed candidate. Null when no KPI is an objective.
+ * Judges the first objective KPI with the engine's rule: only a comparison significant within
+ * its Holm family, on the objective's side, makes a best observed candidate. Null when no KPI is
+ * an objective. An infeasible scenario counts toward the family but is never named.
  */
 export function objectiveReading(results: ExperimentResults): ObjectiveReading | null {
   const [base, ...candidates] = results.scenarios;
   const kpi = results.kpis.find((k): k is ObjectiveKpi => k.objective !== null);
   if (!base || !kpi) return null;
-  const series = (values: readonly number[]) => values.map((v) => (Number.isFinite(v) ? v : null));
   return {
     kpi,
     verdict: objectiveVerdict(
       kpi.objective,
       series(base.values[kpi.key]),
-      candidates.map((s) => ({ arm: s.scenario, values: series(s.values[kpi.key]) })),
+      candidates.map((s) => ({
+        arm: s.scenario,
+        values: series(s.values[kpi.key]),
+        comparable: s.feasibility !== "infeasible",
+      })),
     ),
   };
 }

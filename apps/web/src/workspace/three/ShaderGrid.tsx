@@ -1,4 +1,4 @@
-import type { SceneTheme } from "@unbuilt/ui";
+import type { SceneTheme } from "@torvel/ui";
 import { useEffect, useMemo } from "react";
 import { Color, DoubleSide, ShaderMaterial, Vector2 } from "three";
 

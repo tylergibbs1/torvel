@@ -1,4 +1,4 @@
-import type { ObjectState } from "@unbuilt/contracts";
+import type { ObjectState } from "@torvel/contracts";
 import type { EntityView, SimContext } from "../context.ts";
 import type { EngineNodeOfKind } from "../engine-model.ts";
 import type { Entity } from "../entity.ts";
@@ -40,7 +40,7 @@ export class BatchNode extends FlowNode {
     ctx.system.created++;
     const batch = ctx.createEntity(this.spec.outputType, oldest, members);
     batch.enteredAt = ctx.now;
-    this.occupancy.add(ctx.now, 1 - members.length);
+    this.adjustOccupancy(1 - members.length);
     this.formed = batch;
     ctx.record("batch", this.id, batch);
     ctx.requestDispatch(this);

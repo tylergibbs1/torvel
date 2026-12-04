@@ -18,6 +18,7 @@ export const SYSTEM_METRICS = [
   "arrivals",
   "completions",
   "scrapped",
+  "dropped",
   "throughputPerHour",
   "wipMean",
   "wipMax",
@@ -37,6 +38,7 @@ export const OBJECT_METRICS = [
   ...Object.values(STATE_FRACTION_METRICS),
   "entered",
   "exited",
+  "dropped",
   "occupancyMean",
   "occupancyMax",
   "timeInObjectMean",
@@ -298,6 +300,62 @@ export const PairedDifference = z
   .strict();
 export type PairedDifference = z.infer<typeof PairedDifference>;
 
+/** Family-wise error rate every comparison verdict holds to. */
+export const FAMILY_ALPHA = 0.05;
+
+/**
+ * The comparisons judged together: every candidate compared with the baseline on one metric.
+ * Holm's step-down procedure keeps the chance of any false "different" in the family at or below
+ * `alpha`, however many candidates there are.
+ */
+export const ComparisonFamily = z
+  .object({
+    method: z.literal("holm"),
+    alpha: z.literal(FAMILY_ALPHA),
+    /** Comparisons in the family: the candidates with at least two paired replications. */
+    size: z.number().int().min(1),
+  })
+  .strict();
+export type ComparisonFamily = z.infer<typeof ComparisonFamily>;
+
+/**
+ * Student-t interval of a paired difference at the level Holm judged it at, 1 − α/d for the
+ * comparison's step divisor d. It excludes zero exactly when the comparison is significant.
+ */
+export const AdjustedInterval = z
+  .object({
+    level: z
+      .number()
+      .min(1 - FAMILY_ALPHA)
+      .lt(1),
+    lower: finite,
+    upper: finite,
+    halfWidth: finite.nonnegative(),
+  })
+  .strict();
+export type AdjustedInterval = z.infer<typeof AdjustedInterval>;
+
+/**
+ * One candidate-minus-baseline comparison judged within its family. A verdict on a comparison
+ * cannot exist without the family it was adjusted for.
+ */
+export const AdjustedTest = z
+  .object({
+    family: ComparisonFamily,
+    /** Paired replications. */
+    n: z.number().int().min(2),
+    /** Mean paired difference, candidate minus baseline. */
+    mean: finite,
+    /** Two-sided paired Student-t p-value before adjustment. */
+    p: z.number().min(0).max(1),
+    /** Holm-adjusted p-value; significant exactly when it is at most the family's alpha. */
+    adjustedP: z.number().min(0).max(1),
+    interval: AdjustedInterval,
+    significant: z.boolean(),
+  })
+  .strict();
+export type AdjustedTest = z.infer<typeof AdjustedTest>;
+
 export const MetricSummary = z
   .object({
     metric: z.string(),
@@ -305,8 +363,13 @@ export const MetricSummary = z
     missing: z.number().int().nonnegative(),
     estimate: Estimate,
     quantiles: QuantileSet.nullable(),
-    /** Null for the baseline itself, or when the baseline has no results. */
+    /** Null for the baseline itself, or when the baseline has no results. Unadjusted 95%. */
     difference: PairedDifference.nullable(),
+    /**
+     * The difference judged within this metric's family of candidates (Holm). Null for the
+     * baseline, a failed arm, or fewer than two paired replications.
+     */
+    test: AdjustedTest.nullable(),
   })
   .strict();
 export type MetricSummary = z.infer<typeof MetricSummary>;
@@ -404,30 +467,34 @@ export const RankingEntry = z
   .strict();
 export type RankingEntry = z.infer<typeof RankingEntry>;
 
-/** A candidate whose paired difference against the baseline favours the objective, interval clear of zero. */
-export const Improvement = z.object({ arm: ScenarioRef, difference: IntervalEstimate }).strict();
+/** A candidate whose Holm-adjusted difference against the baseline favours the objective. */
+export const Improvement = z.object({ arm: ScenarioRef, test: AdjustedTest }).strict();
 export type Improvement = z.infer<typeof Improvement>;
 
 /**
- * What the experiment says about its first objective. Only `best` names a winner, and it can only be
- * built from an improvement whose paired 95% interval excludes zero. Infeasible and failed arms are
- * never compared.
+ * What the experiment says about its first objective. Only `best` names a winner, and it can only
+ * be built from an improvement that is significant within its Holm family. Every judged verdict
+ * carries that family. Infeasible and failed arms are never named.
  */
 export const ObjectiveVerdict = z.discriminatedUnion("kind", [
   /** One candidate improved on the baseline and no other improvement is indistinguishable from it. */
-  z.object({ kind: z.literal("best"), best: Improvement }).strict(),
+  z.object({ kind: z.literal("best"), family: ComparisonFamily, best: Improvement }).strict(),
   /** Several candidates improved on the baseline and the leader's lead over the others is within noise. */
-  z.object({ kind: z.literal("tie"), tied: z.array(Improvement).min(2) }).strict(),
+  z
+    .object({ kind: z.literal("tie"), family: ComparisonFamily, tied: z.array(Improvement).min(2) })
+    .strict(),
   /**
    * No compared candidate improved on the baseline. `unchanged`: every paired difference is exactly
-   * zero; `within-noise`: every interval includes zero; `worse`: some are clearly worse, none better;
-   * `too-few-replications`: some differences have no interval and none of the rest improved.
+   * zero; `within-noise`: no comparison is significant; `worse`: some are significantly worse, none
+   * better; `too-few-replications`: some differences have no interval and none of the rest
+   * improved. `family` is null only when no comparison had an interval to judge.
    */
   z
     .object({
       kind: z.literal("no-difference"),
       reason: z.enum(["unchanged", "within-noise", "worse", "too-few-replications"]),
       compared: z.array(ScenarioRef).min(1),
+      family: ComparisonFamily.nullable(),
     })
     .strict(),
   /** Every candidate was infeasible, failed or had no paired data, so nothing was compared. */
@@ -453,7 +520,8 @@ export type ExperimentStatus = z.infer<typeof ExperimentStatus>;
 
 export const ExperimentResult = z
   .object({
-    resultVersion: z.literal(1),
+    /** 2: comparisons carry their Holm family (`MetricSummary.test`, `ObjectiveVerdict.family`). */
+    resultVersion: z.literal(2),
     status: ExperimentStatus,
     definition: ExperimentDefinition,
     seeds: z.array(Seed).min(1),
@@ -462,6 +530,7 @@ export const ExperimentResult = z
       .object({
         intervals: z.string(),
         pairing: z.string(),
+        comparisons: z.string(),
         quantiles: z.string(),
         ranking: z.string(),
       })
@@ -471,3 +540,18 @@ export const ExperimentResult = z
   })
   .strict();
 export type ExperimentResult = z.infer<typeof ExperimentResult>;
+
+/**
+ * An experiment result stored before comparisons carried their family (version 1): per-arm
+ * summaries without `test` and a verdict judged by unadjusted intervals. Read only so it can be
+ * re-judged; `@torvel/experiments` `upgradeResult` rebuilds it from its replications.
+ */
+export const ExperimentResultV1 = ExperimentResult.extend({
+  resultVersion: z.literal(1),
+  arms: z
+    .array(ArmResult.extend({ summaries: z.array(MetricSummary.omit({ test: true })) }))
+    .min(1),
+  assumptions: z.record(z.string(), z.string()),
+  ranking: z.unknown(),
+});
+export type ExperimentResultV1 = z.infer<typeof ExperimentResultV1>;

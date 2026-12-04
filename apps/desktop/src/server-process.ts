@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import { ServerReady } from "@unbuilt/contracts";
+import { ServerReady } from "@torvel/contracts";
 
 export interface ServerProcess {
   readonly url: string;
@@ -17,6 +17,11 @@ export interface SpawnServerOptions {
   readonly args: readonly string[];
   readonly env?: NodeJS.ProcessEnv;
   readonly readyTimeoutMs?: number;
+  /**
+   * Secret written to the child's stdin as one line, then stdin is closed
+   * (the presence key: unlike argv or env, other processes cannot read it).
+   */
+  readonly stdinSecret?: string;
   /** Where the server's stderr goes. Default: this process's stderr. */
   readonly log?: (line: string) => void;
 }
@@ -28,8 +33,10 @@ export interface SpawnServerOptions {
 export function spawnServer(options: SpawnServerOptions): Promise<ServerProcess> {
   const child = spawn(options.command, [...options.args], {
     env: options.env ?? process.env,
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ["pipe", "pipe", "pipe"],
   });
+  // Empty stdin unless there is a secret; the server reads it only when told to.
+  child.stdin.end(options.stdinSecret === undefined ? "" : `${options.stdinSecret}\n`);
   const log = options.log ?? ((line: string) => process.stderr.write(`[server] ${line}\n`));
   const stderr: string[] = [];
   createInterface({ input: child.stderr }).on("line", (line) => {

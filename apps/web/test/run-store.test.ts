@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LogEntry, RunFrame, RunStatus } from "../src/data/types.ts";
 import { appendLog, connectRunStream, LOG_CAP, useRun } from "../src/state/run-store.ts";
 
-function frame(time: number, status: RunStatus = "running"): RunFrame {
+function frame(time: number, status: Exclude<RunStatus, "failed"> = "running"): RunFrame {
   return {
     status,
     time,
+    horizon: 28_800,
+    warmup: 0,
     speed: 100,
     events: time,
     blocks: {},

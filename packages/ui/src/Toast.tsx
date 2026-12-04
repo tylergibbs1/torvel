@@ -7,14 +7,24 @@ import { Button } from "./Button.tsx";
 export function ToastProvider({
   children,
   theme = "dark",
+  offset = { bottom: 52, right: 16 },
 }: {
   children: ReactNode;
   theme?: "dark" | "light";
+  /** Distance from the window's bottom-right corner, so toasts clear docked panels. */
+  offset?: { readonly bottom: number; readonly right: number };
 }) {
   return (
     <>
       {children}
-      <Toaster theme={theme} position="bottom-right" visibleToasts={3} duration={4000} />
+      {/* Lifted above the status strip, so its approval count and connection stay visible. */}
+      <Toaster
+        theme={theme}
+        position="bottom-right"
+        offset={offset}
+        visibleToasts={3}
+        duration={4000}
+      />
     </>
   );
 }
@@ -36,6 +46,13 @@ export interface ToastOptions {
     | readonly [ToastAction, ToastAction, ToastAction];
   /** Stays until dismissed or acted on, for anything that needs a decision. */
   readonly persistent?: boolean;
+  /**
+   * Waiting on the user (an approval): a dashed outline, the same mark pending changes carry
+   * elsewhere, and it stays until decided.
+   */
+  readonly pending?: boolean;
+  /** A small tag after the title, such as a scope chip. */
+  readonly meta?: ReactNode;
   /** Showing a toast with the same id again replaces it. */
   readonly id?: string;
 }
@@ -59,7 +76,7 @@ export function showToast(toast: ToastOptions): () => void {
             <Button
               key={a.label}
               size="sm"
-              variant={i === 0 ? "primary" : "secondary"}
+              variant={i === 0 ? "primary" : i === 1 ? "secondary" : "ghost"}
               data-handle={a.handle}
               onClick={() => {
                 sonner.dismiss(id);
@@ -72,10 +89,22 @@ export function showToast(toast: ToastOptions): () => void {
         </span>
       </span>
     );
-  sonner(toast.title, {
+  const title =
+    toast.meta === undefined ? (
+      toast.title
+    ) : (
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="truncate">{toast.title}</span>
+        {toast.meta}
+      </span>
+    );
+  sonner(title, {
     id,
     ...(body === undefined ? {} : { description: body }),
-    ...(toast.persistent ? { duration: Number.POSITIVE_INFINITY } : {}),
+    ...(toast.persistent || toast.pending ? { duration: Number.POSITIVE_INFINITY } : {}),
+    ...(toast.pending
+      ? { className: "outline-1! outline-dashed! outline-line-strong! -outline-offset-1!" }
+      : {}),
   });
   return () => sonner.dismiss(id);
 }

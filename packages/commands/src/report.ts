@@ -1,12 +1,14 @@
 import {
+  type AdjustedTest,
+  type ComparisonFamily,
   type Estimate,
   type ExperimentResult,
   metricKey,
   OBJECT_KIND_LABELS,
   type ObjectiveVerdict,
   type Project,
-} from "@unbuilt/contracts";
-import { formatDistribution, hashModel } from "@unbuilt/model";
+} from "@torvel/contracts";
+import { formatDistribution, hashModel } from "@torvel/model";
 import type { RunRecord } from "./results.ts";
 
 const esc = (s: string) =>
@@ -28,25 +30,39 @@ export function formatEstimate(e: Estimate): string {
   }
 }
 
+/** "Holm-adjusted, 3 comparisons": the family every comparison verdict is judged in. */
+export function familyPhrase(f: ComparisonFamily): string {
+  return `Holm-adjusted, ${f.size} ${f.size === 1 ? "comparison" : "comparisons"}`;
+}
+
+const pct = (level: number) => `${Number((level * 100).toPrecision(4))}%`;
+
+/** A comparison as judged: mean, interval at Holm's level, adjusted p and its family. */
+export function formatTest(t: AdjustedTest): string {
+  return `${num(t.mean)} ± ${num(t.interval.halfWidth)} (${pct(t.interval.level)} CI, adjusted p = ${num(t.adjustedP)}; ${familyPhrase(t.family)})`;
+}
+
 /** One sentence on the first objective; only a `best` verdict names a winner. */
 export function verdictSentence(objective: string, v: ObjectiveVerdict): string {
   switch (v.kind) {
     case "best":
-      return `Best observed on ${objective}: ${v.best.arm}, ${formatEstimate(v.best.difference)} vs baseline (paired). Not a proven optimum.`;
+      return `Best observed on ${objective}: ${v.best.arm}, ${formatTest(v.best.test)} vs baseline (paired). Not a proven optimum.`;
     case "tie":
-      return `Tie on ${objective}: ${v.tied.map((x) => x.arm).join(", ")} each improved on the baseline, and their paired differences from each other include zero.`;
-    case "no-difference":
+      return `Tie on ${objective}: ${v.tied.map((x) => x.arm).join(", ")} each improved on the baseline (${familyPhrase(v.family)}), and their paired differences from each other include zero.`;
+    case "no-difference": {
+      const family = v.family === null ? "" : ` (${familyPhrase(v.family)})`;
       switch (v.reason) {
         case "unchanged":
           return `${objective} did not change in any scenario: every paired difference is exactly zero. The metric may be limited by an input the scenarios leave alone, such as arrivals.`;
         case "within-noise":
-          return `No scenario differed from the baseline on ${objective} (paired 95% CI includes 0).`;
+          return `No scenario differed from the baseline on ${objective}${family}.`;
         case "worse":
-          return `No scenario improved on the baseline on ${objective}; some are worse (paired 95% CI excludes 0).`;
+          return `No scenario improved on the baseline on ${objective}; some are worse${family}.`;
         case "too-few-replications":
-          return `No scenario improved on ${objective} with a paired 95% interval; some differences rest on one replication, which gives no interval.`;
+          return `No scenario improved on ${objective}${family}; some differences rest on one replication, which gives no interval.`;
       }
       break;
+    }
     case "no-candidate":
       return `No candidate was compared on ${objective}: every one is infeasible, failed or has no paired data.`;
   }
@@ -60,7 +76,7 @@ function table(head: readonly string[], rows: readonly (readonly string[])[]): s
 
 const LIMITATIONS = [
   "Results are estimates from a finite number of independent replications; confidence intervals assume replications are independent and need at least two.",
-  "Transport is an abstraction (time or distance/speed); it does not model vehicle dynamics or collisions.",
+  "Transport is an abstraction (time, distance/speed, or layout path length/speed); it does not model vehicle dynamics or collisions.",
   "Statistics cover the observation window [warm-up, horizon). A warm-up does not by itself guarantee steady state.",
   "Model inputs marked estimated or unknown in the assumption register carry their own uncertainty, which intervals do not include.",
 ];
@@ -165,6 +181,7 @@ export function experimentReportHtml(
       s.metric,
       formatEstimate(s.estimate),
       s.difference ? formatEstimate(s.difference.estimate) : "—",
+      s.test ? `${formatTest(s.test)}${s.test.significant ? ", significant" : ""}` : "—",
       a.feasibility.status,
     ]),
   );
@@ -188,7 +205,7 @@ ${inputsSection(project)}
         ],
       ],
     )}
-<h2>Results and uncertainty</h2>${table(["Arm", "Role", "Metric", "Mean ± 95% CI", "Paired difference vs baseline", "Feasibility"], arms)}
+<h2>Results and uncertainty</h2>${table(["Arm", "Role", "Metric", "Mean ± 95% CI", "Paired difference vs baseline (unadjusted)", "Judged vs baseline (Holm)", "Feasibility"], arms)}
 ${
   result.ranking
     ? `<h3>Ranking</h3><p>${esc(verdictSentence(result.ranking.objectives.map((o) => metricKey(o.metric))[0] ?? "", result.ranking.verdict))}</p><p>${esc(result.ranking.statement)}</p>${table(

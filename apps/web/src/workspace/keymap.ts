@@ -1,11 +1,29 @@
-import anylogic from "../../keymaps/anylogic.json" with { type: "json" };
-import unbuilt from "../../keymaps/unbuilt.json" with { type: "json" };
+import eclipse from "../../keymaps/eclipse.json" with { type: "json" };
+import torvel from "../../keymaps/torvel.json" with { type: "json" };
 
-import { COMMAND_IDS, type CommandId, isCommandId } from "./command-ids.ts";
+import {
+  COMMAND_IDS,
+  type CommandId,
+  isCommandId,
+  type KeyScope,
+  keyScopeOf,
+} from "./command-ids.ts";
 
-export { COMMAND_IDS, type CommandId, isCommandId };
+export { COMMAND_IDS, type CommandId, isCommandId, type KeyScope, keyScopeOf };
 
-export type KeymapName = "unbuilt" | "anylogic";
+/** Shipped keyboard profiles, in the order Settings lists them. */
+export const KEYMAP_NAMES = ["torvel", "eclipse"] as const;
+export type KeymapName = (typeof KEYMAP_NAMES)[number];
+
+/** Profile ids that were renamed; a saved choice under the old id keeps working. */
+const RENAMED_KEYMAPS: Readonly<Record<string, KeymapName>> = { anylogic: "eclipse" };
+
+/** Reads a stored profile id at the boundary: renamed ids map forward, anything unknown is the default. */
+export function parseKeymapName(raw: unknown): KeymapName {
+  if (typeof raw !== "string") return "torvel";
+  const name = RENAMED_KEYMAPS[raw] ?? raw;
+  return (KEYMAP_NAMES as readonly string[]).includes(name) ? (name as KeymapName) : "torvel";
+}
 export type Keymap = Readonly<Partial<Record<CommandId, readonly string[]>>>;
 
 /** Keys every profile must keep on their standard command; profiles cannot rebind them. */
@@ -16,10 +34,13 @@ export const RESERVED: Readonly<Record<string, CommandId>> = {
   "Mod+S": "project.save",
 };
 
-/** Parses a keymap JSON object at the boundary. Throws on unknown ids or reserved-key misuse. */
+/**
+ * Parses a keymap JSON object at the boundary. Throws on unknown ids, reserved-key misuse (in any
+ * scope) or one key on two commands of the same scope.
+ */
 export function parseKeymap(raw: Record<string, unknown>): Keymap {
   const out: Partial<Record<CommandId, readonly string[]>> = {};
-  const owner = new Map<string, CommandId>();
+  const owner = new Map<`${KeyScope} ${string}`, CommandId>();
   for (const [id, value] of Object.entries(raw)) {
     if (id.startsWith("_")) continue;
     if (!isCommandId(id)) throw new Error(`keymap: unknown command id "${id}"`);
@@ -33,9 +54,10 @@ export function parseKeymap(raw: Record<string, unknown>): Keymap {
       const reserved = RESERVED[key];
       if (reserved && reserved !== id)
         throw new Error(`keymap: ${key} is reserved for ${reserved}`);
-      const prev = owner.get(key);
+      const slot = `${keyScopeOf(id)} ${key}` as const;
+      const prev = owner.get(slot);
       if (prev) throw new Error(`keymap: ${key} bound to both ${prev} and ${id}`);
-      owner.set(key, id);
+      owner.set(slot, id);
     }
     out[id] = keys;
   }
@@ -46,8 +68,8 @@ export function parseKeymap(raw: Record<string, unknown>): Keymap {
 }
 
 export const KEYMAPS: Readonly<Record<KeymapName, Keymap>> = {
-  unbuilt: parseKeymap(unbuilt),
-  anylogic: parseKeymap(anylogic),
+  torvel: parseKeymap(torvel),
+  eclipse: parseKeymap(eclipse),
 };
 
 /** Normalizes a keyboard event to the keymap notation, e.g. "Mod+Shift+Z", "F5", "?". */
@@ -64,7 +86,14 @@ export function eventToKey(
   return parts.join("+");
 }
 
-export function commandForKey(keymap: Keymap, key: string): CommandId | null {
-  for (const id of COMMAND_IDS) if (keymap[id]?.includes(key)) return id;
+/** The command `key` runs with focus in `scopes`, innermost scope first (default: no scope). */
+export function commandForKey(
+  keymap: Keymap,
+  key: string,
+  scopes: readonly KeyScope[] = ["workspace"],
+): CommandId | null {
+  for (const scope of scopes)
+    for (const id of COMMAND_IDS)
+      if (keyScopeOf(id) === scope && keymap[id]?.includes(key)) return id;
   return null;
 }

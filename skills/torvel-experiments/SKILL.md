@@ -1,0 +1,39 @@
+---
+name: torvel-experiments
+description: Compare alternatives in Torvel with scenarios and experiments, read Holm-adjusted verdicts correctly, and assert expected KPIs so a change that does not help is caught. Read this before answering "does X improve Y" or "which option is best".
+---
+
+# Experiments in Torvel
+
+## When to use what
+
+- **One what-if:** `scenario_create {expectedRevision, scenario: {id, name, patches}}` keeps the baseline untouched. Run it with `simulation_start {scenario, wait: true}`.
+- **Is it really better?** `experiment_run {wait: true, definition}` runs the baseline and every candidate on the same seeds (common random numbers) and judges each paired difference. Use it whenever the answer drives a decision; one run each is not evidence.
+- **Several options:** list them all as `candidates` in one experiment. Comparisons against the baseline on a metric are judged together, so adding candidates makes each one harder to call significant. That is the price of not fooling yourself.
+
+## Workflow
+
+1. Say what you expect before running: which metric, which direction, roughly how much.
+2. Start with `experiment_run {wait: true, definition: {name, horizon, warmup, replications, candidates, objectives}}`. Ten replications is a reasonable first pass; add more only if the verdict says the interval is too wide.
+3. Read the reply with `results_get {experimentId}`, or `job_status {jobId}` while it runs.
+4. Report the verdict, the paired difference with its interval, and the number of replications. Never report a "best" option the verdict does not name.
+
+## Reading the result
+
+- `verdict.kind` is `best` (one candidate beat the baseline and no other is indistinguishable from it), `tie` (several improved, leader within noise), `no-difference` (with `reason`: `within-noise`, `worse`, `unchanged` or `too-few-replications`) or `no-candidate`.
+- Per arm and metric, `vsBaseline.mean` is candidate minus baseline, paired by seed. `vsBaseline.judged` says how it was judged: `method` is `holm`, `familySize` is how many comparisons shared the 5% error budget, `adjustedP` is the Holm-adjusted p-value and `significant` is true exactly when it is at most 0.05. `half` is the interval half-width at `judged.level`; that interval excludes zero exactly when the comparison is significant.
+- `judged: null` means too few pairs to test; treat it as not significant.
+- "Best observed" is never "proven optimal". Say which options were compared.
+
+## Asserting expectations
+
+Both `simulation_start` and `experiment_run` take `expect`, a list of `{metric, min?, max?, ciExcludes?}`. On an experiment, add `arm` (default: the baseline) and `of`: `"mean"` or `"difference"` (candidate minus baseline). A missed expectation returns an error result naming what was measured; the run is kept, so read it instead of re-running. Use `{"of": "difference", "ciExcludes": 0}` to require that a change moves the metric at all.
+
+## Known traps
+
+- An experiment's `warmup` defaults to zero, not to the project's run settings. Pass it explicitly.
+- Patches use object ids and parameter paths: `{"objectId": "pool_operators", "path": ["capacity"], "value": 3}`.
+- Raising capacity on a station that is not the bottleneck shows `no-difference`; that is a finding, not an error.
+- Long experiments: without `wait`, poll `job_status {jobId}`; `job_cancel {jobId}` stops one and keeps finished replications.
+
+`reference.md` has a worked example that Torvel's tests run.

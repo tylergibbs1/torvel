@@ -5,7 +5,7 @@ import {
   gridCandidateId,
   gridSize,
   ScenarioId,
-} from "@unbuilt/contracts";
+} from "@torvel/contracts";
 
 /**
  * Full factorial expansion, last factor varying fastest. The definition schema

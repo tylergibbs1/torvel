@@ -1,0 +1,9 @@
+{
+  "help.edit.redo": "Applies the change you just undid again. Use it after undoing one step too many.",
+  "help.edit.undo": "Takes back the last change to the model, including one an agent made. Use it to try an edit and back out of it.",
+  "help.run.step": "Moves the run forward by one event and pauses. Use it to follow one part through the line or see why a block is holding work.",
+  "help.run.stop": "Ends the live run and keeps the results gathered so far. Use it when you have seen enough or want to change the model.",
+  "help.run.toggle": "Runs the model from the start, or pauses and resumes a live run. Use it to watch the line work; to compare alternatives, run an experiment.",
+  "help.view.commandPalette": "Finds any command by name and runs it. Use it when you know what you want to do but not where it lives.",
+  "help.view.theme": "Switches between the dark and light appearance. Use light in bright rooms or for screenshots that will be printed."
+}

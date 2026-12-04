@@ -86,6 +86,63 @@ export const transportDistance: ReferenceFixture = {
   },
 };
 
+/**
+ * Move To along a drawn layout path: 3-4-5 then 10 m straight is 15 m, at 1.5 m/s
+ * 10 s per trip. Arrivals every 5 s from t=0; trips end at 10, 15, 20, 25 s inside
+ * the 30 s horizon, two parts are still moving at the end.
+ */
+export const transportPath: ReferenceFixture = {
+  id: "transport-path",
+  title: "Transport along a layout path",
+  kind: "deterministic",
+  project: project(
+    "transport path",
+    {
+      entityTypes: PART,
+      objects: [
+        {
+          kind: "source",
+          id: "src",
+          name: "Arrivals",
+          entityType: "part",
+          interarrival: constant(5),
+        },
+        {
+          kind: "transportLink",
+          id: "conveyor",
+          name: "Conveyor",
+          travel: { kind: "path", path: "belt_route", speed: { value: 1.5, unit: "m/s" } },
+          capacity: unbounded,
+        },
+        { kind: "sink", id: "exit", name: "Exit" },
+      ],
+      connections: chain("src", "conveyor", "exit"),
+    },
+    { horizon: seconds(30) },
+  ),
+  layout: {
+    schemaVersion: 1,
+    units: "m",
+    paths: [
+      {
+        id: "belt_route",
+        transportLink: "conveyor",
+        points: [
+          { x: 0, y: 0 },
+          { x: 3, y: 4 },
+          { x: 3, y: 14 },
+        ],
+      },
+    ],
+  },
+  expected: {
+    arrivals: 6,
+    completions: 4,
+    inSystemAtEnd: 2,
+    objects: { conveyor: { meanOccupancy: 55 / 30, meanTimeInObjectSeconds: 10 } },
+  },
+};
+
 /** Bounded transport: one carrier, 4 s per trip, arrivals every 2 s that wait at the source. */
 export const transportBounded: ReferenceFixture = {
   id: "transport-bounded",
@@ -102,6 +159,7 @@ export const transportBounded: ReferenceFixture = {
           name: "Arrivals",
           entityType: "part",
           interarrival: constant(2),
+          whenBlocked: "pauseArrivals",
         },
         {
           kind: "transportLink",

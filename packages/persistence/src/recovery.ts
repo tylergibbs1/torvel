@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
-import { UnbuiltError } from "@unbuilt/contracts";
+import { TorvelError } from "@torvel/contracts";
 import { z } from "zod";
 import { writeFileAtomic } from "./atomic-write.ts";
 import { serializeDocument } from "./document.ts";
@@ -36,18 +36,18 @@ export interface AppDataEnv {
 }
 
 /**
- * Per-user application data folder for Unbuilt: `UNBUILT_DATA_DIR` when set,
- * else `~/Library/Application Support/Unbuilt` (macOS), `%APPDATA%\Unbuilt`
- * (Windows) or `$XDG_DATA_HOME/Unbuilt` (default `~/.local/share/Unbuilt`).
+ * Per-user application data folder for Torvel: `TORVEL_DATA_DIR` when set,
+ * else `~/Library/Application Support/Torvel` (macOS), `%APPDATA%\Torvel`
+ * (Windows) or `$XDG_DATA_HOME/Torvel` (default `~/.local/share/Torvel`).
  */
 export function defaultAppDataDir(
   from: AppDataEnv = { platform: process.platform, home: homedir(), env: process.env },
 ): string {
   const { platform, home, env } = from;
-  if (env.UNBUILT_DATA_DIR) return env.UNBUILT_DATA_DIR;
-  if (platform === "darwin") return join(home, "Library", "Application Support", "Unbuilt");
-  if (platform === "win32") return join(env.APPDATA ?? join(home, "AppData", "Roaming"), "Unbuilt");
-  return join(env.XDG_DATA_HOME ?? join(home, ".local", "share"), "Unbuilt");
+  if (env.TORVEL_DATA_DIR) return env.TORVEL_DATA_DIR;
+  if (platform === "darwin") return join(home, "Library", "Application Support", "Torvel");
+  if (platform === "win32") return join(env.APPDATA ?? join(home, "AppData", "Roaming"), "Torvel");
+  return join(env.XDG_DATA_HOME ?? join(home, ".local", "share"), "Torvel");
 }
 
 /**
@@ -95,7 +95,7 @@ export class RecoveryStore {
     if (raw === null) return null;
     const envelope = RecoveryEnvelope.safeParse(raw);
     if (!envelope.success || envelope.data.projectDir !== resolve(projectDir)) {
-      throw new UnbuiltError("malformed_file", `${file} is not a recovery copy of ${projectDir}`);
+      throw new TorvelError("malformed_file", `${file} is not a recovery copy of ${projectDir}`);
     }
     const files = parseProjectFiles(envelope.data.project, envelope.data.layout, projectDir);
     return {
@@ -115,7 +115,7 @@ export class RecoveryStore {
     try {
       recovery = await this.read(projectDir);
     } catch (err) {
-      if (!(err instanceof UnbuiltError && err.code === "malformed_file")) throw err;
+      if (!(err instanceof TorvelError && err.code === "malformed_file")) throw err;
       await this.clear(projectDir);
       return null;
     }

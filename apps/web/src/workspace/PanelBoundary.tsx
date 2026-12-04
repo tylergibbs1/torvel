@@ -1,4 +1,4 @@
-import { Button } from "@unbuilt/ui";
+import { Button } from "@torvel/ui";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { t } from "../locales/t.ts";
 

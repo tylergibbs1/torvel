@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Capacity, SlotCount } from "./capacity.ts";
+import { Capacity, QueueCapacity, SlotCount } from "./capacity.ts";
 import { Distribution } from "./distribution.ts";
 import {
   AssumptionId,
@@ -7,6 +7,7 @@ import {
   ConnectionId,
   EntityTypeId,
   ObjectId,
+  PathId,
   ScheduleId,
 } from "./ids.ts";
 import { Duration, Length, PositiveDuration, Speed } from "./units.ts";
@@ -55,16 +56,21 @@ export const Schedule = z
 export type Schedule = z.infer<typeof Schedule>;
 
 /**
- * Random breakdowns. The failure clock runs in calendar time from the previous
- * repair. A failure preempts processing; after repair each interrupted item
- * resumes with its remaining time (`preemption: "resume"`, the only policy).
- * Resources held by interrupted items stay held while the station is down.
+ * Random breakdowns. `clock` says what the time between failures measures:
+ * `calendar` time from the previous repair (idle, starved and off-shift time
+ * count, so availability is MTBF / (MTBF + MTTR) at any load) or `busy` time
+ * (only time spent processing counts, so a lightly loaded station fails less).
+ * `preemption` says what a failure does to work in progress: `resume` stops it
+ * at once and resumes it with its remaining time after repair; `none` lets it
+ * finish, starting no new work, and the repair begins when it has.
+ * Resources held by the station's items stay held while it is down.
  */
 export const Downtime = z
   .object({
     timeBetweenFailures: Distribution,
     timeToRepair: Distribution,
-    preemption: z.literal("resume").default("resume"),
+    clock: z.enum(["calendar", "busy"]).default("calendar"),
+    preemption: z.enum(["resume", "none"]).default("resume"),
   })
   .strict();
 export type Downtime = z.infer<typeof Downtime>;
@@ -95,8 +101,11 @@ export type AttributeAssignment = z.infer<typeof AttributeAssignment>;
 
 /**
  * Creates entities: the first at `startAt`, then one per `interarrival` sample.
- * If the downstream object cannot accept, the source holds the entity and the
- * next interarrival time is sampled only after it leaves (arrivals pause).
+ * `whenBlocked` says what happens while the downstream object refuses:
+ * `queueAtSource` keeps arriving on schedule and lines entities up inside the
+ * source, in order; `pauseArrivals` holds the one entity
+ * and samples the next interarrival time only after it leaves, so the arrival
+ * rate drops below the configured one.
  */
 export const Source = z
   .object({
@@ -107,6 +116,7 @@ export const Source = z
     startAt: Duration.default({ value: 0, unit: "s" }),
     maxArrivals: z.number().int().min(1).optional(),
     assign: z.array(AttributeAssignment).default([]),
+    whenBlocked: z.enum(["queueAtSource", "pauseArrivals"]).default("queueAtSource"),
   })
   .strict();
 
@@ -119,15 +129,49 @@ export const Sink = z
   })
   .strict();
 
-/** Buffer. Holds entities until downstream accepts them. */
+/**
+ * Ranks entities by a number attribute: `highestFirst` (the usual desktop DES default)
+ * or `lowestFirst` (Ciw's priority classes, 0 = most urgent). Equal ranks keep
+ * first come, first served. Validation requires the attribute to be a number
+ * attribute of every entity type.
+ */
+export const PriorityRule = z
+  .object({
+    attribute: AttributeName,
+    order: z.enum(["highestFirst", "lowestFirst"]).default("highestFirst"),
+  })
+  .strict();
+export type PriorityRule = z.infer<typeof PriorityRule>;
+
+/** Release order of a queue: first in first out, last in first out, or by priority (stable). */
+export const QueueDiscipline = z.union([
+  z.enum(["fifo", "lifo"]),
+  z.object({ kind: z.literal("priority"), ...PriorityRule.shape }).strict(),
+]);
+export type QueueDiscipline = z.infer<typeof QueueDiscipline>;
+
+/**
+ * Buffer. Holds entities until downstream accepts them. `whenFull` says what a
+ * full queue does with an entity offered to it: `block` refuses it, so it
+ * waits upstream (blocked feeders get in by block time, first come first
+ * served); `drop` takes it and removes it from the system, counted as dropped
+ * (a loss system, like Ciw's rejection at a full node). A dropping queue may
+ * have no places: it passes an entity on at once if the next object takes it
+ * and drops it otherwise (M/M/c/c, Erlang B).
+ */
 export const Queue = z
   .object({
     ...base,
     kind: z.literal("queue"),
-    capacity: Capacity,
-    discipline: z.enum(["fifo", "lifo"]).default("fifo"),
+    capacity: QueueCapacity,
+    discipline: QueueDiscipline.default("fifo"),
+    whenFull: z.enum(["block", "drop"]).default("block"),
   })
-  .strict();
+  .strict()
+  .refine((q) => q.whenFull === "drop" || q.capacity.kind === "unbounded" || q.capacity.value > 0, {
+    message: "a queue with no places must drop entities (whenFull: drop)",
+    path: ["capacity"],
+  });
 
 export const ResourceRequirement = z
   .object({ pool: ObjectId, quantity: z.number().int().min(1) })
@@ -136,9 +180,18 @@ export type ResourceRequirement = z.infer<typeof ResourceRequirement>;
 
 /**
  * Station with `capacity` parallel slots. An entity is accepted only when a
- * slot is free and every required resource is available; all resources are
- * acquired atomically and released when processing ends. A finished entity
- * keeps its slot (blocked) until downstream accepts it.
+ * slot is free and every required resource can be granted; all resources are
+ * acquired atomically. `releaseOn` says when they are released: `exit` (when
+ * the entity leaves, so units stay with a finished entity that is blocked,
+ * like Seize–Delay–Release) or `processEnd`. A finished entity keeps its slot
+ * (blocked) until downstream accepts it.
+ *
+ * Resource requests are served first come, first served by the time the
+ * waiting entity entered the object it waits in, across all stations sharing a
+ * pool. With `resourcePriority`, a station's requests rank by its waiting
+ * entity's attribute first (stations without it rank 0; higher ranks go first),
+ * then first come, first served. Order is strict: while an earlier request is
+ * short of units in a pool, no later request may take units from that pool.
  */
 export const Processor = z
   .object({
@@ -149,6 +202,8 @@ export const Processor = z
     resources: z.array(ResourceRequirement).default([]),
     schedule: ScheduleId.optional(),
     downtime: Downtime.optional(),
+    releaseOn: z.enum(["exit", "processEnd"]).default("exit"),
+    resourcePriority: PriorityRule.optional(),
   })
   .strict();
 
@@ -221,13 +276,16 @@ export const Delay = z
 export const Travel = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("time"), time: Distribution }).strict(),
   z.object({ kind: z.literal("distance"), distance: Length, speed: Speed }).strict(),
+  /** Follows the layout path `path` at `speed`; its drawn length sets the distance. */
+  z.object({ kind: z.literal("path"), path: PathId, speed: Speed }).strict(),
 ]);
 export type Travel = z.infer<typeof Travel>;
 
 /**
  * Moves entities between objects. `capacity` bounds entities in transit.
- * Distance-based travel takes `distance / speed`; a layout path bound to the
- * link is checked against `distance` but never changes it silently.
+ * Distance travel takes `distance / speed`; a layout path bound to such a link is
+ * only checked against `distance`. Path travel takes the length of the layout
+ * path it names, so moving the path's points changes the travel time.
  */
 export const TransportLink = z
   .object({ ...base, kind: z.literal("transportLink"), travel: Travel, capacity: Capacity })

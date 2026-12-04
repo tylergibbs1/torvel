@@ -1,39 +1,53 @@
 import {
   Field,
+  type FieldState,
+  IconButton,
   Input,
   NumberInput,
   PanelHeader,
+  Pressable,
   ScrollArea,
   Section,
   StatusDot,
-} from "@unbuilt/ui";
-import { MousePointerClick } from "lucide-react";
-import { useState } from "react";
+  showToast,
+  Tooltip,
+} from "@torvel/ui";
+import { X } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { travelSeconds } from "../../data/geometry.ts";
 import { source } from "../../data/source.ts";
 import {
-  type AssumptionStatus,
+  type Assumption,
   BLOCK_LABEL,
   type Block,
   type BlockKind,
   type BlockOfKind,
+  type Duration,
   type ModelDocument,
+  type RunStatus,
 } from "../../data/types.ts";
-import { fmt, formatDuration } from "../../lib/format.ts";
+import { fmt, formatDuration, trimmed } from "../../lib/format.ts";
 import { t } from "../../locales/t.ts";
 import { useDoc, useModel, useModelStore } from "../../state/model-store.ts";
-import { useBlockLive } from "../../state/run-store.ts";
+import { useBlockLive, useRunStatus } from "../../state/run-store.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { BlockIcon } from "../BlockIcon.tsx";
-import { CommandTextButton } from "../CommandButton.tsx";
-import { findCommand, useCommands } from "../commands.tsx";
-import { AssumptionChip } from "./fields.tsx";
-import { applyPatch, type BlockUpdateCommand, formFor } from "./forms.tsx";
+import { AssumptionControl } from "./fields.tsx";
+import {
+  applyPatch,
+  type BlockUpdateCommand,
+  type FormField,
+  formFor,
+  type SectionSpec,
+  sectionOpensByDefault,
+  toggleCommand,
+} from "./forms.tsx";
 
 export function PropertiesPanel() {
   const selection = useUi((s) => s.selection);
   const doc = useDoc();
   const blocks = selection.map((id) => doc.blocks[id]).filter((b): b is Block => b !== undefined);
+  const single = blocks.length === 1 ? blocks[0] : undefined;
 
   return (
     <aside
@@ -41,10 +55,39 @@ export function PropertiesPanel() {
       className="flex h-full min-h-0 flex-col bg-surface-1"
       data-handle="properties"
     >
-      <PanelHeader>{t("props.title")}</PanelHeader>
+      <PanelHeader
+        heading={
+          single ? (
+            <BlockHeading key={single.id} block={single} />
+          ) : blocks.length > 1 ? (
+            <Heading name={t("props.multi", { count: blocks.length })} />
+          ) : (
+            <ModelHeading />
+          )
+        }
+        actions={
+          <Tooltip content={t("props.close")} shortcut="Alt+Enter">
+            <IconButton
+              size="sm"
+              label={t("props.close")}
+              data-handle="properties:close"
+              icon={<X />}
+              onClick={() => {
+                const ui = useUi.getState();
+                ui.select([]);
+                ui.dispatchPanels({ type: "setCollapsed", id: "properties", collapsed: true });
+              }}
+            />
+          </Tooltip>
+        }
+      />
+      <LiveLine block={single ?? null} />
       <ScrollArea className="min-h-0 flex-1">
-        {blocks.length === 1 && blocks[0] ? (
-          <BlockProperties key={blocks[0].id} block={blocks[0]} doc={doc} />
+        {single ? (
+          <div className="flex flex-col" key={single.id}>
+            <BlockForm block={single} doc={doc} />
+            <SpaceSection block={single} doc={doc} />
+          </div>
         ) : blocks.length > 1 ? (
           <MultiSelection blocks={blocks} />
         ) : (
@@ -55,86 +98,171 @@ export function PropertiesPanel() {
   );
 }
 
+/* ------------------------------------------------------------------ header */
+
+function Heading({ name, kind }: { name: string; kind?: string }) {
+  return (
+    <h2 className="flex min-w-0 flex-1 items-baseline gap-2">
+      <span className="min-w-0 truncate text-13 font-semibold text-fg">{name}</span>
+      {kind && <span className="shrink-0 text-12 font-normal text-faint">{kind}</span>}
+    </h2>
+  );
+}
+
+function ModelHeading() {
+  const name = useModel((s) => s.project.name);
+  return <Heading name={name} kind={t("props.modelKind")} />;
+}
+
+/** Kind icon, the editable name and the kind, on the panel's one header row. */
+function BlockHeading({ block }: { block: Block }) {
+  const store = useModelStore();
+  const [draft, setDraft] = useState<string | null>(null);
+  const name = draft ?? block.name;
+  const invalid = name.trim() === "";
+  const commit = () => {
+    if (draft === null || invalid) return;
+    if (draft.trim() !== block.name) store.getState().rename(block.id, draft.trim());
+    setDraft(null);
+  };
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-2">
+      <BlockIcon kind={block.kind} className="size-4 shrink-0 text-faint" />
+      {/* The hidden copy sizes the field to the name, so the kind follows it and a long name
+          truncates with an ellipsis instead of scrolling. */}
+      <h2 className="grid min-w-0 items-center">
+        <span
+          aria-hidden
+          className="invisible col-start-1 row-start-1 truncate px-1 text-13 font-semibold whitespace-pre"
+        >
+          {name || " "}
+        </span>
+        <Input
+          appearance="inline"
+          aria-label={t("props.name")}
+          aria-invalid={invalid}
+          title={invalid ? t("props.nameRequired") : name}
+          data-handle={`props:${block.kind}.name`}
+          frameClassName="col-start-1 row-start-1 -mx-0 h-7 w-full min-w-0"
+          className="w-full min-w-0 truncate px-1 text-13 font-semibold md:text-13"
+          value={name}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+            if (e.key === "Escape") {
+              setDraft(null);
+              e.currentTarget.blur();
+            }
+          }}
+        />
+      </h2>
+      <Tooltip content={t("props.copyId", { id: block.id })} side="bottom">
+        <Pressable
+          variant="bare"
+          data-handle="props:kind"
+          className="shrink-0 rounded-sm text-12 text-faint hover:text-muted-foreground"
+          onClick={() => {
+            void navigator.clipboard?.writeText(block.id);
+            showToast({ title: t("props.idCopied", { id: block.id }) });
+          }}
+        >
+          {BLOCK_LABEL[block.kind]}
+        </Pressable>
+      </Tooltip>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ live line */
+
+/** The run's state in words; a new RunStatus fails to compile until it has one. */
+const RUN_WORD: Readonly<Record<Exclude<RunStatus, "ready">, () => string>> = {
+  starting: () => t("props.live.starting"),
+  running: () => t("props.live.running"),
+  paused: () => t("props.live.paused"),
+  completed: () => t("props.live.completed"),
+  cancelled: () => t("props.live.cancelled"),
+  failed: () => t("props.live.failed"),
+};
+
+/**
+ * The run's word on what Properties shows, only while a run exists: live state and counts of
+ * the selected block, how it ended, or why it failed. Never shown idle.
+ */
+function LiveLine({ block }: { block: Block | null }) {
+  const status = useRunStatus();
+  if (status === null || status === "ready") return null;
+  const live = status === "starting" || status === "running" || status === "paused";
+  return (
+    <div
+      className="flex shrink-0 flex-col px-3 text-12 text-muted-foreground tnum hairline-b"
+      data-handle="props:live"
+      data-status={status}
+    >
+      <div className="flex h-7 min-w-0 items-center gap-1.5 whitespace-nowrap">
+        {status === "failed" ? (
+          <>
+            <span className="text-danger">{RUN_WORD.failed()}</span>
+            <Pressable
+              variant="link"
+              className="text-12 text-muted-foreground underline underline-offset-2"
+              onClick={() => useUi.getState().setDockTab("console")}
+              data-handle="props:live:console"
+            >
+              {t("props.live.openConsole")}
+            </Pressable>
+          </>
+        ) : block ? (
+          <BlockCounts id={block.id} live={live} counts={block.kind !== "sink"} />
+        ) : (
+          <span>{RUN_WORD[status]()}</span>
+        )}
+      </div>
+      {live && <span className="-mt-1 block pb-1.5 text-faint">{t("props.live.nextRun")}</span>}
+    </div>
+  );
+}
+
+/** State and counts; a Sink's counts live in its form, so its line carries the state only. */
+function BlockCounts({ id, live, counts }: { id: string; live: boolean; counts: boolean }) {
+  const state = useBlockLive(id, (b) => b.state);
+  const contents = useBlockLive(id, (b) => b.contents) ?? 0;
+  const entered = useBlockLive(id, (b) => b.entered) ?? 0;
+  const status = useRunStatus();
+  const parts: { key: string; node: ReactNode }[] = [];
+  if (live && state !== undefined)
+    parts.push({
+      key: "state",
+      node: (
+        <span className="flex items-center gap-1.5 text-fg">
+          <StatusDot state={state} label={t(`state.${state}`)} />
+          <span aria-hidden>{t(`state.${state}`)}</span>
+        </span>
+      ),
+    });
+  else if (status !== null && status !== "ready")
+    parts.push({ key: "end", node: RUN_WORD[status]() });
+  if (counts && live) parts.push({ key: "inside", node: t("props.inside", { n: contents }) });
+  if (counts) parts.push({ key: "entered", node: t("props.entered", { n: entered }) });
+  return parts.map((p, i) => (
+    <span key={p.key} className="flex items-center gap-1.5">
+      {i > 0 && (
+        <span aria-hidden className="text-faint">
+          ·
+        </span>
+      )}
+      {p.node}
+    </span>
+  ));
+}
+
+/* ------------------------------------------------------------------ block form */
+
 function useDispatch() {
   const store = useModelStore();
   return <K extends BlockKind>(c: BlockUpdateCommand<K>) =>
     store.getState().update(c.object, c.kind, c.label, (b) => applyPatch(b, c.patch));
-}
-
-/** The selected block's live state and counts; the only part of the panel a run re-renders. */
-function LiveStrip({ id }: { id: string }) {
-  const state = useBlockLive(id, (b) => b.state);
-  const contents = useBlockLive(id, (b) => b.contents) ?? 0;
-  const entered = useBlockLive(id, (b) => b.entered) ?? 0;
-  if (state === undefined) return null;
-  return (
-    <div className="flex items-center gap-3 px-3 py-2 text-12 hairline-b">
-      <span className="flex items-center gap-1.5">
-        <StatusDot state={state} label={t(`state.${state}`)} />
-        <span aria-hidden>{t(`state.${state}`)}</span>
-      </span>
-      <span className="font-mono text-11 text-muted-foreground tnum">
-        {t("props.inside", { n: contents })}
-      </span>
-      <span className="font-mono text-11 text-muted-foreground tnum">
-        {t("props.entered", { n: entered })}
-      </span>
-    </div>
-  );
-}
-
-function BlockProperties({ block, doc }: { block: Block; doc: ModelDocument }) {
-  const store = useModelStore();
-  const [name, setName] = useState(block.name);
-  const commands = useCommands();
-
-  return (
-    <div className="flex flex-col">
-      <div className="flex items-start gap-2.5 px-3 pt-3 pb-3 hairline-b">
-        <span className="grid size-8 shrink-0 place-items-center rounded-control bg-accent-soft text-accent-ink">
-          <BlockIcon kind={block.kind} className="size-4.5" />
-        </span>
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <Input
-            appearance="inline"
-            aria-label={t("props.name")}
-            data-handle={`props:${block.kind}.name`}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onBlur={() => store.getState().rename(block.id, name)}
-            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-          />
-          <div className="flex items-center gap-1.5 text-11 text-faint">
-            <span className="text-muted-foreground">{BLOCK_LABEL[block.kind]}</span>
-            <span aria-hidden>·</span>
-            <span className="truncate font-mono">{block.id}</span>
-          </div>
-        </div>
-      </div>
-
-      <LiveStrip id={block.id} />
-
-      <BlockForm block={block} doc={doc} />
-      <SpaceSection block={block} doc={doc} />
-
-      <div className="flex gap-2 p-3">
-        <CommandTextButton
-          command={findCommand(commands, "edit.duplicate")}
-          size="sm"
-          variant="secondary"
-        >
-          {t("cmd.edit.duplicate")}
-        </CommandTextButton>
-        <CommandTextButton
-          command={findCommand(commands, "edit.delete")}
-          size="sm"
-          variant="danger"
-        >
-          {t("props.delete")}
-        </CommandTextButton>
-      </div>
-    </div>
-  );
 }
 
 /** Renders the declared form for the block's kind. No per-kind code lives here. */
@@ -145,51 +273,110 @@ function BlockForm<K extends BlockKind>({
   block: BlockOfKind<K>;
   doc: ModelDocument;
 }) {
-  const dispatch = useDispatch();
-  const setAssumption = (key: string) => (status: AssumptionStatus) =>
-    dispatch<K>({
-      command: "block.update",
-      object: block.id,
-      kind: block.kind as K,
-      label: `${block.name}: ${key}`,
-      patch: { assumptions: { ...block.assumptions, [key]: status } } as Parameters<
-        typeof applyPatch<K>
-      >[1],
-    });
+  return formFor(block).map((section) => (
+    <FormSection key={section.id} section={section} block={block} doc={doc} />
+  ));
+}
 
-  return formFor(block).map((section) => {
-    const key = section.assumption?.(block) ?? null;
-    const fields = section.fields.filter((f) => f.visible(block));
-    return (
-      <Section
-        key={section.id}
-        title={section.title()}
-        {...(section.defaultOpen === false ? { defaultOpen: false } : {})}
-        {...(key
-          ? {
-              aside: (
-                <AssumptionChip
-                  status={block.assumptions[key] ?? "unknown"}
-                  onChange={setAssumption(key)}
-                />
-              ),
-            }
-          : {})}
-      >
-        {fields.map((f) => {
-          const control = f.render(block, doc, dispatch<K>);
-          const hint = f.hint(block, doc);
-          return f.wide ? (
-            <div key={f.id}>{control}</div>
-          ) : (
-            <Field key={f.id} label={f.label()} {...(hint ? { hint } : {})}>
-              {control}
-            </Field>
-          );
-        })}
-      </Section>
+function FormSection<K extends BlockKind>({
+  section,
+  block,
+  doc,
+}: {
+  section: SectionSpec<K>;
+  block: BlockOfKind<K>;
+  doc: ModelDocument;
+}) {
+  const dispatch = useDispatch();
+  const fields = section.fields.filter((f) => f.visible(block));
+  const toggle = section.toggle;
+  const header = toggle
+    ? {
+        toggle: {
+          checked: toggle.fromModel(block),
+          onCheckedChange: (on: boolean) => {
+            const c = toggleCommand(section, on, block);
+            if (c) dispatch<K>(c);
+          },
+          "data-handle": `props:${block.kind}.${section.id}.enabled`,
+        },
+      }
+    : section.summary
+      ? { summary: section.summary(block, doc) }
+      : {};
+  return (
+    <Section
+      title={section.title()}
+      defaultOpen={sectionOpensByDefault(section, block, doc)}
+      data-handle={`props:${block.kind}:${section.id}`}
+      {...header}
+    >
+      {fields.length > 0
+        ? fields.map((f) => (
+            <PropertyRow
+              key={f.id}
+              field={f}
+              block={block}
+              doc={doc}
+              labelHidden={fields.length === 1}
+              dispatch={dispatch<K>}
+            />
+          ))
+        : null}
+    </Section>
+  );
+}
+
+/** The only way a property becomes a row: label, control, one helper line, typed state. */
+function PropertyRow<K extends BlockKind>({
+  field,
+  block,
+  doc,
+  labelHidden,
+  dispatch,
+}: {
+  field: FormField<K>;
+  block: BlockOfKind<K>;
+  doc: ModelDocument;
+  labelHidden: boolean;
+  dispatch: (c: BlockUpdateCommand<K>) => void;
+}) {
+  const reason = field.readOnlyReason(block, doc);
+  const state: FieldState = reason ? { kind: "readOnly", reason } : { kind: "editable" };
+  const key = field.assumption;
+  const note =
+    key === undefined ? undefined : (
+      <AssumptionControl
+        handle={`props:${block.kind}.${field.id}:assumption`}
+        assumption={block.assumptions[key] ?? block.assumptions[""]}
+        onChange={(next: Assumption) =>
+          dispatch({
+            command: "block.update",
+            object: block.id,
+            kind: block.kind as K,
+            label: `${block.name}: ${field.label()}`,
+            patch: { assumptions: { ...block.assumptions, [key]: next } } as Parameters<
+              typeof applyPatch<K>
+            >[1],
+          })
+        }
+      />
     );
-  });
+  const derived = field.derived(block, doc);
+  const hint = field.hint(block, doc);
+  return (
+    <Field
+      label={field.label()}
+      labelHidden={labelHidden}
+      state={state}
+      data-handle={`props:${block.kind}.${field.id}:row`}
+      {...(derived ? { derived } : {})}
+      {...(hint ? { hint } : {})}
+      {...(note ? { note } : {})}
+    >
+      {reason ? field.display(block, doc) : field.render(block, doc, dispatch)}
+    </Field>
+  );
 }
 
 function SpaceSection({ block, doc }: { block: Block; doc: ModelDocument }) {
@@ -204,41 +391,50 @@ function SpaceSection({ block, doc }: { block: Block; doc: ModelDocument }) {
   };
   const bound = doc.connections.filter((c) => c.path && (c.from === block.id || c.to === block.id));
   return (
-    <Section title={t("props.space")} defaultOpen={false}>
-      <Field label={t("props.position")}>
-        <div className="grid grid-cols-2 gap-2">
-          <NumberInput
-            aria-label={t("props.x")}
-            data-handle={`props:${block.kind}.x`}
-            value={fp.x}
-            step={0.5}
-            unit={t("props.xUnit")}
-            onChange={(x) => move({ x, y: fp.y })}
-          />
-          <NumberInput
-            aria-label={t("props.y")}
-            data-handle={`props:${block.kind}.y`}
-            value={fp.y}
-            step={0.5}
-            unit={t("props.yUnit")}
-            onChange={(y) => move({ x: fp.x, y })}
-          />
-        </div>
+    <Section
+      title={t("props.space")}
+      defaultOpen={false}
+      summary={t("props.positionSummary", { x: fmt(fp.x, 1), y: fmt(fp.y, 1) })}
+    >
+      <Field label={t("props.x")}>
+        <NumberInput
+          aria-label={t("props.x")}
+          data-handle={`props:${block.kind}.x`}
+          value={fp.x}
+          step={0.5}
+          unit={t("unit.m")}
+          onChange={(x) => move({ x, y: fp.y })}
+        />
       </Field>
-      <Field label={t("props.footprint")}>
-        <div className="flex h-7 items-center font-mono text-12 text-muted-foreground tnum">
-          {t("props.footprintSize", { w: fmt(fp.w, 1), d: fmt(fp.d, 1) })}
-        </div>
+      <Field label={t("props.y")}>
+        <NumberInput
+          aria-label={t("props.y")}
+          data-handle={`props:${block.kind}.y`}
+          value={fp.y}
+          step={0.5}
+          unit={t("unit.m")}
+          onChange={(y) => move({ x: fp.x, y })}
+        />
+      </Field>
+      <Field
+        label={t("props.footprint")}
+        state={{ kind: "readOnly", reason: t("props.footprintReason") }}
+      >
+        {t("props.footprintSize", { w: fmt(fp.w, 1), d: fmt(fp.d, 1) })}
       </Field>
       {bound.map((c) => {
         const path = doc.layout.paths.find((p) => p.id === c.path);
         return (
-          <p key={c.id} className="text-11 text-faint">
-            {t("props.boundNote", {
-              path: path?.name ?? c.path ?? "",
+          <Field
+            key={c.id}
+            label={t("props.path")}
+            state={{ kind: "readOnly", reason: t("props.pathReason") }}
+            derived={t("props.pathTravel", {
               travel: formatDuration(travelSeconds(doc.layout, c)),
             })}
-          </p>
+          >
+            {path?.name ?? c.path}
+          </Field>
         );
       })}
     </Section>
@@ -246,113 +442,69 @@ function SpaceSection({ block, doc }: { block: Block; doc: ModelDocument }) {
 }
 
 function MultiSelection({ blocks }: { blocks: Block[] }) {
-  const commands = useCommands();
   return (
-    <div className="flex flex-col gap-3 p-3">
-      <div className="text-15 font-medium">{t("props.multi", { n: blocks.length })}</div>
-      <ul className="flex flex-col gap-0.5">
-        {blocks.map((b) => (
-          <li key={b.id} className="flex h-7 items-center gap-2 text-13">
-            <BlockIcon kind={b.kind} className="size-4 text-faint" />
-            <span className="flex-1 truncate">{b.name}</span>
-            <span className="text-11 text-faint">{BLOCK_LABEL[b.kind]}</span>
-          </li>
-        ))}
-      </ul>
-      <div className="flex gap-2">
-        <CommandTextButton
-          command={findCommand(commands, "edit.duplicate")}
-          size="sm"
-          variant="secondary"
-        >
-          {t("cmd.edit.duplicate")}
-        </CommandTextButton>
-        <CommandTextButton
-          command={findCommand(commands, "edit.delete")}
-          size="sm"
-          variant="danger"
-        >
-          {t("props.delete")}
-        </CommandTextButton>
-      </div>
-    </div>
+    <ul className="flex flex-col py-1">
+      {blocks.map((b) => (
+        <li key={b.id} className="flex h-7 items-center gap-2 px-3 text-13">
+          <BlockIcon kind={b.kind} className="size-4 shrink-0 text-faint" />
+          <span className="min-w-0 flex-1 truncate">{b.name}</span>
+          <span className="shrink-0 text-12 text-faint">{BLOCK_LABEL[b.kind]}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
+
+/* ------------------------------------------------------------------ model */
+
+const durationText = (d: Duration) => `${trimmed(d.value)} ${d.unit}`;
 
 function ModelProperties({ doc }: { doc: ModelDocument }) {
   const project = useModel((s) => s.project);
   const scenarioId = useUi((s) => s.scenario);
   const scenario = project.scenarios.find((s) => s.id === scenarioId);
-  const counts = doc.order.reduce<Partial<Record<BlockKind, number>>>((acc, id) => {
-    const b = doc.blocks[id];
-    if (b) acc[b.kind] = (acc[b.kind] ?? 0) + 1;
-    return acc;
-  }, {});
+  const run = project.runSettings;
+  const settings: FieldState = { kind: "readOnly", reason: t("props.runSettingsReason") };
   return (
     <div className="flex flex-col">
-      <div className="flex flex-col gap-1 px-3 pt-3 pb-3 hairline-b">
-        <div className="text-15 font-medium">{project.name}</div>
-        <div className="text-12 text-muted-foreground">
-          {t("props.modelSummary", {
-            objects: doc.order.length,
-            connections: doc.connections.length,
-            revision: project.revision,
-          })}
-        </div>
-      </div>
       <Section title={t("props.scenario")}>
-        <Field label={t("props.active")}>
-          <div className="flex h-7 items-center text-13">{scenario?.name}</div>
+        <Field
+          label={t("props.active")}
+          state={{ kind: "readOnly", reason: t("props.activeReason") }}
+          {...(scenario && scenario.overrides.length === 0 ? { hint: t("props.noOverrides") } : {})}
+        >
+          {scenario?.name}
         </Field>
-        {scenario && scenario.overrides.length > 0 ? (
-          <ul className="flex flex-col overflow-hidden rounded-control font-mono text-11 edge">
-            {scenario.overrides.map((o) => (
-              <li
-                key={`${o.object}.${o.parameter}`}
-                className="flex items-center justify-between gap-2 px-2 py-1 hairline-b last:shadow-none"
-              >
-                <span className="truncate text-muted-foreground">
-                  {doc.blocks[o.object]?.name ?? o.object}.{o.parameter}
-                </span>
-                <span className="tnum">
-                  <span className="text-faint">
-                    {source.parameterValue(doc, o.object, o.parameter) ?? "—"}
-                  </span>{" "}
-                  <span className="text-faint">→</span>{" "}
-                  <span className="text-accent-ink">{o.value}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-12 text-faint">{t("props.noOverrides")}</p>
-        )}
-      </Section>
-      <Section title={t("props.simulation")}>
-        <Field label={t("props.horizon")}>
-          <div className="flex h-7 items-center font-mono text-12 tnum">
-            {t("props.horizonValue")}
-          </div>
-        </Field>
-        <Field label={t("props.timeUnit")}>
-          <div className="flex h-7 items-center font-mono text-12">{t("props.timeUnitValue")}</div>
-        </Field>
-        <Field label={t("props.seed")}>
-          <div className="flex h-7 items-center font-mono text-12 tnum">{t("props.seedValue")}</div>
-        </Field>
-      </Section>
-      <Section title={t("props.contents")}>
-        {Object.entries(counts).map(([kind, n]) => (
-          <div key={kind} className="flex items-center justify-between text-12">
-            <span className="text-muted-foreground">{BLOCK_LABEL[kind as BlockKind]}</span>
-            <span className="font-mono tnum">{n}</span>
-          </div>
+        {scenario?.overrides.map((o) => (
+          <Field
+            key={`${o.object}.${o.parameter}`}
+            label={doc.blocks[o.object]?.name ?? o.object}
+            state={{ kind: "readOnly", reason: t("props.overrideReason") }}
+          >
+            {t("props.override", {
+              parameter: o.parameter,
+              from: source.parameterValue(doc, o.object, o.parameter) ?? "—",
+              to: o.value,
+            })}
+          </Field>
         ))}
       </Section>
-      <div className="flex items-center gap-2 px-3 py-4 text-12 text-faint">
-        <MousePointerClick className="size-3.5" aria-hidden />
-        {t("props.selectHint")}
-      </div>
+      <Section title={t("props.runSettings")}>
+        <Field label={t("props.horizon")} state={settings}>
+          {durationText(run.horizon)}
+        </Field>
+        <Field label={t("props.warmup")} state={settings}>
+          {durationText(run.warmup)}
+        </Field>
+        <Field label={t("props.replications")} state={settings}>
+          {run.replications}
+        </Field>
+        <Field label={t("props.seed")} state={settings}>
+          {run.seed.kind === "sequential"
+            ? t("props.seedSequential", { base: run.seed.base })
+            : t("props.seedExplicit", { count: run.seed.count })}
+        </Field>
+      </Section>
     </div>
   );
 }

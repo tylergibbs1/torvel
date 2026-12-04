@@ -1,4 +1,4 @@
-import type { Model, ModelObject } from "@unbuilt/contracts";
+import type { Model, ModelObject } from "@torvel/contracts";
 
 /** Flow topology of a model: objects entities pass through (everything but resource pools). */
 export interface FlowGraph {

@@ -1,5 +1,5 @@
 import { readFile, stat } from "node:fs/promises";
-import { UnbuiltError } from "@unbuilt/contracts";
+import { TorvelError } from "@torvel/contracts";
 import { ioError } from "./atomic-write.ts";
 
 export const MAX_DOCUMENT_BYTES = 64 * 1024 * 1024;
@@ -20,7 +20,7 @@ export async function readTextFile(
     throw ioError(`Could not read ${path}`, err);
   }
   if (size > maxBytes) {
-    throw new UnbuiltError("too_large", `${path} is ${size} bytes; the limit is ${maxBytes}`);
+    throw new TorvelError("too_large", `${path} is ${size} bytes; the limit is ${maxBytes}`);
   }
   try {
     return await readFile(path, "utf8");
@@ -35,7 +35,7 @@ export function parseJsonText(text: string, path: string): unknown {
     return JSON.parse(text) as unknown;
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
-    throw new UnbuiltError("malformed_file", `${path} is not valid JSON: ${detail}`);
+    throw new TorvelError("malformed_file", `${path} is not valid JSON: ${detail}`);
   }
 }
 

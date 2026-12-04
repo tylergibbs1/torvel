@@ -1,5 +1,5 @@
-import type { ReplicationRecord, ScenarioRef } from "@unbuilt/contracts";
-import { type EngineModel, runReplication } from "@unbuilt/engine";
+import type { ReplicationRecord, ScenarioRef } from "@torvel/contracts";
+import { type EngineModel, runReplication } from "@torvel/engine";
 import { readMetric } from "./metrics.ts";
 import type { TrackedMetric } from "./plan.ts";
 

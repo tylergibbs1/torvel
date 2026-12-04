@@ -8,43 +8,26 @@ import {
   CommandShortcut,
   Dialog,
   Shortcut,
-} from "@unbuilt/ui";
+} from "@torvel/ui";
 import { type ReactNode, useMemo, useState } from "react";
-import { BLOCK_LABEL, type BlockKind } from "../data/types.ts";
-import { fuzzyScore } from "../lib/fuzzy.ts";
+import { BLOCK_LABEL } from "../data/types.ts";
 import { t } from "../locales/t.ts";
 import { useDoc, useModelStore } from "../state/model-store.ts";
-import { useUi } from "../state/ui-store.ts";
+import { type CommandMode, useUi } from "../state/ui-store.ts";
 import { BlockIcon } from "./BlockIcon.tsx";
+import { PALETTE_KINDS } from "./block-palette.ts";
 import type { CommandSpec } from "./commands.tsx";
+import { insertBlock } from "./insert.ts";
+import { type PaletteGroup, preselect, type RankedEntry, rankEntries } from "./palette-rank.ts";
 
-type Group = "actions" | "objects" | "add";
-
-interface Entry {
-  id: string;
-  group: Group;
-  label: string;
-  hint?: string;
+interface Entry extends RankedEntry {
   icon: ReactNode;
   shortcut?: string;
   disabledReason?: string;
   run: () => void;
 }
 
-const ADDABLE: readonly BlockKind[] = [
-  "source",
-  "sink",
-  "queue",
-  "delay",
-  "processor",
-  "resourcePool",
-  "router",
-  "batch",
-  "split",
-  "transportLink",
-  "storage",
-];
-const GROUP_LABEL: Record<Group, () => string> = {
+const GROUP_LABEL: Record<PaletteGroup, () => string> = {
   actions: () => t("palette.groupActions"),
   objects: () => t("palette.groupObjects"),
   add: () => t("palette.groupAdd"),
@@ -52,22 +35,31 @@ const GROUP_LABEL: Record<Group, () => string> = {
 
 export function CommandPalette({ commands }: { commands: readonly CommandSpec[] }) {
   const open = useUi((s) => s.commandOpen);
+  const mode = useUi((s) => s.commandMode);
   const setOpen = useUi((s) => s.setCommandOpen);
   return (
     <Dialog
       open={open}
-      onOpenChange={setOpen}
-      title={t("palette.title")}
+      onOpenChange={(o) => setOpen(o)}
+      title={mode === "insert" ? t("palette.insertTitle") : t("palette.title")}
       hideTitle
       placement="top"
-      className="w-full max-w-150 overflow-hidden"
+      className="w-full overflow-hidden sm:max-w-150"
     >
-      {open && <PaletteBody commands={commands} close={() => setOpen(false)} />}
+      {open && <PaletteBody commands={commands} mode={mode} close={() => setOpen(false)} />}
     </Dialog>
   );
 }
 
-function PaletteBody({ commands, close }: { commands: readonly CommandSpec[]; close: () => void }) {
+function PaletteBody({
+  commands,
+  mode,
+  close,
+}: {
+  commands: readonly CommandSpec[];
+  mode: CommandMode;
+  close: () => void;
+}) {
   const [query, setQuery] = useState("");
   const doc = useDoc();
   const store = useModelStore();
@@ -82,6 +74,7 @@ function PaletteBody({ commands, close }: { commands: readonly CommandSpec[]; cl
           id: c.id,
           group: "actions",
           label: c.label,
+          enabled: c.enabled.ok,
           icon: <Icon />,
           ...(c.keys[0] ? { shortcut: c.keys[0] } : {}),
           ...(c.enabled.ok ? {} : { disabledReason: c.enabled.reason }),
@@ -96,70 +89,68 @@ function PaletteBody({ commands, close }: { commands: readonly CommandSpec[]; cl
               id: `obj:${id}`,
               group: "objects" as const,
               label: b.name,
-              hint: `${BLOCK_LABEL[b.kind]} · ${id}`,
+              hint: BLOCK_LABEL[b.kind],
+              enabled: true,
               icon: <BlockIcon kind={b.kind} />,
               run: () => ui.select([id]),
             },
           ]
         : [];
     });
-    const add: Entry[] = ADDABLE.map((kind) => ({
+    const add: Entry[] = PALETTE_KINDS.map((kind) => ({
       id: `add:${kind}`,
       group: "add",
       label: t("palette.add", { kind: BLOCK_LABEL[kind] }),
+      enabled: true,
       icon: <BlockIcon kind={kind} />,
-      run: () => {
-        const xs = Object.values(store.getState().history.present.diagram).map((p) => p.x);
-        ui.setTab("process");
-        ui.select([
-          store.getState().addBlock(kind, { x: (xs.length ? Math.max(...xs) : 0) + 224, y: 128 }),
-        ]);
-      },
+      run: () => insertBlock(store, kind),
     }));
-    return [...fromCommands, ...objects, ...add];
-  }, [commands, doc, store]);
+    return mode === "insert" ? add : [...fromCommands, ...objects, ...add];
+  }, [commands, doc, store, mode]);
 
-  const results = useMemo(() => {
-    const q = query.trim();
-    if (!q) return entries.filter((e) => e.group !== "add");
-    return entries
-      .map((e) => ({ e, s: fuzzyScore(q, `${e.label} ${e.hint ?? ""}`) }))
-      .filter((x): x is { e: Entry; s: number } => x.s !== null)
-      .sort((a, b) => b.s - a.s)
-      .map((x) => x.e);
-  }, [entries, query]);
+  // Blocks to add show once there is a query; at rest the list is commands and objects.
+  const rank = (q: string) =>
+    rankEntries(
+      mode === "insert" || q.trim() ? entries : entries.filter((e) => e.group !== "add"),
+      q,
+    );
+  const groups = rank(query);
+  // Enter runs the best enabled match: the selection follows the ranking on every keystroke.
+  const [selected, setSelected] = useState(() => preselect(rank("")) ?? "");
 
   const exec = (e: Entry) => {
     if (e.disabledReason) return;
     close();
     e.run();
   };
-  const groups = (["actions", "objects", "add"] as const)
-    .map((g) => ({ g, items: results.filter((e) => e.group === g) }))
-    .filter((x) => x.items.length > 0);
 
   return (
     <Command
       shouldFilter={false}
       loop
-      className="rounded-none! bg-transparent p-0"
+      className="rounded-none bg-transparent p-0"
       label={t("palette.title")}
+      value={selected}
+      onValueChange={setSelected}
     >
       <CommandInput
         autoFocus
         aria-label={t("palette.searchLabel")}
-        placeholder={t("palette.placeholder")}
+        placeholder={mode === "insert" ? t("palette.insertPlaceholder") : t("palette.placeholder")}
         data-handle="palette:input"
         value={query}
-        onValueChange={setQuery}
+        onValueChange={(q) => {
+          setQuery(q);
+          setSelected(preselect(rank(q)) ?? "");
+        }}
         className="text-15"
       />
-      <CommandList className="max-h-[60vh] p-1.5">
+      <CommandList className="max-h-96 p-1.5">
         <CommandEmpty className="py-8 text-center text-13 text-muted-foreground">
           {t("palette.empty", { query })}
         </CommandEmpty>
-        {groups.map(({ g, items }) => (
-          <CommandGroup key={g} heading={GROUP_LABEL[g]()}>
+        {groups.map(({ group, items }) => (
+          <CommandGroup key={group} heading={GROUP_LABEL[group]()}>
             {items.map((e) => (
               <CommandItem
                 key={e.id}
@@ -167,17 +158,23 @@ function PaletteBody({ commands, close }: { commands: readonly CommandSpec[]; cl
                 disabled={Boolean(e.disabledReason)}
                 onSelect={() => exec(e)}
                 data-handle={`palette:item:${e.id}`}
-                className="h-8 gap-2.5 text-13 [&_svg:not([class*='size-'])]:size-4 [&_svg]:text-faint data-[selected=true]:[&_svg]:text-primary"
+                // A disabled row keeps full opacity so its reason reads at 4.5:1; the label and
+                // icon dim instead.
+                className="h-8 gap-2.5 text-13 data-[disabled=true]:opacity-100 [&_svg:not([class*='size-'])]:size-4 [&_svg]:text-faint data-[disabled=true]:[&>svg]:opacity-50 data-[selected=true]:[&_svg]:text-primary"
               >
                 {e.icon}
-                <span className="truncate">{e.label}</span>
+                <span className={e.disabledReason ? "truncate opacity-50" : "truncate"}>
+                  {e.label}
+                </span>
                 {e.disabledReason ? (
-                  <span className="truncate text-11 text-faint">{e.disabledReason}</span>
+                  <span className="truncate text-11 text-faint" data-slot="palette-disabled-reason">
+                    {e.disabledReason}
+                  </span>
                 ) : (
-                  e.hint && <span className="truncate font-mono text-11 text-faint">{e.hint}</span>
+                  e.hint && <span className="truncate text-11 text-faint">{e.hint}</span>
                 )}
                 {e.shortcut && (
-                  <CommandShortcut>
+                  <CommandShortcut className={e.disabledReason ? "opacity-50" : undefined}>
                     <Shortcut keys={e.shortcut} />
                   </CommandShortcut>
                 )}

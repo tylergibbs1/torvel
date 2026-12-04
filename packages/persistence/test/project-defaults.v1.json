@@ -1,0 +1,37 @@
+{
+  ".model.entityTypes": [],
+  ".model.entityTypes.attributes": {},
+  ".model.objects/source.startAt": {
+    "value": 0,
+    "unit": "s"
+  },
+  ".model.objects/source.assign": [],
+  ".model.objects/source.whenBlocked": "queueAtSource",
+  ".model.objects/sink.disposition": "completed",
+  ".model.objects/queue.discipline": "fifo",
+  ".model.objects/queue.discipline/priority.order": "highestFirst",
+  ".model.objects/queue.whenFull": "block",
+  ".model.objects/processor.capacity": 1,
+  ".model.objects/processor.resources": [],
+  ".model.objects/processor.downtime.clock": "calendar",
+  ".model.objects/processor.downtime.preemption": "resume",
+  ".model.objects/processor.releaseOn": "exit",
+  ".model.objects/processor.resourcePriority.order": "highestFirst",
+  ".model.connections": [],
+  ".model.schedules": [],
+  ".model.assumptions": [],
+  ".scenarios": [],
+  ".scenarios.patches": [],
+  ".runSettings.warmup": {
+    "value": 0,
+    "unit": "s"
+  },
+  ".runSettings.replications": 1,
+  ".runSettings.seedPolicy": {
+    "kind": "sequential",
+    "baseSeed": 1
+  },
+  ".runSettings.trace": {
+    "kind": "off"
+  }
+}

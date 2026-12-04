@@ -3,9 +3,9 @@ import {
   EmpiricalDistribution,
   type ReplicationResult,
   type TimeUnit,
-  UnbuiltError,
+  TorvelError,
   type ValidationIssue,
-} from "@unbuilt/contracts";
+} from "@torvel/contracts";
 import { type CsvCell, formatCsv, parseCsv } from "./csv.ts";
 
 interface Table {
@@ -15,7 +15,7 @@ interface Table {
 
 function table(text: string): Table {
   const [header, ...rows] = parseCsv(text);
-  if (header === undefined) throw new UnbuiltError("invalid_input", "CSV is empty");
+  if (header === undefined) throw new TorvelError("invalid_input", "CSV is empty");
   return { header: header.map((h) => h.trim().toLowerCase()), rows };
 }
 
@@ -25,7 +25,7 @@ function column(t: Table, name: string, required: boolean): number | null {
   const i = t.header.indexOf(name.toLowerCase());
   if (i >= 0) return i;
   if (required) {
-    throw new UnbuiltError(
+    throw new TorvelError(
       "invalid_input",
       `CSV needs a "${name}" column; found: ${t.header.join(", ") || "(none)"}`,
     );
@@ -47,7 +47,7 @@ class RowErrors {
   }
   throwIfAny(what: string): void {
     if (this.issues.length > 0) {
-      throw new UnbuiltError("invalid_input", `${what}: ${this.issues.length} bad cell(s)`, [
+      throw new TorvelError("invalid_input", `${what}: ${this.issues.length} bad cell(s)`, [
         ...this.issues,
       ]);
     }
@@ -93,7 +93,7 @@ export function importEmpiricalCsv(
     ...(wi === null ? {} : { weights }),
   });
   if (!parsed.success) {
-    throw new UnbuiltError("invalid_input", `Empirical data: ${parsed.error.issues[0]?.message}`);
+    throw new TorvelError("invalid_input", `Empirical data: ${parsed.error.issues[0]?.message}`);
   }
   return parsed.data;
 }
@@ -129,7 +129,7 @@ export function importArrivalScheduleCsv(
     }
   });
   errors.throwIfAny("Arrival schedule");
-  if (arrivals.length === 0) throw new UnbuiltError("invalid_input", "Arrival schedule is empty");
+  if (arrivals.length === 0) throw new TorvelError("invalid_input", "Arrival schedule is empty");
   return { unit: options.unit, arrivals };
 }
 
@@ -147,7 +147,7 @@ export function interarrivalFromSchedule(schedule: ArrivalSchedule): Distributio
     previous = a.time;
   }
   if (gaps.length === 0 || gaps.every((g) => g === 0)) {
-    throw new UnbuiltError(
+    throw new TorvelError(
       "invalid_input",
       "An interarrival distribution needs at least two arrivals at different times",
     );
@@ -165,6 +165,7 @@ export function replicationsCsv(results: readonly ReplicationResult[]): string {
       "arrivals",
       "completions",
       "scrapped",
+      "dropped",
       "throughput_per_hour",
       "wip_mean",
       "queue_wait_mean_s",
@@ -179,6 +180,7 @@ export function replicationsCsv(results: readonly ReplicationResult[]): string {
       r.system.arrivals,
       r.system.completions,
       r.system.scrapped,
+      r.system.dropped,
       r.system.throughputPerHour,
       r.system.wip.mean,
       r.system.queueWait?.mean ?? null,

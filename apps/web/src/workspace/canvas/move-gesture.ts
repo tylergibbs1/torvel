@@ -3,7 +3,11 @@ import type { ModelDocument, XY } from "../../data/types.ts";
 import { t } from "../../locales/t.ts";
 import type { ModelState } from "../../state/model-store.ts";
 import { useUi } from "../../state/ui-store.ts";
+import { footprintBounds } from "../three/framing.ts";
+import { alignGuides, type Box, boundsOf, type Guide } from "./align-guides.ts";
+import { listenForCancel } from "./gesture-keys.ts";
 import { DRAG_THRESHOLD_PX } from "./interaction-state.ts";
+import { ADORNMENT, asZoom, toCanvas } from "./screen-space.ts";
 import { clampToFloor, type SnapStep, snapPoint } from "./snapping.ts";
 import { type CanvasId, useSpatial } from "./spatial-store.ts";
 
@@ -35,6 +39,37 @@ export function movedPositions(
   return out;
 }
 
+const footprintBox = (doc: ModelDocument, id: string, at?: XY): Box | null => {
+  const fp = doc.layout.footprints[id];
+  if (!fp) return null;
+  const b = footprintBounds({ [id]: at ? { ...fp, ...at } : fp });
+  return b ? { x: b.minX, y: b.minY, w: b.maxX - b.minX, h: b.maxY - b.minY } : null;
+};
+
+/**
+ * Lines the moved footprints (as one group) up with the edges and centres of the others,
+ * within `threshold` metres, then keeps each on the floor. Returns the guides to draw.
+ */
+export function alignFootprints(
+  doc: ModelDocument,
+  positions: Readonly<Record<string, XY>>,
+  threshold: number,
+): { positions: Record<string, XY>; guides: readonly Guide[] } {
+  const ids = Object.keys(positions);
+  const moving = boundsOf(ids.flatMap((id) => footprintBox(doc, id, positions[id]) ?? []));
+  if (!moving) return { positions: { ...positions }, guides: [] };
+  const others = Object.keys(doc.layout.footprints)
+    .filter((id) => !(id in positions))
+    .flatMap((id) => footprintBox(doc, id) ?? []);
+  const { offset, guides } = alignGuides(moving, others, threshold);
+  const out: Record<string, XY> = {};
+  for (const [id, at] of Object.entries(positions)) {
+    const fp = doc.layout.footprints[id];
+    if (fp) out[id] = clampToFloor({ x: at.x + offset.x, y: at.y + offset.y }, fp, doc.layout);
+  }
+  return { positions: out, guides };
+}
+
 /**
  * A press on equipment in the plan or the scene: selects it, and if the pointer travels past
  * the drag threshold, moves it (and the rest of the selection). Live positions go to the
@@ -50,6 +85,10 @@ export function beginMove(opts: {
   additive: boolean;
   /** Floor point under a client position, or null off the floor. */
   toFloor(clientX: number, clientY: number): XY | null;
+  /** Screen px per floor metre, for alignment guides; absent where the scale varies (3D). */
+  pxPerMetre?(): number;
+  /** The alignment guides for the current drag position (empty when none or released). */
+  onGuides?(guides: readonly Guide[]): void;
   onEnd?(): void;
 }): void {
   const ui = useUi.getState();
@@ -68,9 +107,20 @@ export function beginMove(opts: {
   let lastDelta: XY = { x: 0, y: 0 };
   const update = () => {
     const s = spatial();
-    spatial().setOverrides(
-      movedPositions(doc, opts.id, ids, lastDelta, { step: s.snap, bypass: s.snapBypass }),
-    );
+    const moved = movedPositions(doc, opts.id, ids, lastDelta, {
+      step: s.snap,
+      bypass: s.snapBypass,
+    });
+    const scale = opts.pxPerMetre?.();
+    if (s.snapBypass || scale === undefined) {
+      spatial().setOverrides(moved);
+      opts.onGuides?.([]);
+      return;
+    }
+    const threshold = toCanvas(ADORNMENT.snapDistance, asZoom(scale));
+    const aligned = alignFootprints(doc, moved, threshold);
+    spatial().setOverrides(aligned.positions);
+    opts.onGuides?.(aligned.guides);
   };
   const unsubSnap = useSpatial.subscribe((s, prev) => {
     if (moving && (s.snap !== prev.snap || s.snapBypass !== prev.snapBypass)) update();
@@ -91,7 +141,7 @@ export function beginMove(opts: {
   const finish = (commit: boolean) => {
     window.removeEventListener("pointermove", onMove);
     window.removeEventListener("pointerup", onUp);
-    window.removeEventListener("keydown", onKey, { capture: true });
+    stopCancel();
     unsubSnap();
     const overrides = spatial().overrides;
     if (commit && moving && Object.keys(overrides).length > 0) {
@@ -101,17 +151,12 @@ export function beginMove(opts: {
       useUi.getState().select([opts.id]);
     }
     spatial().clearOverrides();
+    opts.onGuides?.([]);
     spatial().dispatch(opts.canvas, { type: commit ? "release" : "cancel" });
     opts.onEnd?.();
   };
   const onUp = () => finish(true);
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape") {
-      e.stopPropagation();
-      finish(false);
-    }
-  };
+  const stopCancel = listenForCancel(() => finish(false));
   window.addEventListener("pointermove", onMove);
   window.addEventListener("pointerup", onUp);
-  window.addEventListener("keydown", onKey, { capture: true });
 }

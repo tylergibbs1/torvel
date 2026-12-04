@@ -1,20 +1,22 @@
 {
-  "name": "@unbuilt/commands",
+  "name": "@torvel/commands",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
   "exports": {
     ".": "./src/index.ts",
-    "./wire": "./src/wire.ts"
+    "./wire": "./src/wire.ts",
+    "./presence": "./src/presence.ts",
+    "./build-info": "./src/build-info.ts"
   },
   "dependencies": {
-    "@unbuilt/contracts": "workspace:*",
-    "@unbuilt/engine": "workspace:*",
-    "@unbuilt/fixtures": "workspace:*",
-    "@unbuilt/model": "workspace:*",
-    "@unbuilt/persistence": "workspace:*",
+    "@torvel/contracts": "workspace:*",
+    "@torvel/engine": "workspace:*",
+    "@torvel/fixtures": "workspace:*",
+    "@torvel/model": "workspace:*",
+    "@torvel/persistence": "workspace:*",
     "zod": "^4.6.7",
-    "@unbuilt/experiments": "workspace:*"
+    "@torvel/experiments": "workspace:*"
   }
 }

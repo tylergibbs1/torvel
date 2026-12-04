@@ -23,8 +23,11 @@ export interface OverlayPolicy {
   readonly snapChip: OverlayVisibility;
   /** Whether a pointer over the scene can hover or pick objects. */
   readonly pickable: boolean;
-  /** The dock and other chrome stay clickable unless a drag owns the pointer. */
-  readonly chromeInteractive: boolean;
+  /**
+   * The dock, the "Colour by" legend and the minimap: they step back (and stop taking the
+   * pointer) while a drag owns it, and come back when it ends.
+   */
+  readonly chrome: OverlayVisibility;
   readonly cursor: CanvasCursor;
 }
 
@@ -35,7 +38,7 @@ const IDLE: OverlayPolicy = {
   otherHandles: "shown",
   snapChip: "hidden",
   pickable: true,
-  chromeInteractive: true,
+  chrome: "shown",
   cursor: "default",
 };
 
@@ -54,7 +57,7 @@ export function overlayPolicy(s: Interaction): OverlayPolicy {
         popover: "faded",
         otherHandles: "hidden",
         pickable: false,
-        chromeInteractive: false,
+        chrome: "faded",
         cursor: "grabbing",
       };
     case "box-select":
@@ -63,7 +66,7 @@ export function overlayPolicy(s: Interaction): OverlayPolicy {
         labels: "faded",
         popover: "hidden",
         pickable: false,
-        chromeInteractive: false,
+        chrome: "faded",
         cursor: "crosshair",
       };
     case "moving":
@@ -75,7 +78,7 @@ export function overlayPolicy(s: Interaction): OverlayPolicy {
         otherHandles: "hidden",
         snapChip: "shown",
         pickable: false,
-        chromeInteractive: false,
+        chrome: "faded",
         cursor: s.kind === "moving" ? "move" : "copy",
       };
     case "drawing-path":
@@ -85,14 +88,37 @@ export function overlayPolicy(s: Interaction): OverlayPolicy {
         popover: "hidden",
         otherHandles: "hidden",
         pickable: true,
-        chromeInteractive: false,
+        chrome: "faded",
         cursor: "crosshair",
+      };
+    case "connecting":
+      return {
+        ...IDLE,
+        labels: "faded",
+        popover: "hidden",
+        otherHandles: "hidden",
+        // The pointer has to find an input port.
+        pickable: true,
+        chrome: "faded",
+        cursor: "crosshair",
+      };
+    case "transforming":
+      return {
+        labels: "hidden",
+        hoverPill: "hidden",
+        popover: "hidden",
+        otherHandles: "hidden",
+        snapChip: s.mode === "resize" ? "shown" : "hidden",
+        pickable: false,
+        chrome: "faded",
+        cursor: s.mode === "resize" ? "move" : "grabbing",
       };
   }
 }
 
-/** Every non-idle state keeps the scene visible but unpickable, except path drawing. */
-export const sceneLocked = (s: Interaction) => isActive(s) && s.kind !== "drawing-path";
+/** Every non-idle state keeps the scene visible but unpickable, except drawing and connecting. */
+export const sceneLocked = (s: Interaction) =>
+  isActive(s) && s.kind !== "drawing-path" && s.kind !== "connecting";
 
 /** CSS opacity for a visibility; `hidden` also drops pointer events (see `overlayClass`). */
 export const visibilityOpacity = (v: OverlayVisibility) =>

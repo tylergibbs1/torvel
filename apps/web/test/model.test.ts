@@ -6,10 +6,11 @@ import {
   parseDistribution,
 } from "../src/data/distribution.ts";
 import { sampleDocument } from "../src/data/mock/sample-line.ts";
-import { estimate, pairedDifference, significant } from "../src/lib/stats.ts";
+import { estimate } from "../src/lib/stats.ts";
 import { addBlock, connect, deleteObjects, duplicateObjects } from "../src/state/document-ops.ts";
 import {
   beginGesture,
+  cancelGesture,
   canRedo,
   canUndo,
   commit,
@@ -27,6 +28,8 @@ describe("parseDistribution", () => {
       "uniform(2, 4)",
       "triangular(1, 2, 6)",
       "exponential(3)",
+      "lognormal(10, 4)",
+      "erlang(3, 12)",
       "empirical(1, 2, 3)",
     ]) {
       const r = parseDistribution(text, "min");
@@ -43,11 +46,38 @@ describe("parseDistribution", () => {
   });
 
   it("rejects empty, negative, unknown and wrong-arity input with a position", () => {
-    for (const text of ["", "-1", "gamma(1, 2)", "uniform(1)", "triangular(5, 2, 1)"]) {
+    for (const text of [
+      "",
+      "-1",
+      "gamma(1, 2)",
+      "uniform(1)",
+      "triangular(5, 2, 1)",
+      "lognormal(10, 0)",
+      "lognormal(-1, 2)",
+      "lognormal_log(0, 0)",
+      "erlang(2.5, 10)",
+      "erlang(0, 10)",
+      "erlang(1001, 10)",
+      "erlang(2, 0)",
+    ]) {
       const r = parseDistribution(text, "s");
       expect(r.ok, text).toBe(false);
       if (!r.ok) expect(r.error.at).toBeGreaterThanOrEqual(0);
     }
+  });
+
+  it("reads lognormal_log(mu, sigma) in log space and keeps it as mean and sd", () => {
+    const r = parseDistribution("lognormal_log(-1, 0.5)", "h");
+    if (!r.ok || r.value.kind !== "lognormal") throw new Error("parse failed");
+    expect(r.value.mean).toBeCloseTo(Math.exp(-0.875), 9);
+    expect(r.value.sd).toBeCloseTo(Math.exp(-0.875) * Math.sqrt(Math.exp(0.25) - 1), 9);
+  });
+
+  it.each(["lognormal(10, 4)", "erlang(3, 12)"])("keeps the mean of %s across units", (text) => {
+    const r = parseDistribution(text, "min");
+    if (!r.ok) throw new Error("parse failed");
+    expect(meanSeconds(r.value)).toBeCloseTo(text.startsWith("erlang") ? 720 : 600, 9);
+    expect(meanSeconds(convertDistribution(r.value, "h"))).toBeCloseTo(meanSeconds(r.value), 6);
   });
 
   it("keeps the mean when converting units", () => {
@@ -77,6 +107,16 @@ describe("history", () => {
     h = undo(h);
     expect(h.present).toBe(0);
     expect(canUndo(h)).toBe(false);
+  });
+
+  it("cancels a gesture back to where it began, with nothing to undo", () => {
+    let h = beginGesture(commit(createHistory(0), 1, "one"));
+    for (const v of [2, 3]) h = transient(h, v);
+    h = cancelGesture(h);
+    expect(h.present).toBe(1);
+    expect(h.gestureBase).toBeNull();
+    expect(h.past).toHaveLength(1);
+    expect(h.presentLabel).toBe("one");
   });
 });
 
@@ -122,12 +162,5 @@ describe("stats", () => {
     const e = estimate([1, 2, 3, 4, 5]);
     expect(e.mean).toBe(3);
     expect(e.half).toBeCloseTo((2.7764451051977987 * Math.sqrt(2.5)) / Math.sqrt(5), 6);
-  });
-
-  it("pairs replications and refuses unequal counts", () => {
-    const d = pairedDifference([11, 12, 13], [10, 11, 12]);
-    expect(d.mean).toBe(1);
-    expect(significant(d)).toBe(true);
-    expect(() => pairedDifference([1], [1, 2])).toThrow();
   });
 });

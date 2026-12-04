@@ -1,4 +1,4 @@
-// `pnpm --filter @unbuilt/desktop dev`: Vite for apps/web on 127.0.0.1, the
+// `pnpm --filter @torvel/desktop dev`: Vite for apps/web on 127.0.0.1, the
 // main/preload bundles, then Electron pointed at Vite. Quitting Electron stops Vite.
 import { execFileSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -15,7 +15,7 @@ const vite = await createServer({
   configFile: `${web}/vite.config.ts`,
   server: {
     host: "127.0.0.1",
-    port: Number(process.env.UNBUILT_VITE_PORT ?? 5188),
+    port: Number(process.env.TORVEL_VITE_PORT ?? 5188),
     strictPort: false,
   },
 });
@@ -26,7 +26,7 @@ process.stdout.write(`apps/web on ${url}\n`);
 
 const electron = spawn(String(electronPath), [here("..")], {
   stdio: "inherit",
-  env: { ...process.env, UNBUILT_RENDERER_URL: url },
+  env: { ...process.env, TORVEL_RENDERER_URL: url },
 });
 const shutdown = async (code: number | null) => {
   await vite.close();

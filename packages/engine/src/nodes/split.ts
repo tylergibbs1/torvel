@@ -1,4 +1,4 @@
-import type { ObjectState } from "@unbuilt/contracts";
+import type { ObjectState } from "@torvel/contracts";
 import type { EntityView, SimContext } from "../context.ts";
 import { Deque } from "../deque.ts";
 import type { EngineNodeOfKind } from "../engine-model.ts";
@@ -36,7 +36,7 @@ export class SplitNode extends FlowNode {
       piece.enteredAt = e.enteredAt;
       this.pieces.pushBack(piece);
     }
-    this.occupancy.add(ctx.now, this.spec.count - 1);
+    this.adjustOccupancy(this.spec.count - 1);
     ctx.record("split", this.id, e);
     ctx.requestDispatch(this);
   }

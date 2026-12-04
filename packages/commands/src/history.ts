@@ -1,4 +1,4 @@
-import type { ProjectFiles } from "@unbuilt/persistence";
+import type { ProjectFiles } from "@torvel/persistence";
 import { z } from "zod";
 import type { SemanticDiff } from "./diff.ts";
 
@@ -18,6 +18,8 @@ export interface HistoryStep {
 export const HistoryStepView = z
   .object({
     id: z.number().int(),
+    /** Model revision the step produced: what history.revert takes. */
+    revision: z.number().int(),
     command: z.string(),
     actor: z.string(),
     at: z.string(),
@@ -42,6 +44,12 @@ export class History {
     this.undoStack.push(step);
     if (this.undoStack.length > this.limit) this.undoStack.shift();
     this.redoStack = [];
+  }
+
+  /** The step `undo()` or `redo()` would move, without moving it. */
+  peek(direction: "undo" | "redo"): HistoryStep | null {
+    const stack = direction === "undo" ? this.undoStack : this.redoStack;
+    return stack.at(-1) ?? null;
   }
 
   /** Moves the latest step to the redo stack and returns it. */
@@ -78,6 +86,7 @@ export class History {
   view() {
     const v = (s: HistoryStep) => ({
       id: s.id,
+      revision: s.revision,
       command: s.command,
       actor: s.actor,
       at: s.at,

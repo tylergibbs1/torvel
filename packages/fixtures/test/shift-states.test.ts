@@ -1,6 +1,6 @@
-import { Project, type SimSnapshot } from "@unbuilt/contracts";
-import { createSimulation } from "@unbuilt/engine";
-import { planRun } from "@unbuilt/model";
+import { Project, type SimSnapshot } from "@torvel/contracts";
+import { createSimulation } from "@torvel/engine";
+import { planRun } from "@torvel/model";
 import { describe, expect, it } from "vitest";
 import { finiteBufferBlocking } from "../src/reference/blocking.ts";
 import { shiftCalendar } from "../src/reference/resources.ts";

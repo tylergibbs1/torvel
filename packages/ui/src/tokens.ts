@@ -29,6 +29,8 @@ const dark = {
   control: "#232327",
   /** The chosen segment, lifted off its raised track. */
   selected: "#33333a",
+  /** A control under the pointer or with its popup open: one step up from `control` in either theme. */
+  "control-hover": "#33333a",
   line: "rgb(255 255 255 / 0.07)",
   "line-strong": "rgb(255 255 255 / 0.12)",
   /** Boundary of a control a user must find (field frame, unchecked switch): 3:1 on every surface. */
@@ -39,7 +41,7 @@ const dark = {
   /** Monochrome primary action: foreground-filled. */
   primary: "#fafafa",
   "primary-fg": "#09090b",
-  /** Violet accent as a fill or ring: focus, selection, active tool, the "now" playhead. Never behind text. */
+  /** Violet accent as a fill or ring: focus, selection, active tool. Never progress or a playhead; never behind text. */
   accent: "#8b5cf6",
   /** Icon on an accent fill (a checked box). Non-text only: text on the accent fill does not reach 4.5:1. */
   "accent-fg": "#ffffff",
@@ -74,6 +76,19 @@ const dark = {
   "series-2": "#a3e635",
   "series-3": "#f0abfc",
   "series-4": "#fafafa",
+  /** Scenarios five to eight: darker lime and fuchsia steps and a warm grey, apart by lightness. */
+  "series-5": "#297d0f",
+  "series-6": "#a148b4",
+  "series-7": "#37a711",
+  "series-8": "#7e8276",
+  /**
+   * Agent token scopes (read, write, run, export) as chip text on their own 14 % tint. The chip
+   * always spells the scope, so colour adds a glance cue and never carries it alone.
+   */
+  "scope-read": "#7dd3fc",
+  "scope-write": "#fcd34d",
+  "scope-run": "#bbf7d0",
+  "scope-export": "#f472b6",
 } as const;
 
 export type ColorToken = keyof typeof dark;
@@ -88,6 +103,7 @@ const light: Record<ColorToken, string> = {
   raised: "#ececef",
   control: "#ffffff",
   selected: "#ffffff",
+  "control-hover": "#ececef",
   line: "rgb(0 0 0 / 0.07)",
   "line-strong": "rgb(0 0 0 / 0.12)",
   "line-control": "#83838d",
@@ -124,6 +140,14 @@ const light: Record<ColorToken, string> = {
   "series-2": "#4d7c0f",
   "series-3": "#a21caf",
   "series-4": "#0b0b0d",
+  "series-5": "#b080a8",
+  "series-6": "#47055b",
+  "series-7": "#0f3e02",
+  "series-8": "#54a31b",
+  "scope-read": "#075985",
+  "scope-write": "#78350f",
+  "scope-run": "#14532d",
+  "scope-export": "#9d174d",
 };
 
 export const colors: Readonly<Record<ThemeName, Readonly<Record<ColorToken, string>>>> = {
@@ -163,34 +187,50 @@ function elevation(theme: ThemeName, n: Elevation): string {
 export interface ShadowSet {
   /** elevation-0 … elevation-6. */
   readonly elevation: readonly string[];
-  /** Panels and cards on the canvas. */
+  /** Panels and cards on the canvas: a `line` hairline, no drop. */
   readonly card: string;
-  /** Popovers, menus, the command palette. Also floating chrome over canvases (`shadow-float`). */
+  /** Popovers, menus, the command palette. */
   readonly popover: string;
+  /**
+   * Chrome floating over a canvas: docks, pills, chips, cards (`shadow-float`, via
+   * `floatingSurface`). A `line` rim and a soft drop.
+   */
+  readonly float: string;
   /** Buttons and selects on a control surface. */
   readonly control: string;
-  /** Editable fields: the control shadow with a 3:1 frame, so a field is findable without its label. */
+  /** Editable fields: a 3:1 `line-control` frame, so a field is findable without its label. */
   readonly field: string;
   /** The chosen segment of a segmented control or tab list. */
   readonly selected: string;
 }
 
+/** A 1px ring in one of the three border strengths: hierarchy comes from the surface ladder. */
+const ring = (theme: ThemeName, strength: "line" | "line-strong", inset = true) =>
+  `${inset ? "inset " : ""}0 0 0 1px ${colors[theme][strength]}`;
+
+/*
+ * Surface ladder over shadows (DESIGN.md "Key characteristics"): cards, controls and the chosen
+ * segment are a surface step plus a hairline in `line` or `line-strong`, with no drop. Only what
+ * floats over other content (popovers, menus, dialogs, toasts, canvas chrome) casts a shadow.
+ */
 export const shadows: Readonly<Record<ThemeName, ShadowSet>> = {
   dark: {
     elevation: ELEVATIONS.map((n) => elevation("dark", n)),
-    card: "inset 0 1px 0 0 rgb(255 255 255 / 0.03), inset 0 0 0 1px rgb(255 255 255 / 0.05), 0 8px 20px -12px rgb(0 0 0 / 1)",
-    popover: "0 0 0 1px rgb(255 255 255 / 0.1), 0 18px 40px -12px rgb(0 0 0 / 0.8)",
-    control: "inset 0 1px 0 0 rgb(255 255 255 / 0.04)",
+    card: ring("dark", "line"),
+    popover: `${ring("dark", "line-strong", false)}, 0 18px 40px -12px rgb(0 0 0 / 0.8)`,
+    float: `0 8px 22px -8px rgb(0 0 0 / 0.55), ${ring("dark", "line", false)}`,
+    control: ring("dark", "line"),
     field: "inset 0 0 0 1px var(--line-control)",
-    selected: "0 2px 6px -2px rgb(0 0 0 / 1), inset 0 1px 0 rgb(255 255 255 / 0.07)",
+    selected: ring("dark", "line-strong"),
   },
   light: {
     elevation: ELEVATIONS.map((n) => elevation("light", n)),
-    card: "0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 20px -12px rgb(0 0 0 / 0.14)",
-    popover: "0 0 0 1px rgb(0 0 0 / 0.08), 0 18px 40px -12px rgb(0 0 0 / 0.22)",
-    control: "inset 0 0 0 1px rgb(0 0 0 / 0.1), 0 1px 2px rgb(0 0 0 / 0.04)",
-    field: "inset 0 0 0 1px var(--line-control), 0 1px 2px rgb(0 0 0 / 0.04)",
-    selected: "0 1px 3px rgb(0 0 0 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.04)",
+    card: ring("light", "line"),
+    popover: `${ring("light", "line-strong", false)}, 0 18px 40px -12px rgb(0 0 0 / 0.22)`,
+    float: `${ring("light", "line", false)}, 0 8px 22px -10px rgb(0 0 0 / 0.22)`,
+    control: ring("light", "line-strong"),
+    field: "inset 0 0 0 1px var(--line-control)",
+    selected: ring("light", "line-strong"),
   },
 };
 
@@ -279,8 +319,26 @@ export const fontSize = {
   32: { size: 32, line: 36, tracking: -0.02 },
   56: { size: 56, line: 56, tracking: -0.03 },
 } as const;
-/** Fixed panel widths from DESIGN.md (left rail, properties, dock). */
-export const panel = { left: 248, right: 320, dock: 220 } as const;
+/** Inter for UI text, JetBrains Mono for values, IDs, the sim clock and logs. */
+export const fontFamily = {
+  sans: ["Inter Variable", "Inter", "ui-sans-serif", "system-ui", "sans-serif"],
+  mono: ["JetBrains Mono Variable", "JetBrains Mono", "ui-monospace", "SF Mono", "monospace"],
+} as const;
+/** Inter's alternates the UI turns on everywhere (base CSS). */
+export const fontFeatures = '"cv11", "ss01"';
+/** The one UI easing: a strong ease-out for hovers, callouts and panels. */
+export const ease = { out: "cubic-bezier(0.22, 1, 0.36, 1)" } as const;
+/**
+ * The two durations, in ms, and the only source for them (DESIGN.md Motion): `ui` for hovers,
+ * callouts, tabs and toasts (Tailwind `duration-150`), `panel` for panels opening and closing.
+ */
+export const duration = { ui: 150, panel: 300 } as const;
+
+/**
+ * Default panel sizes (left rail and properties widths, dock height). The dock is the run header
+ * plus one row of KPI cells and service states, with no empty band below; panels.ts reads it.
+ */
+export const panel = { left: 248, right: 320, dock: 192 } as const;
 
 /** Reads a token's current value from the document (for canvas/chart libraries). */
 export function cssVar(token: ColorToken): string {
@@ -299,6 +357,7 @@ export function renderTokensCss(): string {
       ...sh.elevation.map((v, n) => `  --elevation-${n}: ${v};`),
       `  --card-shadow: ${sh.card};`,
       `  --popover-shadow: ${sh.popover};`,
+      `  --float-shadow: ${sh.float};`,
       `  --control-shadow: ${sh.control};`,
       `  --field-shadow: ${sh.field};`,
       `  --selected-shadow: ${sh.selected};`,
@@ -307,11 +366,22 @@ export function renderTokensCss(): string {
   };
   // The type scale and radii are emitted here, not hand-written in styles.css, so a `text-N` or
   // `rounded-<name>` utility exists exactly when tokens.ts has that step.
+  // Tailwind's own type and shadow scales are cleared first: `text-sm` (14 px) and `shadow-lg` are
+  // off the scale, and a vendored component that brings them renders the inherited token instead.
+  const reset = ["  --text-*: initial;", "  --shadow-*: initial;"];
   const type = Object.entries(fontSize).flatMap(([k, f]) => [
     `  --text-${k}: ${f.size}px;`,
     `  --text-${k}--line-height: ${f.line}px;`,
     ...(f.tracking ? [`  --text-${k}--letter-spacing: ${f.tracking}em;`] : []),
   ]);
   const radius = Object.entries(radii).map(([k, v]) => `  --radius-${k}: ${v}px;`);
-  return `/* Generated from tokens.ts by scripts/gen-tokens.ts. Do not edit. */\n\n${block(':root,\n[data-theme="dark"]', "dark")}\n${block('[data-theme="light"]', "light")}\n@theme {\n${[...type, ...radius].join("\n")}\n}\n`;
+  const family = (names: readonly string[]) =>
+    names.map((n) => (/[\s\d]/.test(n) ? `"${n}"` : n)).join(", ");
+  const fonts = [
+    `  --font-sans: ${family(fontFamily.sans)};`,
+    `  --font-mono: ${family(fontFamily.mono)};`,
+    `  --ease-out-quint: ${ease.out};`,
+  ];
+  const features = `:root {\n  --font-features: ${fontFeatures};\n}\n`;
+  return `/* Generated from tokens.ts by scripts/gen-tokens.ts. Do not edit. */\n\n${features}\n${block(':root,\n[data-theme="dark"]', "dark")}\n${block('[data-theme="light"]', "light")}\n@theme {\n${[...reset, ...type, ...radius, ...fonts].join("\n")}\n}\n`;
 }

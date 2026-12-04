@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import type { EventOfType, ServerClient } from "../../src/data/server/client.ts";
+import { type EventOfType, ServerClient } from "../../src/data/server/client.ts";
 import { keyed } from "../../src/data/server/mapping/shared.ts";
 import { connect, nextState, startTestServer, type TestServer } from "./harness.ts";
 
@@ -84,6 +84,24 @@ describe("ServerClient against a real server", () => {
     clients.push(bad);
     await expect(bad.ready(300)).rejects.toMatchObject({ code: "timeout" });
     expect(bad.state).toBe("connecting");
+  });
+
+  it("reconnect() tries at once instead of waiting out a long backoff", async () => {
+    const s = await startTestServer();
+    servers.push(s);
+    const slow = new ServerClient(s.endpoint, { initialBackoffMs: 60_000, maxBackoffMs: 60_000 });
+    clients.push(slow);
+    await slow.ready();
+    const lost = nextState(slow, "reconnecting");
+    await s.stop();
+    servers = [];
+    await lost;
+    const again = await startTestServer({ port: s.server.port, token: s.endpoint.token });
+    servers.push(again);
+    const back = nextState(slow, "open");
+    slow.reconnect();
+    await back;
+    expect(slow.state).toBe("open");
   });
 
   it("reconnects when the server returns, holding calls made while it was away", async () => {

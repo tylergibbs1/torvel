@@ -1,0 +1,27 @@
+{
+  "activity.stepDone": "Done",
+  "activity.stepWaiting": "Waiting for you",
+  "activity.steps": {
+    "one": "{count} step",
+    "other": "{count} steps"
+  },
+  "activity.titleWithSteps": "{summary} · {steps}",
+  "activity.working": "{agent} is working",
+  "approval.question": "{agent} wants to {what}",
+  "notice.agentDid": "{agent} {what}",
+  "notice.experimentFailed": "Experiment failed",
+  "notice.experimentFinished": "Experiment finished",
+  "notice.experimentStopped": "Experiment stopped",
+  "notice.openExperiment": "Open experiment",
+  "notice.outcome.failed": "Failed",
+  "notice.outcome.finished": "Finished",
+  "notice.outcome.stopped": "Stopped",
+  "notice.replicationsIn": {
+    "one": "{count} replication in {elapsed}",
+    "other": "{count} replications in {elapsed}"
+  },
+  "notice.runFailed": "Simulation run failed",
+  "notice.runFinished": "Simulation run finished",
+  "notice.showRun": "Show run",
+  "notice.took": "took {elapsed}"
+}

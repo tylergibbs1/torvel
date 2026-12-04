@@ -28,7 +28,8 @@ export function formatTick(unit: Unit, v: number): string {
     case "points":
       return `${fmtSigned(v * 100, 0)} pp`;
     case "share":
-      return `${fmt(Math.abs(v) * 100, 0)}%`;
+      // Signed: starved below zero, blocked above, so the two ends never read the same.
+      return `${fmtSigned(v * 100, 0)}%`;
     case "perHour":
       return `${fmt(v, 0)}/h`;
     case "entities":

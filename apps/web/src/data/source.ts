@@ -1,18 +1,20 @@
+import type { RunHistory } from "@torvel/contracts";
+import type { AgentClient } from "./agent-clients.ts";
+import { FrameHistoryRecorder } from "./history/frame-recorder.ts";
+import { HistoryFeed, type HistoryView, type HistoryWindow } from "./history/history-feed.ts";
 import { MockSim, SPEED_FACTOR, VIRTUAL_SECONDS_PER_FRAME } from "./mock/mock-sim.ts";
 import { mockResults } from "./mock/results.ts";
 import { mulberry32 } from "./mock/rng.ts";
-import {
-  sampleAgentActivity,
-  sampleDocument,
-  sampleExperiment,
-  sampleProject,
-} from "./mock/sample-line.ts";
+import { sampleDocument, sampleExperiment, sampleProject } from "./mock/sample-line.ts";
 import { parameterValue as editorParameterValue } from "./parameter-value.ts";
-import { preferServer } from "./server/select.ts";
+import { resolveSourceChoice, type SourceChoice } from "./server/connection.ts";
+import { emptyCounts } from "./server/experiments.ts";
+import { sourceFor } from "./server/select.ts";
 import { RunFrameStream } from "./share-frame.ts";
 import type {
   AgentActivity,
   DiffRow,
+  ExperimentCounts,
   ExperimentDefinition,
   ExperimentProgress,
   ExperimentResults,
@@ -23,6 +25,7 @@ import type {
   ProjectSummary,
   RunFrame,
   RunSpeed,
+  RunStatus,
 } from "./types.ts";
 import { validateDocument } from "./validate.ts";
 
@@ -73,9 +76,19 @@ export interface WorkspaceSource {
   /** Advances to the next event; pauses first if running. */
   stepRun(): void;
   stopRun(): void;
+  /**
+   * Moves the playback to `timeSeconds` of model time and pauses there. An
+   * earlier time replays the run from the start with the same seed, so the
+   * model is exactly as it was at that time.
+   */
+  seekRun(timeSeconds: number): void;
   setRunSpeed(speed: RunSpeed): void;
   /** Throttled run frames (about one per animation frame while running). */
   subscribeRun(listener: (frame: RunFrame | null) => void): Unsubscribe;
+  /** The current run's recorded state history, growing as the run goes (null history: no run). */
+  subscribeHistory(listener: (view: HistoryView) => void): Unsubscribe;
+  /** One window of the current run's history, coarsened to `maxSegments`; null with no run. */
+  fetchHistory(window: HistoryWindow): Promise<RunHistory | null>;
   /** Event log of the current run, newest last, bounded. */
   subscribeLog(listener: (entries: readonly LogEntry[]) => void): Unsubscribe;
 
@@ -101,10 +114,27 @@ export interface WorkspaceSource {
   parameterValue(document: ModelDocument, object: string, parameter: string): string | null;
 
   getAgentActivity(): Promise<readonly AgentActivity[]>;
+  /**
+   * The link to the local server, now and on every change. "local" when the app runs on its
+   * built-in sample without a server, so there is nothing to show.
+   */
+  subscribeConnection(listener: (state: ServerConnection) => void): Unsubscribe;
+  /** Tries to reach the server now instead of at the next retry (the Retry on "Offline"). */
+  reconnect(): void;
   /** Live model sharing with agents and other tools; null when working offline. */
   readonly collaboration: Collaboration | null;
   /** Agent tokens, approvals and undo; null when working offline. */
   readonly agents: AgentAccess | null;
+  /** Printable reports rendered by the server; null when working offline, with no server to ask. */
+  readonly reports: Reports | null;
+}
+
+export interface Reports {
+  /**
+   * The self-contained HTML report (inputs, uncertainty, verdict, limitations, provenance) of
+   * `results`, which must have come from this source's `subscribeResults`.
+   */
+  printable(results: ExperimentResults): Promise<string>;
 }
 
 /** The server's model as the editor should show it, with what others changed since it last synced. */
@@ -133,6 +163,18 @@ export interface Collaboration {
   keepMine(document: ModelDocument): Promise<RemoteModel>;
 }
 
+/** What agents read with workspace.get (the wire schema in @torvel/commands/wire). */
+export interface PublishedWorkspace {
+  readonly view: "process" | "layout" | "3d" | "experiments" | "results";
+  readonly selection: readonly string[];
+  readonly panels: readonly string[];
+  readonly scenario: string;
+  readonly run: {
+    readonly status: "none" | RunStatus;
+    readonly time: number | null;
+  };
+}
+
 export interface AgentToken {
   readonly name: string;
   readonly granted: readonly McpScope[];
@@ -140,12 +182,23 @@ export interface AgentToken {
   readonly createdAt: string;
 }
 
+export type ServerConnection = "local" | "connected" | "reconnecting" | "offline";
+
 /** What the GUI can do about agents. */
 export interface AgentAccess {
   /** Activity newest first, including approvals waiting for the user. */
   subscribeActivity(listener: (activity: readonly AgentActivity[]) => void): Unsubscribe;
   accept(approvalId: string): Promise<void>;
   reject(approvalId: string): Promise<void>;
+  /** Decides several approvals behind one presence prompt ("Accept all" / "Reject all"). */
+  decide(approvalIds: readonly string[], decision: "accept" | "reject"): Promise<void>;
+  /**
+   * How privileged actions are confirmed: `desktop` asks the OS (Touch ID, Windows Hello),
+   * `browser` cannot, so an agent controlling the browser could approve its own changes.
+   */
+  readonly presence: { readonly kind: "desktop" | "browser" };
+  /** Asks the user to confirm in person (desktop) before revealing a secret; throws when cancelled. */
+  confirmPresence(request: { readonly action: "agent.copy_token" }): Promise<void>;
   /** Reverts the transaction that produced `revision`, keeping later changes. */
   revert(revision: number): Promise<void>;
   subscribeTokens(listener: (tokens: readonly AgentToken[]) => void): Unsubscribe;
@@ -156,8 +209,13 @@ export interface AgentAccess {
     requireApproval: readonly McpScope[],
   ): Promise<{ token: string; agent: AgentToken }>;
   revokeToken(name: string): Promise<void>;
-  /** The shell command an agent runs to connect with `token`. */
-  connectCommand(token: string): string;
+  /** Tells agents what the user is looking at (workspace.get); latest wins, failures are dropped. */
+  publishWorkspace(state: PublishedWorkspace): void;
+  /**
+   * The shell command that connects an agent with `token`: the MCP server command itself, or,
+   * for a known `client`, the one-time `torvel mcp setup` that writes it into that client's config.
+   */
+  connectCommand(token: string, client?: AgentClient): string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -173,11 +231,17 @@ class Emitter<T> {
     listener(this.last);
     return () => this.listeners.delete(listener);
   }
+  get current(): T {
+    return this.last;
+  }
   emit(value: T) {
     this.last = value;
     for (const l of this.listeners) l(value);
   }
 }
+
+/** Replications the sample's experiments run at once. */
+const MOCK_WORKERS = 6;
 
 export function createMockSource(): WorkspaceSource {
   let revision = sampleProject.revision;
@@ -186,16 +250,22 @@ export function createMockSource(): WorkspaceSource {
   let raf = 0;
   let lastTs = 0;
   let lastLogSeq = -1;
+  let started: { snapshot: ModelDocument; options: RunOptions } | null = null;
+  let recorder: FrameHistoryRecorder | null = null;
+  const history = new HistoryFeed();
   const frames = new RunFrameStream();
   const logs = new Emitter<readonly LogEntry[]>([]);
-  const experiment = new Emitter<ExperimentProgress>({ status: "idle", replications: [] });
+  const experiment = new Emitter<ExperimentProgress>({ status: "idle" });
   const results = new Emitter<ExperimentResults | null>(null);
   const revisions = new Set<(change: RevisionChange) => void>();
   let expTimer = 0;
 
   const publish = () => {
     if (!sim) return;
-    frames.emit(sim.frame());
+    const frame = sim.frame();
+    frames.emit(frame);
+    const chunk = recorder?.record(frame);
+    if (chunk) history.apply(chunk);
     const newest = sim.log[sim.log.length - 1];
     if (newest && newest.seq !== lastLogSeq) {
       lastLogSeq = newest.seq;
@@ -239,6 +309,9 @@ export function createMockSource(): WorkspaceSource {
     },
 
     startRun(snapshot, options) {
+      started = { snapshot, options };
+      recorder = new FrameHistoryRecorder(snapshot);
+      history.clear();
       sim = new MockSim(snapshot, { seed: options.seed, horizonSeconds: options.horizonSeconds });
       sim.speed = speed;
       sim.status = "running";
@@ -267,9 +340,23 @@ export function createMockSource(): WorkspaceSource {
       publish();
     },
     stopRun() {
+      // Like the server: the last frame stays, as "Stopped", until the next Run.
+      if (sim?.status !== "running" && sim?.status !== "paused") return;
       cancelAnimationFrame(raf);
-      sim = null;
-      frames.emit(null);
+      sim.status = "cancelled";
+      publish();
+    },
+    seekRun(timeSeconds) {
+      if (!sim || !started || sim.status === "cancelled") return;
+      cancelAnimationFrame(raf);
+      if (timeSeconds < sim.time) {
+        const { snapshot, options } = started;
+        sim = new MockSim(snapshot, { seed: options.seed, horizonSeconds: options.horizonSeconds });
+        sim.speed = speed;
+      }
+      sim.advance(timeSeconds - sim.time);
+      if (sim.status !== "completed") sim.status = "paused";
+      publish();
     },
     setRunSpeed(next) {
       speed = next;
@@ -280,6 +367,9 @@ export function createMockSource(): WorkspaceSource {
     },
     subscribeRun: (l) => frames.subscribe(l),
     subscribeLog: (l) => logs.subscribe(l),
+    subscribeHistory: (l) => history.subscribe(l),
+    // The sample records at frame resolution and keeps all of it: every window is the whole run.
+    fetchHistory: async (): Promise<RunHistory | null> => history.snapshot(),
 
     async getExperiment() {
       return sampleExperiment;
@@ -287,46 +377,38 @@ export function createMockSource(): WorkspaceSource {
     runExperiment(def, snapshot) {
       window.clearInterval(expTimer);
       const modelHash = mockModelHash(snapshot);
-      const scenarios = [def.baseline, ...def.candidates];
-      const reps = scenarios.flatMap((scenario) =>
-        Array.from({ length: def.replications }, (_, replication) => ({
-          scenario,
-          replication,
-          progress: 0,
-          status: "queued" as const,
-        })),
-      );
-      const workers = 6;
+      const startedAt = Date.now();
       const rng = mulberry32(def.baseSeed);
-      let state: ExperimentProgress = { status: "running", replications: reps };
-      experiment.emit(state);
+      const total = emptyCounts(def).total;
+      /** Replications' worth of work done; each tick every worker gets a little further. */
+      let work = 0;
+      experiment.emit({ status: "running", startedAt, workers: MOCK_WORKERS, ...emptyCounts(def) });
       expTimer = window.setInterval(() => {
-        let running = 0;
-        const next = state.replications.map((r) => {
-          if (r.status === "done") return r;
-          if (r.status === "running" || running < workers) {
-            running += 1;
-            const progress = Math.min(1, r.progress + 0.06 + rng() * 0.08);
-            return {
-              ...r,
-              progress,
-              status: progress >= 1 ? ("done" as const) : ("running" as const),
-            };
-          }
-          return r;
-        });
-        const done = next.every((r) => r.status === "done");
-        state = { status: done ? "completed" : "running", replications: next };
-        experiment.emit(state);
-        if (done) {
-          window.clearInterval(expTimer);
-          results.emit({ ...mockResults(def), provenance: { revision, modelHash } });
+        work = Math.min(total, work + MOCK_WORKERS * (0.06 + rng() * 0.08));
+        const counts = sampleCounts(def, Math.floor(work));
+        if (counts.completed < total) {
+          experiment.emit({ status: "running", startedAt, workers: MOCK_WORKERS, ...counts });
+          return;
         }
+        window.clearInterval(expTimer);
+        results.emit({ ...mockResults(def), provenance: { revision, modelHash } });
+        experiment.emit({ status: "completed", startedAt, finishedAt: Date.now(), ...counts });
       }, 120);
     },
     cancelExperiment() {
       window.clearInterval(expTimer);
-      experiment.emit({ status: "cancelled", replications: [] });
+      const shown = experiment.current;
+      if (shown.status !== "running") return;
+      const { arms, completed, total, startedAt } = shown;
+      experiment.emit({
+        status: "cancelled",
+        partialResults: false,
+        startedAt,
+        finishedAt: Date.now(),
+        arms,
+        completed,
+        total,
+      });
     },
     subscribeExperiment: (l) => experiment.subscribe(l),
     subscribeResults: (l) => results.subscribe(l),
@@ -334,11 +416,20 @@ export function createMockSource(): WorkspaceSource {
     modelHash: mockModelHash,
     parameterValue: editorParameterValue,
 
+    // The sample has no agents: showing invented activity would read as real history.
     async getAgentActivity() {
-      return sampleAgentActivity;
+      return [];
     },
+    subscribeConnection(listener) {
+      listener("local");
+      return () => {};
+    },
+    // The sample has no server to reach.
+    reconnect() {},
     collaboration: null,
     agents: null,
+    // Reports are rendered by the local server, which the offline sample does not run.
+    reports: null,
   };
 }
 
@@ -350,5 +441,25 @@ function mockModelHash(doc: ModelDocument): string {
   return (h >>> 0).toString(16);
 }
 
-/** apps/server when the desktop bridge or `?server=…&token=…` names one; otherwise the mock. */
-export const source: WorkspaceSource = preferServer(createMockSource);
+/** Where this window's workspace comes from: a server, the sample, or a server it cannot use. */
+export const sourceChoice: SourceChoice =
+  typeof window === "undefined"
+    ? { kind: "sample", why: "no-server" }
+    : resolveSourceChoice(window);
+
+/** apps/server when the window names one (desktop bridge or `?server=…&token=…`), else the sample. */
+export const source: WorkspaceSource = sourceFor(sourceChoice, createMockSource);
+
+/**
+ * The sample's progress: like the server, it runs each replication in every arm before the
+ * next, so finished replications are spread evenly across arms.
+ */
+function sampleCounts(def: ExperimentDefinition, completed: number): ExperimentCounts {
+  const base = emptyCounts(def);
+  const n = base.arms.length;
+  const arms = base.arms.map((a, i) => ({
+    ...a,
+    done: Math.min(a.total, Math.floor(completed / n) + (i < completed % n ? 1 : 0)),
+  }));
+  return { arms, completed: arms.reduce((x, a) => x + a.done, 0), total: base.total };
+}

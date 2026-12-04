@@ -1,11 +1,18 @@
-import { Project, type ProjectInput, type ReplicationResult, type Trace } from "@unbuilt/contracts";
-import { executeRun, planRun, type RunOutput } from "@unbuilt/model";
+import {
+  Layout,
+  type LayoutInput,
+  Project,
+  type ProjectInput,
+  type ReplicationResult,
+  type Trace,
+} from "@torvel/contracts";
+import { executeRun, planRun, type RunOutput } from "@torvel/model";
 import { expect } from "vitest";
-import type { DeterministicExpectation } from "../src/types.ts";
+import type { AnalyticMetric, DeterministicExpectation } from "../src/types.ts";
 
 /** Parse, plan and execute a project exactly as a user-facing surface would. */
-export function run(input: ProjectInput): RunOutput {
-  const planned = planRun(Project.parse(input));
+export function run(input: ProjectInput, layout?: LayoutInput): RunOutput {
+  const planned = planRun(Project.parse(input), layout ? { layout: Layout.parse(layout) } : {});
   if (!planned.ok) throw new Error(planned.issues.map((i) => i.message).join("\n"));
   return executeRun(planned.plan);
 }
@@ -33,6 +40,10 @@ export function expectDeterministic(
   if (e.completions !== undefined)
     expect(result.system.completions, "completions").toBe(e.completions);
   if (e.scrapped !== undefined) expect(result.system.scrapped, "scrapped").toBe(e.scrapped);
+  if (e.dropped !== undefined) {
+    expect(result.system.dropped, "dropped").toBe(e.dropped);
+    expect(c.dropped, "conservation.dropped").toBe(e.dropped);
+  }
   if (e.inSystemAtStart !== undefined)
     expect(c.inSystemAtStart, "inSystemAtStart").toBe(e.inSystemAtStart);
   if (e.inSystemAtEnd !== undefined) expect(c.inSystemAtEnd, "inSystemAtEnd").toBe(e.inSystemAtEnd);
@@ -50,6 +61,7 @@ export function expectDeterministic(
     }
     if (oe.entered !== undefined) expect(m.entered, `${id}.entered`).toBe(oe.entered);
     if (oe.exited !== undefined) expect(m.exited, `${id}.exited`).toBe(oe.exited);
+    if (oe.dropped !== undefined) expect(m.dropped, `${id}.dropped`).toBe(oe.dropped);
     if (oe.finalOccupancy !== undefined)
       expect(m.occupancy.final, `${id}.final`).toBe(oe.finalOccupancy);
     if (oe.meanOccupancy !== undefined)
@@ -87,12 +99,27 @@ export function expectDeterministic(
   }
 }
 
-/** Two-sided 99% Student-t quantile for 29 degrees of freedom (t_{0.995, 29}). */
-export const T_0995_DF29 = 2.756_386;
-
-export function meanCi(xs: readonly number[], t: number): { mean: number; half: number } {
-  const n = xs.length;
-  const mean = xs.reduce((s, x) => s + x, 0) / n;
-  const sd = Math.sqrt(xs.reduce((s, x) => s + (x - mean) ** 2, 0) / (n - 1));
-  return { mean, half: (t * sd) / Math.sqrt(n) };
+/** Reads the statistic an analytic check predicts from one replication. */
+export function analyticMetric(r: ReplicationResult, m: AnalyticMetric): number {
+  const object = (id: string) => r.objects[id as keyof typeof r.objects];
+  switch (m.kind) {
+    case "utilization":
+      return object(m.objectId)?.utilization?.calendar ?? Number.NaN;
+    case "wip":
+      return r.system.wip.mean ?? Number.NaN;
+    case "cycleTimeSeconds":
+      return (
+        r.entityTypes[m.entityTypeId as keyof typeof r.entityTypes]?.cycleTime?.mean ?? Number.NaN
+      );
+    case "throughputPerHour":
+      return r.system.throughputPerHour ?? Number.NaN;
+    case "stateShare": {
+      const seconds = object(m.objectId)?.states?.[m.state] ?? Number.NaN;
+      return seconds / (r.window.endSeconds - r.window.startSeconds);
+    }
+    case "meanOccupancy":
+      return object(m.objectId)?.occupancy.mean ?? Number.NaN;
+    case "droppedPerHour":
+      return (r.system.dropped / (r.window.endSeconds - r.window.startSeconds)) * 3600;
+  }
 }

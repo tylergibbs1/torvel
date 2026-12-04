@@ -10,8 +10,21 @@
     "test",
     "scripts",
     "../web/keymaps/*.json",
-    "../web/src/locales/en.json",
+    "../web/src/locales/en.gen.ts",
     "../web/src/workspace/command-ids.ts"
   ],
-  "references": [{ "path": "../../packages/contracts" }, { "path": "../server" }]
+  "references": [
+    {
+      "path": "../../packages/commands"
+    },
+    {
+      "path": "../../packages/contracts"
+    },
+    {
+      "path": "../server"
+    },
+    {
+      "path": "../../packages/ui"
+    }
+  ]
 }

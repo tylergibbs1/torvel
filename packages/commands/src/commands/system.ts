@@ -1,39 +1,59 @@
 import { readFile } from "node:fs/promises";
-import { Distribution, TimeUnit, UnbuiltError } from "@unbuilt/contracts";
+import { Distribution, TimeUnit, TorvelError } from "@torvel/contracts";
 import {
   importArrivalScheduleCsv,
   importEmpiricalCsv,
   interarrivalFromSchedule,
-} from "@unbuilt/persistence";
+} from "@torvel/persistence";
 import { z } from "zod";
+import { actorLabel } from "../actor.ts";
 import { PendingApproval } from "../approvals.ts";
-import { AuditEntry } from "../audit.ts";
-import { CatalogEntry, catalogEntry } from "../catalog.ts";
+import { AuditCursor, AuditPage } from "../audit.ts";
+import { CatalogEntry, CatalogSummary, catalogEntry, catalogSummary } from "../catalog.ts";
 import { defineCommand } from "../command.ts";
-import { PermissionPolicyWire, policy, policyToWire } from "../scope.ts";
+import { PermissionPolicyWire, policy, policyToWire, widens } from "../scope.ts";
+import { unknownCommandMessage } from "../suggest.ts";
+import { ResponseFormat } from "./shared.ts";
 
 export const catalogList = defineCommand({
   name: "catalog.list",
   title: "Command catalog",
-  use: "Use to discover every command with its input and output schema.",
+  use: "Use to discover commands, or with name to read one command's full input and output schema.",
   description:
-    "Every command with its scope, JSON Schemas for input and output, examples, GUI metadata and whether it can run right now. Use it to discover what you can do.",
+    'Every command with its scope, effects and whether it can run right now. responseFormat "detailed" adds JSON Schemas for input and output, examples and GUI metadata (about 300 kB for all commands, so prefer name). With name, always the full entry for that command.',
   scope: "read",
   ui: { label: "Command Catalog", icon: "book-open" },
-  input: { name: z.string().optional().describe("Only this command.") },
-  output: z.object({ commands: z.array(CatalogEntry) }).strict(),
+  input: {
+    name: z.string().optional().describe('Only this command, e.g. "model.apply".'),
+    responseFormat: ResponseFormat,
+  },
+  output: z.union([
+    z.object({ commands: z.array(CatalogEntry) }).strict(),
+    z.object({ commands: z.array(CatalogSummary) }).strict(),
+  ]),
   examples: [
-    { title: "All commands", input: {} },
-    { title: "One command", input: { name: "model.apply" } },
+    { title: "All commands, concise", input: { responseFormat: "concise" } },
+    { title: "One command with schemas", input: { name: "model.apply" } },
   ],
+  agentDefaults: { responseFormat: "concise" },
   handler: (input, { session }) => {
     const commands = session.commands.filter(
       (c) => input.name === undefined || c.name === input.name,
     );
     if (input.name !== undefined && commands.length === 0) {
-      throw new UnbuiltError("unknown_command", `Unknown command "${input.name}"`);
+      throw new TorvelError(
+        "unknown_command",
+        `${unknownCommandMessage(
+          input.name,
+          session.commands.map((c) => c.name),
+        )} catalog.list without name lists every command.`,
+      );
     }
-    return { commands: commands.map((c) => catalogEntry(c, session)) };
+    const entries = commands.map((c) => catalogEntry(c, session));
+    if (input.name === undefined && input.responseFormat === "concise") {
+      return { commands: entries.map(catalogSummary) };
+    }
+    return { commands: entries };
   },
 });
 
@@ -42,13 +62,20 @@ export const auditList = defineCommand({
   title: "Audit log",
   use: "Use to review who changed what, for example after an agent made edits.",
   description:
-    "Recent commands with who issued them (gui, cli, mcp:<client>), input, outcome, revisions and diff.",
+    "Recent commands with who issued them (gui, cli, mcp:<client>), input, outcome, revisions and diff, newest first, `limit` per page. Pass nextCursor as cursor for older entries.",
   scope: "read",
   ui: { label: "Agent Activity", icon: "scroll-text" },
-  input: { limit: z.number().int().min(1).max(1000).default(100) },
-  output: z.object({ entries: z.array(AuditEntry) }).strict(),
-  examples: [{ title: "Last 20", input: { limit: 20 } }],
-  handler: (input, { session }) => ({ entries: session.audit.list(input.limit) }),
+  input: {
+    limit: z.number().int().min(1).max(1000).default(100),
+    cursor: AuditCursor.optional().describe("nextCursor from the previous page."),
+  },
+  agentDefaults: { limit: 20 },
+  output: AuditPage,
+  examples: [
+    { title: "Latest 20", input: { limit: 20 } },
+    { title: "Next page", input: { limit: 20, cursor: "81" } },
+  ],
+  handler: (input, { session }) => session.audit.page(input.limit, input.cursor),
 });
 
 export const approvalList = defineCommand({
@@ -66,14 +93,33 @@ export const approvalList = defineCommand({
 
 const Decision = z.object({ approval: PendingApproval }).strict();
 
+export const approvalWithdraw = defineCommand({
+  name: "approval.withdraw",
+  title: "Withdraw my pending calls",
+  use: "Use when a call of yours is waiting for the user's approval and you no longer want it to run.",
+  description:
+    "Withdraws every call this agent has waiting for approval: each fails with code cancelled and never runs, even if the user would have approved it. Touches no other caller's requests and nothing in the model. MCP calls it for you when you cancel a call that is waiting.",
+  scope: "read",
+  actors: ["mcp", "cli"],
+  ui: { label: "Withdraw Pending Calls", icon: "undo-2" },
+  input: {},
+  output: z.object({ withdrawn: z.array(PendingApproval) }).strict(),
+  examples: [{ title: "Withdraw", input: {} }],
+  handler: (_input, { session, actor }) => ({
+    withdrawn: session.approvals.withdraw(actorLabel(actor)),
+  }),
+});
+
 export const approvalAccept = defineCommand({
   name: "approval.accept",
   title: "Accept agent change",
   use: "Use from the GUI to let a pending agent command run.",
   description: "Lets a pending agent command run. GUI only.",
   scope: "write",
+  effects: { destructive: false, idempotent: false, openWorld: false },
   actors: ["gui"],
   ui: { label: "Accept", icon: "check" },
+  presence: { target: (input) => input.id },
   input: { id: z.string() },
   output: Decision,
   examples: [{ title: "Accept", input: { id: "approval_1" } }],
@@ -86,8 +132,10 @@ export const approvalReject = defineCommand({
   use: "Use from the GUI to refuse a pending agent command.",
   description: "Refuses a pending agent command; the agent gets approval_rejected. GUI only.",
   scope: "write",
+  effects: { destructive: false, idempotent: false, openWorld: false },
   actors: ["gui"],
   ui: { label: "Reject", icon: "x" },
+  presence: { target: (input) => input.id },
   input: { id: z.string(), reason: z.string().max(500).optional() },
   output: Decision,
   examples: [{ title: "Reject", input: { id: "approval_1", reason: "Keep one assembler" } }],
@@ -117,8 +165,13 @@ export const permissionsSet = defineCommand({
   description:
     "Sets the default scopes for MCP agents without an agent token, optionally requiring approval per call. GUI only.",
   scope: "write",
+  effects: { destructive: true, idempotent: true, openWorld: false },
   actors: ["gui"],
   ui: { label: "Set Agent Permissions", icon: "shield" },
+  presence: {
+    required: (input, session) =>
+      widens(session.agentPolicy, policy(input.granted, input.requireApproval)),
+  },
   input: PermissionPolicyWire.shape,
   output: PermissionPolicyWire,
   examples: [
@@ -140,6 +193,7 @@ export const dataImportCsv = defineCommand({
   description:
     'Reads a CSV file into a distribution you can set with model.apply set_parameter. kind "empirical": columns value[,weight]. kind "arrivals": columns time[,quantity] of an arrival schedule, turned into an empirical interarrival distribution (order and time-of-day effects are lost).',
   scope: "read",
+  effects: { openWorld: true },
   ui: { label: "Import CSV", icon: "file-spreadsheet" },
   input: {
     path: z.string().min(1),
@@ -156,7 +210,7 @@ export const dataImportCsv = defineCommand({
   handler: async (input, { session, actor }) => {
     const path = session.resolvePath(actor, input.path);
     const text = await readFile(path, "utf8").catch(() => {
-      throw new UnbuiltError("not_found", `Cannot read ${path}`);
+      throw new TorvelError("not_found", `Cannot read ${path}`);
     });
     if (input.kind === "empirical") {
       const distribution = importEmpiricalCsv(text, { unit: input.unit });

@@ -1,4 +1,4 @@
-import { UnbuiltError } from "@unbuilt/contracts";
+import { TorvelError } from "@torvel/contracts";
 import { z } from "zod";
 
 /**
@@ -31,7 +31,7 @@ export function resolveRefs(input: unknown, outputs: readonly unknown[]): unknow
     let cur: unknown = outputs[Number(step)];
     for (const key of path) cur = (cur as Record<string, unknown> | undefined)?.[key];
     if (cur === undefined)
-      throw new UnbuiltError("invalid_input", `Script reference ${ref} is undefined`);
+      throw new TorvelError("invalid_input", `Script reference ${ref} is undefined`);
     return cur;
   }
   return Object.fromEntries(Object.entries(input).map(([k, v]) => [k, resolveRefs(v, outputs)]));

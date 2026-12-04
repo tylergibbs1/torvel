@@ -7,12 +7,14 @@ import type {
 } from "../types.ts";
 import { OBJECTIVE_KEYS } from "../types.ts";
 import { mulberry32 } from "./rng.ts";
+import { SAMPLE_IDS } from "./sample-line.ts";
 
 const KPI_TEXT: readonly Omit<KpiDefinition, "objective">[] = [
   {
     key: "throughput",
     label: "Throughput",
     unit: "/h",
+    domain: "nonNegative",
     decimals: 1,
     definition:
       "Entities reaching Exit after warm-up, divided by the measurement window (per-entity count).",
@@ -21,6 +23,7 @@ const KPI_TEXT: readonly Omit<KpiDefinition, "objective">[] = [
     key: "cycleTime",
     label: "Mean cycle time",
     unit: "min",
+    domain: "nonNegative",
     decimals: 1,
     definition:
       "Mean of (exit time − creation time) over entities completed in the window (per-entity).",
@@ -28,7 +31,8 @@ const KPI_TEXT: readonly Omit<KpiDefinition, "objective">[] = [
   {
     key: "wip",
     label: "Mean WIP",
-    unit: "",
+    unit: "entities",
+    domain: "nonNegative",
     decimals: 1,
     definition: "Time-weighted mean number of entities in the system over the window.",
   },
@@ -36,6 +40,7 @@ const KPI_TEXT: readonly Omit<KpiDefinition, "objective">[] = [
     key: "utilization",
     label: "Assembly utilization",
     unit: "%",
+    domain: "nonNegative",
     decimals: 1,
     definition: "Busy server-time ÷ scheduled available server-time at Assembly (time-weighted).",
   },
@@ -46,7 +51,6 @@ interface Profile {
   sd: Record<KpiKey, number>;
   util: ScenarioResult["utilizationByBlock"];
   wipLevel: number;
-  ctShape: { mode: number; spread: number };
 }
 
 const PROFILES: Record<string, Profile> = {
@@ -59,7 +63,6 @@ const PROFILES: Record<string, Profile> = {
       { block: "Inspection", busy: 0.46, blocked: 0, starved: 0.54, down: 0, offShift: 0 },
     ],
     wipLevel: 17.8,
-    ctShape: { mode: 18, spread: 7 },
   },
   asm_plus_operator: {
     mean: { throughput: 58.1, cycleTime: 13.2, wip: 11.9, utilization: 79.5 },
@@ -70,7 +73,6 @@ const PROFILES: Record<string, Profile> = {
       { block: "Inspection", busy: 0.54, blocked: 0, starved: 0.46, down: 0, offShift: 0 },
     ],
     wipLevel: 11.9,
-    ctShape: { mode: 11, spread: 4 },
   },
   bigger_buffer: {
     mean: { throughput: 51.0, cycleTime: 24.9, wip: 21.6, utilization: 90.4 },
@@ -81,8 +83,14 @@ const PROFILES: Record<string, Profile> = {
       { block: "Inspection", busy: 0.47, blocked: 0, starved: 0.53, down: 0, offShift: 0 },
     ],
     wipLevel: 21.6,
-    ctShape: { mode: 21, spread: 9 },
   },
+};
+
+/** The sample's stations by the names the mock profiles use. */
+const MOCK_STATION_IDS: Readonly<Record<string, string>> = {
+  Cutting: SAMPLE_IDS.cutting,
+  Assembly: SAMPLE_IDS.assembly,
+  Inspection: SAMPLE_IDS.inspection,
 };
 
 function normal(u: () => number) {
@@ -115,14 +123,23 @@ export function mockResults(def: ExperimentDefinition): ExperimentResults {
       const half = (1.2 + 0.5 * ramp) * (10 / Math.max(2, n)) ** 0.5;
       return { t, mean, lo: Math.max(0, mean - half), hi: mean + half };
     });
-    const cycleTimes = Array.from({ length: 400 }, () => {
-      const x =
-        p.ctShape.mode +
-        Math.abs(normal(u)) * p.ctShape.spread * (u() < 0.12 ? 2.4 : 1) -
-        p.ctShape.spread * 0.35;
-      return Math.max(3, x);
-    });
-    return { scenario, values, utilizationByBlock: p.util, wipSeries, cycleTimes };
+    // Per-replication busy share by block id, sharing the seed effect like the KPIs (paired).
+    const busyByBlock = Object.fromEntries(
+      p.util.flatMap((b) => {
+        const id = MOCK_STATION_IDS[b.block];
+        return id === undefined
+          ? []
+          : [[id, seedEffect.map((z) => b.busy + 0.02 * z + 0.012 * normal(u))]];
+      }),
+    );
+    return {
+      scenario,
+      values,
+      utilizationByBlock: p.util,
+      busyByBlock,
+      wipSeries,
+      feasibility: "unknown",
+    };
   });
   const kpis = KPI_TEXT.map((k): KpiDefinition => {
     const objective = OBJECTIVE_KEYS.find((o) => o === k.key);
@@ -136,5 +153,6 @@ export function mockResults(def: ExperimentDefinition): ExperimentResults {
     replications: n,
     seeds,
     provenance: { revision: null, modelHash: "" },
+    partial: null,
   };
 }

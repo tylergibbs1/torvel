@@ -1,11 +1,11 @@
-import { UnbuiltError } from "@unbuilt/contracts";
+import { TorvelError } from "@torvel/contracts";
 
 export const CSV_LIMITS = { maxBytes: 16 * 1024 * 1024, maxRows: 200_000, maxColumns: 256 };
 
 /** RFC 4180 parser (quoted fields, CRLF or LF, optional BOM). Blank lines are skipped. */
 export function parseCsv(text: string, limits = CSV_LIMITS): string[][] {
   if (text.length > limits.maxBytes) {
-    throw new UnbuiltError("too_large", `CSV is larger than ${limits.maxBytes} bytes`);
+    throw new TorvelError("too_large", `CSV is larger than ${limits.maxBytes} bytes`);
   }
   const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   const rows: string[][] = [];
@@ -17,7 +17,7 @@ export function parseCsv(text: string, limits = CSV_LIMITS): string[][] {
     row.push(field);
     field = "";
     if (row.length > limits.maxColumns) {
-      throw new UnbuiltError("too_large", `CSV has more than ${limits.maxColumns} columns`);
+      throw new TorvelError("too_large", `CSV has more than ${limits.maxColumns} columns`);
     }
   };
   const endRow = () => {
@@ -25,7 +25,7 @@ export function parseCsv(text: string, limits = CSV_LIMITS): string[][] {
     if (!(row.length === 1 && row[0] === "")) rows.push(row);
     row = [];
     if (rows.length > limits.maxRows) {
-      throw new UnbuiltError("too_large", `CSV has more than ${limits.maxRows} rows`);
+      throw new TorvelError("too_large", `CSV has more than ${limits.maxRows} rows`);
     }
   };
   while (i < src.length) {
@@ -51,7 +51,7 @@ export function parseCsv(text: string, limits = CSV_LIMITS): string[][] {
     } else field += c;
     i++;
   }
-  if (quoted) throw new UnbuiltError("invalid_input", "CSV ends inside a quoted field");
+  if (quoted) throw new TorvelError("invalid_input", "CSV ends inside a quoted field");
   if (field !== "" || row.length > 0) endRow();
   return rows;
 }

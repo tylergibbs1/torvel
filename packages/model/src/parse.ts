@@ -1,4 +1,4 @@
-import { Layout, Project, type ValidationIssue } from "@unbuilt/contracts";
+import { Layout, Project, type ValidationIssue } from "@torvel/contracts";
 import { schemaIssues } from "./issues.ts";
 
 export type ParseResult<T> =

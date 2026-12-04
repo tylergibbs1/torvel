@@ -1,7 +1,7 @@
 import type { BlockKind, XY } from "../../data/types.ts";
 
 /**
- * What the pointer is doing on one canvas (Layout or 3D). Exactly one of these at a time; the
+ * What the pointer is doing on one canvas (Process, Layout or 3D). Exactly one of these at a time; the
  * overlay policy (labels, popovers, pickability, cursor) is derived from it, never from loose
  * booleans. Each canvas owns one value (see `createInteractionStore`).
  */
@@ -14,7 +14,13 @@ export type Interaction =
   | { readonly kind: "moving"; readonly ids: readonly string[] }
   | { readonly kind: "placing"; readonly block: BlockKind }
   | { readonly kind: "drawing-path"; readonly from: string }
+  /** Dragging a connector out of a block's output port (Process). */
+  | { readonly kind: "connecting"; readonly from: string }
+  /** Resizing or rotating one footprint by its handles (Layout). */
+  | { readonly kind: "transforming"; readonly id: string; readonly mode: TransformMode }
   | { readonly kind: "camera-drag" };
+
+export type TransformMode = "resize" | "rotate";
 
 export type InteractionKind = Interaction["kind"];
 
@@ -28,6 +34,9 @@ export type InteractionEvent =
   | { readonly type: "camera-end" }
   | { readonly type: "place-start"; readonly block: BlockKind }
   | { readonly type: "place-end" }
+  | { readonly type: "connect-start"; readonly from: string }
+  | { readonly type: "connect-end" }
+  | { readonly type: "transform-start"; readonly id: string; readonly mode: TransformMode }
   | { readonly type: "cancel" };
 
 export const IDLE: Interaction = { kind: "idle" };
@@ -61,7 +70,8 @@ export function nextInteraction(state: Interaction, event: InteractionEvent): In
       return state.kind === "selecting" ||
         state.kind === "moving" ||
         state.kind === "box-select" ||
-        state.kind === "drawing-path"
+        state.kind === "drawing-path" ||
+        state.kind === "transforming"
         ? IDLE
         : state;
     case "camera-start":
@@ -73,6 +83,14 @@ export function nextInteraction(state: Interaction, event: InteractionEvent): In
       return { kind: "placing", block: event.block };
     case "place-end":
       return state.kind === "placing" ? IDLE : state;
+    case "connect-start":
+      if (state.kind !== "idle" && state.kind !== "hovering") return state;
+      return { kind: "connecting", from: event.from };
+    case "connect-end":
+      return state.kind === "connecting" ? IDLE : state;
+    case "transform-start":
+      if (state.kind !== "idle" && state.kind !== "hovering") return state;
+      return { kind: "transforming", id: event.id, mode: event.mode };
     case "cancel":
       return state.kind === "idle" ? state : IDLE;
   }
@@ -84,6 +102,6 @@ export const isActive = (s: Interaction): boolean => s.kind !== "idle" && s.kind
 /** Ids the current interaction is editing (their handles and labels stay on screen). */
 export function activeIds(s: Interaction): readonly string[] {
   if (s.kind === "moving") return s.ids;
-  if (s.kind === "selecting") return [s.id];
+  if (s.kind === "selecting" || s.kind === "transforming") return [s.id];
   return [];
 }

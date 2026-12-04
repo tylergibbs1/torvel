@@ -3,11 +3,12 @@ import {
   type ExperimentResult,
   ScenarioRef,
   type SimSnapshot,
-  UnbuiltError,
-} from "@unbuilt/contracts";
-import type { Simulation } from "@unbuilt/engine";
-import type { ExperimentId } from "@unbuilt/persistence";
+  TorvelError,
+} from "@torvel/contracts";
+import type { ExperimentId } from "@torvel/persistence";
 import { z } from "zod";
+import { Alert, ExpectationReport } from "./checks.ts";
+import type { Playback } from "./playback.ts";
 
 export const JobKind = z.enum(["simulation", "playback", "experiment"]);
 export type JobKind = z.infer<typeof JobKind>;
@@ -15,19 +16,54 @@ export type JobKind = z.infer<typeof JobKind>;
 export const JobState = z.enum(["queued", "running", "completed", "cancelled", "failed"]);
 export type JobState = z.infer<typeof JobState>;
 
+export const ArmProgress = z
+  .object({
+    arm: ScenarioRef,
+    completed: z.number().int().nonnegative(),
+    total: z.number().int().positive(),
+  })
+  .strict();
+export type ArmProgress = z.infer<typeof ArmProgress>;
+
 export const JobStatus = z
   .object({
     jobId: z.string(),
     kind: JobKind,
     status: JobState,
     scenarios: z.array(ScenarioRef),
+    /**
+     * `completed` counts only replications that produced results (a cancelled or failed
+     * replication never counts), so a cancelled job says how much evidence it holds.
+     * `arms` breaks an experiment's count down per arm; empty for other kinds.
+     */
     progress: z
-      .object({ completed: z.number().int().nonnegative(), total: z.number().int().positive() })
+      .object({
+        completed: z.number().int().nonnegative(),
+        total: z.number().int().positive(),
+        arms: z.array(ArmProgress),
+      })
       .strict(),
     runIds: z.array(z.string()),
     error: ErrorInfo.nullable(),
     /** Playback clock in ms; null for batch jobs. */
     timeMs: z.number().int().nonnegative().nullable(),
+    /** The job's `expect` checks once it finished; null when none were given or it did not complete. */
+    expectation: ExpectationReport.nullable(),
+    /** Set when a finished job missed an expectation (the results are kept). */
+    alert: Alert,
+    /**
+     * An experiment's own facts, from the moment it starts, so a client that did not start it
+     * (the app, for an agent's experiment) can follow it; null for other kinds.
+     */
+    experiment: z
+      .object({
+        /** Where the result is stored (`results.get`). */
+        experimentId: z.string(),
+        /** Replications run at once. */
+        workers: z.number().int().positive(),
+      })
+      .strict()
+      .nullable(),
   })
   .strict();
 export type JobStatus = z.infer<typeof JobStatus>;
@@ -37,8 +73,8 @@ export interface Job {
   /** Model revision the job was started on. */
   readonly revision: number;
   readonly abort: AbortController;
-  /** Interactive playback simulation (kind "playback" only). */
-  readonly simulation: Simulation | null;
+  /** Interactive playback (kind "playback" only). */
+  readonly playback: Playback | null;
   /** Settles when the job reaches a terminal state. */
   done: Promise<void>;
   /** Experiment result, once finished (kind "experiment" only). */
@@ -67,7 +103,8 @@ export class JobTable {
     scenarios: readonly ScenarioRef[],
     total: number,
     revision: number,
-    simulation: Simulation | null = null,
+    playback: Playback | null = null,
+    experiment: { readonly experimentId: ExperimentId; readonly workers: number } | null = null,
   ): Job {
     const jobId = `job_${++this.next}`;
     const job: Job = {
@@ -76,26 +113,33 @@ export class JobTable {
         kind,
         status: kind === "playback" ? "running" : "queued",
         scenarios: [...scenarios],
-        progress: { completed: 0, total },
+        progress: { completed: 0, total, arms: [] },
         runIds: [],
         error: null,
-        timeMs: simulation ? simulation.now : null,
+        timeMs: playback ? playback.now : null,
+        expectation: null,
+        alert: null,
+        experiment: experiment === null ? null : { ...experiment },
       },
       revision,
       abort: new AbortController(),
-      simulation,
+      playback,
       done: Promise.resolve(),
       experiment: null,
-      experimentId: null,
+      experimentId: experiment?.experimentId ?? null,
     };
     this.jobs.set(jobId, job);
     this.prune();
     return job;
   }
 
+  find(jobId: string): Job | undefined {
+    return this.jobs.get(jobId);
+  }
+
   get(jobId: string): Job {
     const job = this.jobs.get(jobId);
-    if (!job) throw new UnbuiltError("not_found", `No job ${jobId}`);
+    if (!job) throw new TorvelError("not_found", `No job ${jobId}`);
     return job;
   }
 
@@ -114,6 +158,15 @@ export class JobTable {
     return job.status;
   }
 
+  /** Model time of the newest playback still open, or null when none is. */
+  playbackTime(): number | null {
+    let time: number | null = null;
+    for (const job of this.jobs.values()) {
+      if (job.playback !== null && !isTerminal(job.status.status)) time = job.playback.now;
+    }
+    return time;
+  }
+
   cancelAll(): void {
     for (const job of this.jobs.values())
       if (!isTerminal(job.status.status)) this.cancel(job.status.jobId);
@@ -130,7 +183,7 @@ export class JobTable {
 export function playbackStatus(snapshot: SimSnapshot): Partial<JobStatus> {
   return {
     timeMs: snapshot.timeMs,
-    progress: { completed: snapshot.timeMs, total: snapshot.horizonMs },
+    progress: { completed: snapshot.timeMs, total: snapshot.horizonMs, arms: [] },
     ...(snapshot.finished ? { status: "completed" as const } : {}),
   };
 }

@@ -1,0 +1,4 @@
+{
+  "agent.tokenNameRequired": "Name the agent this token is for",
+  "canvas.overviewHint": "Zoomed out past readable names. Zoom in, or point at a block to see its name"
+}

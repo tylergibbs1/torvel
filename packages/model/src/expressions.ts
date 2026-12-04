@@ -4,7 +4,7 @@ import {
   Duration,
   type Duration as DurationValue,
   type TimeUnit,
-} from "@unbuilt/contracts";
+} from "@torvel/contracts";
 
 /**
  * Text forms for durations and distributions, shared by GUI fields, CLI and MCP.
@@ -13,12 +13,18 @@ import {
  *   duration      := number unit                    "12 s", "1.5min"
  *   distribution  := number unit                    constant
  *                  | name "(" args ")" unit
- *   name          := constant | uniform | triangular | exponential | empirical
+ *   name          := constant | uniform | triangular | exponential | lognormal
+ *                  | lognormal_log | erlang | empirical
  *   args          := number ("," number)*  |  empirical: value[":" weight] ("," ...)*
  *
  * `triangular(min, mode, max)`; AnyLogic's `triangular(min, max, mode)` order is
  * accepted when only that reading is valid. `exponential(mean)` takes the mean
- * (not a rate). Units: ms, s/sec/seconds, min/minutes, h/hr/hours.
+ * (not a rate). `lognormal(mean, sd)` takes the mean and standard deviation of
+ * the duration; `lognormal_log(mu, sigma)` takes the underlying normal's
+ * parameters (mu = mean of ln(value in the unit), may be negative) and is stored
+ * as the equivalent mean and sd. `erlang(k, mean)`: k phases (1..1000) with total
+ * mean `mean` (rate per phase k / mean).
+ * Units: ms, s/sec/seconds, min/minutes, h/hr/hours.
  */
 
 export type ExprResult<T> =
@@ -53,6 +59,9 @@ export const DISTRIBUTION_FUNCTIONS = [
   "uniform",
   "triangular",
   "exponential",
+  "lognormal",
+  "lognormal_log",
+  "erlang",
   "empirical",
 ] as const;
 
@@ -72,7 +81,7 @@ class ExprError extends Error {
 function tokenize(text: string): Token[] {
   if (text.length > MAX_LENGTH) throw new ExprError(`Expression longer than ${MAX_LENGTH}`, 0);
   const tokens: Token[] = [];
-  const re = /\s*(?:(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|\.\d+)|([A-Za-z_][A-Za-z_]*)|([(),:]))/y;
+  const re = /\s*(?:(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|\.\d+)|([A-Za-z_][A-Za-z_]*)|([(),:]))/y;
   let at = 0;
   while (at < text.length) {
     if (/^\s*$/.test(text.slice(at))) break;
@@ -107,9 +116,13 @@ class Parser {
   offset(): number {
     return this.peek()?.at ?? this.end;
   }
-  number(): number {
+  /** Only `lognormal_log`'s mu may be negative; everywhere else a sign is an error. */
+  number(signed = false): number {
     const t = this.next();
     if (t?.kind !== "num") throw new ExprError("Expected a number", t?.at ?? this.end);
+    if (!signed && t.value < 0) {
+      throw new ExprError('Unexpected character "-"', t.at);
+    }
     return t.value;
   }
   punct(p: "(" | ")" | "," | ":"): boolean {
@@ -196,7 +209,7 @@ export function parseDistributionExpr(
     const weights: number[] = [];
     do {
       if (values.length >= MAX_ARGS) throw new ExprError(`At most ${MAX_ARGS} values`, p.offset());
-      values.push(p.number());
+      values.push(p.number(name === "lognormal_log" && values.length === 0));
       if (name === "empirical" && p.punct(":")) weights.push(p.number());
     } while (p.punct(","));
     p.expect(")");
@@ -216,6 +229,15 @@ export function parseDistributionExpr(
       case "exponential":
         arity(1);
         return { kind: "exponential", mean: values[0], unit };
+      case "lognormal":
+        arity(2);
+        return { kind: "lognormal", mean: values[0], sd: values[1], unit };
+      case "lognormal_log":
+        arity(2);
+        return { kind: "lognormal", mu: values[0], sigma: values[1], unit };
+      case "erlang":
+        arity(2);
+        return { kind: "erlang", k: values[0], mean: values[1], unit };
       case "triangular": {
         arity(3);
         const [a = 0, b = 0, c = 0] = values;
@@ -254,6 +276,10 @@ export function formatDistribution(d: DistributionValue): string {
       return `triangular(${d.min}, ${d.mode}, ${d.max}) ${d.unit}`;
     case "exponential":
       return `exponential(${d.mean}) ${d.unit}`;
+    case "lognormal":
+      return `lognormal(${d.mean}, ${d.sd}) ${d.unit}`;
+    case "erlang":
+      return `erlang(${d.k}, ${d.mean}) ${d.unit}`;
     case "empirical": {
       const w = d.weights;
       const args = d.values.map((v, i) => (w ? `${v}:${w[i]}` : `${v}`));

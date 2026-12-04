@@ -1,4 +1,5 @@
 import {
+  type Layout,
   PROJECT_SCHEMA_VERSION,
   type Project,
   RNG_ALGORITHM,
@@ -7,7 +8,7 @@ import {
   type RunStatus,
   type ScenarioRef,
   type ValidationIssue,
-} from "@unbuilt/contracts";
+} from "@torvel/contracts";
 import {
   type CancellationControl,
   ENGINE_VERSION,
@@ -15,7 +16,7 @@ import {
   METRIC_DEFINITIONS,
   type ReplicationOutcome,
   runReplication,
-} from "@unbuilt/engine";
+} from "@torvel/engine";
 import { compile } from "./compile.ts";
 import { type ResolvedRunSettings, resolveRunSettings } from "./run-settings.ts";
 
@@ -33,11 +34,14 @@ export type PlanResult =
 
 export function planRun(
   project: Project,
-  options: { scenario?: ScenarioRef; settings?: RunSettings } = {},
+  options: { scenario?: ScenarioRef; settings?: RunSettings; layout?: Layout } = {},
 ): PlanResult {
   const scenario = options.scenario ?? "baseline";
   const runSettings = options.settings ?? project.runSettings;
-  const compiled = compile(project, { scenario });
+  const compiled = compile(project, {
+    scenario,
+    ...(options.layout ? { layout: options.layout } : {}),
+  });
   const resolved = resolveRunSettings(runSettings);
   if (!compiled.ok || !resolved.ok) {
     return {

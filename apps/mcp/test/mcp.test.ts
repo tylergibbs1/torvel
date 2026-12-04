@@ -1,12 +1,19 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { createSession, policy, type Session } from "@unbuilt/commands";
-import { type RunningServer, startServer } from "@unbuilt/server";
+import { createSession, policy, type Session } from "@torvel/commands";
+import { type RunningServer, startServer } from "@torvel/server";
 import { afterEach, describe, expect, it } from "vitest";
-import { type CommandBackend, createMcpServer, localBackend, remoteBackend } from "../src/index.ts";
+import {
+  type CommandBackend,
+  createMcpServer,
+  localBackend,
+  META_TOOLS,
+  remoteBackend,
+  type Toolset,
+} from "../src/index.ts";
 
-async function connect(backend: CommandBackend) {
-  const server = await createMcpServer({ backend });
+async function connect(backend: CommandBackend, toolset: Toolset = "core") {
+  const server = await createMcpServer({ backend, toolset });
   const [a, b] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test-agent", version: "1.0.0" });
   await Promise.all([server.connect(a), client.connect(b)]);
@@ -40,7 +47,7 @@ async function serverWithAgent(session: Session, scopes: string[], requireApprov
 
 describe("mcp server", () => {
   it("lists registry tools with scopes, annotations, output schemas and no GUI-only commands", async () => {
-    const client = await connect(localBackend(createSession()));
+    const client = await connect(localBackend(createSession()), "all");
     const { tools } = await client.listTools();
     const names = tools.map((t) => t.name);
     expect(names).toContain("model_apply");
@@ -51,10 +58,16 @@ describe("mcp server", () => {
     expect(apply?.annotations?.readOnlyHint).toBe(false);
     expect(apply?.description).toContain("--allow write");
     expect(apply?.inputSchema.type).toBe("object");
+    // MCP clients validate output with a draft-07 validator, which reads a 2020-12 tuple
+    // (`prefixItems` with `items: false`) as "no items allowed"; z.tuple must not reach outputs.
     for (const tool of tools) {
+      expect(JSON.stringify(tool.outputSchema ?? {}), tool.name).not.toContain("prefixItems");
+    }
+    const meta = new Set(META_TOOLS.map((t) => t.name));
+    for (const tool of tools.filter((t) => !meta.has(t.name))) {
       expect(tool.outputSchema?.type, tool.name).toBe("object");
       expect(tool.description, tool.name).toMatch(/^Use /);
-      expect(tool.description, tool.name).toMatch(/\nExample input: \{/);
+      expect(tool.description, tool.name).toMatch(/\nExample input \([^)]+\): \{/);
     }
   });
 
@@ -93,21 +106,47 @@ describe("mcp server", () => {
     const session = createSession({ agentPolicy: policy(["write"]) });
     const client = await connect(localBackend(session));
     await client.callTool({ name: "sample_open", arguments: { name: "warehouse" } });
-    const entries = session.audit.list(10);
-    expect(entries.at(-1)).toMatchObject({
+    const { entries } = session.audit.page(10);
+    expect(entries[0]).toMatchObject({
       actor: "mcp:test-agent",
       command: "sample.open",
       ok: true,
     });
   });
 
-  it("serves the project and catalog as resources", async () => {
+  it("pages audit_list for agents: 20 newest by default, then older pages by cursor", async () => {
+    const session = createSession();
+    for (let i = 0; i < 25; i++) await session.dispatch("project.info", {}, { kind: "cli" });
+    const client = await connect(localBackend(session));
+    const first = text(await client.callTool({ name: "audit_list", arguments: {} })) as {
+      entries: { seq: number }[];
+      nextCursor: string | null;
+    };
+    const seqs = first.entries.map((e) => e.seq);
+    expect(seqs).toHaveLength(20);
+    expect(seqs).toEqual([...seqs].sort((a, b) => b - a));
+    const rest = text(
+      await client.callTool({ name: "audit_list", arguments: { cursor: first.nextCursor } }),
+    ) as { entries: { seq: number }[]; nextCursor: string | null };
+    const oldest = seqs.at(-1) ?? 0;
+    expect(rest.entries.map((e) => e.seq)).toEqual(
+      Array.from({ length: oldest - 1 }, (_, i) => oldest - 1 - i),
+    );
+    expect(rest.nextCursor).toBeNull();
+  });
+
+  it("serves the project, catalog and design system as resources", async () => {
     const session = createSession();
     await openSample(session);
     const client = await connect(localBackend(session));
     const { resources } = await client.listResources();
-    expect(resources.map((r) => r.uri)).toEqual(["unbuilt://project", "unbuilt://catalog"]);
-    const project = await client.readResource({ uri: "unbuilt://project" });
+    expect(resources.map((r) => r.uri)).toEqual([
+      "torvel://model",
+      "torvel://project",
+      "torvel://catalog",
+      "torvel://design",
+    ]);
+    const project = await client.readResource({ uri: "torvel://project" });
     const body = JSON.parse((project.contents[0] as { text: string }).text);
     expect(body.project.name).toBe("Warehouse");
   });
@@ -131,6 +170,7 @@ describe("mcp --connect with an agent token", () => {
       actor: "mcp:claude",
       granted: ["read", "write"],
       requireApproval: [],
+      presenceProtected: false,
     });
     const edit = await client.callTool({
       name: "model_apply",

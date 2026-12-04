@@ -65,6 +65,11 @@ export function transient<T>(h: History<T>, next: T): History<T> {
   return { ...h, present: next };
 }
 
+/** Abandons a gesture: the document goes back to where it began and nothing is recorded. */
+export function cancelGesture<T>(h: History<T>): History<T> {
+  return h.gestureBase === null ? h : { ...h, present: h.gestureBase, gestureBase: null };
+}
+
 export function endGesture<T>(h: History<T>, label: string): History<T> {
   const base = h.gestureBase;
   if (base === null) return h;

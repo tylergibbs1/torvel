@@ -1,5 +1,5 @@
-import { type Layout, type Project, UnbuiltError } from "@unbuilt/contracts";
-import { parseLayout, parseProject } from "@unbuilt/model";
+import { type Layout, type Project, TorvelError } from "@torvel/contracts";
+import { parseLayout, parseProject } from "@torvel/model";
 import productionLayout from "../samples/production-line/layout.json" with { type: "json" };
 import productionProject from "../samples/production-line/project.json" with { type: "json" };
 import warehouseLayout from "../samples/warehouse/layout.json" with { type: "json" };
@@ -25,7 +25,7 @@ export function loadSample(name: SampleName): Sample {
   const layout = parseLayout(raw.layout);
   if (!project.ok || !layout.ok) {
     const issues = [...(project.ok ? [] : project.issues), ...(layout.ok ? [] : layout.issues)];
-    throw new UnbuiltError("invalid_input", `Sample ${name} is invalid`, issues);
+    throw new TorvelError("invalid_input", `Sample ${name} is invalid`, issues);
   }
   return { project: project.value, layout: layout.value };
 }

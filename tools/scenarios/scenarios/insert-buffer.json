@@ -1,0 +1,40 @@
+{
+  "name": "insert-buffer",
+  "about": "An agent inserts a finite buffer between Assembly and Inspection in one undoable edit, and the model still validates.",
+  "from": "tools/agent-evals task insert-buffer",
+  "sample": "production-line",
+  "grant": ["write"],
+  "steps": [
+    {
+      "command": "model.apply",
+      "input": {
+        "expectedRevision": "$revision",
+        "ops": [
+          {
+            "op": "add_object",
+            "object": {
+              "id": "q_inspection",
+              "name": "Inspection buffer",
+              "kind": "Queue",
+              "capacity": { "kind": "finite", "value": 5 }
+            }
+          },
+          { "op": "disconnect", "from": "proc_assembly", "to": "proc_inspection" },
+          { "op": "connect", "from": "proc_assembly", "to": "q_inspection" },
+          { "op": "connect", "from": "q_inspection", "to": "proc_inspection" }
+        ]
+      },
+      "expect": { "output": { "newIssues": [], "alert": null } }
+    },
+    { "command": "model.validate", "expect": { "output": { "ok": true } } },
+    {
+      "command": "model.get_object",
+      "input": { "id": "q_inspection" },
+      "expect": {
+        "output": {
+          "object": { "name": "Inspection buffer", "capacity": { "kind": "finite", "value": 5 } }
+        }
+      }
+    }
+  ]
+}

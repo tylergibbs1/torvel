@@ -1,14 +1,17 @@
 export * from "./canonical-json.ts";
 export * from "./capacity.ts";
+export * as DetMath from "./det-math.ts";
 export * from "./distribution.ts";
 export * from "./errors.ts";
 export * from "./experiment.ts";
+export * from "./history.ts";
 export * from "./ids.ts";
 export * from "./json-schema.ts";
 export * from "./layout.ts";
 export * from "./metric-info.ts";
 export * from "./metrics.ts";
 export * from "./model.ts";
+export * from "./number-bounds.ts";
 export * from "./object-labels.ts";
 export * from "./project.ts";
 export * from "./run.ts";

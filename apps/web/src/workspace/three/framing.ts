@@ -231,19 +231,6 @@ export function planFromCenter(
   return { s, tx: size.w / 2 - target.x * s, ty: size.h / 2 - target.y * s };
 }
 
-/**
- * Scale for screen-space chrome anchored in the scene (the contextual popover): full size up
- * close, shrinking with distance (or ortho zoom) down to half.
- */
-export const MENU_SCALE = { min: 0.75, max: 1, refDistance: 30, refZoom: 28 } as const;
-export function menuScale(camera: { distance: number } | { zoom: number }): number {
-  const raw =
-    "zoom" in camera
-      ? camera.zoom / MENU_SCALE.refZoom
-      : MENU_SCALE.refDistance / Math.max(camera.distance, 0.001);
-  return Math.min(MENU_SCALE.max, Math.max(MENU_SCALE.min, raw));
-}
-
 /** Topmost footprint (last in draw order) containing a floor point, or null. */
 export function footprintAt(
   footprints: Readonly<Record<string, Footprint>>,

@@ -1,4 +1,4 @@
-import { canonicalJson } from "@unbuilt/contracts";
+import { canonicalJson } from "@torvel/contracts";
 import { describe, expect, it } from "vitest";
 import type { SemanticDiff } from "../src/index.ts";
 import { AGENT, err, GUI, nextEvent, ok, session } from "./helpers.ts";
@@ -91,7 +91,7 @@ describe("transactions", () => {
     expect(e.code).toBe("invalid_input");
   });
 
-  it("accepts AnyLogic kind aliases and reports a per-object diff", async () => {
+  it("accepts kind labels and aliases and reports a per-object diff", async () => {
     const s = await sample();
     const out = await ok<{ diff: SemanticDiff }>(s, "model.apply", {
       expectedRevision: s.revision,
@@ -164,7 +164,7 @@ describe("transactions", () => {
     const { entries } = await ok<{
       entries: { actor: string; command: string; diff: SemanticDiff | null }[];
     }>(s, "audit.list");
-    const last = entries.at(-1);
+    const last = entries[0];
     expect(last).toMatchObject({ actor: "mcp:test-agent", command: "model.apply" });
     expect(last?.diff?.entries[0]?.id).toBe("proc_assembly");
   });
@@ -208,6 +208,43 @@ describe("permissions", () => {
     );
     await ok(s, "approval.accept", { id: approval.id }, GUI);
     expect((await call).ok).toBe(true);
+  });
+
+  it("the log entry of a command that waited for approval names the approval; others name none", async () => {
+    const s = await sample();
+    s.agentPolicy = { granted: new Set(["read", "write"]), requireApproval: new Set(["write"]) };
+    const decided: string[] = [];
+    let reject = false;
+    s.events.on((e) => {
+      if (e.type !== "approval.pending") return;
+      decided.push(e.approval.id);
+      const verb = reject ? "approval.reject" : "approval.accept";
+      void s.dispatch(verb, { id: e.approval.id }, GUI);
+    });
+    const apply = (value: number) =>
+      s.dispatch(
+        "model.apply",
+        {
+          expectedRevision: s.revision,
+          ops: [{ op: "set_parameter", objectId: "proc_assembly", path: ["capacity"], value }],
+        },
+        AGENT,
+      );
+    expect((await apply(5)).ok).toBe(true);
+    reject = true;
+    expect((await apply(6)).ok).toBe(false);
+    await ok(s, "model.inspect", {}, AGENT);
+    const { entries } = await ok<{
+      entries: { command: string; ok: boolean; approvalId?: string }[];
+    }>(s, "audit.list");
+    const agentEntries = entries.filter(
+      (e) => e.command === "model.apply" || e.command === "model.inspect",
+    );
+    expect(agentEntries.map((e) => [e.command, e.ok, e.approvalId])).toEqual([
+      ["model.inspect", true, undefined],
+      ["model.apply", false, decided[1]],
+      ["model.apply", true, decided[0]],
+    ]);
   });
 
   it("rejected approvals fail with approval_rejected and change nothing", async () => {

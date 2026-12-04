@@ -2,7 +2,7 @@ import { type ClassValue, clsx } from "clsx";
 import { extendTailwindMerge } from "tailwind-merge";
 import { fontSize, radii } from "../tokens.ts";
 
-/** tailwind-merge taught Unbuilt's named type sizes and radii, so `text-12` overrides `text-sm`. */
+/** tailwind-merge taught Torvel's named type sizes and radii, so `text-12` overrides `text-sm`. */
 const twMerge = extendTailwindMerge({
   extend: {
     theme: { radius: Object.keys(radii), text: Object.keys(fontSize) },

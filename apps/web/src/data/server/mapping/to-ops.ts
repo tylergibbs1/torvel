@@ -1,5 +1,5 @@
-import type * as C from "@unbuilt/contracts";
-import { canonicalJson } from "@unbuilt/contracts";
+import type * as C from "@torvel/contracts";
+import { canonicalJson } from "@torvel/contracts";
 import type { z } from "zod";
 import type { EditOpInput } from "../protocol.ts";
 import { keyed, type ServerFiles } from "./shared.ts";

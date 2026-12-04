@@ -1,22 +1,16 @@
-import { Button, cx, FloatingCard, FloatingPill, IconButton, Kbd } from "@unbuilt/ui";
+import { Button, cx, FloatingCard, FloatingPill, IconButton, Kbd } from "@torvel/ui";
 import { Magnet, X } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { ModelDocument } from "../../data/types.ts";
 import { t } from "../../locales/t.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { HoverValue } from "../colour-by/ColourBy.tsx";
+import { GESTURE_KEY_VARS, GESTURE_KEYS, keyCap } from "./gesture-keys.ts";
 import type { Interaction } from "./interaction-state.ts";
+import { Anchored } from "./OverlayLayout.tsx";
 import { type OverlayPolicy, type OverlayVisibility, overlayPolicy } from "./overlay-policy.ts";
-import { type CanvasId, useSpatial } from "./spatial-store.ts";
-
-/**
- * The overlay band: a pointer-transparent layer above an `isolate`d canvas wrapper. Only
- * controls inside it take pointer events back (`pointer-events-auto`), so the canvas keeps the
- * wheel and drags everywhere else, and nothing the canvas draws can rise above app chrome.
- */
-export function OverlayBand({ children }: { children: ReactNode }) {
-  return <div className="pointer-events-none absolute inset-0 z-10">{children}</div>;
-}
+import { type CanvasId, type InteractionCanvas, useSpatial } from "./spatial-store.ts";
+import { toolHint } from "./tool-hint.ts";
 
 /** Opacity and pointer events for an overlay at a policy visibility. */
 export function visibilityClass(v: OverlayVisibility): string {
@@ -27,11 +21,11 @@ export function visibilityClass(v: OverlayVisibility): string {
       : "opacity-0 pointer-events-none";
 }
 
-export function useInteraction(canvas: CanvasId): Interaction {
+export function useInteraction(canvas: InteractionCanvas): Interaction {
   return useSpatial((s) => s.interaction[canvas]);
 }
 
-export function usePolicy(canvas: CanvasId): OverlayPolicy {
+export function usePolicy(canvas: InteractionCanvas): OverlayPolicy {
   return overlayPolicy(useInteraction(canvas));
 }
 
@@ -41,23 +35,52 @@ export function HoverPill({ canvas, doc }: { canvas: CanvasId; doc: ModelDocumen
   const id = s.kind === "hovering" ? s.id : null;
   const block = id ? doc.blocks[id] : undefined;
   return (
-    <div
-      className={cx(
-        "absolute bottom-16 left-1/2 -translate-x-1/2 transition-opacity duration-150 ease-out",
-        block ? "opacity-100" : "opacity-0",
+    <>
+      <span className="sr-only" aria-live="polite">
+        {block?.name}
+      </span>
+      {block && id && (
+        <Anchored id="hover-pill" aria-hidden>
+          <FloatingPill
+            className="flex items-center gap-2 font-medium whitespace-nowrap"
+            data-handle={`${canvas}:hover-pill`}
+          >
+            {block.name}
+            <HoverValue canvas={canvas} doc={doc} id={id} />
+          </FloatingPill>
+        </Anchored>
       )}
-      aria-live="polite"
-    >
-      {block && (
-        <FloatingPill
-          className="flex items-center gap-2 font-medium whitespace-nowrap"
-          data-handle={`${canvas}:hover-pill`}
-        >
-          {block.name}
-          {id && <HoverValue canvas={canvas} doc={doc} id={id} />}
-        </FloatingPill>
+    </>
+  );
+}
+
+/** One calm line above the dock saying what the current drag does and how to leave it. */
+export function ToolHint({
+  canvas,
+  idle = null,
+}: {
+  canvas: InteractionCanvas;
+  /** What to say when no gesture has a hint (the flowchart's overview: zoom in to read names). */
+  idle?: string | null;
+}) {
+  const hint = toolHint(canvas, useInteraction(canvas));
+  const text = hint ? t(hint, GESTURE_KEY_VARS) : idle;
+  return (
+    <>
+      <span className="sr-only" role="status" aria-live="polite">
+        {text}
+      </span>
+      {text && (
+        <Anchored id="tool-hint" aria-hidden>
+          <span
+            className="block text-12 whitespace-nowrap text-muted-foreground"
+            data-handle={`${canvas}:tool-hint`}
+          >
+            {text}
+          </span>
+        </Anchored>
       )}
-    </div>
+    </>
   );
 }
 
@@ -68,18 +91,41 @@ export function SnapChip({ canvas }: { canvas: CanvasId }) {
   const bypass = useSpatial((s) => s.snapBypass);
   if (policy.snapChip !== "shown") return null;
   return (
-    <div className="absolute top-3 left-1/2 -translate-x-1/2" role="status">
+    <GestureChip
+      canvas={canvas}
+      free={bypass}
+      value={bypass ? t("spatial.free") : t("spatial.snap", { n: step })}
+      hint={t("spatial.snapHint", GESTURE_KEY_VARS)}
+    />
+  );
+}
+
+/**
+ * The chip at top-centre during a gesture: what the gesture snaps to (or "Free"), and the keys
+ * that change it. Process, Layout and 3D moves, and Layout rotation, all use this one chip.
+ */
+export function GestureChip({
+  canvas,
+  free,
+  value,
+  hint,
+}: {
+  canvas: InteractionCanvas;
+  free: boolean;
+  value: string;
+  hint: string;
+}) {
+  return (
+    <Anchored id="snap-chip" role="status">
       <FloatingPill
         className="flex items-center gap-2 whitespace-nowrap"
         data-handle={`${canvas}:snap-chip`}
       >
-        <Magnet className={cx("size-3.5", bypass ? "text-faint" : "text-accent-ink")} aria-hidden />
-        <span className="font-mono tnum">
-          {bypass ? t("spatial.free") : t("spatial.snap", { n: step })}
-        </span>
-        <span className="text-11 text-muted-foreground">{t("spatial.snapHint")}</span>
+        <Magnet className={cx("size-3.5", free ? "text-faint" : "text-foreground")} aria-hidden />
+        <span className="font-mono tnum">{value}</span>
+        <span className="text-11 text-muted-foreground">{hint}</span>
       </FloatingPill>
-    </div>
+    </Anchored>
   );
 }
 
@@ -169,9 +215,9 @@ interface HudRow {
 function hudRows(canvas: CanvasId, s: Interaction): HudRow[] {
   if (s.kind === "moving" || s.kind === "placing")
     return [
-      { keys: ["Shift"], label: "spatial.doCycleSnap" },
-      { keys: ["Alt"], label: "spatial.doFree" },
-      { keys: ["Escape"], label: "spatial.doCancel" },
+      { keys: [GESTURE_KEYS.cycleStep], label: "spatial.doCycleSnap" },
+      { keys: [GESTURE_KEYS.bypass], label: "spatial.doFree" },
+      { keys: [GESTURE_KEYS.cancel], label: "spatial.doCancel" },
     ];
   const common: HudRow[] = [
     { keys: ["spatial.click"], label: "spatial.doSelect" },
@@ -208,47 +254,55 @@ export function ShortcutHud({ canvas }: { canvas: CanvasId }) {
   const pressed = usePressedKeys(open);
   if (!open) return null;
   return (
-    <FloatingCard
-      className="pointer-events-auto absolute bottom-3 left-3 w-64 p-2"
-      data-handle={`${canvas}:shortcut-hud`}
-    >
-      <div className="flex items-center justify-between pb-1 pl-1">
-        <span className="text-12 font-medium">{t("spatial.hud")}</span>
-        <IconButton
-          size="sm"
-          label={t("spatial.hudClose")}
-          icon={<X />}
-          onClick={() => useSpatial.getState().toggleHud()}
-        />
-      </div>
-      <ul className="flex flex-col">
-        {hudRows(canvas, interaction).map((row) => (
-          <li key={row.label} className="flex h-6 items-center justify-between gap-2 px-1 text-12">
-            <span className="truncate text-muted-foreground">{t(row.label)}</span>
-            <span className="flex shrink-0 items-center gap-0.5">
-              {row.keys.map((k) => (
-                <Kbd
-                  key={k}
-                  className={cx(
-                    "px-1 transition-colors duration-100",
-                    pressed.has(k) && "bg-accent text-accent-fg",
-                  )}
-                >
-                  {isGesture(k) ? t(k) : k === "Escape" ? "Esc" : k}
-                </Kbd>
-              ))}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="mt-1 w-full justify-start text-accent-ink"
-        onClick={() => useUi.getState().setShortcutsOpen(true)}
-      >
-        {t("spatial.hudAll")}
-      </Button>
-    </FloatingCard>
+    <Anchored id="hud">
+      {({ maxHeight }) => (
+        <FloatingCard
+          className="pointer-events-auto flex w-72 flex-col p-2"
+          style={{ maxHeight }}
+          data-handle={`${canvas}:shortcut-hud`}
+        >
+          <div className="flex shrink-0 items-center justify-between pb-1 pl-1">
+            <span className="text-12 font-medium">{t("spatial.hud")}</span>
+            <IconButton
+              size="sm"
+              label={t("spatial.hudClose")}
+              icon={<X />}
+              onClick={() => useSpatial.getState().toggleHud()}
+            />
+          </div>
+          <ul className="flex min-h-0 flex-col overflow-y-auto">
+            {hudRows(canvas, interaction).map((row) => (
+              <li
+                key={row.label}
+                className="flex h-6 shrink-0 items-center justify-between gap-2 px-1 text-12"
+              >
+                <span className="min-w-0 text-muted-foreground">{t(row.label)}</span>
+                <span className="flex shrink-0 items-center gap-0.5">
+                  {row.keys.map((k) => (
+                    <Kbd
+                      key={k}
+                      className={cx(
+                        "px-1 transition-colors duration-150 ease-out",
+                        pressed.has(k) && "bg-selected text-foreground",
+                      )}
+                    >
+                      {isGesture(k) ? t(k) : keyCap(k)}
+                    </Kbd>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="mt-1 w-full shrink-0 justify-start text-muted-foreground"
+            onClick={() => useUi.getState().setShortcutsOpen(true)}
+          >
+            {t("spatial.hudAll")}
+          </Button>
+        </FloatingCard>
+      )}
+    </Anchored>
   );
 }

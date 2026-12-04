@@ -5,8 +5,10 @@ import {
   agentRevokeToken,
   sessionWhoami,
 } from "./commands/agents.ts";
+import { designGet } from "./commands/design.ts";
 import { experimentCancel, experimentRun, experimentStatus } from "./commands/experiment.ts";
 import { historyList, historyRedo, historyRevert, historyUndo } from "./commands/history.ts";
+import { jobCancel, jobStatus } from "./commands/job.ts";
 import {
   modelApply,
   modelDiff,
@@ -33,6 +35,7 @@ import {
 import {
   simulationAdvance,
   simulationCancel,
+  simulationHistory,
   simulationStart,
   simulationStatus,
   simulationStep,
@@ -41,12 +44,16 @@ import {
   approvalAccept,
   approvalList,
   approvalReject,
+  approvalWithdraw,
   auditList,
   catalogList,
   dataImportCsv,
   permissionsGet,
   permissionsSet,
 } from "./commands/system.ts";
+import { systemVersion } from "./commands/version.ts";
+import { workspaceGet, workspacePublish } from "./commands/workspace.ts";
+import { PresenceCommand } from "./presence-wire.ts";
 import type { Registry } from "./session.ts";
 
 export const COMMANDS: readonly Command[] = [
@@ -74,26 +81,34 @@ export const COMMANDS: readonly Command[] = [
   simulationStatus,
   simulationStep,
   simulationAdvance,
+  simulationHistory,
   simulationCancel,
   experimentRun,
   experimentStatus,
   experimentCancel,
+  jobStatus,
+  jobCancel,
   resultsList,
   resultsGet,
   resultsCompare,
   resultsExport,
   dataImportCsv,
   catalogList,
+  designGet,
   auditList,
   approvalList,
   approvalAccept,
   approvalReject,
+  approvalWithdraw,
   permissionsGet,
   permissionsSet,
   agentCreateToken,
   agentListTokens,
   agentRevokeToken,
   sessionWhoami,
+  workspaceGet,
+  workspacePublish,
+  systemVersion,
 ];
 
 /** Builds a registry, rejecting duplicate or malformed names at startup. */
@@ -102,6 +117,12 @@ export function createRegistry(commands: readonly Command[] = COMMANDS): Registr
   for (const c of commands) {
     if (!/^[a-z]+\.[a-z_]+$/.test(c.name)) throw new Error(`Bad command name ${c.name}`);
     if (byName.has(c.name)) throw new Error(`Duplicate command ${c.name}`);
+    const listed = PresenceCommand.safeParse(c.name).success;
+    if (listed !== (c.presence !== null)) {
+      throw new Error(
+        `${c.name}: a presence rule and PRESENCE_COMMANDS must agree (rule: ${c.presence !== null}, listed: ${listed})`,
+      );
+    }
     byName.set(c.name, c);
   }
   return { get: (name) => byName.get(name), list: () => commands };

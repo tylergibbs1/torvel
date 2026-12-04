@@ -1,0 +1,29 @@
+{
+  "name": "fix-validation",
+  "about": "An edit that disconnects a buffer is kept but flagged with the new issue by name; reconnecting it makes the model valid again.",
+  "from": "tools/agent-evals task fix-validation",
+  "sample": "production-line",
+  "grant": ["write"],
+  "steps": [
+    {
+      "command": "model.apply",
+      "input": {
+        "expectedRevision": "$revision",
+        "ops": [{ "op": "disconnect", "from": "q_buffer", "to": "proc_assembly" }]
+      },
+      "expect": {
+        "output": { "newIssues": { "0": { "severity": "error" } }, "alert": { "$exists": true } }
+      }
+    },
+    { "command": "model.validate", "expect": { "output": { "ok": false } } },
+    {
+      "command": "model.apply",
+      "input": {
+        "expectedRevision": "$revision",
+        "ops": [{ "op": "connect", "from": "q_buffer", "to": "proc_assembly" }]
+      },
+      "expect": { "output": { "newIssues": [], "alert": null } }
+    },
+    { "command": "model.validate", "expect": { "output": { "ok": true } } }
+  ]
+}

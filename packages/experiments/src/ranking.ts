@@ -6,7 +6,7 @@ import {
   type Ranking,
   type RankingEntry,
   type ReplicationRecord,
-} from "@unbuilt/contracts";
+} from "@torvel/contracts";
 import { objectiveVerdict } from "./verdict.ts";
 
 const TIER: Record<Feasibility["status"], number> = {
@@ -17,7 +17,7 @@ const TIER: Record<Feasibility["status"], number> = {
 };
 
 export const RANKING_STATEMENT =
-  "Ranked by feasibility (feasible, inconclusive, unknown, infeasible), then by each objective's mean across replications, in the order listed. The order alone names no winner: a candidate is the best observed on the first objective only when its paired difference against the baseline favours the objective with a 95% interval that excludes zero, and no other such candidate is indistinguishable from it (that is a tie). Infeasible and failed candidates are never compared. A best observed candidate is the best among the evaluated arms under these settings and seeds, not a proven global optimum: values that were not evaluated may do better.";
+  "Ranked by feasibility (feasible, inconclusive, unknown, infeasible), then by each objective's mean across replications, in the order listed. The order alone names no winner: a candidate is the best observed on the first objective only when its paired difference against the baseline favours the objective and is significant after Holm's adjustment for every candidate compared (family-wise error at most 5%), and no other such candidate is indistinguishable from it (that is a tie). Failed candidates are never compared; infeasible ones count toward the family but are never named. A best observed candidate is the best among the evaluated arms under these settings and seeds, not a proven global optimum: values that were not evaluated may do better.";
 
 type RankedArm = Pick<ArmResult, "id" | "role" | "status" | "summaries" | "feasibility"> & {
   replications: readonly ReplicationRecord[];
@@ -29,6 +29,14 @@ function series(arm: RankedArm, key: string): (number | null)[] {
   for (const r of arm.replications)
     values[r.replication] = r.status === "completed" ? (r.values[key] ?? null) : null;
   return Array.from(values, (v) => v ?? null);
+}
+
+/**
+ * The candidates in every metric's comparison family: all but failed arms. An infeasible arm is
+ * still compared (it widens the family), it is only never named best.
+ */
+export function familyArms<T extends Pick<ArmResult, "role" | "status">>(arms: readonly T[]): T[] {
+  return arms.filter((a) => a.role === "candidate" && a.status !== "failed");
 }
 
 /**
@@ -63,15 +71,16 @@ export function rank(objectives: readonly Objective[], arms: readonly RankedArm[
   const entries = ranked.map((e, i) => ({ rank: i + 1, ...e }));
   const key = metricKey(first.metric);
   const baseline = arms.find((a) => a.role === "baseline");
-  const comparable = arms.filter(
-    (a) => a.role === "candidate" && a.status !== "failed" && TIER[a.feasibility.status] <= 1,
-  );
   return {
     objectives: [first, ...rest],
     verdict: objectiveVerdict(
       first.direction,
       baseline === undefined ? [] : series(baseline, key),
-      comparable.map((a) => ({ arm: a.id, values: series(a, key) })),
+      familyArms(arms).map((a) => ({
+        arm: a.id,
+        values: series(a, key),
+        comparable: TIER[a.feasibility.status] <= 1,
+      })),
     ),
     entries,
     unranked,

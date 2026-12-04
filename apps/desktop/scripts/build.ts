@@ -3,10 +3,13 @@
 import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { commitDefine } from "@torvel/commands/build-info";
 import { build } from "esbuild";
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const prod = process.argv.includes("--prod");
+// system.version reports the commit a bundle was built from.
+const define = commitDefine();
 
 rmSync(here("../dist"), { recursive: true, force: true });
 
@@ -19,6 +22,7 @@ await build({
   target: "node24",
   external: ["electron"],
   sourcemap: !prod,
+  define,
   // ESM bundles of CommonJS dependencies need a require().
   banner: {
     js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
@@ -46,6 +50,7 @@ if (prod) {
     platform: "node" as const,
     format: "esm" as const,
     target: "node24",
+    define,
     banner: {
       js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
     },
@@ -63,5 +68,5 @@ if (prod) {
     loader: { ".ts": "ts" },
     outExtension: { ".js": ".ts" },
   });
-  execFileSync("pnpm", ["--filter", "@unbuilt/web", "build"], { stdio: "inherit" });
+  execFileSync("pnpm", ["--filter", "@torvel/web", "build"], { stdio: "inherit" });
 }

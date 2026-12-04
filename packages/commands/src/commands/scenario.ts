@@ -1,5 +1,5 @@
-import { ParameterPatch, Project, Scenario, ScenarioId, UnbuiltError } from "@unbuilt/contracts";
-import type { ProjectFiles } from "@unbuilt/persistence";
+import { ParameterPatch, Project, Scenario, ScenarioId, TorvelError } from "@torvel/contracts";
+import type { ProjectFiles } from "@torvel/persistence";
 import { z } from "zod";
 import { type CommandContext, defineCommand, defineEdit, needsProject } from "../command.ts";
 import { diffProjects, SemanticDiff } from "../diff.ts";
@@ -13,7 +13,7 @@ const Changed = z
 function withScenarios(files: ProjectFiles, scenarios: readonly unknown[]): ProjectFiles {
   const parsed = Project.safeParse({ ...files.project, scenarios });
   if (!parsed.success) {
-    throw new UnbuiltError(
+    throw new TorvelError(
       "invalid_input",
       `Invalid scenario: ${parsed.error.issues[0]?.path.join(".")}: ${parsed.error.issues[0]?.message}`,
     );
@@ -23,7 +23,7 @@ function withScenarios(files: ProjectFiles, scenarios: readonly unknown[]): Proj
 
 function indexOf(files: ProjectFiles, id: string): number {
   const i = files.project.scenarios.findIndex((s) => s.id === id);
-  if (i < 0) throw new UnbuiltError("not_found", `No scenario "${id}". scenario.list shows them.`);
+  if (i < 0) throw new TorvelError("not_found", `No scenario "${id}". scenario.list shows them.`);
   return i;
 }
 
@@ -61,7 +61,7 @@ const createEdit = (
   input: { scenario: z.output<typeof Scenario>; copyFrom?: string | undefined },
 ): ProjectFiles => {
   if (files.project.scenarios.some((s) => s.id === input.scenario.id)) {
-    throw new UnbuiltError("invalid_input", `Scenario "${input.scenario.id}" already exists`);
+    throw new TorvelError("invalid_input", `Scenario "${input.scenario.id}" already exists`);
   }
   const base =
     input.copyFrom === undefined
@@ -75,6 +75,7 @@ export const scenarioCreate = defineEdit({
   name: "scenario.create",
   title: "Create scenario",
   use: "Use to try a what-if (different capacity, timing, routing) without editing the baseline model.",
+  destructive: false,
   description:
     'Adds an alternative scenario without touching the baseline. Patches set one object field each (path into the object, e.g. ["capacity"]). copyFrom starts from another scenario\'s patches.',
   ui: { label: "New Scenario", icon: "layers-plus" },
@@ -124,6 +125,7 @@ export const scenarioUpdate = defineEdit({
   name: "scenario.update",
   title: "Update scenario",
   use: "Use to change an existing scenario's name or parameter patches.",
+  destructive: true,
   description: "Renames a scenario or replaces its description or full patch list.",
   ui: { label: "Edit Scenario", icon: "layers" },
   input: {
@@ -159,6 +161,7 @@ export const scenarioDelete = defineEdit({
   name: "scenario.delete",
   title: "Delete scenario",
   use: "Use to remove a scenario that is no longer needed.",
+  destructive: true,
   description: "Removes a scenario. Undoable.",
   ui: { label: "Delete Scenario", icon: "trash-2" },
   input: { id: ScenarioId },

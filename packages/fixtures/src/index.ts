@@ -1,4 +1,5 @@
 export * from "./dsl.ts";
+export * from "./oracle/index.ts";
 export { REFERENCE_FIXTURES } from "./reference/index.ts";
 export * from "./samples.ts";
 export type * from "./types.ts";

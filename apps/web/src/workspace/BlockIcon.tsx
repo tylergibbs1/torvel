@@ -3,7 +3,7 @@ import type { BlockKind } from "../data/types.ts";
 
 /**
  * Original 20×20 line icons for flowchart blocks (1.5 stroke, round joins).
- * Drawn for Unbuilt; not derived from any other product's artwork.
+ * Drawn for Torvel; not derived from any other product's artwork.
  */
 const paths: Record<BlockKind, ReactElement> = {
   source: (

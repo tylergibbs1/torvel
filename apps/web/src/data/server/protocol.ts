@@ -1,20 +1,24 @@
 import {
   AgentTokenInfo,
-  AuditEntry,
+  Alert,
+  AuditPage,
   type EditOp,
   JobStatus,
+  NewIssue,
   PendingApproval,
   SemanticDiff,
-} from "@unbuilt/commands/wire";
+  type WorkspaceState,
+} from "@torvel/commands/wire";
 import {
   type ExperimentDefinitionInput,
   ExperimentResult,
   Layout,
   type MetricRef,
   Project,
+  RunHistory,
   SimSnapshot,
   ValidationIssue,
-} from "@unbuilt/contracts";
+} from "@torvel/contracts";
 import { z } from "zod";
 
 /**
@@ -35,7 +39,9 @@ const ValidationSummary = z
 export type ValidationSummary = z.infer<typeof ValidationSummary>;
 
 const Opened = z.object({ revision: Revision, name: z.string() }).loose();
-const Playback = z.object({ job: JobStatus, snapshot: SimSnapshot }).strict();
+const Playback = z
+  .object({ job: JobStatus, snapshot: SimSnapshot, epoch: z.number().int().nonnegative() })
+  .strict();
 
 export const ProjectInfo = z.discriminatedUnion("open", [
   z.object({ open: z.literal(false), revision: Revision }).strict(),
@@ -89,7 +95,13 @@ export const OUTPUTS = {
   "project.save": z.object({ dir: z.string(), revision: Revision, savedBy: z.string() }).strict(),
   "sample.open": Opened,
   "model.apply": z
-    .object({ revision: Revision, diff: SemanticDiff, validation: ValidationSummary })
+    .object({
+      revision: Revision,
+      diff: SemanticDiff,
+      validation: ValidationSummary,
+      newIssues: z.array(NewIssue),
+      alert: Alert,
+    })
     .strict(),
   "model.diff": z
     .object({ baseRevision: Revision, diff: SemanticDiff, validation: ValidationSummary })
@@ -100,6 +112,7 @@ export const OUTPUTS = {
     .strict(),
   "simulation.step": Playback,
   "simulation.advance": Playback,
+  "simulation.history": RunHistory,
   "simulation.cancel": JobStatus,
   "simulation.status": JobStatus,
   "experiment.run": z
@@ -109,6 +122,7 @@ export const OUTPUTS = {
       status: JobStatus.shape.status,
       total: z.number().int(),
       revision: Revision,
+      workers: z.number().int().positive(),
     })
     .strict(),
   "experiment.status": z
@@ -117,7 +131,15 @@ export const OUTPUTS = {
   "experiment.cancel": JobStatus,
   "results.get": ResultsGet,
   "results.compare": ResultsCompare,
-  "audit.list": z.object({ entries: z.array(AuditEntry) }).strict(),
+  "results.export": z
+    .object({
+      format: z.enum(["csv", "json", "html"]),
+      content: z.string(),
+      path: z.string().nullable(),
+      bytes: z.number().int(),
+    })
+    .strict(),
+  "audit.list": AuditPage,
   "approval.list": z.object({ approvals: z.array(PendingApproval) }).strict(),
   "approval.accept": z.object({ approval: PendingApproval }).strict(),
   "approval.reject": z.object({ approval: PendingApproval }).strict(),
@@ -125,6 +147,7 @@ export const OUTPUTS = {
   "agent.create_token": z.object({ token: z.string(), agent: AgentTokenInfo }).strict(),
   "agent.list_tokens": z.object({ agents: z.array(AgentTokenInfo) }).strict(),
   "agent.revoke_token": z.object({ revoked: z.string() }).strict(),
+  "workspace.publish": z.object({ updatedAt: z.string() }).strict(),
 } as const;
 
 type Empty = Record<string, never>;
@@ -151,6 +174,7 @@ export interface CommandInputs {
   };
   "simulation.step": JobRef & { count?: number };
   "simulation.advance": JobRef & ({ byMs: number } | { toMs: number });
+  "simulation.history": JobRef & { fromMs?: number; toMs?: number; maxSegments?: number };
   "simulation.cancel": JobRef;
   "simulation.status": JobRef;
   "experiment.run": { definition: ExperimentDefinitionInput; wait?: boolean };
@@ -158,7 +182,8 @@ export interface CommandInputs {
   "experiment.cancel": JobRef;
   "results.get": { experimentId: string } | { runId: string; includeReplications?: boolean };
   "results.compare": { baseRunId: string; candidateRunId: string; metrics?: MetricRef[] };
-  "audit.list": { limit?: number };
+  "results.export": { experimentId: string; format: "csv" | "json" | "html" };
+  "audit.list": { limit?: number; cursor?: string };
   "approval.list": Empty;
   "approval.accept": { id: string };
   "approval.reject": { id: string; reason?: string };
@@ -170,6 +195,7 @@ export interface CommandInputs {
   };
   "agent.list_tokens": Empty;
   "agent.revoke_token": { name: string };
+  "workspace.publish": { workspace: WorkspaceState };
 }
 
 export type AgentScope = "read" | "write" | "run" | "export";

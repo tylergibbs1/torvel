@@ -1,3 +1,4 @@
+import { Batch, Processor, ResourcePool, Split } from "@torvel/contracts";
 import type { ReactNode } from "react";
 import type { Distribution } from "../../data/distribution.ts";
 import type {
@@ -8,23 +9,35 @@ import type {
   ObjectId,
 } from "../../data/types.ts";
 import { t } from "../../locales/t.ts";
+import { defaultBlock } from "../../state/document-ops.ts";
 import {
   blockLinks,
+  bounded,
   type Control,
-  capacity,
   choice,
+  contractRange,
   distribution,
   duration,
+  floorPath,
+  type NumberRange,
   number,
   resources,
-  text,
-  toggle,
 } from "./controls.tsx";
+import { live } from "./live-controls.tsx";
+
+/**
+ * Ranges for fields the model stores in another shape, so the contract has no number to read:
+ * a rate becomes an exponential interarrival mean (above 0), a probability two branch weights,
+ * a speed a positive Speed.
+ */
+const ARRIVAL_RATE: NumberRange = { integer: false, min: 0.01, max: null };
+const PROBABILITY: NumberRange = { integer: false, min: 0, max: 1 };
+const SPEED: NumberRange = { integer: false, min: 0.01, max: null };
 
 /**
  * Properties forms, declared per block kind. Each field reads its value from the model
- * (fromModel) and turns an edit into a serializable command (toCommand). The panel renders
- * these specs; it holds no per-kind logic of its own.
+ * (fromModel) and turns an edit into a serializable command (toCommand), or says why it is
+ * read-only. The panel renders these specs through one row component; it holds no per-kind logic.
  */
 
 export type BlockPatch<K extends BlockKind> = Partial<Omit<BlockOfKind<K>, "id" | "kind">>;
@@ -38,28 +51,40 @@ export interface BlockUpdateCommand<K extends BlockKind = BlockKind> {
   patch: BlockPatch<K>;
 }
 
-export interface FieldSpec<K extends BlockKind, V> {
+/** A field is either edited through a command, or read-only with a reason. Never neither. */
+type Editing<K extends BlockKind, V> =
+  | { toCommand: (value: NoInfer<V>, block: BlockOfKind<K>) => BlockPatch<K>; readOnly?: never }
+  | { readOnly: (block: BlockOfKind<K>, doc: ModelDocument) => string; toCommand?: never };
+
+export type FieldSpec<K extends BlockKind, V> = {
   id: string;
   label: () => string;
-  hint?: (block: BlockOfKind<K>, doc: ModelDocument) => string;
   control: Control<V>;
   fromModel: (block: BlockOfKind<K>, doc: ModelDocument) => NoInfer<V>;
-  /** Omit for read-only fields. */
-  toCommand?: (value: NoInfer<V>, block: BlockOfKind<K>) => BlockPatch<K>;
   visible?: (block: BlockOfKind<K>) => boolean;
-  /** Render full width under the section title instead of in the label column. */
-  wide?: boolean;
-}
+  /** A value computed from the field, shown in the helper line ("90% → Inspection"). */
+  derived?: (block: BlockOfKind<K>, doc: ModelDocument) => string | undefined;
+  /** What the field means, shown when nothing more specific is. */
+  hint?: (block: BlockOfKind<K>, doc: ModelDocument) => string | undefined;
+  /** The `assumptions` key whose status this field shows. */
+  assumption?: string;
+} & Editing<K, V>;
 
 /** A field with its value type erased, so fields of different types share one list. */
 export interface FormField<K extends BlockKind> {
   id: string;
   label: () => string;
-  wide: boolean;
+  assumption: string | undefined;
+  /** Option labels when the control is a segmented choice (no echo-label check). */
+  segments: readonly string[];
+  /** What a number field accepts; null for other controls. */
+  range: NumberRange | null;
   visible(block: BlockOfKind<K>): boolean;
+  derived(block: BlockOfKind<K>, doc: ModelDocument): string | undefined;
   hint(block: BlockOfKind<K>, doc: ModelDocument): string | undefined;
   fromModel(block: BlockOfKind<K>, doc: ModelDocument): unknown;
-  readOnly: boolean;
+  /** Why the field cannot be edited here; null when it can. */
+  readOnlyReason(block: BlockOfKind<K>, doc: ModelDocument): string | null;
   /** Builds the command for a new value; null for read-only fields or an unchanged value. */
   command(value: unknown, block: BlockOfKind<K>, doc: ModelDocument): BlockUpdateCommand<K> | null;
   render(
@@ -67,16 +92,32 @@ export interface FormField<K extends BlockKind> {
     doc: ModelDocument,
     dispatch: (c: BlockUpdateCommand<K>) => void,
   ): ReactNode;
+  display(block: BlockOfKind<K>, doc: ModelDocument): ReactNode;
 }
 
-export interface SectionSpec<K extends BlockKind> {
+/** A feature switched on and off from the section header (Downtime). */
+export interface SectionToggleSpec<K extends BlockKind> {
+  fromModel(block: BlockOfKind<K>): boolean;
+  toCommand(on: boolean, block: BlockOfKind<K>): BlockPatch<K>;
+}
+
+export type SectionSpec<K extends BlockKind> = {
   id: string;
   title: () => string;
-  /** Assumption key shown as a status chip on the section header. */
-  assumption?: (block: BlockOfKind<K>) => string | null;
-  defaultOpen?: boolean;
+  /**
+   * "essential" sections open by default; "more" sections start collapsed unless they hold a
+   * value other than the kind's default (density.md item 8).
+   */
+  disclosure: "essential" | "more";
   fields: readonly FormField<K>[];
-}
+} & (
+  | { toggle: SectionToggleSpec<K>; summary?: never }
+  | {
+      toggle?: never;
+      /** What a collapsed section holds ("2 pools"). A toggle's switch says it already. */
+      summary?: (block: BlockOfKind<K>, doc: ModelDocument) => string;
+    }
+);
 
 function structurallyEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
@@ -92,6 +133,29 @@ function structurallyEqual(a: unknown, b: unknown): boolean {
   );
 }
 
+const updateCommand = <K extends BlockKind>(
+  block: BlockOfKind<K>,
+  label: string,
+  patch: BlockPatch<K>,
+): BlockUpdateCommand<K> => ({
+  command: "block.update",
+  object: block.id,
+  kind: block.kind as K,
+  label: `${block.name}: ${label}`,
+  patch,
+});
+
+/** The command a section toggle issues; null when it would not change anything. */
+export function toggleCommand<K extends BlockKind>(
+  section: SectionSpec<K>,
+  on: boolean,
+  block: BlockOfKind<K>,
+): BlockUpdateCommand<K> | null {
+  const toggle = section.toggle;
+  if (!toggle || toggle.fromModel(block) === on) return null;
+  return updateCommand(block, section.title(), toggle.toCommand(on, block));
+}
+
 /** Binds K so that V is inferred per field and checked against fromModel and toCommand. */
 function fieldsFor<K extends BlockKind>() {
   return <V,>(spec: FieldSpec<K, V>): FormField<K> => {
@@ -103,41 +167,40 @@ function fieldsFor<K extends BlockKind>() {
       doc: ModelDocument,
     ): BlockUpdateCommand<K> | null =>
       spec.toCommand && !structurallyEqual(value, spec.fromModel(block, doc))
-        ? {
-            command: "block.update",
-            object: block.id,
-            kind: block.kind as K,
-            label: `${block.name}: ${spec.label()}`,
-            patch: spec.toCommand(value, block),
-          }
+        ? updateCommand(block, spec.label(), spec.toCommand(value, block))
         : null;
+    const control = spec.control as Control<V> & {
+      style?: string;
+      options?: { label(): string }[];
+      range?: NumberRange;
+    };
     return {
       id: spec.id,
+      range: control.range ?? null,
       label: spec.label,
-      wide: spec.wide ?? false,
-      readOnly: !spec.toCommand,
+      assumption: spec.assumption,
+      segments: control.style === "segmented" ? (control.options ?? []).map((o) => o.label()) : [],
       visible: (b) => spec.visible?.(b) ?? true,
+      derived: (b, doc) => spec.derived?.(b, doc),
       hint: (b, doc) => spec.hint?.(b, doc),
       fromModel: spec.fromModel,
+      readOnlyReason: (b, doc) => spec.readOnly?.(b, doc) ?? null,
       command: (value, block, doc) => command(value as V, block, doc),
       render: (block, doc, dispatch) =>
         spec.control.render({
           value: spec.fromModel(block, doc),
-          onChange: spec.toCommand
-            ? (v) => {
-                const c = command(v, block, doc);
-                if (c) dispatch(c);
-              }
-            : undefined,
+          onChange: (v) => {
+            const c = command(v, block, doc);
+            if (c) dispatch(c);
+          },
           label: spec.label(),
           handle: `props:${block.kind}.${spec.id}`,
           doc,
         }),
+      display: (block, doc) => spec.control.display(spec.fromModel(block, doc), doc),
     };
   };
 }
-
-const entities = () => t("field.entities");
 
 const source = fieldsFor<"source">();
 const processor = fieldsFor<"processor">();
@@ -157,8 +220,10 @@ const DEFAULT_MTTR: Duration = { value: 10, unit: "min" };
 
 const routeTarget = (b: BlockOfKind<"router">, doc: ModelDocument, port: "outT" | "outF") => {
   const c = doc.connections.find((x) => x.from === b.id && x.fromPort === port);
-  return c ? (doc.blocks[c.to]?.name ?? t("kpi.empty")) : t("props.notConnected");
+  return c ? (doc.blocks[c.to]?.name ?? t("props.notConnected")) : t("props.notConnected");
 };
+
+const percent = (p: number) => Math.round(p * 1000) / 10;
 
 export type FormRegistry = { readonly [K in BlockKind]: readonly SectionSpec<K>[] };
 
@@ -166,8 +231,8 @@ export const FORMS: FormRegistry = {
   source: [
     {
       id: "arrivals",
+      disclosure: "essential",
       title: () => t("props.arrivals"),
-      assumption: () => "arrivals",
       fields: [
         source({
           id: "arrivals.mode",
@@ -187,8 +252,9 @@ export const FORMS: FormRegistry = {
         }),
         source({
           id: "arrivals.time",
-          label: () => t("props.interarrival"),
+          label: () => t("props.time"),
           visible: (b) => b.arrivals.mode === "interarrival",
+          assumption: "arrivals",
           control: distribution(),
           fromModel: (b) =>
             b.arrivals.mode === "interarrival" ? b.arrivals.time : DEFAULT_INTERARRIVAL,
@@ -198,14 +264,15 @@ export const FORMS: FormRegistry = {
           id: "arrivals.rate",
           label: () => t("props.arrivalRate"),
           visible: (b) => b.arrivals.mode === "rate",
-          control: number({ min: 0, step: 1, unit: () => t("props.perHour") }),
+          assumption: "arrivals",
+          control: number(ARRIVAL_RATE, { step: 1, unit: "unit.perHour" }),
           fromModel: (b) => (b.arrivals.mode === "rate" ? b.arrivals.perHour : 60),
           toCommand: (perHour) => ({ arrivals: { mode: "rate", perHour } }),
         }),
         source({
           id: "limit",
           label: () => t("props.maxArrivals"),
-          control: capacity(),
+          control: bounded({ unit: "unit.entities" }),
           fromModel: (b) => b.limit,
           toCommand: (limit) => ({ limit }),
         }),
@@ -215,13 +282,13 @@ export const FORMS: FormRegistry = {
   processor: [
     {
       id: "duration",
+      disclosure: "essential",
       title: () => t("props.delayTime"),
-      assumption: () => "duration",
       fields: [
         processor({
           id: "duration",
           label: () => t("props.delayTime"),
-          wide: true,
+          assumption: "duration",
           control: distribution(),
           fromModel: (b) => b.duration,
           toCommand: (duration) => ({ duration }),
@@ -230,20 +297,25 @@ export const FORMS: FormRegistry = {
     },
     {
       id: "capacity",
+      disclosure: "essential",
       title: () => t("props.capacity"),
       fields: [
         processor({
           id: "servers",
           label: () => t("props.servers"),
-          control: number({ min: 1, integer: true, unit: () => t("props.parallel") }),
+          assumption: "servers",
+          control: number(contractRange(Processor.shape.capacity)),
           fromModel: (b) => b.servers,
           toCommand: (servers) => ({ servers }),
         }),
         processor({
           id: "queueCapacity",
           label: () => t("props.queueCapacity"),
-          hint: () => t("props.queueCapacityHint"),
-          control: capacity(),
+          hint: (b) =>
+            b.queueCapacity.kind === "finite" && b.queueCapacity.value === 0
+              ? t("props.noWaitingRoom")
+              : t("props.queueCapacityHint"),
+          control: bounded({ unit: "unit.entities", min: 0 }),
           fromModel: (b) => b.queueCapacity,
           toCommand: (queueCapacity) => ({ queueCapacity }),
         }),
@@ -251,12 +323,22 @@ export const FORMS: FormRegistry = {
     },
     {
       id: "resources",
+      disclosure: "more",
       title: () => t("props.resources"),
+      summary: (b) =>
+        b.resources.length === 0
+          ? t("props.none")
+          : t("props.poolCount", { count: b.resources.length }),
       fields: [
         processor({
           id: "resources",
           label: () => t("props.resources"),
-          wide: true,
+          hint: (b, doc) =>
+            !doc.order.some((id) => doc.blocks[id]?.kind === "resourcePool")
+              ? t("props.addResourceNone")
+              : b.resources.length === 0
+                ? t("props.noResources")
+                : undefined,
           control: resources(),
           fromModel: (b) => b.resources,
           toCommand: (resources) => ({ resources }),
@@ -265,20 +347,18 @@ export const FORMS: FormRegistry = {
     },
     {
       id: "downtime",
+      disclosure: "more",
       title: () => t("props.downtime"),
-      assumption: (b) => (b.downtime ? "downtime" : null),
+      toggle: {
+        fromModel: (b) => b.downtime !== null,
+        toCommand: (on) => ({ downtime: on ? { mtbf: DEFAULT_MTBF, mttr: DEFAULT_MTTR } : null }),
+      },
       fields: [
-        processor({
-          id: "downtime.enabled",
-          label: () => t("props.failures"),
-          control: toggle(),
-          fromModel: (b) => b.downtime !== null,
-          toCommand: (on) => ({ downtime: on ? { mtbf: DEFAULT_MTBF, mttr: DEFAULT_MTTR } : null }),
-        }),
         processor({
           id: "downtime.mtbf",
           label: () => t("props.mtbf"),
           hint: () => t("props.mtbfHint"),
+          assumption: "downtime",
           visible: (b) => b.downtime !== null,
           control: duration(),
           fromModel: (b) => b.downtime?.mtbf ?? DEFAULT_MTBF,
@@ -298,19 +378,20 @@ export const FORMS: FormRegistry = {
   queue: [
     {
       id: "queue",
-      title: () => t("props.queue"),
-      assumption: () => "capacity",
+      disclosure: "essential",
+      title: () => t("props.queuing"),
       fields: [
         queue({
           id: "capacity",
           label: () => t("props.capacity"),
-          control: capacity(),
+          assumption: "capacity",
+          control: bounded({ unit: "unit.entities" }),
           fromModel: (b) => b.capacity,
           toCommand: (capacity) => ({ capacity }),
         }),
         queue({
           id: "discipline",
-          label: () => t("props.queuing"),
+          label: () => t("props.order"),
           control: choice([
             { value: "fifo", label: () => t("props.fifo") },
             { value: "lifo", label: () => t("props.lifo") },
@@ -319,19 +400,29 @@ export const FORMS: FormRegistry = {
           fromModel: (b) => b.discipline,
           toCommand: (discipline) => ({ discipline }),
         }),
+        queue({
+          id: "whenFull",
+          label: () => t("props.whenFull"),
+          control: choice([
+            { value: "block", label: () => t("props.whenFullBlock") },
+            { value: "drop", label: () => t("props.whenFullDrop") },
+          ]),
+          fromModel: (b) => b.whenFull,
+          toCommand: (whenFull) => ({ whenFull }),
+        }),
       ],
     },
   ],
   delay: [
     {
       id: "duration",
+      disclosure: "essential",
       title: () => t("props.delayTime"),
-      assumption: () => "duration",
       fields: [
         delay({
           id: "duration",
           label: () => t("props.delayTime"),
-          wide: true,
+          assumption: "duration",
           control: distribution(),
           fromModel: (b) => b.duration,
           toCommand: (duration) => ({ duration }),
@@ -340,12 +431,15 @@ export const FORMS: FormRegistry = {
     },
     {
       id: "capacity",
+      disclosure: "more",
       title: () => t("props.capacity"),
+      summary: (b) =>
+        b.capacity.kind === "unbounded" ? t("bounded.unlimited") : String(b.capacity.value),
       fields: [
         delay({
           id: "capacity",
           label: () => t("props.capacity"),
-          control: capacity(),
+          control: bounded({ unit: "unit.entities" }),
           fromModel: (b) => b.capacity,
           toCommand: (capacity) => ({ capacity }),
         }),
@@ -355,13 +449,14 @@ export const FORMS: FormRegistry = {
   resourcePool: [
     {
       id: "set",
+      disclosure: "essential",
       title: () => t("props.resourceSet"),
-      assumption: () => "capacity",
       fields: [
         pool({
           id: "capacity",
           label: () => t("props.capacity"),
-          control: number({ min: 0, integer: true, unit: () => t("props.units") }),
+          assumption: "capacity",
+          control: number(contractRange(ResourcePool.shape.capacity)),
           fromModel: (b) => b.capacity,
           toCommand: (capacity) => ({ capacity }),
         }),
@@ -369,6 +464,7 @@ export const FORMS: FormRegistry = {
           id: "seizedBy",
           label: () => t("props.seizedBy"),
           control: blockLinks(() => t("props.noUsers")),
+          readOnly: () => t("props.seizedByReason"),
           fromModel: (b, doc) =>
             doc.order
               .map((id) => doc.blocks[id])
@@ -383,24 +479,21 @@ export const FORMS: FormRegistry = {
   router: [
     {
       id: "select",
-      title: () => t("props.selectOutput"),
-      assumption: () => "probabilityTrue",
+      disclosure: "essential",
+      title: () => t("props.routing"),
       fields: [
-        router({
-          id: "condition",
-          label: () => t("props.condition"),
-          control: text(),
-          fromModel: () => t("props.byProbability"),
-        }),
         router({
           id: "probabilityTrue",
           label: () => t("props.probability"),
-          hint: (b, doc) =>
-            t("props.routeHint", {
+          assumption: "probabilityTrue",
+          derived: (b, doc) =>
+            t("props.routeShare", {
+              p: percent(b.probabilityTrue),
               t: routeTarget(b, doc, "outT"),
+              q: percent(1 - b.probabilityTrue),
               f: routeTarget(b, doc, "outF"),
             }),
-          control: number({ min: 0, max: 1, step: 0.01, unit: () => t("props.true") }),
+          control: number(PROBABILITY, { step: 0.01 }),
           fromModel: (b) => b.probabilityTrue,
           toCommand: (probabilityTrue) => ({ probabilityTrue }),
         }),
@@ -410,12 +503,13 @@ export const FORMS: FormRegistry = {
   batch: [
     {
       id: "batch",
+      disclosure: "essential",
       title: () => t("props.batchSize"),
       fields: [
         batch({
           id: "size",
           label: () => t("props.batchSize"),
-          control: number({ min: 1, integer: true, unit: entities }),
+          control: number(contractRange(Batch.shape.size), { unit: "unit.entities" }),
           fromModel: (b) => b.size,
           toCommand: (size) => ({ size }),
         }),
@@ -425,12 +519,14 @@ export const FORMS: FormRegistry = {
   split: [
     {
       id: "split",
+      disclosure: "essential",
       title: () => t("props.copies"),
       fields: [
         split({
           id: "copies",
           label: () => t("props.copies"),
-          control: number({ min: 1, integer: true, unit: entities }),
+          hint: () => t("props.copiesHint"),
+          control: number(contractRange(Split.shape.count)),
           fromModel: (b) => b.copies,
           toCommand: (copies) => ({ copies }),
         }),
@@ -440,19 +536,28 @@ export const FORMS: FormRegistry = {
   transportLink: [
     {
       id: "movement",
+      disclosure: "essential",
       title: () => t("props.movement"),
       fields: [
         transport({
           id: "speed",
           label: () => t("props.speed"),
-          control: number({ min: 0.01, step: 0.1, unit: () => t("props.mps") }),
+          control: number(SPEED, { step: 0.1, unit: "unit.mps" }),
           fromModel: (b) => b.speed,
           toCommand: (speed) => ({ speed }),
         }),
         transport({
+          id: "path",
+          label: () => t("props.floorPath"),
+          hint: () => t("props.floorPathHint"),
+          control: floorPath(() => t("props.floorPathNone")),
+          fromModel: (b) => b.path,
+          toCommand: (path) => ({ path }),
+        }),
+        transport({
           id: "capacity",
           label: () => t("props.capacity"),
-          control: capacity(),
+          control: bounded({ unit: "unit.entities" }),
           fromModel: (b) => b.capacity,
           toCommand: (capacity) => ({ capacity }),
         }),
@@ -462,12 +567,13 @@ export const FORMS: FormRegistry = {
   storage: [
     {
       id: "slots",
-      title: () => t("props.slots"),
+      disclosure: "essential",
+      title: () => t("props.capacity"),
       fields: [
         storage({
           id: "capacity",
           label: () => t("props.capacity"),
-          control: capacity(() => t("props.slotsUnit")),
+          control: bounded({ unit: "unit.slots" }),
           fromModel: (b) => b.capacity,
           toCommand: (capacity) => ({ capacity }),
         }),
@@ -476,20 +582,36 @@ export const FORMS: FormRegistry = {
   ],
   sink: [
     {
-      id: "disposal",
-      title: () => t("props.disposal"),
+      id: "counts",
+      disclosure: "essential",
+      title: () => t("props.exited"),
       fields: [
         sink({
-          id: "note",
-          label: () => t("props.disposal"),
-          wide: true,
-          control: text(),
-          fromModel: () => t("props.disposalNote"),
+          id: "exited",
+          label: () => t("props.exited"),
+          control: live.exited(),
+          readOnly: () => t("props.countsReason"),
+          fromModel: (b) => b.id,
         }),
       ],
     },
   ],
 };
+
+/** Whether a section renders open: essential, or a "more" section holding a non-default value. */
+export function sectionOpensByDefault<K extends BlockKind>(
+  section: SectionSpec<K>,
+  block: BlockOfKind<K>,
+  doc: ModelDocument,
+): boolean {
+  if (section.disclosure === "essential") return true;
+  const fresh = defaultBlock(block.kind, block.id, block.name) as BlockOfKind<K>;
+  if (section.toggle && section.toggle.fromModel(block) !== section.toggle.fromModel(fresh))
+    return true;
+  return section.fields.some(
+    (f) => !structurallyEqual(f.fromModel(block, doc), f.fromModel(fresh, doc)),
+  );
+}
 
 /** The form for a block, typed to its kind. */
 export function formFor<K extends BlockKind>(block: BlockOfKind<K>): readonly SectionSpec<K>[] {

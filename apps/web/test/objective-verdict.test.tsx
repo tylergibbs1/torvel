@@ -21,6 +21,7 @@ function results(throughput: Record<string, readonly number[]>): ExperimentResul
         key: "throughput",
         label: "Throughput",
         unit: "/h",
+        domain: "nonNegative",
         decimals: 1,
         definition: "",
         objective: "maximize",
@@ -30,12 +31,14 @@ function results(throughput: Record<string, readonly number[]>): ExperimentResul
       scenario,
       values: values(tp),
       utilizationByBlock: [],
+      busyByBlock: {},
       wipSeries: [],
-      cycleTimes: [],
+      feasibility: "unknown" as const,
     })),
     replications: BASE.length,
     seeds: BASE.map((_, i) => i + 1),
     provenance: { revision: null, modelHash: "" },
+    partial: null,
   };
 }
 
@@ -66,8 +69,35 @@ describe("objective verdict note", () => {
     const html = render(
       results({ baseline: BASE, a: BASE.map((v) => v + 4), b: BASE.map((v) => v + 1) }),
     );
-    expect(html).toContain("Best observed on Throughput: Scenario a, +4.0/h");
+    expect(html).toContain("Best observed on Throughput: Scenario a, +4.0\u2009/h");
     expect(html).toContain("not a proven optimum");
+  });
+
+  it("names the Holm family next to every verdict", () => {
+    const html = render(results({ baseline: BASE, a: BASE.map((v) => v + 4), b: BASE }));
+    expect(html).toContain("Holm-adjusted, 2 comparisons");
+    expect(html).toMatch(/\(97\.5% CI ± /);
+  });
+
+  // Paired differences 0.6, 1.4, 0.2, 1.1, 0.7 (p = 0.018): best alone, noise among four.
+  it("does not name a best that only an unadjusted interval would support", () => {
+    const lucky = [0.6, 1.4, 0.2, 1.1, 0.7];
+    const five = BASE.slice(0, 5);
+    const flat = (d: number) => five.map((v, i) => v + d * (i % 2 ? 1 : -1));
+    const alone = render(results({ baseline: five, a: five.map((v, i) => v + (lucky[i] ?? 0)) }));
+    expect(alone).toContain("Best observed on Throughput");
+    expect(alone).toContain("Holm-adjusted, 1 comparison");
+    const four = render(
+      results({
+        baseline: five,
+        a: five.map((v, i) => v + (lucky[i] ?? 0)),
+        b: flat(0.5),
+        c: flat(0.4),
+        d: flat(0.3),
+      }),
+    );
+    expect(four).not.toMatch(/best observed/i);
+    expect(four).toContain("Holm-adjusted, 4 comparisons");
   });
 
   it("reports indistinguishable improvements as a tie", () => {

@@ -70,7 +70,7 @@ export type ConnectionView = z.infer<typeof ConnectionView>;
 
 /**
  * Presentation the visual editor keeps with the project. The engine never reads it.
- * `embeddedQueues` maps a queue to the processor it is drawn inside (AnyLogic's
+ * `embeddedQueues` maps a queue to the processor it is drawn inside (a
  * Service with its own queue); `rateArrivals` lists sources shown as a rate per hour.
  */
 export const EditorLayout = z
@@ -97,13 +97,15 @@ export const Layout = z
   })
   .strict();
 export type Layout = z.infer<typeof Layout>;
+export type LayoutInput = z.input<typeof Layout>;
 
 export function polylineLength(points: readonly Point[]): number {
   let total = 0;
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1];
     const b = points[i];
-    if (a && b) total += Math.hypot(b.x - a.x, b.y - a.y);
+    // sqrt is exactly rounded on every runtime; Math.hypot is not.
+    if (a && b) total += Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y));
   }
   return total;
 }

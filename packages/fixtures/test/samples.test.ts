@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { canonicalJson, type ScenarioRef } from "@unbuilt/contracts";
-import { executeRun, planRun, validateProject } from "@unbuilt/model";
+import { canonicalJson, type ScenarioRef } from "@torvel/contracts";
+import { executeRun, planRun, validateProject } from "@torvel/model";
 import { describe, expect, it } from "vitest";
 import { loadSample, SAMPLE_NAMES } from "../src/index.ts";
 

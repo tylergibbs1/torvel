@@ -1,4 +1,4 @@
-export { ASSUMPTIONS, buildResult } from "./analyze.ts";
+export { ASSUMPTIONS, buildResult, familyTests, upgradeResult } from "./analyze.ts";
 export { replicationsCsv, summaryCsv } from "./csv.ts";
 export { type DefinitionResult, parseExperimentDefinition } from "./definition.ts";
 export {
@@ -12,8 +12,10 @@ export { checkConstraint, feasibility } from "./feasibility.ts";
 export { expandGrid } from "./grid.ts";
 export { checkMetricRefs, readMetric } from "./metrics.ts";
 export {
+  type ArmTally,
   type ExperimentEvent,
   type ExperimentJob,
+  type ReplicationTally,
   type StartOptions,
   type StartResult,
   startExperiment,
@@ -26,7 +28,7 @@ export {
   planExperiment,
   type TrackedMetric,
 } from "./plan.ts";
-export { RANKING_STATEMENT, rank } from "./ranking.ts";
+export { familyArms, RANKING_STATEMENT, rank } from "./ranking.ts";
 export {
   CONFIDENCE_LEVEL,
   estimate,
@@ -34,5 +36,14 @@ export {
   QUANTILE_POINTS,
   quantiles,
 } from "./stats/estimate.ts";
-export { studentTQuantile } from "./stats/student-t.ts";
-export { type ArmSeries, objectiveVerdict, type VerdictFor } from "./verdict.ts";
+export {
+  FAMILY_ALPHA,
+  type FamilyMember,
+  type HolmStep,
+  holm,
+  judgeDifferences,
+  judgeFamily,
+  pairedTTestP,
+} from "./stats/holm.ts";
+export { studentTCdf, studentTQuantile } from "./stats/student-t.ts";
+export { type ArmSeries, type Candidate, objectiveVerdict, type VerdictFor } from "./verdict.ts";

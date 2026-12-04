@@ -2,15 +2,18 @@ import { createContext, createElement, type ReactNode, useContext } from "react"
 import { createStore, type StoreApi, useStore } from "zustand";
 import type {
   BlockKind,
+  Footprint,
   ModelDocument,
   ObjectId,
   PortId,
   ProjectSummary,
   XY,
 } from "../data/types.ts";
+import type { BlockClipboard } from "./clipboard.ts";
 import * as ops from "./document-ops.ts";
 import {
   beginGesture,
+  cancelGesture,
   canRedo,
   canUndo,
   commit,
@@ -31,6 +34,8 @@ export interface ModelState {
   addBlock(kind: BlockKind, at: XY): ObjectId;
   deleteObjects(ids: readonly string[]): void;
   duplicate(ids: readonly string[]): ObjectId[];
+  /** Adds copies of the clipboard's blocks in one undo step; returns the new ids. */
+  paste(clip: BlockClipboard): ObjectId[];
   rename(id: string, name: string): void;
   update: <K extends BlockKind>(
     id: string,
@@ -43,10 +48,16 @@ export interface ModelState {
   moveDiagramTransient(positions: Readonly<Record<string, XY>>): void;
   moveFootprintTransient(id: string, at: XY): void;
   endGesture(label: string): void;
+  /** Ends a gesture without recording it: the document returns to where the gesture began. */
+  cancelGesture(): void;
   /** Moves footprints to final floor positions in one undo step (end of a drag). */
   moveFootprints(moves: Readonly<Record<string, XY>>, label: string): void;
   /** Adds a block and puts its footprint at `floorAt`, in one undo step. */
   placeBlock(kind: BlockKind, floorAt: XY): ObjectId;
+  /** Sets one footprint's position, size and rotation in one undo step (end of a handle drag). */
+  setFootprint(id: string, footprint: Footprint, label: string): void;
+  /** Replaces the whole model as one undoable edit (opening a sample into an empty model). */
+  replaceDocument(document: ModelDocument, label: string): void;
   undo(): void;
   redo(): void;
   markSaved(revision: number): void;
@@ -88,6 +99,11 @@ export function createModelStore(init: {
         if (created.length) set({ history: commit(get().history, doc, "Duplicate") });
         return created;
       },
+      paste(clip) {
+        const { doc, ids: created } = ops.copyBlocks(get().history.present, clip.source, clip.ids);
+        if (created.length) set({ history: commit(get().history, doc, "Paste") });
+        return created;
+      },
       rename(id, name) {
         apply("Rename", (d) => ops.renameBlock(d, id, name));
       },
@@ -113,6 +129,9 @@ export function createModelStore(init: {
       endGesture(label) {
         set({ history: endGesture(get().history, label) });
       },
+      cancelGesture() {
+        set({ history: cancelGesture(get().history) });
+      },
       moveFootprints(moves, label) {
         apply(label, (d) =>
           Object.entries(moves).reduce((acc, [id, at]) => ops.moveFootprint(acc, id, at), d),
@@ -128,6 +147,12 @@ export function createModelStore(init: {
         const doc = ops.moveFootprint(added.doc, added.id, floorAt);
         set({ history: commit(get().history, doc, `Add ${kind}`) });
         return added.id;
+      },
+      setFootprint(id, footprint, label) {
+        apply(label, (d) => ops.setFootprint(d, id, footprint));
+      },
+      replaceDocument(document, label) {
+        apply(label, () => document);
       },
       undo() {
         set({ history: undo(get().history) });

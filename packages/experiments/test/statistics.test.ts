@@ -1,4 +1,4 @@
-import type { Constraint, Estimate, MetricSummary } from "@unbuilt/contracts";
+import type { Constraint, Estimate, MetricSummary } from "@torvel/contracts";
 import { describe, expect, it } from "vitest";
 import {
   checkConstraint,
@@ -114,6 +114,7 @@ describe("constraints", () => {
       estimate: est,
       quantiles: null,
       difference: null,
+      test: null,
     });
     expect(feasibility([], []).status).toBe("feasible");
     expect(feasibility([le10], [summary(interval(1, 2))]).status).toBe("feasible");
@@ -122,6 +123,8 @@ describe("constraints", () => {
     expect(feasibility([le10], []).status).toBe("unknown");
   });
 });
+
+const HOLM = (size: number) => ({ method: "holm", alpha: 0.05, size });
 
 describe("rank", () => {
   type Id = "baseline" | "a" | "b" | "c";
@@ -149,6 +152,7 @@ describe("rank", () => {
         estimate: estimate(values),
         quantiles: null,
         difference: null,
+        test: null,
       },
     ],
     feasibility: { status, checks: [] },
@@ -168,7 +172,8 @@ describe("rank", () => {
     expect(r?.entries.map((e) => e.arm)).toEqual(["b", "a", "baseline"]);
     if (r?.verdict.kind !== "best") throw new Error(`expected best, got ${r?.verdict.kind}`);
     expect(r.verdict.best.arm).toBe("b");
-    expect(r.verdict.best.difference.ci.lower).toBeGreaterThan(0);
+    expect(r.verdict.best.test.interval.lower).toBeGreaterThan(0);
+    expect(r.verdict.family).toEqual(HOLM(2));
     expect(r.statement).toMatch(/not a proven global optimum/);
     expect(JSON.stringify(r)).not.toMatch(/"optimal"|"optimum"\s*:/);
   });
@@ -179,18 +184,29 @@ describe("rank", () => {
       kind: "no-difference",
       reason: "unchanged",
       compared: ["a", "b"],
+      family: HOLM(2),
     });
   });
 
   it("names no best when the leading difference's interval includes zero", () => {
     const r = rank([...maximize], [arm("baseline", base), arm("a", plus(0.3, 0.7))]);
     expect(r?.entries[0]?.arm).toBe("a");
-    expect(r?.verdict).toEqual({ kind: "no-difference", reason: "within-noise", compared: ["a"] });
+    expect(r?.verdict).toEqual({
+      kind: "no-difference",
+      reason: "within-noise",
+      compared: ["a"],
+      family: HOLM(1),
+    });
   });
 
   it("does not call a clear move the wrong way an improvement", () => {
     const r = rank([...minimize], [arm("baseline", base), arm("a", plus(2, 0.1))]);
-    expect(r?.verdict).toEqual({ kind: "no-difference", reason: "worse", compared: ["a"] });
+    expect(r?.verdict).toEqual({
+      kind: "no-difference",
+      reason: "worse",
+      compared: ["a"],
+      family: HOLM(1),
+    });
     const up = rank([...maximize], [arm("baseline", base), arm("a", plus(2, 0.1))]);
     expect(up?.verdict.kind).toBe("best");
   });
@@ -210,7 +226,13 @@ describe("rank", () => {
       [...maximize],
       [arm("baseline", base), arm("a", plus(9, 0.1), "infeasible"), arm("b", base), failed],
     );
-    expect(r?.verdict).toEqual({ kind: "no-difference", reason: "unchanged", compared: ["b"] });
+    // The infeasible arm is never named, but it was compared, so the family has two members.
+    expect(r?.verdict).toEqual({
+      kind: "no-difference",
+      reason: "unchanged",
+      compared: ["b"],
+      family: HOLM(2),
+    });
     expect(r?.unranked).toEqual(["c"]);
     const none = rank([...maximize], [arm("baseline", base), arm("a", plus(9, 0.1), "infeasible")]);
     expect(none?.verdict).toEqual({ kind: "no-candidate" });
@@ -223,6 +245,7 @@ describe("rank", () => {
       kind: "no-difference",
       reason: "too-few-replications",
       compared: ["a"],
+      family: null,
     });
   });
 });

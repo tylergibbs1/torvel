@@ -1,8 +1,12 @@
-import { useToast } from "@unbuilt/ui";
+import { useToast } from "@torvel/ui";
 import {
+  Bot,
   Box,
   ChartColumn,
+  ChartGantt,
+  ClipboardPaste,
   Copy,
+  CopyPlus,
   FlaskConical,
   Keyboard,
   type LucideIcon,
@@ -10,12 +14,17 @@ import {
   MousePointer2,
   PanelBottom,
   PanelLeft,
+  PanelLeftDashed,
+  PanelRight,
   Pause,
   Pencil,
   Play,
+  Plus,
   Redo2,
   Save,
+  Scissors,
   Search,
+  Settings,
   SkipForward,
   Square,
   SquareDashed,
@@ -27,8 +36,11 @@ import {
 import { useMemo } from "react";
 import { source } from "../data/source.ts";
 import { t } from "../locales/t.ts";
+import { blockClipboard, useClipboard } from "../state/clipboard.ts";
+import { useServerConnection } from "../state/connection-store.ts";
 import { canRedo, canUndo } from "../state/history.ts";
 import { useModel, useModelStore } from "../state/model-store.ts";
+import { panelCollapsed } from "../state/panels.ts";
 import { useProblems } from "../state/problems-store.ts";
 import { useRun } from "../state/run-store.ts";
 import { useUi, type WorkspaceTab } from "../state/ui-store.ts";
@@ -37,13 +49,17 @@ import { showsShortcutHud, spatialCommands } from "./canvas/spatial-commands.ts"
 import { useSpatial } from "./canvas/spatial-store.ts";
 import { type CommandId, KEYMAPS } from "./keymap.ts";
 import { saveProject } from "./save.ts";
+import { timelineCommands } from "./timeline/commands.ts";
+import { useTimeline } from "./timeline/timeline-store.ts";
 
 export type Enabled = { ok: true } | { ok: false; reason: string };
+/** A command's state as a kit menu entry's `disabled`: a disabled entry always carries its reason. */
+export const disabledEntry = (e: Enabled) => (e.ok ? {} : { disabled: { reason: e.reason } });
 const OK: Enabled = { ok: true };
 const no = (reason: string): Enabled => ({ ok: false, reason });
 
 /**
- * Local command catalog shaped like @unbuilt/commands' CommandSpec. Toolbar, ⌘K palette and
+ * Local command catalog shaped like @torvel/commands' CommandSpec. Toolbar, ⌘K palette and
  * shortcuts all read this list, so swapping in the server's catalog later is one change.
  */
 export interface CommandSpec {
@@ -51,11 +67,14 @@ export interface CommandSpec {
   label: string;
   icon: LucideIcon;
   scope: "read" | "write" | "run" | "export" | "ui";
-  toolbar?: { group: "run" | "edit" | "view"; order: number };
+  /** On the toolbar: `help` is the tooltip body, `help.<id>` in the catalog (what, then when). */
+  toolbar?: { group: "run" | "edit" | "view"; order: number; help: string };
   keys: readonly string[];
   /** Usable while typing in a text field (function keys, save, palette). */
   global?: boolean;
   enabled: Enabled;
+  /** For commands that show or hide something (or pick the current tab): whether it is on now. */
+  checked?: boolean;
   run: () => void;
 }
 
@@ -87,7 +106,13 @@ export function useCommands(): readonly CommandSpec[] {
   const selection = useUi((s) => s.selection);
   const tab = useUi((s) => s.tab);
   const split = useViewLayout((s) => s.split);
+  const panels = useUi((s) => s.panels);
+  const minimap = useSpatial((s) => s.minimap);
+  const dockTab = useUi((s) => s.dockTab);
+  const timelineView = useTimeline((s) => s.view);
+  const connection = useServerConnection();
   const keymap = KEYMAPS[useUi((s) => s.keymap)];
+  const copied = useClipboard((s) => s.copied);
   const problems = useProblems((s) => s.problems);
   const errors = useMemo(() => problems.filter((p) => p.severity === "error"), [problems]);
 
@@ -101,7 +126,7 @@ export function useCommands(): readonly CommandSpec[] {
       if (errors.length > 0) {
         ui().setDockTab("problems");
         toast({
-          title: t("run.blocked", { n: errors.length }),
+          title: t("run.blocked", { count: errors.length }),
           description: errors[0]?.message ?? "",
         });
         return;
@@ -124,10 +149,14 @@ export function useCommands(): readonly CommandSpec[] {
               : t("cmd.run.toggle"),
         icon: status === "running" ? Pause : Play,
         scope: "run",
-        toolbar: { group: "run", order: 0 },
+        toolbar: { group: "run", order: 0, help: t("help.run.toggle") },
         global: true,
         enabled:
-          errors.length > 0 && !active ? no(t("run.blockedReason", { n: errors.length })) : OK,
+          status === "starting"
+            ? no(t("run.startingReason"))
+            : errors.length > 0 && !active
+              ? no(t("run.blockedReason", { count: errors.length }))
+              : OK,
         run: () =>
           status === "running"
             ? source.pauseRun()
@@ -140,13 +169,13 @@ export function useCommands(): readonly CommandSpec[] {
         label: t("cmd.run.step"),
         icon: SkipForward,
         scope: "run",
-        toolbar: { group: "run", order: 1 },
+        toolbar: { group: "run", order: 1, help: t("help.run.step") },
         global: true,
         enabled:
           status === "completed"
             ? no(t("run.completedReason"))
             : errors.length > 0 && !active
-              ? no(t("run.blockedReason", { n: errors.length }))
+              ? no(t("run.blockedReason", { count: errors.length }))
               : OK,
         run: () => {
           if (!active) {
@@ -161,9 +190,9 @@ export function useCommands(): readonly CommandSpec[] {
         label: t("cmd.run.stop"),
         icon: Square,
         scope: "run",
-        toolbar: { group: "run", order: 2 },
+        toolbar: { group: "run", order: 2, help: t("help.run.stop") },
         global: true,
-        enabled: status === null ? no(t("run.notRunningReason")) : OK,
+        enabled: active || status === "starting" ? OK : no(t("run.notRunningReason")),
         run: () => source.stopRun(),
       },
       {
@@ -180,7 +209,7 @@ export function useCommands(): readonly CommandSpec[] {
         label: t("cmd.edit.undo"),
         icon: Undo2,
         scope: "write",
-        toolbar: { group: "edit", order: 0 },
+        toolbar: { group: "edit", order: 0, help: t("help.edit.undo") },
         enabled: undoable ? OK : no(t("edit.nothingToUndo")),
         run: () => model().undo(),
       },
@@ -189,14 +218,49 @@ export function useCommands(): readonly CommandSpec[] {
         label: t("cmd.edit.redo"),
         icon: Redo2,
         scope: "write",
-        toolbar: { group: "edit", order: 1 },
+        toolbar: { group: "edit", order: 1, help: t("help.edit.redo") },
         enabled: redoable ? OK : no(t("edit.nothingToRedo")),
         run: () => model().redo(),
       },
       {
+        id: "edit.cut",
+        label: t("cmd.edit.cut"),
+        icon: Scissors,
+        scope: "write",
+        enabled: blocksSelected.length ? OK : no(t("edit.selectFirst")),
+        run: () => {
+          const clip = blockClipboard(model().history.present, blocksSelected);
+          if (!clip) return;
+          useClipboard.getState().copy(clip);
+          model().deleteObjects(clip.ids);
+          ui().select([]);
+        },
+      },
+      {
+        id: "edit.copy",
+        label: t("cmd.edit.copy"),
+        icon: Copy,
+        scope: "ui",
+        enabled: blocksSelected.length ? OK : no(t("edit.selectFirst")),
+        run: () => {
+          const clip = blockClipboard(model().history.present, blocksSelected);
+          if (clip) useClipboard.getState().copy(clip);
+        },
+      },
+      {
+        id: "edit.paste",
+        label: t("cmd.edit.paste"),
+        icon: ClipboardPaste,
+        scope: "write",
+        enabled: copied ? OK : no(t("edit.nothingToPaste")),
+        run: () => {
+          if (copied) ui().select(model().paste(copied));
+        },
+      },
+      {
         id: "edit.duplicate",
         label: t("cmd.edit.duplicate"),
-        icon: Copy,
+        icon: CopyPlus,
         scope: "write",
         enabled: blocksSelected.length ? OK : no(t("edit.selectFirst")),
         run: () => ui().select(model().duplicate(blocksSelected)),
@@ -224,6 +288,14 @@ export function useCommands(): readonly CommandSpec[] {
         },
       },
       {
+        id: "edit.insert",
+        label: t("cmd.edit.insert"),
+        icon: Plus,
+        scope: "write",
+        enabled: OK,
+        run: () => ui().setCommandOpen(true, "insert"),
+      },
+      {
         id: "edit.selectAll",
         label: t("cmd.edit.selectAll"),
         icon: MousePointer2,
@@ -246,6 +318,7 @@ export function useCommands(): readonly CommandSpec[] {
         scope: "ui" as const,
         global: true,
         enabled: OK,
+        checked: tab === v.tab,
         run: () => ui().setTab(v.tab),
       })),
       {
@@ -255,6 +328,7 @@ export function useCommands(): readonly CommandSpec[] {
         scope: "ui",
         global: true,
         enabled: OK,
+        checked: !panelCollapsed(panels, "projects"),
         run: () => ui().dispatchPanels({ type: "toggle", id: "projects" }),
       },
       {
@@ -264,13 +338,48 @@ export function useCommands(): readonly CommandSpec[] {
         scope: "ui",
         global: true,
         enabled: OK,
+        checked: !panelCollapsed(panels, "dock"),
         run: () => ui().dispatchPanels({ type: "toggle", id: "dock" }),
+      },
+      {
+        id: "view.timeline",
+        label: t("cmd.view.timeline"),
+        icon: ChartGantt,
+        scope: "ui",
+        global: true,
+        enabled: OK,
+        checked: !panelCollapsed(panels, "dock") && dockTab === "timeline",
+        run: () => ui().setDockTab("timeline"),
+      },
+      {
+        id: "view.togglePalette",
+        label: t("cmd.view.togglePalette"),
+        icon: PanelLeftDashed,
+        scope: "ui",
+        global: true,
+        enabled: OK,
+        checked: !panelCollapsed(panels, "projects") && !panelCollapsed(panels, "palette"),
+        run: () => {
+          ui().dispatchPanels({ type: "setCollapsed", id: "projects", collapsed: false });
+          ui().dispatchPanels({ type: "toggle", id: "palette" });
+        },
+      },
+      {
+        id: "view.toggleProperties",
+        label: t("cmd.view.toggleProperties"),
+        icon: PanelRight,
+        scope: "ui",
+        global: true,
+        enabled: OK,
+        checked: propertiesShown(selection, panelCollapsed(panels, "properties")),
+        run: () => togglePropertiesColumn(),
       },
       {
         id: "view.commandPalette",
         label: t("cmd.view.commandPalette"),
         icon: Search,
         scope: "ui",
+        toolbar: { group: "view", order: 1, help: t("help.view.commandPalette") },
         global: true,
         enabled: OK,
         run: () => ui().setCommandOpen(!ui().commandOpen),
@@ -287,11 +396,28 @@ export function useCommands(): readonly CommandSpec[] {
             : ui().setShortcutsOpen(true),
       },
       {
+        id: "view.settings",
+        label: t("cmd.view.settings"),
+        icon: Settings,
+        scope: "ui",
+        global: true,
+        enabled: OK,
+        run: () => ui().setSettingsOpen(true),
+      },
+      {
+        id: "view.connectAgent",
+        label: t("cmd.view.connectAgent"),
+        icon: Bot,
+        scope: "ui",
+        enabled: OK,
+        run: () => ui().setAgentOpen(true),
+      },
+      {
         id: "view.theme",
         label: t("cmd.view.theme"),
         icon: SunMoon,
         scope: "ui",
-        toolbar: { group: "view", order: 0 },
+        toolbar: { group: "view", order: 0, help: t("help.view.theme") },
         enabled: OK,
         run: () => ui().setTheme(ui().theme === "dark" ? "light" : "dark"),
       },
@@ -299,9 +425,15 @@ export function useCommands(): readonly CommandSpec[] {
         tab,
         split,
         placedSelection: selection.filter((id) => model().history.present.layout.footprints[id]),
+        minimap,
       }),
+      ...timelineCommands(status, timelineView, connection),
     ];
-    return list.map((c) => ({ ...c, keys: keymap[c.id] ?? [] }));
+    return list.map((c) => ({
+      ...c,
+      ...(c.id === "view.split" ? { checked: split } : {}),
+      keys: keymap[c.id] ?? [],
+    }));
   }, [
     store,
     toast,
@@ -312,10 +444,33 @@ export function useCommands(): readonly CommandSpec[] {
     dirty,
     selection,
     keymap,
+    copied,
     errors,
     tab,
     split,
+    panels,
+    minimap,
+    dockTab,
+    timelineView,
+    connection,
   ]);
+}
+
+/**
+ * Properties shows while something is selected or while the user keeps it open (its panel entry
+ * is not collapsed). Toggling closes both ways in, so the column really goes away.
+ */
+export function propertiesShown(selection: readonly string[], collapsed: boolean): boolean {
+  return selection.length > 0 || !collapsed;
+}
+
+function togglePropertiesColumn() {
+  const ui = useUi.getState();
+  const collapsed = panelCollapsed(ui.panels, "properties");
+  if (propertiesShown(ui.selection, collapsed)) {
+    ui.select([]);
+    ui.dispatchPanels({ type: "setCollapsed", id: "properties", collapsed: true });
+  } else ui.dispatchPanels({ type: "setCollapsed", id: "properties", collapsed: false });
 }
 
 export function findCommand(list: readonly CommandSpec[], id: CommandId): CommandSpec {

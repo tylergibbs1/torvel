@@ -13,7 +13,7 @@ function runtimeImports(file: string): string[] {
   );
 }
 
-describe("@unbuilt/commands/wire", () => {
+describe("@torvel/commands/wire", () => {
   it("is browser-safe: its runtime import graph reaches only contracts, zod and its own modules", () => {
     const seen = new Set<string>();
     const outside = new Set<string>();
@@ -26,6 +26,6 @@ describe("@unbuilt/commands/wire", () => {
       }
     };
     visit(fileURLToPath(new URL("../src/wire.ts", import.meta.url)));
-    expect([...outside].sort()).toEqual(["@unbuilt/contracts", "zod"]);
+    expect([...outside].sort()).toEqual(["@torvel/contracts", "zod"]);
   });
 });

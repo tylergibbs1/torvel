@@ -1,4 +1,4 @@
-import { RAMPS, sampleRamp } from "@unbuilt/ui";
+import { RAMPS, sampleRamp } from "@torvel/ui";
 import { describe, expect, it } from "vitest";
 import { sampleDocument } from "../src/data/mock/sample-line.ts";
 import type {
@@ -12,9 +12,13 @@ import {
   type ColourInput,
   colourField,
   connectionFlows,
-  DIFF_NEUTRAL,
 } from "../src/workspace/colour-by/field.ts";
-import { COLOUR_MODES, isColourChoice, resolveMode } from "../src/workspace/colour-by/modes.ts";
+import {
+  COLOUR_MODES,
+  choiceFor,
+  isColourChoice,
+  resolveMode,
+} from "../src/workspace/colour-by/modes.ts";
 
 const STATES = ["busy", "idle", "blocked", "starved", "down", "setup", "offShift"] as const;
 const share = (s: Partial<Record<BlockState, number>>) =>
@@ -38,6 +42,8 @@ function frameFor(doc: ModelDocument, blocks: Record<string, Partial<BlockLive>>
   return {
     status: "running",
     time,
+    horizon: 28_800,
+    warmup: 0,
     speed: 100,
     events: 0,
     blocks: all,
@@ -77,6 +83,13 @@ describe("colour by: modes", () => {
     expect(resolveMode("auto", true)).toBe("state");
     expect(resolveMode("auto", false)).toBe("none");
     expect(resolveMode("utilization", false)).toBe("utilization");
+  });
+
+  it("in split view the plan follows the scene's choice, so one legend explains both panes", () => {
+    const by = { plan: "utilization", scene: "flow", process: "auto" } as const;
+    expect(choiceFor("plan", by, false)).toBe("utilization");
+    expect(choiceFor("plan", by, true)).toBe("flow");
+    expect(choiceFor("process", by, true)).toBe("auto");
   });
 
   it("only known choices parse", () => {
@@ -133,44 +146,42 @@ describe("colour by: field", () => {
     expect(starved.objects.get(proc)?.colour).toBe(RAMPS.diverging[0]);
   });
 
-  it("scenario diff keeps differences inside the neutral band neutral", () => {
-    const util = (busy: number) => ({
-      block: proc,
-      busy,
-      blocked: 0,
-      starved: 0,
-      down: 0,
-      offShift: 0,
-    });
-    const results = (busy: number) =>
+  it("scenario diff colours a block only where the paired 95% interval excludes zero", () => {
+    const results = (base: number[], other: number[]) =>
       ({
         experiment: "e",
         kpis: [],
-        replications: 3,
-        seeds: [1, 2, 3],
+        replications: base.length,
+        seeds: base.map((_, i) => i + 1),
         provenance: { revision: 1, modelHash: "h" },
         scenarios: [
-          {
-            scenario: "baseline",
-            values: {},
-            utilizationByBlock: [util(0.5)],
-            wipSeries: [],
-            cycleTimes: [],
-          },
-          {
-            scenario: "s2",
-            values: {},
-            utilizationByBlock: [util(busy)],
-            wipSeries: [],
-            cycleTimes: [],
-          },
-        ],
+          { scenario: "baseline", values: {}, busyByBlock: { [proc]: base } },
+          { scenario: "s2", values: {}, busyByBlock: { [proc]: other } },
+        ].map((s) => ({
+          ...s,
+          utilizationByBlock: [],
+          wipSeries: [],
+          feasibility: "unknown" as const,
+        })),
       }) as unknown as ExperimentResults;
-    const small = colourField("diff", input(doc, null, results(0.5 + DIFF_NEUTRAL / 2)));
-    expect(small.objects.get(proc)?.colour).toBe(sampleRamp("diverging", 0.5));
-    const big = colourField("diff", input(doc, null, results(0.8)));
-    expect(big.objects.get(proc)?.colour).toBe(RAMPS.diverging.at(-1));
-    expect(big.objects.get(proc)?.value).toBeCloseTo(0.3);
+    // A large mean change whose paired differences straddle zero: not significant, neutral.
+    const noisy = colourField("diff", input(doc, null, results([0.5, 0.5, 0.5], [0.9, 0.2, 0.9])));
+    expect(noisy.objects.get(proc)?.value).toBeCloseTo(1 / 6);
+    expect(noisy.objects.get(proc)?.colour).toBe(sampleRamp("diverging", 0.5));
+    // A small but consistent change (common random numbers): significant, coloured.
+    const steady = colourField(
+      "diff",
+      input(doc, null, results([0.5, 0.6, 0.55], [0.53, 0.63, 0.58])),
+    );
+    expect(steady.objects.get(proc)?.value).toBeCloseTo(0.03);
+    expect(steady.objects.get(proc)?.colour).not.toBe(sampleRamp("diverging", 0.5));
+    expect(steady.legend).toMatchObject({
+      kind: "diverging",
+      significance: { method: "holm", alpha: 0.05, size: 1 },
+    });
+    // One replication has no interval at all: neutral.
+    const single = colourField("diff", input(doc, null, results([0.5], [0.9])));
+    expect(single.objects.get(proc)?.colour).toBe(sampleRamp("diverging", 0.5));
   });
 
   it("flow attributes a connection from its single-exit source or single-entry target", () => {
@@ -201,6 +212,46 @@ describe("colour by: field", () => {
     expect(f.get("c")).toBe(8);
     expect(f.get("d")).toBe(10);
     expect(f.get("e")).toBe(8);
+  });
+
+  it("flow colours and thickens every flowchart connector it can attribute, on the legend's scale", () => {
+    const frame = frameFor(
+      doc,
+      Object.fromEntries(doc.order.map((id, i) => [id, { entered: 10 + i, contents: 0 }])),
+    );
+    const f = colourField("flow", input(doc, frame));
+    const flows = connectionFlows(doc, frame);
+    expect(f.connections.size).toBe(flows.size);
+    const busiest = [...flows].sort((a, b) => b[1] - a[1])[0];
+    if (!busiest) throw new Error("sample has flow");
+    const max = f.legend?.kind === "sequential" ? f.legend.max : Number.NaN;
+    const k = busiest[1] / max;
+    expect(f.connections.get(busiest[0])).toMatchObject({
+      value: busiest[1],
+      width: 0.4 + 1.2 * k,
+      colour: sampleRamp("sequential", k),
+    });
+    expect(colourField("utilization", input(doc, frame)).connections.size).toBe(0);
+  });
+
+  // Regression: with no floor paths, Flow showed a 0–12/h legend while nothing on the floor changed.
+  it("flow colours the queues on the floor by throughput when there are no paths", () => {
+    const noPaths = { ...doc, connections: doc.connections.map(({ path: _, ...c }) => c) };
+    const frame = frameFor(noPaths, { [queue]: { entered: 12 } });
+    const f = colourField("flow", input(noPaths, frame));
+    expect(f.paths.size).toBe(0);
+    expect(f.objects.get(queue)?.value).toBe(12);
+    expect(f.missing).toBeNull();
+  });
+
+  it("flow says so when nothing on the floor carries flow", () => {
+    const bare = {
+      ...doc,
+      order: doc.order.filter((id) => doc.blocks[id]?.kind !== "queue"),
+      connections: doc.connections.map(({ path: _, ...c }) => c),
+    };
+    const f = colourField("flow", input(bare, frameFor(bare, {})));
+    expect(f.missing).toBe("flow");
   });
 
   it("never touches its inputs, so colouring cannot change results", () => {

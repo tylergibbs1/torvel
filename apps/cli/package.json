@@ -1,5 +1,5 @@
 {
-  "name": "@unbuilt/cli",
+  "name": "@torvel/cli",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -8,16 +8,16 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@unbuilt/commands": "workspace:*",
-    "@unbuilt/contracts": "workspace:*",
-    "@unbuilt/mcp": "workspace:*",
-    "@unbuilt/server": "workspace:*",
+    "@torvel/commands": "workspace:*",
+    "@torvel/contracts": "workspace:*",
+    "@torvel/mcp": "workspace:*",
+    "@torvel/server": "workspace:*",
     "zod": "^4.6.7",
-    "@unbuilt/experiments": "workspace:*",
-    "@unbuilt/model": "workspace:*"
+    "@torvel/experiments": "workspace:*",
+    "@torvel/model": "workspace:*"
   },
   "bin": {
-    "unbuilt": "./bin/unbuilt.js"
+    "torvel": "./bin/torvel.js"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2"

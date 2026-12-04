@@ -1,0 +1,13 @@
+{
+  "name": "@torvel/validation-ciw",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@torvel/contracts": "workspace:*",
+    "@torvel/engine": "workspace:*",
+    "@torvel/experiments": "workspace:*",
+    "@torvel/model": "workspace:*"
+  }
+}

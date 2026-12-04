@@ -1,9 +1,9 @@
 import { cx } from "./cx.ts";
 
-export type MeterTone = "accent" | "busy" | "blocked" | "starved" | "down" | "neutral";
+/** Neutral by default; state tones for a block-state meter. Violet is never a meter fill (DESIGN.md). */
+export type MeterTone = "busy" | "blocked" | "starved" | "down" | "neutral";
 
 const fill: Record<MeterTone, string> = {
-  accent: "bg-accent",
   busy: "bg-busy",
   blocked: "bg-blocked",
   starved: "bg-starved",
@@ -21,7 +21,7 @@ export function litSegments(value: number, segments: number): number {
 export function Meter({
   value,
   segments = 24,
-  tone = "accent",
+  tone = "neutral",
   label,
   className,
   height = 8,
@@ -42,7 +42,7 @@ export function Meter({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(Math.max(0, Math.min(1, value)) * 100)}
-      className={cx("flex items-stretch gap-[2px]", className)}
+      className={cx("flex items-stretch gap-0.5", className)}
       style={{ height }}
     >
       {Array.from({ length: segments }, (_, i) => (
@@ -50,7 +50,7 @@ export function Meter({
           // biome-ignore lint/suspicious/noArrayIndexKey: segments are positional
           key={i}
           className={cx(
-            "min-w-[2px] flex-1 rounded-meter transition-colors duration-150",
+            "min-w-0.5 flex-1 rounded-meter transition-colors duration-150",
             i < lit ? fill[tone] : "bg-surface-3",
           )}
         />

@@ -1,24 +1,32 @@
-import { Dialog, SegmentedControl, Shortcut } from "@unbuilt/ui";
+import { Button, Shortcut } from "@torvel/ui";
 import { useEffect } from "react";
-import { desktopActions } from "../data/desktop.ts";
-import { t } from "../locales/t.ts";
+import { desktopActions, desktopMenu } from "../data/desktop.ts";
+import { type PlainMessageId, t } from "../locales/t.ts";
 import { useUi } from "../state/ui-store.ts";
 import { type CommandSpec, useCommands } from "./commands.tsx";
 import { runCommand } from "./dispatch.ts";
-import { commandForKey, eventToKey, KEYMAPS, type KeymapName } from "./keymap.ts";
+import { FittedDialog } from "./FittedDialog.tsx";
+import { controlOwnsKey, scopesAt } from "./key-scope.ts";
+import { commandForKey, eventToKey, KEYMAPS, type KeymapName, keyScopeOf } from "./keymap.ts";
+import { menuStateSender } from "./native-menu.ts";
 
 function isEditable(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
 }
 
-/** One keydown listener that resolves keys through the active keymap to command ids. */
+/**
+ * One keydown listener that resolves keys through the active keymap to command ids, in the focus
+ * scopes of the event target (key-scope.ts): timeline keys only work with focus in the timeline.
+ */
 export function useGlobalShortcuts(commands: readonly CommandSpec[]) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const ui = useUi.getState();
-      const id = commandForKey(KEYMAPS[ui.keymap], eventToKey(e));
+      const key = eventToKey(e);
+      const id = commandForKey(KEYMAPS[ui.keymap], key, scopesAt(e.target));
       if (!id) return;
+      if (keyScopeOf(id) !== "workspace" && controlOwnsKey(e.target, key)) return;
       const command = commands.find((c) => c.id === id);
       if (!command) return;
       if (!command.global && (isEditable(e.target) || ui.commandOpen)) return;
@@ -30,9 +38,16 @@ export function useGlobalShortcuts(commands: readonly CommandSpec[]) {
   }, [commands]);
 }
 
-/** Native menu picks in the desktop app run the same commands as shortcuts and the toolbar. */
+const menu = desktopMenu();
+const menuSender = menu === null ? null : menuStateSender((items) => menu.setMenuState(items));
+
+/**
+ * Native menu picks in the desktop app run the same commands as shortcuts and the toolbar,
+ * and the menu greys out and ticks items as the commands' own state says.
+ */
 export function useMenuCommands(commands: readonly CommandSpec[]) {
   useEffect(() => {
+    menuSender?.update(commands);
     const desktop = desktopActions();
     if (desktop === null) return;
     return desktop.onCommand((id) => {
@@ -45,27 +60,28 @@ export function ShortcutsDialog() {
   const open = useUi((s) => s.shortcutsOpen);
   const setOpen = useUi((s) => s.setShortcutsOpen);
   const keymap = useUi((s) => s.keymap);
-  const setKeymap = useUi((s) => s.setKeymap);
   const commands = useCommands();
   return (
-    <Dialog
+    <FittedDialog
       open={open}
       onOpenChange={setOpen}
       title={t("shortcuts.title")}
-      description={t("shortcuts.description")}
+      description={t("shortcuts.description", { profile: t(KEYMAP_LABEL[keymap]) })}
+      className="sm:max-w-160"
+      footer={
+        <Button
+          variant="ghost"
+          size="md"
+          className="me-auto"
+          onClick={() => {
+            setOpen(false);
+            useUi.getState().setSettingsOpen(true);
+          }}
+        >
+          {t("cmd.view.settings")}
+        </Button>
+      }
     >
-      <div className="flex items-center justify-between px-4 pt-3">
-        <span className="text-12 text-muted-foreground">{t("shortcuts.profile")}</span>
-        <SegmentedControl<KeymapName>
-          aria-label={t("shortcuts.profile")}
-          value={keymap}
-          onValueChange={setKeymap}
-          options={[
-            { value: "unbuilt", label: t("shortcuts.profileUnbuilt") },
-            { value: "anylogic", label: t("shortcuts.profileAnylogic") },
-          ]}
-        />
-      </div>
       <ul className="grid grid-cols-2 gap-x-6 gap-y-1 p-4">
         {commands
           .filter((c) => c.keys.length > 0)
@@ -74,10 +90,15 @@ export function ShortcutsDialog() {
               <span className="truncate text-muted-foreground" title={c.label}>
                 {c.label}
               </span>
-              <Shortcut keys={c.keys[0] ?? ""} />
+              <Shortcut keys={c.keys[0] ?? ""} className="shrink-0" />
             </li>
           ))}
       </ul>
-    </Dialog>
+    </FittedDialog>
   );
 }
+
+export const KEYMAP_LABEL = {
+  torvel: "shortcuts.profileTorvel",
+  eclipse: "shortcuts.profileEclipse",
+} as const satisfies Record<KeymapName, PlainMessageId>;

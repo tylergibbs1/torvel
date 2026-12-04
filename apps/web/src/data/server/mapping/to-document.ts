@@ -1,13 +1,13 @@
-import type * as C from "@unbuilt/contracts";
+import type * as C from "@torvel/contracts";
 import {
   Distribution as DistributionSchema,
   METRES_PER_LENGTH_UNIT,
   METRES_PER_SECOND_PER_SPEED_UNIT,
-} from "@unbuilt/contracts";
-import { COLUMN_STEP, NODE_H } from "../../../workspace/process/geometry.ts";
+} from "@torvel/contracts";
+import { layeredDiagram } from "../../../workspace/process/auto-layout.ts";
 import { type Distribution, formatDistribution } from "../../distribution.ts";
 import {
-  type AssumptionStatus,
+  type Assumption,
   type Block,
   type Connection,
   type FloorLayout,
@@ -72,7 +72,7 @@ export function filesToDocument(files: ServerFiles): ModelDocument {
     blocks,
     order,
     connections,
-    diagram: diagramOf(visible, editor?.diagram ?? {}),
+    diagram: diagramOf({ order, blocks, connections }, editor?.diagram ?? {}),
     layout: floorOf(files, visible, connections),
   };
 }
@@ -87,17 +87,27 @@ export function projectSummary(project: C.Project, revision: number): ProjectSum
       value: show(p.value),
     })),
   }));
+  const run = project.runSettings;
   return {
     name: project.name,
     revision,
     scenarios: [{ id: "baseline", name: "Baseline", overrides: [] }, ...scenarios],
+    runSettings: {
+      horizon: run.horizon,
+      warmup: run.warmup,
+      replications: run.replications,
+      seed:
+        run.seedPolicy.kind === "sequential"
+          ? { kind: "sequential", base: run.seedPolicy.baseSeed }
+          : { kind: "explicit", count: run.seedPolicy.seeds.length },
+    },
   };
 }
 
 /* ------------------------------------------------------------------ */
 
 interface BlockContext {
-  readonly assumptions: Readonly<Partial<Record<string, AssumptionStatus>>>;
+  readonly assumptions: Readonly<Partial<Record<string, Assumption>>>;
   readonly embeddedQueue: C.ModelObject | undefined;
   readonly outgoing: readonly Connection[];
   readonly targetOf: (modelId: string) => string;
@@ -133,7 +143,13 @@ function toBlock(o: C.ModelObject, ctx: BlockContext): Block {
     case "sink":
       return { ...base, kind: "sink" };
     case "queue":
-      return { ...base, kind: "queue", capacity: o.capacity, discipline: o.discipline };
+      return {
+        ...base,
+        kind: "queue",
+        capacity: o.capacity,
+        discipline: typeof o.discipline === "string" ? o.discipline : "priority",
+        whenFull: o.whenFull,
+      };
     case "delay":
       return { ...base, kind: "delay", duration: dist(o.duration), capacity: o.capacity };
     case "processor": {
@@ -171,10 +187,11 @@ function toBlock(o: C.ModelObject, ctx: BlockContext): Block {
         ...base,
         kind: "transportLink",
         speed:
-          o.travel.kind === "distance"
-            ? round12(o.travel.speed.value * METRES_PER_SECOND_PER_SPEED_UNIT[o.travel.speed.unit])
-            : 1,
+          o.travel.kind === "time"
+            ? 1
+            : round12(o.travel.speed.value * METRES_PER_SECOND_PER_SPEED_UNIT[o.travel.speed.unit]),
         capacity: o.capacity,
+        path: o.travel.kind === "path" ? o.travel.path : null,
       };
     case "storage":
       return { ...base, kind: "storage", capacity: o.capacity };
@@ -191,6 +208,10 @@ function dist(d: C.Distribution): Distribution {
       return { kind: "triangular", min: d.min, mode: d.mode, max: d.max, unit: d.unit };
     case "exponential":
       return { kind: "exponential", mean: d.mean, unit: d.unit };
+    case "lognormal":
+      return { kind: "lognormal", mean: d.mean, sd: d.sd, unit: d.unit };
+    case "erlang":
+      return { kind: "erlang", k: d.k, mean: d.mean, unit: d.unit };
     case "empirical":
       return { kind: "empirical", values: [...d.values], unit: d.unit };
   }
@@ -236,31 +257,26 @@ function derivedPort(
 function assumptionsOf(
   o: C.ModelObject,
   all: readonly C.Assumption[],
-): Partial<Record<string, AssumptionStatus>> {
-  const out: Partial<Record<string, AssumptionStatus>> = {};
+): Partial<Record<string, Assumption>> {
+  const out: Partial<Record<string, Assumption>> = {};
   for (const a of all) {
     if (a.subject?.objectId !== o.id) continue;
-    out[a.subject.field === undefined ? "" : uiField(o.kind, a.subject.field)] = a.status;
+    out[a.subject.field === undefined ? "" : uiField(o.kind, a.subject.field)] =
+      a.source === undefined ? { status: a.status } : { status: a.status, source: a.source };
   }
   return out;
 }
 
-/** Unplaced blocks: the flow on one row, resource pools on the row below. */
-const FLOW_ROW_Y = 120;
-const POOL_ROW_Y = FLOW_ROW_Y + NODE_H * 2;
-
+/** Stored positions where the project has them; unplaced blocks get the layered layout. */
 function diagramOf(
-  objects: readonly C.ModelObject[],
+  doc: Pick<ModelDocument, "order" | "blocks" | "connections">,
   stored: Readonly<Record<string, C.Point>>,
 ): Record<string, XY> {
-  const out: Record<string, XY> = {};
-  let flow = 0;
-  let pools = 0;
-  for (const o of objects) {
-    const at = stored[o.id];
-    if (at) out[o.id] = { x: at.x, y: at.y };
-    else if (o.kind === "resourcePool") out[o.id] = { x: COLUMN_STEP * pools++, y: POOL_ROW_Y };
-    else out[o.id] = { x: COLUMN_STEP * flow++, y: FLOW_ROW_Y };
+  const missing = doc.order.some((id) => !stored[id]);
+  const out: Record<string, XY> = missing ? layeredDiagram(doc) : {};
+  for (const id of doc.order) {
+    const at = stored[id];
+    if (at) out[id] = { x: at.x, y: at.y };
   }
   return out;
 }
@@ -323,10 +339,10 @@ function drawnLinkPaths(files: ServerFiles, connections: readonly Connection[]):
     const to = connections.find((c) => c.from === (p.transportLink as string))?.to;
     if (link?.kind !== "transportLink" || from === undefined || to === undefined) continue;
     const speed =
-      link.travel.kind === "distance"
-        ? link.travel.speed.value * METRES_PER_SECOND_PER_SPEED_UNIT[link.travel.speed.unit]
-        : (lengthOf(p.points) * METRES_PER_LENGTH_UNIT.m) /
-          (msOf(meanOf(link.travel.time)) / 1000 || 1);
+      link.travel.kind === "time"
+        ? (lengthOf(p.points) * METRES_PER_LENGTH_UNIT.m) /
+          (msOf(meanOf(link.travel.time)) / 1000 || 1)
+        : link.travel.speed.value * METRES_PER_SECOND_PER_SPEED_UNIT[link.travel.speed.unit];
     out.push({
       id: p.id,
       name: link.name,

@@ -1,5 +1,5 @@
 {
-  "name": "@unbuilt/fixtures",
+  "name": "@torvel/fixtures",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -8,9 +8,9 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@unbuilt/contracts": "workspace:*",
-    "@unbuilt/engine": "workspace:*",
-    "@unbuilt/model": "workspace:*"
+    "@torvel/contracts": "workspace:*",
+    "@torvel/engine": "workspace:*",
+    "@torvel/model": "workspace:*"
   },
   "files": [
     "src",

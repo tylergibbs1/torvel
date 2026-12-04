@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { sampleDocument } from "../src/data/mock/sample-line.ts";
+import { handleObstacles, planFloorLabels } from "../src/workspace/layout/floor-labels.ts";
 import { type Box, type Obstacle, placeLabels } from "../src/workspace/layout/labels.ts";
+import { fitPlan, floorBounds } from "../src/workspace/three/framing.ts";
 
 const overlaps = (a: Box, b: Box) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -69,5 +71,64 @@ describe("floor label placement", () => {
       [area],
     );
     expect(overlaps(label?.box as Box, area)).toBe(false);
+  });
+
+  it("drops an optional label that has no free spot instead of laying it over a footprint", () => {
+    const anchor = { x: 100, y: 100, w: 20, h: 20 };
+    // Every candidate spot, out to the last leader step, is covered by a neighbour.
+    const walls: Obstacle[] = [
+      { id: "a", box: anchor },
+      { id: "block", box: { x: -200, y: -300, w: 600, h: 399 } },
+      { id: "block2", box: { x: -200, y: 121, w: 600, h: 300 } },
+      { id: "e", box: { x: 121, y: 95, w: 200, h: 30 } },
+      { id: "w", box: { x: 0, y: 95, w: 99, h: 30 } },
+    ];
+    expect(
+      placeLabels([{ id: "a", text: "Assembly operators", anchor, optional: true }], walls),
+    ).toEqual([]);
+    // A forced (hovered or selected) label is still named.
+    expect(placeLabels([{ id: "a", text: "Assembly operators", anchor }], walls)).toHaveLength(1);
+  });
+});
+
+describe("the Labels toggle on the plan", () => {
+  const doc = sampleDocument();
+  const views = [
+    { w: 975, h: 585 },
+    { w: 719, h: 505 },
+  ];
+  const base = { doc, selected: new Set<string>(), hovered: null, handled: null };
+
+  // Regression: the toggle showed pressed while the default view (17 px/m) named nothing.
+  it("names blocks at the default view when on, and none when off", () => {
+    for (const size of views) {
+      const v = fitPlan(floorBounds(doc.layout), size);
+      const on = planFloorLabels({ ...base, v, size, labelsOn: true });
+      expect(on.labels.length, `${size.w}px`).toBeGreaterThanOrEqual(doc.order.length / 2);
+      expect(planFloorLabels({ ...base, v, size, labelsOn: false }).labels).toHaveLength(0);
+    }
+  });
+
+  // Regression: the selected name sat on the top edge, cut by the n handle and the knob stem.
+  it("keeps the selected name clear of its own handles and rotation knob", () => {
+    for (const size of views) {
+      const v = fitPlan(floorBounds(doc.layout), size);
+      for (const id of doc.order) {
+        const fp = doc.layout.footprints[id];
+        if (!fp) continue;
+        const plan = planFloorLabels({
+          ...base,
+          v,
+          size,
+          labelsOn: true,
+          selected: new Set([id]),
+          handled: fp,
+        });
+        const label = plan.labels.find((l) => l.id === id);
+        if (!label) throw new Error(`${id} is selected, so it is named`);
+        for (const h of handleObstacles(fp, v))
+          expect(overlaps(label.box, h.box), `${id} vs ${h.id}`).toBe(false);
+      }
+    }
   });
 });

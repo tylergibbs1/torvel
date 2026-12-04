@@ -5,7 +5,7 @@ import {
   PerspectiveCamera,
 } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import * as THREE from "three";
 import type { FloorLayout } from "../../data/types.ts";
 import { cameraCommands, lastSyncedView, navSync } from "../canvas/camera-bus.ts";
@@ -115,11 +115,9 @@ export function CameraRig({
     } else void c.dollyTo(Math.max(fit.distance, minRadius * 2.5), transition);
   }, []);
 
-  // A new controls instance: restore the pose, or frame the floor.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per controls instance
-  useEffect(() => {
-    const c = instance;
-    if (!c) return;
+  // A new controls instance: restore the pose, or frame the floor. An effect event reads the
+  // current projection and sync without re-running when only they change.
+  const restore = useEffectEvent((c: CameraControlsImpl) => {
     const { width, height } = sizeRef.current;
     const p = pose.current;
     const synced = sync ? lastSyncedView() : null;
@@ -145,6 +143,9 @@ export function CameraRig({
       frame(null, 3, false);
     }
     if (synced && synced.from === "plan") applySynced(synced);
+  });
+  useEffect(() => {
+    if (instance) restore(instance);
   }, [instance]);
 
   const applySynced = useCallback((v: { target: { x: number; y: number }; viewWidth: number }) => {
@@ -215,6 +216,18 @@ export function CameraRig({
     };
   }, []);
 
+  /** Tells the plan where the scene looks (split view). */
+  const publishPose = useCallback(() => {
+    const p = pose.current;
+    if (!p) return;
+    navSync.emit({
+      from: "scene",
+      target: worldToFloor(layoutRef.current.layout, p.target.x, p.target.z),
+      viewWidth: p.viewWidth,
+      azimuth: p.azimuth,
+    });
+  }, []);
+
   const onUpdate = useCallback(() => {
     const c = controls.current;
     if (!c) return;
@@ -229,16 +242,14 @@ export function CameraRig({
     if (publishRaf.current) return;
     publishRaf.current = requestAnimationFrame(() => {
       publishRaf.current = 0;
-      const p = pose.current;
-      if (!p) return;
-      navSync.emit({
-        from: "scene",
-        target: worldToFloor(layoutRef.current.layout, p.target.x, p.target.z),
-        viewWidth: p.viewWidth,
-        azimuth: p.azimuth,
-      });
+      publishPose();
     });
-  }, [viewWidthOf]);
+  }, [viewWidthOf, publishPose]);
+
+  // Opening split view: the plan starts where the scene already looks, not at its own fit.
+  useEffect(() => {
+    if (sync) publishPose();
+  }, [sync, publishPose]);
 
   const onStart = useCallback(() => {
     const c = controls.current;

@@ -1,5 +1,5 @@
-import { canonicalJson, Layout, Project, UnbuiltError } from "@unbuilt/contracts";
-import type { ProjectFiles } from "@unbuilt/persistence";
+import { canonicalJson, Layout, Project, TorvelError } from "@torvel/contracts";
+import type { ProjectFiles } from "@torvel/persistence";
 import type { DiffEntry, SemanticDiff } from "./diff.ts";
 
 type Side = "before" | "after";
@@ -107,7 +107,7 @@ export function revertDiff(
   const changedSince = diff.entries.filter((e) => !same(current(files, e), e[other]));
   if (changedSince.length > 0) {
     const ids = changedSince.map((e) => e.id).join(", ");
-    throw new UnbuiltError(
+    throw new TorvelError(
       "conflict",
       `${ids} changed again after this transaction. Undo the later change first, or edit it by hand.`,
     );

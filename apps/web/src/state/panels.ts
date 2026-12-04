@@ -1,3 +1,4 @@
+import { panel } from "@torvel/ui";
 /**
  * Panel layout as a pure reducer. Sizes are a user preference (never in the project file or
  * undo history), persisted as versioned JSON. Unknown panel ids from newer builds are kept.
@@ -8,28 +9,57 @@ export type PanelZone = "left" | "right" | "bottom" | "left-bottom";
 export interface PanelSpec {
   id: string;
   zone: PanelZone;
+  /** Pixels. The library keeps a registered panel at its pixel size when the window resizes. */
   min: number;
   default: number;
   max: number;
+  /**
+   * Calm by default (docs/audits/density.md): a collapsed panel shows only its header or strip.
+   * For Properties, collapsed means the column is hidden while nothing is selected.
+   */
+  defaultCollapsed: boolean;
 }
 
 export const PANEL_REGISTRY = [
-  { id: "projects", zone: "left", min: 200, default: 248, max: 420 },
-  { id: "palette", zone: "left-bottom", min: 120, default: 300, max: 640 },
-  { id: "properties", zone: "right", min: 280, default: 320, max: 480 },
-  // Run header (36) + one row of KPI cells and Service states, with no empty band below.
-  { id: "dock", zone: "bottom", min: 140, default: 192, max: 480 },
+  {
+    id: "projects",
+    zone: "left",
+    min: 200,
+    default: panel.left,
+    max: 420,
+    defaultCollapsed: false,
+  },
+  { id: "palette", zone: "left-bottom", min: 120, default: 240, max: 640, defaultCollapsed: true },
+  {
+    id: "properties",
+    zone: "right",
+    min: 280,
+    default: panel.right,
+    max: 480,
+    defaultCollapsed: true,
+  },
+  // Sizes from the tokens (DESIGN.md), so the spec and the app cannot disagree.
+  { id: "dock", zone: "bottom", min: 140, default: panel.dock, max: 480, defaultCollapsed: true },
 ] as const satisfies readonly PanelSpec[];
 
-/** Bump when a default changes, and list the old defaults in RETIRED_DEFAULTS. */
-export const LAYOUT_VERSION = 2;
+/** Bump when a default changes, and record what the old version stored in RETIRED. */
+export const LAYOUT_VERSION = 3;
 
 /**
- * Defaults that earlier layout versions shipped. A stored size still equal to the old default was
- * never chosen by the user, so it migrates to the current default; a size the user dragged to stays.
+ * What a layout stored at an earlier version holds that was never the user's choice, so it
+ * migrates to the current default. A size or state the user chose stays.
  */
-const RETIRED_DEFAULTS: Readonly<Record<number, Readonly<Record<string, number>>>> = {
-  1: { dock: 220 },
+interface Retired {
+  /** Old default sizes, or "all" when that version's stored sizes cannot be trusted. */
+  sizes: "all" | Readonly<Record<string, number>>;
+  /** Old default collapsed states. */
+  collapsed?: Readonly<Record<string, boolean>>;
+}
+
+const RETIRED: Readonly<Record<number, Retired>> = {
+  1: { sizes: { dock: 220 } },
+  // v2 persisted sizes the library scaled when the window grew, not only the user's drags.
+  2: { sizes: "all", collapsed: { palette: false, properties: false, dock: false } },
 };
 
 export type PanelId = (typeof PANEL_REGISTRY)[number]["id"];
@@ -47,6 +77,7 @@ export interface PanelLayout {
 export type PanelAction =
   | { type: "resize"; id: PanelId; size: number }
   | { type: "toggle"; id: PanelId }
+  | { type: "setCollapsed"; id: PanelId; collapsed: boolean }
   | { type: "reset" };
 
 const spec = (id: string): PanelSpec | undefined => PANEL_REGISTRY.find((p) => p.id === id);
@@ -55,7 +86,7 @@ export function defaultLayout(): PanelLayout {
   return {
     version: LAYOUT_VERSION,
     panels: Object.fromEntries(
-      PANEL_REGISTRY.map((p) => [p.id, { size: p.default, collapsed: false }]),
+      PANEL_REGISTRY.map((p) => [p.id, { size: p.default, collapsed: p.defaultCollapsed }]),
     ),
   };
 }
@@ -74,14 +105,22 @@ export function panelsReducer(state: PanelLayout, action: PanelAction): PanelLay
       if (cur.size === size) return state;
       return { ...state, panels: { ...state.panels, [action.id]: { ...cur, size } } };
     }
-    case "toggle": {
+    case "toggle":
+      return panelsReducer(state, {
+        type: "setCollapsed",
+        id: action.id,
+        collapsed: !panelCollapsed(state, action.id),
+      });
+    case "setCollapsed": {
+      const s = spec(action.id);
       const cur = state.panels[action.id] ?? {
-        size: spec(action.id)?.default ?? 240,
-        collapsed: false,
+        size: s?.default ?? 240,
+        collapsed: s?.defaultCollapsed ?? false,
       };
+      if (cur.collapsed === action.collapsed && state.panels[action.id]) return state;
       return {
         ...state,
-        panels: { ...state.panels, [action.id]: { ...cur, collapsed: !cur.collapsed } },
+        panels: { ...state.panels, [action.id]: { ...cur, collapsed: action.collapsed } },
       };
     }
     case "reset": {
@@ -93,12 +132,37 @@ export function panelsReducer(state: PanelLayout, action: PanelAction): PanelLay
   }
 }
 
-/** Sizes stored at `version` that were that version's untouched defaults, for every later bump. */
+/** True when `size` stored at `version` was not the user's choice, for every later bump. */
 function retiredSize(version: number, id: string, size: number): boolean {
   for (let v = version; v < LAYOUT_VERSION; v++) {
-    if (RETIRED_DEFAULTS[v]?.[id] === size) return true;
+    const sizes = RETIRED[v]?.sizes;
+    if (sizes === "all" ? spec(id) !== undefined : sizes?.[id] === size) return true;
   }
   return false;
+}
+
+/** True when `collapsed` stored at `version` was that version's untouched default. */
+function retiredCollapsed(version: number, id: string, collapsed: boolean): boolean {
+  for (let v = version; v < LAYOUT_VERSION; v++) {
+    if (RETIRED[v]?.collapsed?.[id] === collapsed) return true;
+  }
+  return false;
+}
+
+/**
+ * The resizes to persist after the library finishes a layout change: only the user's own
+ * separator drags are a preference. Window resizes, mounts and constraint fixes are not, and
+ * persisting them would bake a small window's (or a grown window's) sizes into every later open.
+ */
+export function userResizes(
+  sizes: Readonly<Record<string, number>>,
+  meta: { readonly isUserInteraction: boolean },
+): PanelAction[] {
+  if (!meta.isUserInteraction) return [];
+  return PANEL_REGISTRY.flatMap((p) => {
+    const size = sizes[p.id];
+    return size === undefined ? [] : [{ type: "resize" as const, id: p.id, size }];
+  });
 }
 
 /**
@@ -125,7 +189,10 @@ export function parseLayout(json: string | null): PanelLayout {
       const e = v as Partial<PanelEntry>;
       if (typeof e?.size !== "number" || typeof e.collapsed !== "boolean") continue;
       const size = retiredSize(version, id, e.size) ? (spec(id)?.default ?? e.size) : e.size;
-      panels[id] = { size: clampSize(id, size), collapsed: e.collapsed };
+      const collapsed = retiredCollapsed(version, id, e.collapsed)
+        ? (spec(id)?.defaultCollapsed ?? e.collapsed)
+        : e.collapsed;
+      panels[id] = { size: clampSize(id, size), collapsed };
     }
     return { version: LAYOUT_VERSION, panels };
   } catch {
@@ -139,5 +206,5 @@ export function panelSize(layout: PanelLayout, id: PanelId): number {
   return layout.panels[id]?.size ?? spec(id)?.default ?? 240;
 }
 export function panelCollapsed(layout: PanelLayout, id: PanelId): boolean {
-  return layout.panels[id]?.collapsed ?? false;
+  return layout.panels[id]?.collapsed ?? spec(id)?.defaultCollapsed ?? false;
 }

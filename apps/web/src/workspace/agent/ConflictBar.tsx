@@ -7,7 +7,7 @@ import {
   Popover,
   PopoverTitle,
   useToast,
-} from "@unbuilt/ui";
+} from "@torvel/ui";
 import { GitMerge } from "lucide-react";
 import { source } from "../../data/source.ts";
 import { t } from "../../locales/t.ts";
@@ -32,7 +32,7 @@ export function ConflictBar() {
   return (
     <Alert
       role="status"
-      className="mx-1.5 mb-1.5 w-auto *:[svg]:text-accent-ink"
+      className="mx-1.5 mb-1.5 w-auto *:[svg]:text-warning"
       data-handle="collab:conflict"
     >
       <GitMerge aria-hidden />

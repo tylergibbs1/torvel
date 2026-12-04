@@ -1,4 +1,4 @@
-import { RNG_ALGORITHM } from "@unbuilt/contracts";
+import { RNG_ALGORITHM } from "@torvel/contracts";
 
 export { RNG_ALGORITHM };
 

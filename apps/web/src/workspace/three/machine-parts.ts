@@ -1,4 +1,4 @@
-import type { SurfaceRole } from "@unbuilt/ui";
+import type { SurfaceRole } from "@torvel/ui";
 import type { Block } from "../../data/types.ts";
 
 /**

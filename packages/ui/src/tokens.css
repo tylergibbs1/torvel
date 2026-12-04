@@ -1,5 +1,9 @@
 /* Generated from tokens.ts by scripts/gen-tokens.ts. Do not edit. */
 
+:root {
+  --font-features: "cv11", "ss01";
+}
+
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
@@ -12,6 +16,7 @@
   --raised: #232327;
   --control: #232327;
   --selected: #33333a;
+  --control-hover: #33333a;
   --line: rgb(255 255 255 / 0.07);
   --line-strong: rgb(255 255 255 / 0.12);
   --line-control: #74747e;
@@ -48,6 +53,14 @@
   --series-2: #a3e635;
   --series-3: #f0abfc;
   --series-4: #fafafa;
+  --series-5: #297d0f;
+  --series-6: #a148b4;
+  --series-7: #37a711;
+  --series-8: #7e8276;
+  --scope-read: #7dd3fc;
+  --scope-write: #fcd34d;
+  --scope-run: #bbf7d0;
+  --scope-export: #f472b6;
   --elevation-0: inset 0 0 0 1px rgb(255 255 255 / 0.02);
   --elevation-1: inset 0 1px 0 0 rgb(255 255 255 / 0.02), inset 0 0 0 1px rgb(255 255 255 / 0.02), 0 1px 1px -0.5px rgb(0 0 0 / 0.18);
   --elevation-2: inset 0 1px 0 0 rgb(255 255 255 / 0.05), inset 0 0 0 1px rgb(255 255 255 / 0.02), 0 0 0 1px rgb(0 0 0 / 0.12), 0 1px 1px -0.5px rgb(0 0 0 / 0.18), 0 3px 3px -1.5px rgb(0 0 0 / 0.18);
@@ -55,11 +68,12 @@
   --elevation-4: inset 0 1px 0 0 rgb(255 255 255 / 0.08), inset 0 0 0 1px rgb(255 255 255 / 0.04), 0 0 0 1px rgb(0 0 0 / 0.16), 0 1px 1px -0.5px rgb(0 0 0 / 0.18), 0 3px 3px -1.5px rgb(0 0 0 / 0.18), 0 6px 6px -3px rgb(0 0 0 / 0.18), 0 12px 12px -6px rgb(0 0 0 / 0.18);
   --elevation-5: inset 0 1px 0 0 rgb(255 255 255 / 0.08), inset 0 0 0 1px rgb(255 255 255 / 0.06), 0 0 0 1px rgb(0 0 0 / 0.18), 0 1px 1px -0.5px rgb(0 0 0 / 0.18), 0 3px 3px -1.5px rgb(0 0 0 / 0.18), 0 6px 6px -3px rgb(0 0 0 / 0.18), 0 12px 12px -6px rgb(0 0 0 / 0.18), 0 24px 24px -12px rgb(0 0 0 / 0.18);
   --elevation-6: inset 0 1px 0 0 rgb(255 255 255 / 0.11), inset 0 0 0 1px rgb(255 255 255 / 0.06), 0 0 0 1px rgb(0 0 0 / 0.2), 0 1px 1px -0.5px rgb(0 0 0 / 0.18), 0 3px 3px -1.5px rgb(0 0 0 / 0.18), 0 6px 6px -3px rgb(0 0 0 / 0.18), 0 12px 12px -6px rgb(0 0 0 / 0.18), 0 24px 24px -12px rgb(0 0 0 / 0.18), 0 48px 48px -24px rgb(0 0 0 / 0.18);
-  --card-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.03), inset 0 0 0 1px rgb(255 255 255 / 0.05), 0 8px 20px -12px rgb(0 0 0 / 1);
-  --popover-shadow: 0 0 0 1px rgb(255 255 255 / 0.1), 0 18px 40px -12px rgb(0 0 0 / 0.8);
-  --control-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.04);
+  --card-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+  --popover-shadow: 0 0 0 1px rgb(255 255 255 / 0.12), 0 18px 40px -12px rgb(0 0 0 / 0.8);
+  --float-shadow: 0 8px 22px -8px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.07);
+  --control-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
   --field-shadow: inset 0 0 0 1px var(--line-control);
-  --selected-shadow: 0 2px 6px -2px rgb(0 0 0 / 1), inset 0 1px 0 rgb(255 255 255 / 0.07);
+  --selected-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
 }
 
 [data-theme="light"] {
@@ -73,6 +87,7 @@
   --raised: #ececef;
   --control: #ffffff;
   --selected: #ffffff;
+  --control-hover: #ececef;
   --line: rgb(0 0 0 / 0.07);
   --line-strong: rgb(0 0 0 / 0.12);
   --line-control: #83838d;
@@ -109,6 +124,14 @@
   --series-2: #4d7c0f;
   --series-3: #a21caf;
   --series-4: #0b0b0d;
+  --series-5: #b080a8;
+  --series-6: #47055b;
+  --series-7: #0f3e02;
+  --series-8: #54a31b;
+  --scope-read: #075985;
+  --scope-write: #78350f;
+  --scope-run: #14532d;
+  --scope-export: #9d174d;
   --elevation-0: 0 0 0 1px rgb(0 0 0 / 0.06);
   --elevation-1: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 1px -0.5px rgb(0 0 0 / 0.06);
   --elevation-2: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 1px -0.5px rgb(0 0 0 / 0.06), 0 3px 3px -1.5px rgb(0 0 0 / 0.06);
@@ -116,14 +139,17 @@
   --elevation-4: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 1px -0.5px rgb(0 0 0 / 0.06), 0 3px 3px -1.5px rgb(0 0 0 / 0.06), 0 6px 6px -3px rgb(0 0 0 / 0.06), 0 12px 12px -6px rgb(0 0 0 / 0.06);
   --elevation-5: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 1px -0.5px rgb(0 0 0 / 0.06), 0 3px 3px -1.5px rgb(0 0 0 / 0.06), 0 6px 6px -3px rgb(0 0 0 / 0.06), 0 12px 12px -6px rgb(0 0 0 / 0.06), 0 24px 24px -12px rgb(0 0 0 / 0.06);
   --elevation-6: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 1px -0.5px rgb(0 0 0 / 0.06), 0 3px 3px -1.5px rgb(0 0 0 / 0.06), 0 6px 6px -3px rgb(0 0 0 / 0.06), 0 12px 12px -6px rgb(0 0 0 / 0.06), 0 24px 24px -12px rgb(0 0 0 / 0.06), 0 48px 48px -24px rgb(0 0 0 / 0.06);
-  --card-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 20px -12px rgb(0 0 0 / 0.14);
-  --popover-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 18px 40px -12px rgb(0 0 0 / 0.22);
-  --control-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.1), 0 1px 2px rgb(0 0 0 / 0.04);
-  --field-shadow: inset 0 0 0 1px var(--line-control), 0 1px 2px rgb(0 0 0 / 0.04);
-  --selected-shadow: 0 1px 3px rgb(0 0 0 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.04);
+  --card-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.07);
+  --popover-shadow: 0 0 0 1px rgb(0 0 0 / 0.12), 0 18px 40px -12px rgb(0 0 0 / 0.22);
+  --float-shadow: 0 0 0 1px rgb(0 0 0 / 0.07), 0 8px 22px -10px rgb(0 0 0 / 0.22);
+  --control-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+  --field-shadow: inset 0 0 0 1px var(--line-control);
+  --selected-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
 }
 
 @theme {
+  --text-*: initial;
+  --shadow-*: initial;
   --text-11: 11px;
   --text-11--line-height: 16px;
   --text-12: 12px;
@@ -146,4 +172,7 @@
   --radius-control: 8px;
   --radius-panel: 10px;
   --radius-stage: 16px;
+  --font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", monospace;
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
 }

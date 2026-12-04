@@ -1,0 +1,15 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "dist",
+    "types": ["node"]
+  },
+  "include": ["src", "test"],
+  "references": [
+    { "path": "../../../packages/contracts" },
+    { "path": "../../../packages/engine" },
+    { "path": "../../../packages/model" },
+    { "path": "../../../packages/experiments" }
+  ]
+}

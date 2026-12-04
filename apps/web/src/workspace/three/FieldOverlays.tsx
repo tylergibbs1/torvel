@@ -1,5 +1,5 @@
 import { useThree } from "@react-three/fiber";
-import type { ThemeName } from "@unbuilt/ui";
+import type { ThemeName } from "@torvel/ui";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { pathPoints } from "../../data/geometry.ts";
@@ -91,7 +91,8 @@ export function FlowRibbons({
   return (
     <instancedMesh
       ref={ref}
-      args={[UNIT_BOX, material, Math.max(1, legs.length)]}
+      args={[UNIT_BOX, undefined, Math.max(1, legs.length)]}
+      material={material}
       count={0}
       raycast={noRaycast}
       userData={{ signal: true }}
@@ -140,7 +141,8 @@ export function FootprintTints({ doc, theme }: { doc: ModelDocument; theme: Them
   return (
     <instancedMesh
       ref={ref}
-      args={[UNIT_BOX, material, Math.max(1, doc.order.length)]}
+      args={[UNIT_BOX, undefined, Math.max(1, doc.order.length)]}
+      material={material}
       count={0}
       raycast={noRaycast}
     />

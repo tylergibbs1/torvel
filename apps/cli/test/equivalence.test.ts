@@ -6,12 +6,12 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { createSession, policy } from "@unbuilt/commands";
-import { createMcpServer, localBackend, toolName } from "@unbuilt/mcp";
+import { createSession, policy } from "@torvel/commands";
+import { createMcpServer, localBackend, toolName } from "@torvel/mcp";
 import { describe, expect, it } from "vitest";
 import { resolveRefs } from "../src/script.ts";
 
-const BIN = fileURLToPath(new URL("../bin/unbuilt.js", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/torvel.js", import.meta.url));
 const run = promisify(execFile);
 
 /** One fixture, expressed once, run through every surface. */
@@ -61,7 +61,8 @@ const STEPS = [
       wait: true,
     },
   },
-  { command: "results.get", input: { runId: { $ref: "4.runId" } } },
+  // Explicit format: MCP defaults agents to concise results, the CLI and GUI to detailed.
+  { command: "results.get", input: { runId: { $ref: "4.runId" }, responseFormat: "detailed" } },
   { command: "history.undo", input: { expectedRevision: 3 } },
   { command: "project.get", input: {} },
 ];
@@ -94,7 +95,7 @@ async function viaRegistry(): Promise<unknown[]> {
 }
 
 async function viaCli(): Promise<unknown[]> {
-  const dir = await mkdtemp(join(tmpdir(), "unbuilt-eq-"));
+  const dir = await mkdtemp(join(tmpdir(), "torvel-eq-"));
   const file = join(dir, "script.json");
   await writeFile(file, JSON.stringify(STEPS));
   const { stdout } = await run(process.execPath, [BIN, "script", file, "--json"]);

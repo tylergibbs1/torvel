@@ -21,7 +21,10 @@ function Slider({
 
   return (
     <SliderPrimitive.Root
-      className={cn("data-horizontal:w-full data-vertical:h-full", className)}
+      className={cn(
+        "w-full min-w-24 data-vertical:h-full data-vertical:w-auto data-vertical:min-w-0",
+        className,
+      )}
       data-slot="slider"
       defaultValue={defaultValue}
       value={value}
@@ -45,7 +48,7 @@ function Slider({
             data-slot="slider-thumb"
             key={index}
             getAriaLabel={() => label}
-            className="relative block size-4 shrink-0 rounded-full border border-primary bg-background shadow-control ring-ring/40 transition-[color,box-shadow] duration-150 select-none after:absolute after:-inset-2 hover:ring-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden active:ring-4 disabled:pointer-events-none disabled:opacity-50"
+            className="relative block size-4 shrink-0 rounded-full border border-line-control bg-control transition-[color,box-shadow] duration-150 select-none after:absolute after:-inset-2 focus-ring-within hover:ring-4 hover:ring-hover active:ring-4 active:ring-active disabled:pointer-events-none disabled:opacity-50"
           />
         ))}
       </SliderPrimitive.Control>

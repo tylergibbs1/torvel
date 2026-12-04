@@ -2,9 +2,14 @@ import { describe, expect, it } from "vitest";
 import { type EntityLive, objectId, type RunFrame } from "../src/data/types.ts";
 import { blendFactor, edgeT, placeToken, sampleFrames } from "../src/state/frame-bus.ts";
 
-const frame = (entities: EntityLive[], status: RunFrame["status"] = "running"): RunFrame => ({
+const frame = (
+  entities: EntityLive[],
+  status: Exclude<RunFrame["status"], "failed"> = "running",
+): RunFrame => ({
   status,
   time: 0,
+  horizon: 28_800,
+  warmup: 0,
   speed: 100,
   events: 0,
   blocks: {},

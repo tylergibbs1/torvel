@@ -23,8 +23,23 @@ const SURFACES = [
 const STATE_TOKENS = BLOCK_STATES.map(
   (s) => `state-${s === "offShift" ? "off-shift" : s}` as const,
 ) satisfies ColorToken[];
-const SERIES = ["series-1", "series-2", "series-3", "series-4"] as const satisfies ColorToken[];
+const SERIES = [
+  "series-1",
+  "series-2",
+  "series-3",
+  "series-4",
+  "series-5",
+  "series-6",
+  "series-7",
+  "series-8",
+] as const satisfies ColorToken[];
 const VISIONS = ["normal", "protan", "deutan", "tritan"] as const satisfies Vision[];
+const SCOPES = [
+  "scope-read",
+  "scope-write",
+  "scope-run",
+  "scope-export",
+] as const satisfies ColorToken[];
 
 type Pair = {
   fg: ColorToken;
@@ -60,6 +75,8 @@ const PAIRS: readonly Pair[] = [
     { fg: "success", on: [s, "success/0.12"], min: TEXT },
     { fg: "warning", on: [s, "warning/0.14"], min: TEXT },
   ]),
+  // Agent scope chips: the scope word on its own 14 % tint, on every surface a feed can sit on.
+  ...SCOPES.flatMap((fg) => SURFACES.map((s): Pair => ({ fg, on: [s, `${fg}/0.14`], min: TEXT }))),
   // Non-text (1.4.11): state glyphs, field frames, focus ring and selection, chart series.
   ...STATE_TOKENS.flatMap((fg) => SURFACES.map((s) => ({ fg, on: [s], min: NON_TEXT }))),
   ...SURFACES.map((s) => ({ fg: "line-control" as const, on: [s], min: NON_TEXT })),
@@ -139,6 +156,31 @@ describe.each(THEMES)("%s theme colour meaning", (theme) => {
           ).toBeGreaterThanOrEqual(20);
       }
     }
+  });
+});
+
+describe.each(THEMES)("%s theme agent scope chips", (theme) => {
+  // Light-theme text colours are dark, which compresses hue; the chip always spells its scope,
+  // so colour-vision simulations need a clearly noticeable step rather than full separation.
+  const CVD_DISTINCT = 5;
+
+  it("keeps every scope apart from the others for every colour vision", () => {
+    for (const vision of VISIONS)
+      for (const [i, a] of SCOPES.entries())
+        for (const b of SCOPES.slice(i + 1))
+          expect(
+            deltaE(rgb(theme, a), rgb(theme, b), vision),
+            `${a}/${b} ${vision}`,
+          ).toBeGreaterThanOrEqual(vision === "normal" ? DISTINCT : CVD_DISTINCT);
+  });
+
+  it("keeps every scope apart from the accent for every colour vision", () => {
+    for (const vision of VISIONS)
+      for (const s of SCOPES)
+        expect(
+          deltaE(rgb(theme, "accent"), rgb(theme, s), vision),
+          `accent/${s} ${vision}`,
+        ).toBeGreaterThanOrEqual(DISTINCT);
   });
 });
 

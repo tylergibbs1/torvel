@@ -1,9 +1,4 @@
-import {
-  type ErrorInfo,
-  type ReplicationResult,
-  type Trace,
-  UnbuiltError,
-} from "@unbuilt/contracts";
+import { type ErrorInfo, type ReplicationResult, TorvelError, type Trace } from "@torvel/contracts";
 import type { EngineModel } from "./engine-model.ts";
 import {
   type CancellationControl,
@@ -30,7 +25,7 @@ export function runReplication(
     const status = sim.runToHorizon(control);
     return { status, result: sim.results(status), trace: sim.trace() };
   } catch (err) {
-    if (err instanceof UnbuiltError) return { status: "failed", error: err.toInfo() };
+    if (err instanceof TorvelError) return { status: "failed", error: err.toInfo() };
     throw err;
   }
 }

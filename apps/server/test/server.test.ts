@@ -1,8 +1,8 @@
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createSession, type SessionEvent } from "@unbuilt/commands";
-import { type ServerFrame, WS_BEARER_PREFIX, WS_PROTOCOL } from "@unbuilt/contracts";
+import { createSession, type SessionEvent } from "@torvel/commands";
+import { type ServerFrame, WS_BEARER_PREFIX, WS_PROTOCOL } from "@torvel/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import { PushChannel, type RunningServer, startServer } from "../src/index.ts";
@@ -89,7 +89,7 @@ describe("server security", () => {
   });
 
   it("does not serve files outside the static root", async () => {
-    const root = await mkdtemp(join(tmpdir(), "unbuilt-static-"));
+    const root = await mkdtemp(join(tmpdir(), "torvel-static-"));
     await writeFile(join(root, "index.html"), "<p>app</p>");
     const s = await start(root);
     const traversal = await fetch(`${s.url}/..%2f..%2fetc%2fpasswd`);
@@ -185,6 +185,7 @@ describe("agent tokens", () => {
       actor: "mcp:claude",
       granted: ["read", "run"],
       requireApproval: [],
+      presenceProtected: false,
     });
     const write = await withToken(s, token, edit(1));
     expect(write.error.code).toBe("permission_denied");
@@ -224,6 +225,53 @@ describe("agent tokens", () => {
     expect(await call).toMatchObject({ ok: true, output: { revision: 2 } });
   });
 
+  it("pushes an agent's experiment to the GUI: progress and completion, with its experiment id", async () => {
+    const s = await start();
+    const token = await agent(s, ["run"]);
+    const ws = openWs(s, [WS_PROTOCOL, `${WS_BEARER_PREFIX}${s.token}`]);
+    await new Promise((resolve) => ws.on("open", resolve));
+    const jobs: Extract<SessionEvent, { type: "job.progress" | "job.finished" }>[] = [];
+    const finished = new Promise<void>((resolve) =>
+      ws.on("message", (d) => {
+        const f = JSON.parse(d.toString()) as ServerFrame;
+        if (f.type !== "event") return;
+        const e = f.event as SessionEvent;
+        if (e.type !== "job.progress" && e.type !== "job.finished") return;
+        jobs.push(e);
+        if (e.type === "job.finished") resolve();
+      }),
+    );
+    const started = await withToken(s, token, {
+      id: "x",
+      command: "experiment.run",
+      input: {
+        definition: {
+          name: "Agent's comparison",
+          baseline: "baseline",
+          candidates: [
+            { id: "c1", patches: [{ objectId: "pool_forklifts", path: ["capacity"], value: 3 }] },
+          ],
+          horizon: { value: 1, unit: "h" },
+          warmup: { value: 0, unit: "h" },
+          replications: 2,
+          metrics: [{ scope: "system", metric: "throughputPerHour" }],
+        },
+      },
+    });
+    expect(started).toMatchObject({ ok: true });
+    await finished;
+    ws.close();
+    const { jobId, experimentId } = started.output as { jobId: string; experimentId: string };
+    const mine = jobs.filter((e) => e.job.jobId === jobId);
+    expect(mine.length).toBeGreaterThanOrEqual(2);
+    expect(
+      mine.every(
+        (e) => e.job.kind === "experiment" && e.job.experiment?.experimentId === experimentId,
+      ),
+    ).toBe(true);
+    expect(mine.at(-1)).toMatchObject({ type: "job.finished", job: { status: "completed" } });
+  });
+
   it("stops working once revoked and never opens the GUI WebSocket", async () => {
     const s = await start();
     const token = await agent(s, ["write"]);
@@ -248,7 +296,16 @@ describe("push channel", () => {
   const snapshot = (jobId: string, timeMs: number): SessionEvent => ({
     type: "run.snapshot",
     jobId,
-    snapshot: { timeMs, horizonMs: 10, eventCount: 0, finished: false, objects: {}, entities: [] },
+    epoch: 0,
+    snapshot: {
+      timeMs,
+      horizonMs: 10,
+      warmupMs: 0,
+      eventCount: 0,
+      finished: false,
+      objects: {},
+      entities: [],
+    },
   });
 
   it("coalesces snapshots per job to the latest and bounds the buffer", async () => {
@@ -264,5 +321,48 @@ describe("push channel", () => {
     channel.flush();
     expect(sent).toHaveLength(2);
     channel.close();
+  });
+
+  it("follows each flushed snapshot with the history since the last chunk sent", async () => {
+    const s = createSession();
+    await s.dispatch("sample.open", { name: "production-line" }, { kind: "gui" });
+    const started = await s.dispatch("simulation.start", { mode: "interactive" }, { kind: "gui" });
+    if (!started.ok) throw new Error("start failed");
+    const { jobId } = started.output as { jobId: string };
+    const frames: ServerFrame[] = [];
+    const target = {
+      bufferedAmount: 0,
+      send: (d: string) => frames.push(JSON.parse(d) as ServerFrame),
+    };
+    const asked: number[] = [];
+    const channel = new PushChannel(target, {
+      hz: 30,
+      maxBufferedBytes: 1e9,
+      history: (id, fromMs) => {
+        asked.push(fromMs);
+        return s.playbackHistory(id, { fromMs });
+      },
+    });
+    const off = s.events.on((e) => channel.push(e));
+    const advance = async (toMs: number) => {
+      await s.dispatch("simulation.advance", { jobId, toMs }, { kind: "gui" });
+      channel.flush();
+    };
+    await advance(3_600_000);
+    await advance(7_200_000);
+    target.bufferedAmount = 2e9;
+    await advance(9_000_000);
+    target.bufferedAmount = 0;
+    await advance(10_800_000);
+    off();
+    channel.close();
+    const chunks = frames.flatMap((f) =>
+      f.type === "event" && f.event.type === "run.history" ? [f.event] : [],
+    );
+    expect(chunks).toHaveLength(3);
+    // Each chunk continues where the last one sent ended; a dropped flush moves nothing.
+    expect(asked).toEqual([0, 3_600_000, 7_200_000]);
+    const last = chunks.at(-1) as unknown as { history: { toMs: number } };
+    expect(last.history.toMs).toBe(10_800_000);
   });
 });

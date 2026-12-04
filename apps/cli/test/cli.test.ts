@@ -7,11 +7,45 @@ import { EXIT, runCli } from "../src/index.ts";
 async function cli(...argv: string[]) {
   const out: string[] = [];
   const err: string[] = [];
-  const code = await runCli(argv, { out: (t) => out.push(t), err: (t) => err.push(t) });
+  const code = await runCli(argv, {
+    out: (t) => out.push(t),
+    err: (t) => err.push(t),
+    terminal: true,
+  });
   return { code, out: out.join("\n"), err: err.join("\n") };
 }
 
+async function piped(...argv: string[]) {
+  const out: string[] = [];
+  const code = await runCli(argv, { out: (t) => out.push(t), err: () => {}, terminal: false });
+  return { code, json: JSON.parse(out.join("\n")) };
+}
+
 describe("cli", () => {
+  it("prints JSON when stdout is not a terminal, with recovery steps on errors", async () => {
+    const ok = await piped("model.inspect", "--sample", "warehouse");
+    expect(ok.code).toBe(EXIT.ok);
+    expect(ok.json.objects.length).toBeGreaterThan(0);
+    const missing = await piped("model.get_object", "--sample", "warehouse", "--id", "nope");
+    expect(missing.code).toBe(EXIT.notFound);
+    expect(missing.json.error).toMatchObject({ code: "not_found", retry: "reread_then_retry" });
+    expect(missing.json.error.next).toMatch(/model\.inspect/);
+    const catalog = await piped("catalog");
+    expect(catalog.json.commands[0]).not.toHaveProperty("inputSchema");
+    const one = await piped("catalog", "--name", "model.apply");
+    expect(one.json.commands[0]).toHaveProperty("inputSchema");
+  });
+
+  it("pages audit.list with a cursor and rejects a malformed one", async () => {
+    const page = await piped("audit.list", "--sample", "warehouse", "--limit", "1");
+    expect(page.code).toBe(EXIT.ok);
+    expect(page.json).toMatchObject({ total: expect.any(Number) });
+    expect(page.json.entries.length).toBeLessThanOrEqual(1);
+    expect(Object.keys(page.json).sort()).toEqual(["entries", "nextCursor", "total"]);
+    const bad = await piped("audit.list", "--cursor", "abc");
+    expect(bad.json.error).toMatchObject({ code: "invalid_input" });
+  });
+
   it("maps errors to documented exit codes", async () => {
     expect((await cli()).code).toBe(EXIT.usage);
     expect((await cli("model.inspect")).code).toBe(EXIT.notFound);
@@ -23,7 +57,7 @@ describe("cli", () => {
   });
 
   it("returns 3 when validation finds errors and prints JSON errors with --json", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "unbuilt-cli-"));
+    const dir = await mkdtemp(join(tmpdir(), "torvel-cli-"));
     expect((await cli("project.save", "--sample", "warehouse", "--path", dir)).code).toBe(EXIT.ok);
     const removed = await cli(
       "model.apply",
@@ -33,7 +67,9 @@ describe("cli", () => {
       '[{"op":"remove_object","id":"q_dock"}]',
       "--save",
     );
-    expect(removed.code).toBe(EXIT.ok);
+    // The edit is applied and saved, but it introduced validation errors: exit 3, not 0.
+    expect(removed.code).toBe(EXIT.validation);
+    expect(removed.err).toContain("check failed (kept)");
     const v = await cli("model.validate", "--project", dir, "--json");
     expect(v.code).toBe(EXIT.validation);
     expect(JSON.parse(v.out).ok).toBe(false);
@@ -43,7 +79,7 @@ describe("cli", () => {
   });
 
   it("fails safely on a malformed project file", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "unbuilt-cli-"));
+    const dir = await mkdtemp(join(tmpdir(), "torvel-cli-"));
     await writeFile(join(dir, "project.json"), "{ nope");
     const r = await cli("project.info", "--project", dir);
     expect(r.code).toBe(EXIT.file);
@@ -51,7 +87,7 @@ describe("cli", () => {
   });
 
   it("runs a project with human-readable duration flags", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "unbuilt-cli-"));
+    const dir = await mkdtemp(join(tmpdir(), "torvel-cli-"));
     await cli("project.save", "--sample", "warehouse", "--path", dir);
     const r = await cli(
       "run",
@@ -73,7 +109,7 @@ describe("cli", () => {
   });
 
   it("prints run metrics grouped, with units and consistent precision, and only where they apply", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "unbuilt-cli-"));
+    const dir = await mkdtemp(join(tmpdir(), "torvel-cli-"));
     await cli("project.save", "--sample", "production-line", "--path", dir);
     const flags = ["--replications", "3", "--horizon", "8 h", "--warmup", "0 s"];
     const r = await cli("run", dir, ...flags);
@@ -97,7 +133,7 @@ describe("cli", () => {
   });
 
   it("prints comparisons with units and the paired difference", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "unbuilt-cli-"));
+    const dir = await mkdtemp(join(tmpdir(), "torvel-cli-"));
     const file = join(dir, "s.json");
     const start = {
       replications: 2,
@@ -131,7 +167,7 @@ describe("cli", () => {
   });
 
   it("runs scripts with references between steps", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "unbuilt-cli-"));
+    const dir = await mkdtemp(join(tmpdir(), "torvel-cli-"));
     const file = join(dir, "s.json");
     await writeFile(
       file,
@@ -157,5 +193,43 @@ describe("cli", () => {
     const r = await cli("script", file, "--json");
     expect(r.code).toBe(EXIT.ok);
     expect(await readFile(join(dir, "out.csv"), "utf8")).toContain("throughput_per_hour");
+  });
+});
+
+describe("agent skills and built-in checks on the CLI", () => {
+  it("torvel skill lists skills, prints one, and refuses unknown names", async () => {
+    const list = await cli("skill");
+    expect(list.code).toBe(EXIT.ok);
+    expect(list.out.split("\n")).toContain("torvel-modeling");
+    const one = await cli("skill", "torvel-modeling");
+    expect(one.out).toMatch(/^---\nname: torvel-modeling\n/);
+    const file = await cli("skill", "torvel-modeling", "reference.md");
+    expect(file.code).toBe(EXIT.ok);
+    const unknown = await cli("skill", "nope");
+    expect(unknown.code).toBe(EXIT.usage);
+    expect(unknown.err).toContain("torvel-modeling");
+  });
+
+  it("names the closest command for a typo in CLI JSON", async () => {
+    const typo = await piped("model.inspct", "--sample", "warehouse");
+    expect(typo.code).toBe(EXIT.usage);
+    expect(typo.json.error.message).toContain("Closest: model.inspect.");
+  });
+
+  it("exits 3 when a run misses its expectation, keeping and printing the result", async () => {
+    const r = await piped(
+      "simulation.start",
+      "--sample",
+      "warehouse",
+      "--replications",
+      "2",
+      "--wait",
+      "true",
+      "--expect",
+      JSON.stringify([{ metric: { scope: "system", metric: "throughputPerHour" }, min: 1e9 }]),
+    );
+    expect(r.code).toBe(EXIT.validation);
+    expect(r.json.expectation.ok).toBe(false);
+    expect(r.json.runId).toEqual(expect.any(String));
   });
 });

@@ -52,7 +52,7 @@
     "name": "Switch",
     "what": "An immediate on or off setting.",
     "usage": "Enabling a model feature such as downtime.",
-    "do": "Label what turns on, not the current state.",
+    "do": "Use it in a Section header to turn on a feature whose fields appear below.",
     "dont": "Don't use a switch when the change needs a separate save step."
   },
   "badge": {
@@ -68,6 +68,13 @@
     "usage": "Next to a block name in the tree, canvas and 3D labels. Pair every surface that shows states with a StateLegend.",
     "do": "Pass the localised state name as the label. Pulse only for states that need attention while running.",
     "dont": "Don't show a state by colour alone or invent colours for states; extend the state tokens and shapes."
+  },
+  "runStatus": {
+    "name": "RunStatusGlyph",
+    "what": "Where a simulation run is: starting, running, paused, finished, stopped or failed, as a media-control glyph.",
+    "usage": "In the run strip and dock header, before the status word. Not for blocks: block states use StatusDot.",
+    "do": "Pass the localised status as the label and show the status word beside it.",
+    "dont": "Don't map run status onto block-state shapes; a paused run is not a blocked machine."
   },
   "kbd": {
     "name": "Shortcut",
@@ -111,12 +118,19 @@
     "do": "Keep the unit separate from the value.",
     "dont": "Don't put more than five stats in a row."
   },
+  "sparkline": {
+    "name": "Sparkline",
+    "what": "A tiny trend line of one KPI over model time.",
+    "usage": "Beside a KPI value in the dock strip and the run cells.",
+    "do": "Give it a limit only when the model defines one; the warning colour then means the limit is broken.",
+    "dont": "Don't add axes or labels; when the trend needs reading, use a chart in Results."
+  },
   "section": {
     "name": "Section and Field",
-    "what": "Collapsible property groups with a fixed label column.",
-    "usage": "The properties panel and settings forms.",
-    "do": "Put assumption chips in the section aside.",
-    "dont": "Don't mix label columns of different widths in one panel."
+    "what": "Collapsible property groups whose rows share one anatomy: a 96 px label that wraps, a 28 px control and one helper line.",
+    "usage": "The properties panel and settings forms. Every property row is a Field; a switch that turns a feature on sits in the Section header.",
+    "do": "Put derived values, hints and assumption status in the row's helper line.",
+    "dont": "Don't lay out a row by hand or put a switch next to an input."
   },
   "tree": {
     "name": "Tree",
@@ -159,5 +173,159 @@
     "usage": "Accent for selection and focus only; states as glyphs with their shape; series for scenarios in charts.",
     "do": "Pair every state colour with its StatusDot shape and every series with its own dash.",
     "dont": "Don't use the accent or a state colour as text; use accent-ink or the text roles."
+  },
+  "bounded": {
+    "name": "Bounded input",
+    "what": "Unlimited or a limit, as one typed choice. Limit reveals one number with the last limit used.",
+    "usage": "Capacities and maximum counts: queue capacity, max arrivals, storage slots.",
+    "do": "Let the word Unlimited be the whole encoding.",
+    "dont": "Don't pair a number with a switch or an infinity glyph."
+  },
+  "fieldStates": {
+    "name": "Field states",
+    "what": "Every state a form row can be in: editable, invalid with a kept draft, disabled with a reason, read-only with a reason, and an agent's pending proposal.",
+    "usage": "Read-only rows show the value as text with a lock and the reason on hover; disabled rows say why in the helper line.",
+    "do": "Give every read-only or disabled row a reason.",
+    "dont": "Don't revert an invalid entry silently or disable a control without saying why."
+  },
+  "logo": {
+    "name": "Logo",
+    "what": "The Torvel mark (seven modules stacked into a U, the last one only outlined) and the lockup with the wordmark. 20 px and below draw a merged U so it does not read as a dot grid.",
+    "usage": "The toolbar uses the mark at 20 px. Use the lockup where the product is introduced, such as an about or welcome surface.",
+    "do": "Use the accent tone on graphite or white; use mono for single-colour output. Keep clear space of a quarter of the mark's height.",
+    "dont": "Don't recolour the built modules, fill the outlined module, add effects or draw it below 16 px."
+  },
+  "card": {
+    "name": "Card",
+    "what": "A titled block of related content on the surface ladder: a surface step and a hairline, no drop shadow.",
+    "usage": "Summaries inside a page: a result headline, a run summary.",
+    "do": "Let the surface step separate it from its neighbours.",
+    "dont": "Don't nest cards or add a shadow to lift one."
+  },
+  "alert": {
+    "name": "Alert",
+    "what": "An inline message about the current surface with an optional next step.",
+    "usage": "A run that no longer matches the model, a conflict to resolve.",
+    "do": "Say what happened and offer the action that fixes it.",
+    "dont": "Don't use an alert for a transient confirmation; that is a toast."
+  },
+  "table": {
+    "name": "Table",
+    "what": "Dense tabular data with hairline rows and tabular numerals.",
+    "usage": "Results per block, scenario overrides, experiment runs.",
+    "do": "Right-align numbers in mono with the unit in the header.",
+    "dont": "Don't colour rows; colour carries data only through the ramps."
+  },
+  "command": {
+    "name": "Command",
+    "what": "A searchable list of commands (the ⌘K palette's body).",
+    "usage": "Inside the command palette dialog; rows carry a shortcut.",
+    "do": "Group commands and show each one's shortcut.",
+    "dont": "Don't hide a disabled command; show it with its reason."
+  },
+  "contextMenu": {
+    "name": "ContextMenu",
+    "what": "The right-click menu: Menu entries on a target area.",
+    "usage": "Blocks, connectors and tree rows. Every entry also exists in a visible menu or ⌘K.",
+    "do": "Keep entries short and in the same order as the visible menu.",
+    "dont": "Don't put an action only in the context menu."
+  },
+  "resizable": {
+    "name": "Resizable",
+    "what": "Panels separated by a draggable, keyboard-focusable 1px handle.",
+    "usage": "The left rail, Properties and the dock against the stage.",
+    "do": "Give each panel a minimum size so content never collapses.",
+    "dont": "Don't draw a thick grip; the hairline and cursor are enough."
+  },
+  "scrollArea": {
+    "name": "ScrollArea",
+    "what": "A scrolling region with a thin overlay scrollbar.",
+    "usage": "Long lists inside fixed panels: Console, Palette.",
+    "do": "Size the area by its container; let content decide its height.",
+    "dont": "Don't nest scroll areas in the same direction."
+  },
+  "separator": {
+    "name": "Separator",
+    "what": "A 1px line in the line token between groups.",
+    "usage": "Toolbar groups, menu sections.",
+    "do": "Prefer spacing; add a separator only where groups would merge.",
+    "dont": "Don't use a stronger line than line-strong."
+  },
+  "toast": {
+    "name": "Toast",
+    "what": "A transient message at the bottom right, with up to three next steps.",
+    "usage": "Saves, failures with a way to the details, approvals waiting on the user.",
+    "do": "Offer the next step as an action.",
+    "dont": "Don't put a decision the user must make in a toast that times out."
+  },
+  "panel": {
+    "name": "Panel",
+    "what": "A titled region with a 36 px header and a hairline under it.",
+    "usage": "Projects, Palette, Properties and the dock tabs' content.",
+    "do": "Put panel actions in the header, as icon buttons.",
+    "dont": "Don't give a panel its own card or shadow; the layout owns that."
+  },
+  "floatingDock": {
+    "name": "FloatingDock",
+    "what": "Chrome floating over a canvas: the dark dock of round buttons, a status pill and a floating card.",
+    "usage": "Camera and view controls in Layout and 3D, transient status over a canvas.",
+    "do": "Give every dock button a label, and a reason when it is unavailable.",
+    "dont": "Don't float anything over a canvas without the floating surface recipe."
+  },
+  "fieldParts": {
+    "name": "Field parts",
+    "what": "The helper line, a read-only value, a unit select and the read-only frame that make up a property row.",
+    "usage": "Inside Field; the helper line picks one message: error, draft hint, disabled reason, derived value, hint.",
+    "do": "Mount FieldMessagesProvider once so invalid and draft states have words.",
+    "dont": "Don't stack two helper lines under one control."
+  },
+  "collapsible": {
+    "name": "Collapsible",
+    "what": "A disclosure that shows or hides a block of content.",
+    "usage": "Optional detail; Section builds on it for property sections.",
+    "do": "Name the hidden content in the trigger.",
+    "dont": "Don't hide what the task needs every time."
+  },
+  "colourRamps": {
+    "name": "Colour ramps",
+    "what": "The sequential and diverging ramps that carry values, each with its legend.",
+    "usage": "Colour-by on canvases and result heatmaps. Every ramp comes with a legend.",
+    "do": "Use sequential for ordered values and diverging for better or worse than baseline.",
+    "dont": "Don't colour noise: only judged differences take a diverging colour."
+  },
+  "stepGroup": {
+    "name": "StepGroup",
+    "what": "An agent's run of calls folded into one line that opens to each step with its outcome shape.",
+    "usage": "Agent activity rows: one line per transaction, \"Changed 3 blocks · 4 steps\".",
+    "do": "Say each step as what it did, in the user's words.",
+    "dont": "Don't list a tool's name and its arguments as the step."
+  },
+  "askCard": {
+    "name": "AskCard",
+    "what": "A decision an agent put to the user: the question, the change it would make, and its choices as buttons.",
+    "usage": "Approvals in Agent activity. The first choice is the primary one.",
+    "do": "Keep the presence check behind Accept; the card only offers the choice.",
+    "dont": "Don't offer more than three choices, or colour a choice other than the primary."
+  },
+  "changeDiff": {
+    "name": "ChangeDiff",
+    "what": "A change in the user's words: a quiet line per changed field, a + or − gutter only for objects added or removed.",
+    "usage": "Proposed and applied agent changes, collaboration conflicts.",
+    "do": "Name objects and fields as the user sees them.",
+    "dont": "Don't colour a changed number; colour is for objects that come or go."
+  },
+  "taskNotice": {
+    "name": "TaskNotice",
+    "what": "News that a background job ended: an outcome shape, one line and one next step.",
+    "usage": "Raised with showTaskNotice when an experiment, a long run or an agent's edit ends out of view.",
+    "do": "Offer the one place to look next, such as Open results.",
+    "dont": "Don't announce what the user did themselves or is already watching."
+  },
+  "working": {
+    "name": "Working",
+    "what": "Three dots lighting in turn: something is still going.",
+    "usage": "Beside words that say what is going: an agent mid-task, a long job.",
+    "do": "Put it next to text; under reduced motion it holds still.",
+    "dont": "Don't colour it violet or use it for a page that is loading."
   }
 }

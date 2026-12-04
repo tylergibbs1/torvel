@@ -1,4 +1,4 @@
-import { RunSummarySchema } from "@unbuilt/commands";
+import { RunSummarySchema } from "@torvel/commands";
 import {
   Estimate,
   type MetricQuantity,
@@ -8,7 +8,7 @@ import {
   PairedDifference,
   parseMetricKey,
   RunManifest,
-} from "@unbuilt/contracts";
+} from "@torvel/contracts";
 import { z } from "zod";
 
 /** Unit shown after a value and how a raw value is scaled and rounded for display. */

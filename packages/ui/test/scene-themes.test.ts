@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { RAMPS } from "../src/ramps.ts";
 import { inkColorFor, luma, SCENE_THEMES } from "../src/scene-themes.ts";
+import { colors } from "../src/tokens.ts";
+import { composite, deltaE, hue, hueDistance } from "./color.ts";
 
 describe("scene themes", () => {
   for (const [name, theme] of Object.entries(SCENE_THEMES)) {
@@ -11,6 +14,32 @@ describe("scene themes", () => {
     });
     it(`${name}: appearance matches the backdrop`, () => {
       expect(luma(theme.background) > 0.5).toBe(theme.appearance === "light");
+    });
+  }
+
+  // Violet means selection and focus. Anything a canvas paints as data (entity tokens, the
+  // hover outline, every ramp stop) must read as not-the-accent: the token tests' ΔE ≥ 9 and
+  // hue ≥ 15° rule, applied to the scene's own colours.
+  for (const [name, theme] of Object.entries(SCENE_THEMES)) {
+    it(`${name}: keeps data colours off the violet accent`, () => {
+      const accent = composite(colors[theme.appearance].accent);
+      const accentHue = hue(accent) ?? 0;
+      const data = {
+        "entity.normal": theme.entity.normal,
+        "entity.rework": theme.entity.rework,
+        "outline.hover": theme.outline.hover,
+        ...Object.fromEntries(
+          Object.entries(RAMPS).flatMap(([kind, stops]) =>
+            stops.map((hex, i) => [`${kind}[${i}]`, hex] as const),
+          ),
+        ),
+      };
+      for (const [role, hex] of Object.entries(data)) {
+        const c = composite(hex);
+        expect(deltaE(c, accent), role).toBeGreaterThanOrEqual(9);
+        const h = hue(c);
+        if (h !== null) expect(hueDistance(h, accentHue), role).toBeGreaterThanOrEqual(15);
+      }
     });
   }
 

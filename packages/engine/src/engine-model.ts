@@ -1,9 +1,9 @@
-import type { AttributeValue, EntityTypeId, ObjectId, ObjectKind } from "@unbuilt/contracts";
+import type { AttributeValue, EntityTypeId, ObjectId, ObjectKind } from "@torvel/contracts";
 import type { TickDistribution } from "./sampling.ts";
 
 /**
  * Compiled, reference-resolved model the engine executes. Produced by
- * `@unbuilt/model`'s compiler from a validated project; all times are ticks
+ * `@torvel/model`'s compiler from a validated project; all times are ticks
  * (1 tick = 1 ms), references are array indices, and `Infinity` marks an
  * explicitly unbounded capacity.
  */
@@ -60,6 +60,35 @@ export type EngineRouterRule =
       readonly defaultTarget: number;
     };
 
+/** What a source does while its downstream object refuses (see the contract). */
+export type SourceBlocking = "queueAtSource" | "pauseArrivals";
+
+/**
+ * Ranks entities by a number attribute (index per entity type; validation
+ * guarantees every type has it). `highestFirst`: larger values rank first.
+ */
+export interface EnginePriority {
+  readonly attributeIndexByType: readonly number[];
+  readonly highestFirst: boolean;
+}
+
+export type EngineQueueDiscipline =
+  | { readonly kind: "fifo" }
+  | { readonly kind: "lifo" }
+  | ({ readonly kind: "priority" } & EnginePriority);
+
+/** When a processor gives back the resource units an entity holds. */
+export type ReleaseOn = "exit" | "processEnd";
+
+export interface EngineDowntime {
+  readonly timeBetweenFailures: TickDistribution;
+  readonly timeToRepair: TickDistribution;
+  /** What the time between failures measures. */
+  readonly clock: "calendar" | "busy";
+  /** `resume`: a failure interrupts work, which resumes after repair; `none`: work finishes first. */
+  readonly preemption: "resume" | "none";
+}
+
 interface NodeBase<K extends ObjectKind> {
   readonly kind: K;
   readonly id: ObjectId;
@@ -78,20 +107,25 @@ export type EngineNode =
         readonly startAt: number;
         readonly maxArrivals: number | null;
         readonly assign: readonly EngineAssignment[];
+        readonly whenBlocked: SourceBlocking;
       })
   | (NodeBase<"sink"> & { readonly disposition: "completed" | "scrapped" })
   | (NodeBase<"queue"> &
-      Forwarding & { readonly capacity: number; readonly discipline: "fifo" | "lifo" })
+      Forwarding & {
+        readonly capacity: number;
+        readonly discipline: EngineQueueDiscipline;
+        readonly whenFull: "block" | "drop";
+      })
   | (NodeBase<"processor"> &
       Forwarding & {
         readonly slots: number;
         readonly processTime: TickDistribution;
         readonly resources: readonly { readonly pool: number; readonly quantity: number }[];
         readonly schedule: number | null;
-        readonly downtime: {
-          readonly timeBetweenFailures: TickDistribution;
-          readonly timeToRepair: TickDistribution;
-        } | null;
+        readonly downtime: EngineDowntime | null;
+        readonly releaseOn: ReleaseOn;
+        /** Ranks this station's resource requests; null ranks them 0. */
+        readonly resourcePriority: EnginePriority | null;
       })
   | (NodeBase<"router"> & { readonly rule: EngineRouterRule })
   | (NodeBase<"batch"> & Forwarding & { readonly size: number; readonly outputType: number })

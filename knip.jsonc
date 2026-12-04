@@ -1,0 +1,50 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // Exported types are part of package contracts even before they have consumers.
+  "rules": { "types": "off", "nsTypes": "off" },
+  // System tools, not npm packages: gen-readme-media needs ffmpeg installed (it says so if missing).
+  "ignoreBinaries": ["ffmpeg"],
+  "workspaces": {
+    ".": {
+      // Root scripts run with `node scripts/<name>` from package.json or the git hook; Vitest loads
+      // the fake-timer setup file and knip the reporter by path.
+      "entry": ["scripts/*.{ts,mjs}", "scripts/vitest/*.ts", "scripts/lib/knip-reporter.ts"],
+      "project": ["*.ts", "scripts/**/*.{ts,mjs}"]
+    },
+    "packages/*": {
+      // Workspace packages are private to this monorepo: an export nobody imports is dead.
+      "includeEntryExports": true
+    },
+    "packages/ui": {
+      "includeEntryExports": true,
+      "entry": ["scripts/**/*.ts"],
+      // Vendored shadcn components (shadcn-registry.json) are copied as whole sets; keep their
+      // subcomponents before they have callers. An unused component file is still reported.
+      "ignoreIssues": { "src/components/*.tsx": ["exports"] }
+    },
+    "packages/commands": {
+      "includeEntryExports": true,
+      // Generated from docs/DESIGN.md by scripts/gen-design-md.ts; kept whole.
+      "ignoreIssues": { "src/design.generated.ts": ["exports"] }
+    },
+    "packages/experiments": {
+      "includeEntryExports": true,
+      // executor.ts starts this worker by URL (new Worker(new URL("./worker.ts", ...))).
+      "entry": ["src/thread/worker.ts"]
+    },
+    "apps/cli": { "entry": ["bin/*.js", "src/main.ts"] },
+    "apps/server": { "entry": ["bin/*.js"] },
+    "apps/mcp": { "entry": ["src/main.ts"] },
+    "apps/desktop": {
+      // scripts/build.ts bundles these with esbuild by path; electron loads the bundles.
+      "entry": ["src/main.ts", "src/preload.ts", "scripts/*.ts"]
+    },
+    "apps/web": {
+      // vite.config.ts and index.html are picked up by knip's Vite plugin; the kit page is a
+      // second HTML entry and the conformance harness runs by path.
+      "entry": ["src/kit/states/main.tsx", "scripts/**/*.ts"],
+      // Generated from src/locales/en.json by scripts/gen-messages.ts; kept whole.
+      "ignoreIssues": { "src/locales/en.gen.ts": ["exports"] }
+    }
+  }
+}

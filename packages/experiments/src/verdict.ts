@@ -1,5 +1,11 @@
-import type { IntervalEstimate, Objective, ObjectiveVerdict } from "@unbuilt/contracts";
+import type {
+  AdjustedTest,
+  ComparisonFamily,
+  Objective,
+  ObjectiveVerdict,
+} from "@torvel/contracts";
 import { pairedDifference } from "./stats/estimate.ts";
+import { judgeFamily } from "./stats/holm.ts";
 
 /** One arm's values of the objective metric, indexed by replication (shared seed); null when missing. */
 export interface ArmSeries<A extends string> {
@@ -7,9 +13,17 @@ export interface ArmSeries<A extends string> {
   values: readonly (number | null)[];
 }
 
+/**
+ * A candidate in the objective's comparison family. Every candidate with data counts toward the
+ * family's size; only a `comparable` one (feasible or inconclusive, not failed) can be named.
+ */
+export interface Candidate<A extends string> extends ArmSeries<A> {
+  comparable: boolean;
+}
+
 interface Improvement<A extends string> {
   arm: A;
-  difference: IntervalEstimate;
+  test: AdjustedTest;
 }
 
 /**
@@ -17,70 +31,77 @@ interface Improvement<A extends string> {
  * `rank` returns it as the contract's type, which the compiler checks for `A = ScenarioRef`.
  */
 export type VerdictFor<A extends string> =
-  | { kind: "best"; best: Improvement<A> }
-  | { kind: "tie"; tied: [Improvement<A>, Improvement<A>, ...Improvement<A>[]] }
+  | { kind: "best"; family: ComparisonFamily; best: Improvement<A> }
+  | {
+      kind: "tie";
+      family: ComparisonFamily;
+      tied: [Improvement<A>, Improvement<A>, ...Improvement<A>[]];
+    }
   | {
       kind: "no-difference";
       reason: Extract<ObjectiveVerdict, { kind: "no-difference" }>["reason"];
       compared: [A, ...A[]];
+      family: ComparisonFamily | null;
     }
   | { kind: "no-candidate" };
 
-const clearOfZero = (d: IntervalEstimate) => d.ci.lower > 0 || d.ci.upper < 0;
-
 /**
- * Judges candidates against the baseline on one objective from paired per-replication
- * differences. A candidate improves only when its paired 95% interval excludes zero on the
- * objective's side; the best improvement becomes `best` unless another improvement's paired
- * difference against it includes zero, which makes a `tie`. Pass only the candidates that may be
- * compared (feasible, not failed).
+ * Judges candidates against the baseline on one objective. The paired differences of all
+ * candidates form one Holm family (family-wise error ≤ 5%); a candidate improves only when its
+ * comparison is significant within that family and favours the objective. The best improvement
+ * becomes `best` unless another improvement's paired 95% interval against it includes zero,
+ * which makes a `tie`. That last check needs no adjustment: "the leader beats every other
+ * improvement" holds only if each pairwise test rejects (an intersection-union test).
  */
 export function objectiveVerdict<A extends string>(
   direction: Objective["direction"],
   baseline: ArmSeries<A>["values"],
-  candidates: readonly ArmSeries<A>[],
+  candidates: readonly Candidate<A>[],
 ): VerdictFor<A> {
   const sign = direction === "maximize" ? 1 : -1;
-  const compared = candidates.flatMap((c) => {
-    const d = pairedDifference("baseline", c.values, baseline).estimate;
-    return d.kind === "empty" ? [] : [{ series: c, difference: d }];
-  });
+  const judged = judgeFamily(baseline, candidates);
+  const compared = candidates.filter(
+    (c) =>
+      c.comparable && pairedDifference("baseline", c.values, baseline).estimate.kind !== "empty",
+  );
   const [first, ...others] = compared;
   if (first === undefined) return { kind: "no-candidate" };
+  const tests = compared.flatMap((c) => {
+    const test = judged.get(c.arm);
+    return test ? [{ series: c, test }] : [];
+  });
+  const family = [...judged.values()].find((t) => t !== null)?.family ?? null;
 
-  const improvements = compared
-    .flatMap(({ series, difference: d }): (Improvement<A> & { series: ArmSeries<A> })[] =>
-      d.kind === "interval" && clearOfZero(d) && sign * d.mean > 0
-        ? [{ arm: series.arm, difference: d, series }]
-        : [],
-    )
-    .sort((a, b) => sign * (b.difference.mean - a.difference.mean));
+  const improvements = tests
+    .filter(({ test }) => test.significant && sign * test.mean > 0)
+    .sort((a, b) => sign * (b.test.mean - a.test.mean));
   const [leader] = improvements;
-  if (leader === undefined) {
-    const intervals = compared.flatMap((c) =>
-      c.difference.kind === "interval" ? [c.difference] : [],
-    );
-    const reason = intervals.some(clearOfZero)
+  if (leader === undefined || family === null) {
+    const reason = tests.some((x) => x.test.significant)
       ? "worse"
-      : intervals.length < compared.length
+      : tests.length < compared.length
         ? "too-few-replications"
-        : intervals.every((d) => d.mean === 0 && d.stdDev === 0)
+        : tests.every((x) => x.test.mean === 0 && x.test.interval.halfWidth === 0)
           ? "unchanged"
           : "within-noise";
     return {
       kind: "no-difference",
       reason,
-      compared: [first.series.arm, ...others.map((c) => c.series.arm)],
+      compared: [first.arm, ...others.map((c) => c.arm)],
+      family,
     };
   }
   const tied = improvements.filter((x) => {
     if (x === leader) return true;
     const lead = pairedDifference("baseline", leader.series.values, x.series.values).estimate;
-    return lead.kind !== "interval" || !clearOfZero(lead);
+    return lead.kind !== "interval" || !(lead.ci.lower > 0 || lead.ci.upper < 0);
   });
-  const strip = ({ arm, difference }: Improvement<A>): Improvement<A> => ({ arm, difference });
+  const strip = ({ series, test }: (typeof improvements)[number]): Improvement<A> => ({
+    arm: series.arm,
+    test,
+  });
   const [a, b, ...rest] = tied.map(strip);
   return a !== undefined && b !== undefined
-    ? { kind: "tie", tied: [a, b, ...rest] }
-    : { kind: "best", best: strip(leader) };
+    ? { kind: "tie", family, tied: [a, b, ...rest] }
+    : { kind: "best", family, best: strip(leader) };
 }

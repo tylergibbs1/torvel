@@ -1,26 +1,64 @@
 import type { MenuItemConstructorOptions } from "electron";
 import type { CommandId } from "../../web/src/workspace/command-ids.ts";
+import type { MenuItemState } from "./bridge.ts";
 
 export type Keymap = Readonly<Record<string, string | readonly string[]>>;
-export type Labels = Readonly<Record<string, string>>;
+export type Labels = Readonly<Partial<Record<CommandId, string>>>;
 
 export interface MenuOptions {
   readonly isMac: boolean;
   readonly isDev: boolean;
-  /** The web app's default keymap (apps/web/keymaps/unbuilt.json). */
+  /** The web app's default keymap, shown until the window reports its active profile. */
   readonly keymap: Keymap;
-  /** The web app's message catalog; command labels live at `cmd.<id>`. */
+  /** Command labels from the catalog (`cmd.<id>`), shown until the window reports its own. */
   readonly labels: Labels;
   /** Runs a workspace command in the renderer. */
   readonly run: (commandId: CommandId) => void;
+  /** What the renderer last reported: label, keys of the active profile, enabled and checked. */
+  readonly state?: ReadonlyMap<CommandId, MenuItemState>;
 }
 
+/** `cmd.<id>` strings of the message catalog, keyed by command id. */
+export function commandLabels(catalog: Readonly<Record<string, unknown>>): Labels {
+  return Object.fromEntries(
+    Object.entries(catalog).flatMap(([k, v]) =>
+      k.startsWith("cmd.") && typeof v === "string" ? [[k.slice(4), v]] : [],
+    ),
+  );
+}
+
+/** The workspace tabs: one is always the current one. */
+const RADIO: ReadonlySet<CommandId> = new Set([
+  "view.process",
+  "view.layout",
+  "view.3d",
+  "view.experiments",
+  "view.results",
+]);
+/** Commands that show or hide something, so the menu shows whether it is on. */
+const CHECKBOX: ReadonlySet<CommandId> = new Set([
+  "view.toggleProjects",
+  "view.toggleDock",
+  "view.togglePalette",
+  "view.toggleProperties",
+  "view.split",
+  "view.minimap",
+  "view.timeline",
+  "timeline.follow",
+]);
+
 const GROUPS = {
+  app: ["view.settings"],
   file: ["project.save"],
   edit: [
     "edit.undo",
     "edit.redo",
     "|",
+    "edit.cut",
+    "edit.copy",
+    "edit.paste",
+    "|",
+    "edit.insert",
     "edit.duplicate",
     "edit.rename",
     "edit.delete",
@@ -37,82 +75,138 @@ const GROUPS = {
     "|",
     "view.toggleProjects",
     "view.toggleDock",
+    "view.togglePalette",
+    "view.toggleProperties",
     "view.commandPalette",
     "view.theme",
     "|",
     "view.split",
     "view.labels",
+    "view.quality",
     "camera.fitScene",
     "camera.frameSelection",
     "camera.topView",
     "camera.orbitLeft",
     "camera.orbitRight",
     "camera.projection",
+    "camera.followAgent",
+    "|",
+    "view.zoomIn",
+    "view.zoomOut",
+    "view.zoomReset",
+    "view.minimap",
   ],
-  run: ["run.toggle", "run.step", "run.stop"],
-  help: ["view.shortcuts"],
+  run: [
+    "run.toggle",
+    "run.step",
+    "run.stop",
+    "|",
+    "view.timeline",
+    "timeline.playPause",
+    "timeline.playReverse",
+    "timeline.pause",
+    "timeline.playForward",
+    "timeline.stepBack",
+    "timeline.stepForward",
+    "timeline.toStart",
+    "|",
+    "timeline.zoomIn",
+    "timeline.zoomOut",
+    "timeline.zoomFit",
+    "timeline.panBack",
+    "timeline.panForward",
+    "timeline.follow",
+  ],
+  help: ["view.connectAgent", "|", "view.shortcuts"],
 } as const satisfies Readonly<Record<string, readonly (CommandId | "|")[]>>;
+
+type Listed = (typeof GROUPS)[keyof typeof GROUPS][number];
+/** Fails typecheck, naming the ids, when a workspace command has no place in the native menu. */
+export const MENU_LISTS_EVERY_COMMAND: [Exclude<CommandId, Listed>] extends [never]
+  ? true
+  : { "commands missing from the native menu": Exclude<CommandId, Listed> } = true;
 
 /** `Mod+Shift+Z` → `CommandOrControl+Shift+Z`. Keys Electron cannot show (like "?") get none. */
 export function toAccelerator(key: string): string | undefined {
-  if (key.length === 1 && !/[a-z0-9]/i.test(key)) return undefined;
+  if (key.length === 1 && !/[a-z0-9,]/i.test(key)) return undefined;
   return key
     .split("+")
-    .map((part) => (part === "Mod" ? "CommandOrControl" : part))
+    .map((part) => (part === "Mod" ? "CommandOrControl" : part.replace(/^Arrow/, "")))
     .join("+");
 }
 
 /**
- * The native menu, mirroring the workspace's command ids. Accelerators are
- * shown but not registered: the renderer's keymap handles the keys, so typing
- * in a field keeps working and shortcuts stay rebindable in one place.
+ * Text editing in fields: the page handles these keys for blocks, and when a field has focus it
+ * leaves them unhandled, so Electron passes them to these hidden roles (macOS needs a menu item
+ * for ⌘C, ⌘V, ⌘Z and ⌘A to reach a text field).
+ */
+const TEXT_ROLES: readonly MenuItemConstructorOptions[] = (
+  ["undo", "redo", "cut", "copy", "paste", "selectAll"] as const
+).map((role) => ({ role, visible: false }));
+
+/**
+ * The native menu, generated from the workspace's command ids and what the window reports for
+ * each (label, active keymap profile, enabled, checked). Accelerators are shown but not
+ * registered: the renderer's keymap handles the keys, so they stay rebindable in one place.
  */
 export function menuTemplate(o: MenuOptions): MenuItemConstructorOptions[] {
   const item = (id: CommandId | "|"): MenuItemConstructorOptions => {
     if (id === "|") return { type: "separator" };
+    const live = o.state?.get(id);
     const bound = o.keymap[id];
-    const key = Array.isArray(bound) ? bound[0] : bound;
-    const accelerator = typeof key === "string" ? toAccelerator(key) : undefined;
+    const keys = live?.keys ?? (typeof bound === "string" ? [bound] : (bound ?? []));
+    const accelerator = keys[0] === undefined ? undefined : toAccelerator(keys[0]);
+    const type = RADIO.has(id) ? "radio" : CHECKBOX.has(id) ? "checkbox" : "normal";
     return {
       id,
-      label: o.labels[`cmd.${id}`] ?? id,
+      type,
+      label: live?.label ?? o.labels[id] ?? id,
+      enabled: live?.enabled ?? true,
+      ...(type === "normal" ? {} : { checked: live?.checked ?? false }),
       ...(accelerator === undefined ? {} : { accelerator, registerAccelerator: false }),
       click: () => o.run(id),
     };
   };
   const group = (ids: readonly (CommandId | "|")[]) => ids.map(item);
+  const sep = { type: "separator" } as const;
   return [
-    ...(o.isMac ? [{ role: "appMenu" as const }] : []),
+    ...(o.isMac
+      ? [
+          {
+            role: "appMenu" as const,
+            submenu: [
+              { role: "about" as const },
+              sep,
+              ...group(GROUPS.app),
+              sep,
+              { role: "services" as const },
+              sep,
+              { role: "hide" as const },
+              { role: "hideOthers" as const },
+              { role: "unhide" as const },
+              sep,
+              { role: "quit" as const },
+            ],
+          },
+        ]
+      : []),
     {
       label: "File",
       submenu: [
         ...group(GROUPS.file),
-        { type: "separator" },
+        ...(o.isMac ? [] : [sep, ...group(GROUPS.app)]),
+        sep,
         o.isMac ? { role: "close" } : { role: "quit" },
       ],
     },
-    {
-      label: "Edit",
-      submenu: [
-        ...group(GROUPS.edit.slice(0, 2)),
-        { type: "separator" },
-        { role: "cut" },
-        { role: "copy" },
-        { role: "paste" },
-        { type: "separator" },
-        ...group(GROUPS.edit.slice(3)),
-      ],
-    },
+    { label: "Edit", submenu: [...group(GROUPS.edit), ...TEXT_ROLES] },
     {
       label: "View",
       submenu: [
         ...group(GROUPS.view),
-        { type: "separator" },
-        ...(o.isDev ? [{ role: "reload" as const }, { role: "toggleDevTools" as const }] : []),
-        { role: "resetZoom" },
-        { role: "zoomIn" },
-        { role: "zoomOut" },
-        { type: "separator" },
+        sep,
+        // No page-zoom roles: ⌘= / ⌘− / ⌘0 belong to the canvas zoom commands above.
+        ...(o.isDev ? [{ role: "reload" as const }, { role: "toggleDevTools" as const }, sep] : []),
         { role: "togglefullscreen" },
       ],
     },

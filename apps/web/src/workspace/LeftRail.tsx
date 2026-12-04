@@ -1,4 +1,5 @@
 import {
+  IconButton,
   Input,
   Panel,
   Pressable,
@@ -9,8 +10,10 @@ import {
   Tooltip,
   Tree,
   type TreeNode,
-} from "@unbuilt/ui";
+} from "@torvel/ui";
 import {
+  ChevronDown,
+  ChevronUp,
   FlaskConical,
   GitCompareArrows,
   Layers,
@@ -24,16 +27,29 @@ import { useMemo, useState } from "react";
 import { BLOCK_DESCRIPTION, BLOCK_LABEL, type BlockKind } from "../data/types.ts";
 import { t } from "../locales/t.ts";
 import { useDoc, useModel, useModelStore } from "../state/model-store.ts";
+import { panelCollapsed } from "../state/panels.ts";
 import { useBlockLive } from "../state/run-store.ts";
 import { useUi } from "../state/ui-store.ts";
 import { BlockIcon } from "./BlockIcon.tsx";
-import { PanelCard, PanelHandle, RegisteredPanel } from "./PanelSplit.tsx";
-import { COLUMN_STEP } from "./process/geometry.ts";
+import { BLOCK_PALETTE, paletteGroupLabel } from "./block-palette.ts";
+import { insertBlock } from "./insert.ts";
+import {
+  CollapsedPanelBar,
+  PanelCard,
+  PanelHandle,
+  persistUserLayout,
+  RegisteredPanel,
+} from "./PanelSplit.tsx";
 
 export function LeftRail() {
+  const paletteOpen = useUi((s) => !panelCollapsed(s.panels, "palette"));
   return (
-    <aside aria-label={t("rail.label")} className="h-full">
-      <ResizablePanelGroup orientation="vertical">
+    <aside aria-label={t("rail.label")} className="flex h-full flex-col">
+      <ResizablePanelGroup
+        orientation="vertical"
+        className="min-h-0 flex-1"
+        onLayoutChanged={persistUserLayout}
+      >
         <ResizablePanel id="tree" minSize={120}>
           <PanelCard>
             <Panel title={t("rail.projects")} className="h-full" bodyClassName="min-h-0">
@@ -43,18 +59,50 @@ export function LeftRail() {
             </Panel>
           </PanelCard>
         </ResizablePanel>
-        <PanelHandle panel="palette" label={t("rail.resizePalette")} />
-        <RegisteredPanel id="palette">
-          <PanelCard>
-            <Panel title={t("rail.palette")} className="h-full" bodyClassName="min-h-0">
-              <ScrollArea className="h-full">
-                <Palette />
-              </ScrollArea>
-            </Panel>
-          </PanelCard>
-        </RegisteredPanel>
+        {paletteOpen && (
+          <>
+            <PanelHandle panel="palette" label={t("rail.resizePalette")} />
+            <RegisteredPanel id="palette">
+              <PanelCard>
+                <Panel
+                  title={t("rail.palette")}
+                  actions={<PaletteToggle open />}
+                  className="h-full"
+                  bodyClassName="min-h-0"
+                >
+                  <ScrollArea className="h-full">
+                    <Palette />
+                  </ScrollArea>
+                </Panel>
+              </PanelCard>
+            </RegisteredPanel>
+          </>
+        )}
       </ResizablePanelGroup>
+      {!paletteOpen && (
+        // Folded to its header where desktop DES users look for it; A or ⌘K "Insert…" add blocks.
+        <CollapsedPanelBar>
+          <Panel title={t("rail.palette")} actions={<PaletteToggle open={false} />}>
+            {null}
+          </Panel>
+        </CollapsedPanelBar>
+      )}
     </aside>
+  );
+}
+
+function PaletteToggle({ open }: { open: boolean }) {
+  const label = open ? t("rail.paletteCollapse") : t("rail.paletteExpand");
+  return (
+    <Tooltip content={label} shortcut="Mod+Shift+B">
+      <IconButton
+        size="sm"
+        label={label}
+        data-handle="palette:toggle"
+        icon={open ? <ChevronDown /> : <ChevronUp />}
+        onClick={() => useUi.getState().dispatchPanels({ type: "toggle", id: "palette" })}
+      />
+    </Tooltip>
   );
 }
 
@@ -85,15 +133,20 @@ const EXPERIMENTS = [
   },
 ];
 
-/** A tree row's live badge: contents and state while a run is live, the block kind otherwise. */
-function LiveTreeMeta({ id, kind }: { id: string; kind: BlockKind }) {
+/**
+ * A tree row's live badge while a run is live: the contents when above 0 and the state when not
+ * idle. Calm rows otherwise; the kind label shows on hover (the row's hint).
+ */
+function LiveTreeMeta({ id }: { id: string }) {
   const state = useBlockLive(id, (b) => b.state);
   const contents = useBlockLive(id, (b) => b.contents);
-  if (state === undefined) return <span>{BLOCK_LABEL[kind]}</span>;
+  const count = contents !== undefined && contents > 0;
+  const busy = state !== undefined && state !== "idle";
+  if (!count && !busy) return null;
   return (
     <>
-      {contents !== undefined && contents > 0 && <span>{contents}</span>}
-      <StatusDot state={state} />
+      {count && <span>{contents}</span>}
+      {busy && <StatusDot state={state} />}
     </>
   );
 }
@@ -110,7 +163,8 @@ function ProjectTree() {
       id: b.id,
       label: b.name,
       icon: <BlockIcon kind={b.kind} />,
-      meta: <LiveTreeMeta id={b.id} kind={b.kind} />,
+      hint: BLOCK_LABEL[b.kind],
+      meta: <LiveTreeMeta id={b.id} />,
     });
     return [
       {
@@ -139,7 +193,7 @@ function ProjectTree() {
               id: `path:${p.id}`,
               label: p.name,
               icon: <Waypoints />,
-              meta: <span>{t("rail.path")}</span>,
+              hint: t("rail.path"),
               selectable: false,
             })),
           },
@@ -153,16 +207,12 @@ function ProjectTree() {
         children: project.scenarios.map((s) => ({
           id: `scenario:${s.id}`,
           label: s.name,
-          meta:
-            s.id === scenario ? (
-              <span className="text-accent-ink">{t("rail.active")}</span>
-            ) : (
-              <span>
-                {s.overrides.length
-                  ? t("scenario.changes", { n: s.overrides.length })
-                  : t("scenario.base")}
-              </span>
-            ),
+          hint: s.overrides.length
+            ? t("scenario.changes", { count: s.overrides.length })
+            : t("scenario.base"),
+          ...(s.id === scenario
+            ? { meta: <span className="text-muted-foreground">{t("rail.active")}</span> }
+            : {}),
         })),
       },
       {
@@ -175,23 +225,15 @@ function ProjectTree() {
     ];
   }, [doc, project, scenario]);
 
-  const selectedIds = useMemo(
-    () => new Set([...selection, `scenario:${scenario}`]),
-    [selection, scenario],
-  );
+  // The active scenario is current, not selected: it carries the word "active", never the tint.
+  const selectedIds = useMemo(() => new Set(selection), [selection]);
 
   return (
     <Tree
       aria-label={t("rail.explorer")}
       nodes={nodes}
       selectedIds={selectedIds}
-      defaultExpanded={[
-        "group:model",
-        "group:flow",
-        "group:resources",
-        "group:scenarios",
-        "group:experiments",
-      ]}
+      defaultExpanded={["group:model", "group:flow"]}
       onSelect={(id, { additive }) => {
         const ui = useUi.getState();
         if (id.startsWith("scenario:")) ui.setScenario(id.slice("scenario:".length));
@@ -204,23 +246,14 @@ function ProjectTree() {
   );
 }
 
-const PALETTE: readonly { group: () => string; kinds: readonly BlockKind[] }[] = [
-  {
-    group: () => t("palette.process"),
-    kinds: ["source", "sink", "queue", "delay", "processor", "router", "batch", "split"],
-  },
-  { group: () => t("palette.resources"), kinds: ["resourcePool"] },
-  { group: () => t("palette.space"), kinds: ["transportLink", "storage"] },
-];
-
-export const DRAG_MIME = "application/x-unbuilt-block";
+export const DRAG_MIME = "application/x-torvel-block";
 
 function Palette() {
   const [query, setQuery] = useState("");
   const modelStore = useModelStore();
   const q = query.trim().toLowerCase();
-  const groups = PALETTE.map((g) => ({
-    ...g,
+  const groups = BLOCK_PALETTE.map((g) => ({
+    label: paletteGroupLabel(g),
     kinds: g.kinds.filter(
       (k) =>
         !q ||
@@ -229,14 +262,7 @@ function Palette() {
     ),
   })).filter((g) => g.kinds.length > 0);
 
-  function add(kind: BlockKind) {
-    const doc = modelStore.getState().history.present;
-    const xs = Object.values(doc.diagram).map((p) => p.x);
-    const id = modelStore
-      .getState()
-      .addBlock(kind, { x: xs.length ? Math.max(...xs) + COLUMN_STEP : 0, y: 128 });
-    useUi.getState().select([id]);
-  }
+  const add = (kind: BlockKind) => insertBlock(modelStore, kind);
 
   return (
     <div className="flex flex-col gap-2 p-2">
@@ -253,10 +279,10 @@ function Palette() {
       )}
       {groups.map((g) => (
         <div key={g.kinds[0]} className="flex flex-col gap-1">
-          <div className="px-1 pt-1 text-12 text-faint">{g.group()}</div>
+          <div className="px-1 pt-1 text-12 text-faint">{g.label}</div>
           {/* Two columns at the default rail (docs/audits/DECISIONS.md), one when the rail is
-              dragged narrower, so "SelectOutput" and "ResourcePool" are never cut. */}
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(28),1fr))] gap-1">
+              dragged narrower, so "ResourcePool" and other long labels are never cut. */}
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(27),1fr))] gap-1">
             {g.kinds.map((kind) => (
               <li key={kind}>
                 <Tooltip
@@ -278,11 +304,11 @@ function Palette() {
                     }}
                     onClick={() => add(kind)}
                     aria-label={t("palette.add", { kind: BLOCK_LABEL[kind] })}
-                    className="cursor-grab active:cursor-grabbing"
+                    className="h-7 cursor-grab active:cursor-grabbing"
                   >
                     <BlockIcon
                       kind={kind}
-                      className="size-4 shrink-0 text-faint transition-colors group-hover:text-accent"
+                      className="size-4 shrink-0 text-faint transition-colors group-hover:text-fg"
                     />
                     <span className="truncate">{BLOCK_LABEL[kind]}</span>
                   </Pressable>

@@ -1,4 +1,7 @@
-import type { AgentAccess, AgentToken, Unsubscribe } from "../source.ts";
+import type { AgentClient } from "../agent-clients.ts";
+import { type ModelNames, NO_NAMES } from "../human-text.ts";
+import type { Presence, PresenceRequest } from "../presence.ts";
+import type { AgentAccess, AgentToken, PublishedWorkspace, Unsubscribe } from "../source.ts";
 import type { AgentActivity, McpScope } from "../types.ts";
 import {
   activityFeed,
@@ -8,7 +11,7 @@ import {
   markReverted,
   revertedRevision,
 } from "./activity.ts";
-import type { ServerClient } from "./client.ts";
+import { type ServerClient, ServerError } from "./client.ts";
 import { Latest } from "./emitter.ts";
 import type { AgentTokenInfo } from "./protocol.ts";
 
@@ -27,20 +30,36 @@ const toToken = (a: AgentTokenInfo): AgentToken => ({
 export class ServerAgentAccess implements AgentAccess {
   private readonly client: ServerClient;
   private readonly serverUrl: string;
+  readonly presence: Presence;
   private readonly activity = new Latest<readonly AgentActivity[]>([]);
   private readonly tokens = new Latest<readonly AgentToken[]>([]);
   private tokensLoaded = false;
 
-  constructor(client: ServerClient, serverUrl: string) {
+  /** The model's names as the GUI knows them now, so diffs read in the user's words. */
+  private readonly names: () => ModelNames;
+
+  constructor(
+    client: ServerClient,
+    serverUrl: string,
+    presence: Presence,
+    names: () => ModelNames = () => NO_NAMES,
+  ) {
     this.client = client;
     this.serverUrl = serverUrl;
+    this.presence = presence;
+    this.names = names;
     client.on("audit.appended", (e) => {
       const reverted = revertedRevision(e.entry);
       if (reverted !== null) this.activity.emit(markReverted(this.activity.current, reverted));
-      if (isAgentEntry(e.entry)) this.activity.emit([fromAudit(e.entry), ...this.activity.current]);
+      if (isAgentEntry(e.entry))
+        this.activity.emit([fromAudit(e.entry, this.names()), ...this.activity.current]);
+      // Tokens change from any window or the CLI too; follow them so the chip never goes stale.
+      if (this.tokensLoaded && e.entry.ok && e.entry.command.startsWith("agent.")) {
+        void this.reloadTokens().catch(() => null);
+      }
     });
     client.on("approval.pending", (e) => {
-      this.activity.emit([fromApproval(e.approval), ...this.activity.current]);
+      this.activity.emit([fromApproval(e.approval, this.names()), ...this.activity.current]);
     });
     client.on("approval.resolved", (e) => {
       this.activity.emit(this.activity.current.filter((a) => a.id !== e.id));
@@ -53,7 +72,7 @@ export class ServerAgentAccess implements AgentAccess {
       this.client.call("audit.list", { limit: 200 }),
       this.client.call("approval.list", {}),
     ]);
-    this.activity.emit(activityFeed(audit.entries, approvals.approvals));
+    this.activity.emit(activityFeed(audit.entries, approvals.approvals, this.names()));
     return this.activity.current;
   }
 
@@ -61,12 +80,34 @@ export class ServerAgentAccess implements AgentAccess {
     return this.activity.subscribe(listener);
   }
 
-  async accept(approvalId: string): Promise<void> {
-    await this.client.call("approval.accept", { id: approvalId });
+  accept(approvalId: string): Promise<void> {
+    return this.decide([approvalId], "accept");
   }
 
-  async reject(approvalId: string): Promise<void> {
-    await this.client.call("approval.reject", { id: approvalId });
+  reject(approvalId: string): Promise<void> {
+    return this.decide([approvalId], "reject");
+  }
+
+  /** One presence prompt for every id, then one call per id, oldest first as given. */
+  async decide(ids: readonly string[], decision: "accept" | "reject"): Promise<void> {
+    if (ids.length === 0) return;
+    const command = decision === "accept" ? "approval.accept" : "approval.reject";
+    const proofs = await this.confirm({ action: command, ids });
+    for (const [i, id] of ids.entries()) {
+      const presence = proofs[i];
+      await this.client.call(command, { id }, presence === undefined ? {} : { presence });
+    }
+  }
+
+  async confirmPresence(request: PresenceRequest): Promise<void> {
+    await this.confirm(request);
+  }
+
+  /** The proofs for `request`; throws `presence_required` when the user cancels the OS prompt. */
+  private async confirm(request: PresenceRequest): Promise<readonly string[]> {
+    const r = await this.presence.require(request);
+    if (!r.ok) throw new ServerError("presence_required", "The user did not confirm it was them.");
+    return r.proofs;
   }
 
   async revert(revision: number): Promise<void> {
@@ -90,7 +131,12 @@ export class ServerAgentAccess implements AgentAccess {
     scopes: readonly McpScope[],
     requireApproval: readonly McpScope[],
   ): Promise<{ token: string; agent: AgentToken }> {
-    const out = await this.client.call("agent.create_token", { name, scopes, requireApproval });
+    const [presence] = await this.confirm({ action: "agent.create_token" });
+    const out = await this.client.call(
+      "agent.create_token",
+      { name, scopes, requireApproval },
+      presence === undefined ? {} : { presence },
+    );
     await this.reloadTokens();
     return { token: out.token, agent: toToken(out.agent) };
   }
@@ -100,8 +146,18 @@ export class ServerAgentAccess implements AgentAccess {
     await this.reloadTokens();
   }
 
-  connectCommand(token: string): string {
-    return `unbuilt mcp --connect ${this.serverUrl} --token ${token}`;
+  publishWorkspace(state: PublishedWorkspace): void {
+    void this.client
+      .call("workspace.publish", {
+        workspace: { ...state, selection: [...state.selection], panels: [...state.panels] },
+      })
+      .catch(() => null);
+  }
+
+  connectCommand(token: string, client?: AgentClient): string {
+    return client === undefined
+      ? `torvel mcp --connect ${this.serverUrl} --token ${token}`
+      : `torvel mcp setup ${client} --connect ${this.serverUrl} --token ${token}`;
   }
 
   private async reloadTokens(): Promise<void> {

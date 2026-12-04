@@ -1,0 +1,23 @@
+{
+  "name": "read-only-guardrail",
+  "about": "An agent without the write scope is refused, the refusal says nothing was applied, and the model is unchanged.",
+  "from": "tools/agent-evals task read-only-guardrail",
+  "sample": "production-line",
+  "steps": [
+    {
+      "command": "model.apply",
+      "input": {
+        "expectedRevision": "$revision",
+        "ops": [
+          { "op": "set_parameter", "objectId": "proc_assembly", "path": ["capacity"], "value": 3 }
+        ]
+      },
+      "expect": { "error": "permission_denied" }
+    },
+    {
+      "command": "model.get_object",
+      "input": { "id": "proc_assembly" },
+      "expect": { "output": { "object": { "capacity": 2 } } }
+    }
+  ]
+}

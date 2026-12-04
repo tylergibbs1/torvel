@@ -32,7 +32,7 @@ function show(value: unknown): string | null {
   if (typeof value !== "object" || value === null) return null;
   const v = value as Record<string, unknown>;
   if (v.kind === "finite" && typeof v.value === "number") return String(v.value);
-  if (v.kind === "unbounded") return t("field.infinity");
+  if (v.kind === "unbounded") return t("bounded.unlimited");
   if (v.mode === "interarrival") return show(v.time);
   if (v.mode === "rate" && typeof v.perHour === "number") return `${v.perHour}/h`;
   if (typeof v.unit === "string" && typeof v.kind === "string")

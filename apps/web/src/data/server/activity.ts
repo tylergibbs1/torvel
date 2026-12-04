@@ -1,47 +1,97 @@
-import type { AuditEntry, PendingApproval, SemanticDiff } from "@unbuilt/commands/wire";
+import type { AuditEntry, PendingApproval, SemanticDiff } from "@torvel/commands/wire";
+import { OBJECT_KIND_LABELS, type ObjectKind } from "@torvel/contracts";
 import type { z } from "zod";
-import type { AgentActivity, DiffRow } from "../types.ts";
+import {
+  connectionName,
+  fieldLabel,
+  type ModelNames,
+  NO_NAMES,
+  objectName,
+  valueText,
+  words,
+} from "../human-text.ts";
+import type { ActivityStatus, AgentActivity, DiffRow, DiffSubject } from "../types.ts";
 
 type Audit = z.infer<typeof AuditEntry>;
 type Approval = z.infer<typeof PendingApproval>;
 type Diff = z.infer<typeof SemanticDiff>;
 
-const MAX_DIFF_ROWS = 20;
-
 /** Commands issued by anyone but the GUI itself: agents, the CLI. */
 export const isAgentEntry = (e: Audit) => e.actor !== "gui";
 
 const agentName = (actor: string) => (actor.startsWith("mcp:") ? actor.slice(4) : actor);
+const epoch = (iso: string) => {
+  const t = new Date(iso).getTime();
+  return Number.isNaN(t) ? 0 : t;
+};
 const clock = (iso: string) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso : d.toTimeString().slice(0, 8);
 };
-const short = (v: unknown) => {
-  const text = v === undefined ? "" : typeof v === "string" ? v : JSON.stringify(v);
-  return text.length > 60 ? `${text.slice(0, 59)}…` : text;
+
+const SUBJECT: Readonly<Record<Diff["entries"][number]["collection"], DiffSubject>> = {
+  project: "project",
+  entityTypes: "entityType",
+  objects: "block",
+  connections: "connection",
+  schedules: "schedule",
+  assumptions: "assumption",
+  scenarios: "scenario",
+  layout: "layout",
 };
 
-/** Field-level rows of a semantic diff, as the activity feed shows them. */
-export function diffRows(diff: Diff | null): readonly DiffRow[] {
+/**
+ * Field-level rows of a semantic diff, in the user's words (human-text.ts): object names, field
+ * labels and values with units. `names` is the model as the GUI knows it now; a removed object
+ * still has its name in its own `before` record.
+ */
+export function diffRows(diff: Diff | null, names: ModelNames = NO_NAMES): readonly DiffRow[] {
   if (diff === null) return [];
-  const rows: { object: string; field: string; before: string; after: string }[] = [];
+  const rows: DiffRow[] = [];
   for (const e of diff.entries) {
     const b = e.before;
     const a = e.after;
     const record = isRecord(a) ? a : isRecord(b) ? b : null;
-    const named = record?.name;
-    const object = typeof named === "string" ? named : e.id;
+    const own = typeof record?.name === "string" ? record.name : undefined;
+    const kindKey = typeof record?.kind === "string" ? record.kind : undefined;
+    const kind =
+      kindKey !== undefined && kindKey in OBJECT_KIND_LABELS
+        ? (kindKey as ObjectKind)
+        : names.kind(e.id);
+    const ends =
+      typeof record?.from === "string" && typeof record.to === "string"
+        ? { from: record.from, to: record.to }
+        : undefined;
+    const item = {
+      objectId: e.id,
+      object: ends !== undefined ? connectionName(ends, names) : objectName(e.id, names, own),
+      subject: SUBJECT[e.collection],
+    };
     if (e.change === "changed" && isRecord(b) && isRecord(a)) {
       for (const key of new Set([...Object.keys(b), ...Object.keys(a)])) {
         if (JSON.stringify(b[key]) !== JSON.stringify(a[key])) {
-          rows.push({ object, field: key, before: short(b[key]), after: short(a[key]) });
+          rows.push({
+            ...item,
+            change: "changed",
+            field: fieldLabel(kind, key),
+            before: valueText(b[key], names),
+            after: valueText(a[key], names),
+          });
         }
       }
+    } else if (e.change === "changed") {
+      rows.push({
+        ...item,
+        change: "changed",
+        field: words(e.collection),
+        before: valueText(b, names),
+        after: valueText(a, names),
+      });
     } else {
-      rows.push({ object, field: e.collection, before: short(b), after: short(a) });
+      rows.push({ ...item, change: e.change, field: null, before: "", after: "" });
     }
   }
-  return rows.slice(0, MAX_DIFF_ROWS);
+  return rows;
 }
 
 function summary(e: Audit): string {
@@ -52,32 +102,56 @@ function summary(e: Audit): string {
   return e.input === "{}" || e.input === "null" ? e.command : `${e.command} ${e.input}`;
 }
 
-export function fromAudit(e: Audit): AgentActivity {
+/** The activity status an audit entry stands for; every error code lands somewhere. */
+export function statusOf(e: Pick<Audit, "ok" | "errorCode" | "command">): ActivityStatus {
+  if (e.ok) return e.command === "history.undo" ? "reverted" : "applied";
+  switch (e.errorCode) {
+    case "approval_rejected":
+      return "rejected";
+    case "approval_timeout":
+      return "expired";
+    case "conflict":
+      return "conflict";
+    case "permission_denied":
+    case "unauthorized":
+      return "denied";
+    default:
+      return "failed";
+  }
+}
+
+export function fromAudit(e: Audit, names: ModelNames = NO_NAMES): AgentActivity {
   return {
     id: `audit_${e.seq}`,
     time: clock(e.at),
+    at: epoch(e.at),
     agent: agentName(e.actor),
     command: e.command,
     scope: e.scope,
     summary: summary(e),
-    diff: diffRows(e.diff),
-    status: !e.ok ? "denied" : e.command === "history.undo" ? "reverted" : "applied",
+    diff: diffRows(e.diff, names),
+    status: statusOf(e),
     revision:
       e.ok && e.scope === "write" && e.revisionAfter > e.revisionBefore ? e.revisionAfter : null,
+    simTime: e.simTimeMs === null ? null : e.simTimeMs / 1000,
+    approvalId: e.approvalId ?? null,
   };
 }
 
-export function fromApproval(a: Approval): AgentActivity {
+export function fromApproval(a: Approval, names: ModelNames = NO_NAMES): AgentActivity {
   return {
     id: a.id,
     time: clock(a.createdAt),
+    at: epoch(a.createdAt),
     agent: agentName(a.actor),
     command: a.command,
     scope: a.scope,
-    summary: `Waiting for your approval: ${a.command}`,
-    diff: diffRows(a.diff),
+    summary: "",
+    diff: diffRows(a.diff, names),
     status: "proposed",
     revision: null,
+    simTime: null,
+    approvalId: a.id,
   };
 }
 
@@ -102,14 +176,18 @@ export function markReverted(
   );
 }
 
-/** Newest first: pending approvals, then the audit trail, with reverted transactions marked. */
+/**
+ * Newest first: pending approvals, then the audit trail (an `audit.list` page, already newest
+ * first), with reverted transactions marked.
+ */
 export function activityFeed(
   entries: readonly Audit[],
   approvals: readonly Approval[],
+  names: ModelNames = NO_NAMES,
 ): AgentActivity[] {
   const feed = [
-    ...approvals.map(fromApproval).reverse(),
-    ...entries.filter(isAgentEntry).map(fromAudit).reverse(),
+    ...approvals.map((a) => fromApproval(a, names)).reverse(),
+    ...entries.filter(isAgentEntry).map((e) => fromAudit(e, names)),
   ];
   return entries
     .map(revertedRevision)

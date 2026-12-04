@@ -1,17 +1,23 @@
-import type { ValidationIssue } from "@unbuilt/contracts";
+import type { RunHistory, ValidationIssue } from "@torvel/contracts";
+import { HistoryFeed, type HistoryView, type HistoryWindow } from "../history/history-feed.ts";
+import { issueText, type ModelNames, modelNames, NO_NAMES } from "../human-text.ts";
 import { parameterValue as editorParameterValue } from "../parameter-value.ts";
+import { hostPresence, type Presence } from "../presence.ts";
 import { RunFrameStream } from "../share-frame.ts";
 import type {
   Collaboration,
   RemoteChange,
   RemoteModel,
+  Reports,
   RevisionChange,
   RunOptions,
+  ServerConnection,
   Unsubscribe,
   WorkspaceSource,
 } from "../source.ts";
 import type {
   AgentActivity,
+  ExperimentCounts,
   ExperimentDefinition,
   ExperimentProgress,
   ExperimentResults,
@@ -20,8 +26,8 @@ import type {
   Problem,
   ProjectSummary,
   RunFrame,
+  RunOutcome,
   RunSpeed,
-  RunStatus,
 } from "../types.ts";
 import { objectId } from "../types.ts";
 import { validateDocument } from "../validate.ts";
@@ -30,8 +36,11 @@ import { ServerAgentAccess } from "./agent-access.ts";
 import { type ConnectionState, type ServerClient, ServerError } from "./client.ts";
 import { Latest } from "./emitter.ts";
 import {
+  armsOfJob,
+  countsFromJob,
   defaultExperiment,
-  progressOf,
+  type ExperimentArms,
+  emptyCounts,
   toExperimentResults,
   toServerDefinition,
 } from "./experiments.ts";
@@ -40,6 +49,7 @@ import { filesToDocument, parameterText, projectSummary } from "./mapping/to-doc
 import { diffToOps } from "./mapping/to-ops.ts";
 import { documentToFiles, type MappingProblem } from "./mapping/to-project.ts";
 import type { CommandInputs, CommandOutput } from "./protocol.ts";
+import { runFailure } from "./run-failure.ts";
 import { RunProjector } from "./run-projector.ts";
 
 /** Schedules `cb` before the next paint; returns a cancel function. */
@@ -56,7 +66,18 @@ export interface ServerSourceOptions {
   readonly scheduleFrame?: FrameScheduler;
   /** How long `loadProject` waits for the first connection. */
   readonly connectTimeoutMs?: number;
+  /**
+   * How long one playback step may take before the run fails with "timeout". Steps answer in
+   * milliseconds; a server that holds the socket open but stops answering must not leave the
+   * run reading "Running" over a frozen clock.
+   */
+  readonly runCallTimeoutMs?: number;
+  /** How privileged agent actions confirm the user; default: the desktop bridge, else none. */
+  readonly presence?: Presence;
 }
+
+/** Default for `runCallTimeoutMs`. */
+const RUN_CALL_TIMEOUT_MS = 10_000;
 
 /** Model seconds advanced per animation frame at "virtual" speed. */
 const VIRTUAL_MS_PER_FRAME = 300_000;
@@ -67,9 +88,11 @@ interface ActiveRun {
   readonly token: number;
   jobId: string | null;
   projector: RunProjector;
-  status: RunStatus;
+  state: RunOutcome;
   inFlight: boolean;
   pendingStep: boolean;
+  /** A seek asked for while a request was in flight; sent when it returns. */
+  pendingSeekMs: number | null;
   lastTs: number;
   carryMs: number;
   cancelFrame: (() => void) | null;
@@ -78,9 +101,13 @@ interface ActiveRun {
 interface ActiveExperiment {
   readonly jobId: string;
   readonly experimentId: string;
-  readonly definition: ExperimentDefinition;
+  readonly definition: ExperimentArms;
   /** The project as it was when the experiment started: what its results describe. */
   readonly project: ServerFiles["project"];
+  /** Wall-clock start, for elapsed time and the ETA. */
+  readonly startedAt: number;
+  /** Replications the server runs at once. */
+  readonly workers: number;
   finished: boolean;
 }
 
@@ -91,11 +118,22 @@ interface ActiveExperiment {
  * animation frame; experiments, results and agent activity come from the
  * matching commands and pushed events.
  */
+/** A run that can still change: anything before it finished, failed or was stopped. */
+const isLive = (s: RunOutcome) =>
+  s.status === "starting" || s.status === "running" || s.status === "paused";
+
+/** The socket's state as the status strip shows it. */
+export function serverConnection(state: ConnectionState): ServerConnection {
+  if (state === "open") return "connected";
+  return state === "closed" ? "offline" : "reconnecting";
+}
+
 export class ServerWorkspaceSource implements WorkspaceSource {
   private readonly client: ServerClient;
   private readonly scheduleFrame: FrameScheduler;
   private readonly sample: "production-line" | "warehouse";
   private readonly connectTimeoutMs: number;
+  private readonly runCallTimeoutMs: number;
 
   private files: ServerFiles | null = null;
   /** The server model the editor's document is based on (loaded, synced or adopted), as the editor sees it. */
@@ -118,13 +156,33 @@ export class ServerWorkspaceSource implements WorkspaceSource {
   private runToken = 0;
   private run: ActiveRun | null = null;
   private experiment: ActiveExperiment | null = null;
+  /**
+   * Experiments someone else started (an agent over MCP or the CLI), newest status by job. The
+   * progress stream follows one experiment at a time: these wait while the editor's own starts
+   * or runs, then are followed oldest first.
+   */
+  private readonly others = new Map<string, ForeignJob>();
+  /** Cancel was pressed while the experiment was still starting: stop it once it has a job. */
+  private cancelWhenStarted = false;
   private readonly results = new Latest<ExperimentResults | null>(null);
   readonly agents: ServerAgentAccess;
   readonly collaboration: Collaboration;
+  /** The experiment each published result came from, so its report can be rendered. */
+  private readonly experimentIds = new WeakMap<ExperimentResults, string>();
+  readonly reports: Reports = {
+    printable: async (results) => {
+      const experimentId = this.experimentIds.get(results);
+      if (experimentId === undefined)
+        throw new ServerError("not_found", "These results did not come from this server");
+      const out = await this.client.call("results.export", { experimentId, format: "html" });
+      return out.content;
+    },
+  };
 
   private readonly frames = new RunFrameStream();
   private readonly logs = new Latest<readonly LogEntry[]>([]);
-  private readonly progress = new Latest<ExperimentProgress>({ status: "idle", replications: [] });
+  private readonly history = new HistoryFeed();
+  private readonly progress = new Latest<ExperimentProgress>({ status: "idle" });
   private readonly remote = new Latest<string | null>(null);
   private readonly revisions = new Set<(change: RevisionChange) => void>();
 
@@ -133,7 +191,13 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     this.scheduleFrame = options.scheduleFrame ?? animationFrames;
     this.sample = options.sample ?? "production-line";
     this.connectTimeoutMs = options.connectTimeoutMs ?? 10_000;
-    this.agents = new ServerAgentAccess(client, client.url);
+    this.runCallTimeoutMs = options.runCallTimeoutMs ?? RUN_CALL_TIMEOUT_MS;
+    this.agents = new ServerAgentAccess(
+      client,
+      client.url,
+      options.presence ?? hostPresence(),
+      () => this.names(),
+    );
     this.collaboration = {
       hasLocalEdits: (document) => this.localOps(document).length > 0,
       remote: () => this.remoteModel(),
@@ -147,7 +211,7 @@ export class ServerWorkspaceSource implements WorkspaceSource {
           revision: e.revision,
           actor: e.actor,
           command: e.command,
-          diff: diffRows(e.diff),
+          diff: diffRows(e.diff, this.names()),
         });
         this.markExternal(`${e.actor} ran ${e.command}`);
       }
@@ -160,15 +224,25 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     });
     client.on("run.snapshot", (e) => {
       const run = this.run;
-      if (run?.jobId === e.jobId && run.projector.accept(e.snapshot)) this.publish(run);
+      if (run?.jobId !== e.jobId || !isLive(run.state)) return;
+      if (run.projector.accept(e.snapshot, e.epoch)) this.publish(run);
+    });
+    client.on("run.history", (e) => {
+      if (this.run?.jobId === e.jobId) this.history.apply(e.history);
     });
     client.on("job.progress", (e) => this.onJob(e.job));
     client.on("job.finished", (e) => this.onJob(e.job));
     let wasOpen = false;
     client.onState((state) => {
+      if (state === "reconnecting") this.connectionLost();
       if (state === "open" && wasOpen) void this.resync();
       if (state === "open") wasOpen = true;
     });
+  }
+
+  /** Names of the model as last loaded, for diffs and problems in the user's words. */
+  private names(): ModelNames {
+    return this.files === null ? NO_NAMES : modelNames(this.files.project.model);
   }
 
   get connection(): ConnectionState {
@@ -250,27 +324,35 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     return () => this.revisions.delete(listener);
   }
 
-  subscribeConnection(listener: (state: ConnectionState) => void): Unsubscribe {
-    listener(this.client.state);
-    return this.client.onState(listener);
+  subscribeConnection(listener: (state: ServerConnection) => void): Unsubscribe {
+    listener(serverConnection(this.client.state));
+    return this.client.onState((state) => listener(serverConnection(state)));
+  }
+
+  reconnect(): void {
+    this.client.reconnect();
   }
 
   /* ---------------- runs ---------------- */
 
   startRun(snapshot: ModelDocument, options: RunOptions): void {
-    this.stopRun();
+    this.endRun();
+    this.history.clear();
     const run: ActiveRun = {
       token: ++this.runToken,
       jobId: null,
       projector: new RunProjector(snapshot, new Map()),
-      status: "running",
+      state: { status: "starting" },
       inFlight: false,
       pendingStep: false,
+      pendingSeekMs: null,
       lastTs: 0,
       carryMs: 0,
       cancelFrame: null,
     };
     this.run = run;
+    // Heard at once: the dock reads "Starting" while the model syncs and the job starts.
+    this.publish(run);
     void (async () => {
       try {
         await this.sync(snapshot);
@@ -285,17 +367,18 @@ export class ServerWorkspaceSource implements WorkspaceSource {
           // Playback shows the whole run; warm-up only matters for statistics.
           warmup: { value: 0, unit: "s" },
         });
-        if (this.run !== run) {
+        if (this.run !== run || !isLive(run.state)) {
           void this.client.call("simulation.cancel", { jobId: started.jobId }).catch(() => {});
           return;
         }
         run.jobId = started.jobId;
+        if (run.state.status === "starting") run.state = { status: "running" };
         await this.playback(
           run,
           this.client.call("simulation.advance", { jobId: started.jobId, toMs: 0 }),
         );
         if (run.pendingStep) this.stepRun();
-        else if (run.status === "running") this.loop(run);
+        else if (run.state.status === "running") this.loop(run);
       } catch (err) {
         this.fail(run, err);
       }
@@ -304,8 +387,8 @@ export class ServerWorkspaceSource implements WorkspaceSource {
 
   pauseRun(): void {
     const run = this.run;
-    if (run?.status !== "running") return;
-    run.status = "paused";
+    if (run?.state.status !== "running") return;
+    run.state = { status: "paused" };
     run.cancelFrame?.();
     run.cancelFrame = null;
     this.publish(run);
@@ -313,18 +396,19 @@ export class ServerWorkspaceSource implements WorkspaceSource {
 
   resumeRun(): void {
     const run = this.run;
-    if (run?.status !== "paused") return;
-    run.status = "running";
+    if (run?.state.status !== "paused") return;
+    run.state = { status: "running" };
     this.publish(run);
     if (run.jobId !== null) this.loop(run);
   }
 
   stepRun(): void {
     const run = this.run;
-    if (!run || run.status === "completed" || run.status === "cancelled" || run.status === "failed")
-      return;
+    if (!run) return;
+    const { status } = run.state;
+    if (status === "completed" || status === "cancelled" || status === "failed") return;
     this.pauseRun();
-    run.status = "paused";
+    run.state = { status: "paused" };
     const jobId = run.jobId;
     if (jobId === null || run.inFlight) {
       run.pendingStep = jobId === null;
@@ -336,16 +420,45 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     );
   }
 
+  /**
+   * Stops a live run and keeps its last frame, as "Stopped", until the next Run: the numbers the
+   * user stopped on stay readable. A run that already ended is left as it is.
+   */
   stopRun(): void {
     const run = this.run;
+    if (!run || !isLive(run.state)) return;
+    this.cancelJob(run);
+    run.state = { status: "cancelled" };
+    this.publish(run);
+  }
+
+  /** Lets go of the current run without a frame of its own: a new one replaces it. */
+  private endRun(): void {
+    const run = this.run;
     if (!run) return;
+    this.cancelJob(run);
     this.run = null;
+  }
+
+  private cancelJob(run: ActiveRun): void {
     run.cancelFrame?.();
-    if (run.jobId !== null && run.status !== "completed") {
+    run.cancelFrame = null;
+    if (run.jobId !== null && isLive(run.state)) {
       void this.client.call("simulation.cancel", { jobId: run.jobId }).catch(() => {});
     }
-    this.frames.emit(null);
-    this.logs.emit([]);
+  }
+
+  seekRun(timeSeconds: number): void {
+    const run = this.run;
+    if (!run) return;
+    const { status } = run.state;
+    if (status === "cancelled" || status === "failed") return;
+    run.cancelFrame?.();
+    run.cancelFrame = null;
+    run.carryMs = 0;
+    run.state = { status: "paused" };
+    this.publish(run);
+    this.seekTo(run, Math.max(0, Math.round(timeSeconds * 1000)));
   }
 
   setRunSpeed(speed: RunSpeed): void {
@@ -359,6 +472,16 @@ export class ServerWorkspaceSource implements WorkspaceSource {
 
   subscribeLog(listener: (entries: readonly LogEntry[]) => void): Unsubscribe {
     return this.logs.subscribe(listener);
+  }
+
+  subscribeHistory(listener: (view: HistoryView) => void): Unsubscribe {
+    return this.history.subscribe(listener);
+  }
+
+  async fetchHistory(window: HistoryWindow): Promise<RunHistory | null> {
+    const jobId = this.run?.jobId ?? null;
+    if (jobId === null) return null;
+    return this.client.call("simulation.history", { jobId, ...window });
   }
 
   location(): string | null {
@@ -440,6 +563,10 @@ export class ServerWorkspaceSource implements WorkspaceSource {
   }
 
   runExperiment(definition: ExperimentDefinition, snapshot: ModelDocument): void {
+    const startedAt = Date.now();
+    const counts = emptyCounts(definition);
+    this.progress.emit({ status: "starting", startedAt, ...counts });
+    this.cancelWhenStarted = false;
     void (async () => {
       try {
         // The experiment runs on the editor's model, unsaved edits included.
@@ -448,23 +575,42 @@ export class ServerWorkspaceSource implements WorkspaceSource {
         const started = await this.client.call("experiment.run", {
           definition: toServerDefinition(definition, files.project),
         });
+        // Its job's events may have arrived before this reply: they are this experiment's.
+        const early = this.others.get(started.jobId);
+        this.others.delete(started.jobId);
         this.experiment = {
           jobId: started.jobId,
           experimentId: started.experimentId,
           definition,
           project: files.project,
+          startedAt,
+          workers: started.workers,
           finished: false,
         };
-        this.progress.emit(progressOf(definition, 0, "running"));
-      } catch {
-        this.progress.emit({ status: "cancelled", replications: [] });
+        this.progress.emit({ status: "running", startedAt, workers: started.workers, ...counts });
+        if (early !== undefined) this.experimentJob(this.experiment, early);
+        if (this.cancelWhenStarted) this.cancelExperiment();
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        this.progress.emit({
+          status: "failed",
+          startedAt,
+          finishedAt: Date.now(),
+          message,
+          ...counts,
+        });
+        this.followNext();
       }
     })();
   }
 
   cancelExperiment(): void {
+    if (this.progress.current.status === "starting") {
+      this.cancelWhenStarted = true;
+      return;
+    }
     const exp = this.experiment;
-    if (exp === null) return;
+    if (exp === null || exp.finished) return;
     void this.client.call("experiment.cancel", { jobId: exp.jobId }).catch(() => {});
   }
 
@@ -477,11 +623,16 @@ export class ServerWorkspaceSource implements WorkspaceSource {
   }
 
   /** Reads a finished experiment and publishes it with the model and revision it ran on. */
-  private async publishResults(exp: ActiveExperiment): Promise<void> {
+  /** Publishes the experiment's results when at least `minReplications` pair across every arm. */
+  private async publishResults(exp: ActiveExperiment, minReplications = 1): Promise<boolean> {
     const out = await this.client.call("results.get", { experimentId: exp.experimentId });
     if (out.kind !== "experiment")
       throw new ServerError("bad_response", "Expected an experiment result");
-    this.results.emit(toExperimentResults(exp.definition, out.result, exp.project, out.revision));
+    const results = toExperimentResults(exp.definition, out.result, exp.project, out.revision);
+    if (results.replications < minReplications) return false;
+    this.experimentIds.set(results, exp.experimentId);
+    this.results.emit(results);
+    return true;
   }
 
   /* ---------------- agents ---------------- */
@@ -561,7 +712,7 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     run.lastTs = 0;
     const tick = (ts: number) => {
       run.cancelFrame = null;
-      if (this.run !== run || run.status !== "running" || run.jobId === null) return;
+      if (this.run !== run || run.state.status !== "running" || run.jobId === null) return;
       run.cancelFrame = this.scheduleFrame(tick);
       const dt = run.lastTs === 0 ? 0 : Math.min(MAX_FRAME_SECONDS, (ts - run.lastTs) / 1000);
       run.lastTs = ts;
@@ -585,65 +736,190 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     call: Promise<CommandOutput<"simulation.advance">>,
   ): Promise<void> {
     run.inFlight = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stalled = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new ServerError("timeout", "The local server stopped answering the run")),
+        this.runCallTimeoutMs,
+      );
+    });
     try {
-      const out = await call;
-      if (this.run !== run) return;
-      run.projector.accept(out.snapshot);
+      const out = await Promise.race([call, stalled]);
+      // A stopped run keeps the frame it was stopped on; answers still in flight are dropped.
+      if (this.run !== run || !isLive(run.state)) return;
+      run.projector.accept(out.snapshot, out.epoch);
       if (out.snapshot.finished) {
-        run.status = "completed";
+        run.state = { status: "completed" };
         run.cancelFrame?.();
         run.cancelFrame = null;
       }
       this.publish(run);
     } finally {
+      clearTimeout(timer);
       run.inFlight = false;
     }
+    const seekMs = run.pendingSeekMs;
+    if (seekMs !== null && this.run === run) this.seekTo(run, seekMs);
+  }
+
+  private seekTo(run: ActiveRun, toMs: number): void {
+    const jobId = run.jobId;
+    if (jobId === null || run.inFlight) {
+      run.pendingSeekMs = toMs;
+      return;
+    }
+    run.pendingSeekMs = null;
+    void this.playback(run, this.client.call("simulation.advance", { jobId, toMs })).catch(
+      (err: unknown) => this.fail(run, err),
+    );
   }
 
   private onJob(job: CommandOutput<"simulation.status">): void {
     const exp = this.experiment;
     if (exp?.jobId === job.jobId) {
-      const status: ExperimentProgress["status"] =
-        job.status === "completed"
-          ? "completed"
-          : job.status === "running" || job.status === "queued"
-            ? "running"
-            : "cancelled";
-      if (exp.finished) return;
-      if (status !== "completed") {
-        if (status === "cancelled") exp.finished = true;
-        this.progress.emit(progressOf(exp.definition, job.progress.completed, status));
-        return;
-      }
-      // "Completed" is announced once the results are in, so Results never shows an older run.
-      exp.finished = true;
-      void this.publishResults(exp).then(
-        () => this.progress.emit(progressOf(exp.definition, job.progress.completed, "completed")),
-        () => this.progress.emit(progressOf(exp.definition, job.progress.completed, "cancelled")),
-      );
+      if (!exp.finished) this.experimentJob(exp, job);
+      return;
+    }
+    if (isForeign(job)) {
+      this.others.set(job.jobId, job);
+      this.followNext();
       return;
     }
     const run = this.run;
-    if (run?.jobId === job.jobId && job.status === "cancelled" && run.status !== "cancelled") {
-      run.status = "cancelled";
+    if (
+      run?.jobId === job.jobId &&
+      job.status === "cancelled" &&
+      run.state.status !== "cancelled"
+    ) {
+      run.state = { status: "cancelled" };
       run.cancelFrame?.();
       this.publish(run);
     }
   }
 
+  /** Follows the oldest waiting experiment someone else started, once nothing else is followed. */
+  private followNext(): void {
+    // One experiment at a time: until the followed one has said how it ended, others wait.
+    if (inFlight(this.progress.current)) return;
+    const project = this.files?.project;
+    const [job] = this.others.values();
+    if (job === undefined || project === undefined) return;
+    this.others.delete(job.jobId);
+    const definition = armsOfJob(job);
+    const exp: ActiveExperiment = {
+      jobId: job.jobId,
+      experimentId: job.experiment.experimentId,
+      definition,
+      project,
+      startedAt: Date.now(),
+      workers: job.experiment.workers,
+      finished: false,
+    };
+    this.experiment = exp;
+    const counts = countsFromJob(definition, job.progress);
+    // Said running first, so an experiment already over when followed still ends once.
+    this.progress.emit({
+      status: "running",
+      startedAt: exp.startedAt,
+      workers: exp.workers,
+      ...counts,
+    });
+    this.experimentJob(exp, job);
+  }
+
+  /** Moves the experiment's progress along with its job; every terminal state is said once. */
+  private experimentJob(exp: ActiveExperiment, job: CommandOutput<"simulation.status">): void {
+    const counts: ExperimentCounts = countsFromJob(exp.definition, job.progress);
+    const { startedAt, workers } = exp;
+    const end = () => {
+      exp.finished = true;
+      return { startedAt, finishedAt: Date.now(), ...counts };
+    };
+    switch (job.status) {
+      case "queued":
+      case "running":
+        this.progress.emit({ status: "running", startedAt, workers, ...counts });
+        return;
+      case "cancelled": {
+        // Partial statistics replace the last results only when they can say something: at
+        // least two replications finished in every scenario, so every interval exists.
+        exp.finished = true;
+        void this.publishResults(exp, MIN_PARTIAL_REPLICATIONS).then(
+          (published) => this.settle({ status: "cancelled", partialResults: published, ...end() }),
+          () => this.settle({ status: "cancelled", partialResults: false, ...end() }),
+        );
+        return;
+      }
+      case "failed":
+        this.settle({
+          status: "failed",
+          message: job.error?.message ?? "",
+          ...end(),
+        });
+        return;
+      case "completed": {
+        // "Completed" is announced once the results are in, so Results never shows an older run.
+        exp.finished = true;
+        this.progress.emit({ status: "summarizing", startedAt, ...counts });
+        void this.publishResults(exp).then(
+          () => this.settle({ status: "completed", ...end() }),
+          (err: unknown) =>
+            this.settle({
+              status: "failed",
+              message: err instanceof Error ? err.message : String(err),
+              ...end(),
+            }),
+        );
+        return;
+      }
+    }
+  }
+
+  /** Says how the followed experiment ended, then follows the next one waiting. */
+  private settle(end: ExperimentProgress): void {
+    this.progress.emit(end);
+    this.followNext();
+  }
+
   private publish(run: ActiveRun): void {
     if (this.run !== run) return;
-    this.frames.emit(run.projector.frame(run.status, this.speed));
+    this.frames.emit(run.projector.frame(run.state, this.speed));
     if (this.logs.current !== run.projector.log) this.logs.emit(run.projector.log);
   }
 
+  /**
+   * A dropped connection ends what was live: calls made now would wait for a reconnect that may
+   * never come, and a run must not read "Running" beside "Offline". In-flight calls fail the same
+   * way, so a blip and a dead server end alike.
+   */
+  private connectionLost(): void {
+    const lost = new ServerError("disconnected", "Connection to the server was lost");
+    // Their jobs are announced again once the server is back.
+    this.others.clear();
+    const run = this.run;
+    if (run !== null && isLive(run.state)) this.fail(run, lost);
+    const exp = this.experiment;
+    const latest = this.progress.current;
+    if (exp === null || exp.finished || latest.status === "idle") return;
+    exp.finished = true;
+    this.progress.emit({
+      status: "failed",
+      startedAt: exp.startedAt,
+      finishedAt: Date.now(),
+      message: lost.message,
+      arms: latest.arms,
+      completed: latest.completed,
+      total: latest.total,
+    });
+  }
+
   private fail(run: ActiveRun, err: unknown): void {
-    if (this.run !== run) return;
-    run.status = "failed";
+    if (this.run !== run || !isLive(run.state)) return;
+    const failure = runFailure(err);
+    run.state = { status: "failed", failure };
     run.cancelFrame?.();
     run.cancelFrame = null;
-    const message = err instanceof Error ? err.message : String(err);
-    run.projector.note("error", message);
+    run.projector.note("error", err instanceof Error ? err.message : String(err));
     if (err instanceof ServerError) {
       for (const issue of err.issues.slice(0, 20))
         run.projector.note("error", issue.message, issue.objectId ?? null);
@@ -654,15 +930,30 @@ export class ServerWorkspaceSource implements WorkspaceSource {
 
 /* ------------------------------------------------------------------ */
 
+/** A job's status, narrowed to an experiment with its facts. */
+type ForeignJob = CommandOutput<"simulation.status"> & {
+  readonly experiment: NonNullable<CommandOutput<"simulation.status">["experiment"]>;
+};
+
+const isForeign = (job: CommandOutput<"simulation.status">): job is ForeignJob =>
+  job.kind === "experiment" && job.experiment !== null;
+
+const inFlight = (p: ExperimentProgress) =>
+  p.status === "starting" || p.status === "running" || p.status === "summarizing";
+
+/** Fewest replications per scenario a cancelled experiment needs before its results are shown. */
+const MIN_PARTIAL_REPLICATIONS = 2;
+
 interface IssueContext {
   readonly blockOf: ReadonlyMap<string, string>;
   readonly objects: ReturnType<typeof objectsById>;
+  readonly names: ModelNames;
 }
 
 function issueContext(files: ServerFiles): IssueContext {
   const blockOf = new Map<string, string>();
   for (const [queue, proc] of embeddedQueues(files)) blockOf.set(queue, proc);
-  return { blockOf, objects: objectsById(files.project) };
+  return { blockOf, objects: objectsById(files.project), names: modelNames(files.project.model) };
 }
 
 function toProblem(issue: ValidationIssue, index: number, ctx: IssueContext): Problem {
@@ -679,9 +970,11 @@ function toProblem(issue: ValidationIssue, index: number, ctx: IssueContext): Pr
     severity: issue.severity,
     object: block === null ? null : objectId(block),
     ...(field === undefined ? {} : { field }),
-    message: issue.message,
+    message: issueText(issue.message, ctx.names),
   };
 }
+
+export { issueContext, toProblem as problemFromIssue };
 
 function mappingProblem(p: MappingProblem, index: number): Problem {
   return {

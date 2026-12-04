@@ -29,7 +29,10 @@ const Toaster = ({ theme = "system", ...props }: ToasterProps) => {
       }
       toastOptions={{
         classNames: {
-          toast: "cn-toast border-0! shadow-popover!",
+          // Kit type and token colours, not Sonner's system font and dimmed-opacity body.
+          toast: "cn-toast border-0! font-sans! text-13! shadow-popover!",
+          title: "font-medium! text-fg!",
+          description: "text-12! text-muted-foreground! opacity-100!",
         },
       }}
       {...props}

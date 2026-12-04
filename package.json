@@ -1,5 +1,5 @@
 {
-  "name": "unbuilt",
+  "name": "torvel",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.25.1",
@@ -7,21 +7,42 @@
     "node": ">=24"
   },
   "scripts": {
-    "check": "biome check . && node scripts/check-layers.mjs && pnpm check:ui-discipline && pnpm check:components && tsc -b && vitest run",
-    "test": "vitest run",
+    "prepare": "node scripts/install-git-hooks.ts",
+    "check": "biome check . && pnpm check:lint-guards && pnpm check:name && pnpm check:clean-room && pnpm check:licences && pnpm check:agents && node scripts/check-layers.mjs && pnpm check:ui-discipline && pnpm check:components && pnpm check:design-md && pnpm check:skills && pnpm check:ban-messages && pnpm check:knip && pnpm check:test-config && tsc -b && pnpm test",
+    "test": "node scripts/test.ts",
     "format": "biome check --write .",
     "typecheck": "tsc -b",
     "check:layers": "node scripts/check-layers.mjs",
-    "unbuilt": "node apps/cli/bin/unbuilt.js",
+    "torvel": "node apps/cli/bin/torvel.js",
     "check:ui-discipline": "node apps/web/scripts/check-ui-discipline.ts",
     "check:components": "node packages/ui/scripts/check-components.ts",
+    "check:design-md": "node scripts/gen-design-md.ts --check",
+    "check:skills": "node scripts/gen-skills.ts --check",
+    "check:conformance": "node apps/web/scripts/conformance/run.ts",
     "gen:tokens": "node packages/ui/scripts/gen-tokens.ts",
+    "gen:design-md": "node scripts/gen-design-md.ts",
+    "gen:skills": "node scripts/gen-skills.ts",
     "gen:messages": "node apps/web/scripts/gen-messages.ts",
-    "desktop": "pnpm --filter @unbuilt/desktop dev"
+    "gen:brand": "node scripts/gen-brand-assets.ts",
+    "gen:readme-media": "node scripts/gen-readme-media.ts",
+    "desktop": "pnpm --filter @torvel/desktop dev",
+    "check:lint-guards": "node scripts/check-lint-guards.mjs",
+    "check:clean-room": "node scripts/check-clean-room.mjs",
+    "check:licences": "node scripts/check-licences.mjs",
+    "check:agents": "node scripts/check-agents.mjs",
+    "gen:notices": "node scripts/check-licences.mjs --write",
+    "fold:pending": "node scripts/fold-pending.ts",
+    "validate:ciw": "node tools/validation/ciw/src/main.ts",
+    "check:knip": "node scripts/check-knip.ts",
+    "check:test-config": "node scripts/check-test-config.ts",
+    "check:ban-messages": "node scripts/check-ban-messages.ts",
+    "check:name": "node scripts/check-name.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
+    "@resvg/resvg-js": "2.6.2",
     "@types/node": "^26.6.11",
+    "knip": "6.46.1",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }

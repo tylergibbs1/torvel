@@ -1,5 +1,6 @@
-import type { AttributeValue, ObjectState } from "@unbuilt/contracts";
+import type { AttributeValue, ObjectState } from "@torvel/contracts";
 import { type EntityView, Phase, type SimContext } from "../context.ts";
+import { Deque } from "../deque.ts";
 import type { EngineNodeOfKind } from "../engine-model.ts";
 import type { Entity } from "../entity.ts";
 import type { Pcg32 } from "../rng.ts";
@@ -7,12 +8,13 @@ import { pickIndex, sampleTicks } from "../sampling.ts";
 import { FlowNode } from "./flow-node.ts";
 
 /**
- * Creates entities. While the downstream object refuses, the source holds the
- * entity and the arrival process pauses; the next interarrival time is sampled
- * when the held entity leaves.
+ * Creates entities. Entities the downstream object refuses wait inside the
+ * source and leave in creation order. With `queueAtSource` arrivals continue
+ * on schedule; with `pauseArrivals` at most one entity waits and the next
+ * interarrival time is sampled only when it leaves.
  */
 export class SourceNode extends FlowNode {
-  private held: Entity | null = null;
+  private readonly waiting = new Deque<Entity>();
   private created = 0;
   private readonly arrivals: Pcg32;
   private readonly assignRng: Pcg32;
@@ -33,7 +35,7 @@ export class SourceNode extends FlowNode {
   protected accept(): void {}
 
   override start(): void {
-    this.ctx.schedule(this.spec.startAt, Phase.Arrival, this.id, () => this.arrive());
+    this.ctx.schedule(this.spec.startAt, Phase.Arrival, this, () => this.arrive());
   }
 
   private arrive(): void {
@@ -44,8 +46,18 @@ export class SourceNode extends FlowNode {
     ctx.system.arrivals++;
     ctx.record("arrive", this.id, e);
     this.markEnter(e);
-    if (this.forward(e)) this.scheduleNext();
-    else this.held = e;
+    this.waiting.pushBack(e);
+    this.release();
+    if (this.spec.whenBlocked === "queueAtSource" || this.waiting.length === 0) this.scheduleNext();
+  }
+
+  /** Sends waiting entities downstream in order until one is refused. */
+  private release(): void {
+    for (;;) {
+      const e = this.waiting.peekFront();
+      if (e === undefined || !this.forward(e)) return;
+      this.waiting.popFront();
+    }
   }
 
   private assignValue(v: EngineNodeOfKind<"source">["assign"][number]["value"]): AttributeValue {
@@ -56,25 +68,24 @@ export class SourceNode extends FlowNode {
   private scheduleNext(): void {
     if (this.spec.maxArrivals !== null && this.created >= this.spec.maxArrivals) return;
     const gap = sampleTicks(this.spec.interarrival, this.arrivals);
-    this.ctx.schedule(gap, Phase.Arrival, this.id, () => this.arrive());
+    this.ctx.schedule(gap, Phase.Arrival, this, () => this.arrive());
   }
 
   override dispatch(): void {
-    const e = this.held;
-    if (e === null || !this.forward(e)) return;
-    this.held = null;
-    this.scheduleNext();
+    if (this.waiting.length === 0) return;
+    this.release();
+    if (this.spec.whenBlocked === "pauseArrivals" && this.waiting.length === 0) this.scheduleNext();
   }
 
   state(): ObjectState {
-    return this.held === null ? "idle" : "blocked";
+    return this.waiting.length === 0 ? "idle" : "blocked";
   }
 
   contents(out: EntityView[]): void {
-    if (this.held) out.push({ entity: this.held, activity: "blocked", progress: null });
+    for (const entity of this.waiting) out.push({ entity, activity: "blocked", progress: null });
   }
 
   capacity(): number | null {
-    return 1;
+    return this.spec.whenBlocked === "pauseArrivals" ? 1 : null;
   }
 }

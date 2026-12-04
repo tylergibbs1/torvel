@@ -1,4 +1,4 @@
-import type { IssueCode, ValidationIssue } from "@unbuilt/contracts";
+import type { IssueCode, ValidationIssue } from "@torvel/contracts";
 import type { z } from "zod";
 
 export const error = (

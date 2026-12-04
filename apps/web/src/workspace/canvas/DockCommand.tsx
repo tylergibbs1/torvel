@@ -1,4 +1,4 @@
-import { DockButton } from "@unbuilt/ui";
+import { DockButton } from "@torvel/ui";
 import type { CommandSpec } from "../commands.tsx";
 import type { CommandId } from "../keymap.ts";
 

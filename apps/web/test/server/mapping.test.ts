@@ -1,13 +1,13 @@
-import { applyEdits, EditOpSchema } from "@unbuilt/commands";
-import { Layout, Project } from "@unbuilt/contracts";
-import { loadSample, SAMPLE_NAMES } from "@unbuilt/fixtures";
+import { applyEdits, EditOpSchema } from "@torvel/commands";
+import { Layout, Project } from "@torvel/contracts";
+import { loadSample, SAMPLE_NAMES } from "@torvel/fixtures";
 import { describe, expect, it } from "vitest";
 import { sampleDocument } from "../../src/data/mock/sample-line.ts";
 import type { ServerFiles } from "../../src/data/server/mapping/shared.ts";
 import { filesToDocument } from "../../src/data/server/mapping/to-document.ts";
 import { diffToOps } from "../../src/data/server/mapping/to-ops.ts";
 import { documentToFiles } from "../../src/data/server/mapping/to-project.ts";
-import type { ModelDocument } from "../../src/data/types.ts";
+import type { Block, ModelDocument, ObjectId } from "../../src/data/types.ts";
 
 const empty: ServerFiles = {
   project: Project.parse({
@@ -36,6 +36,40 @@ describe("editor document ⇄ project files", () => {
   it("UI sample → project → UI sample is lossless", () => {
     const doc = sampleDocument();
     expect(filesToDocument(toFiles(doc, empty))).toEqual(doc);
+  });
+
+  it("a Move To that follows a floor path saves path travel and the drawn path", () => {
+    const doc = sampleDocument();
+    const move: Block = {
+      id: "move_belt" as ObjectId,
+      kind: "transportLink",
+      name: "Belt",
+      assumptions: {},
+      speed: 2,
+      capacity: { kind: "unbounded" },
+      path: "path_conveyor",
+    };
+    const withMove: ModelDocument = {
+      ...doc,
+      blocks: { ...doc.blocks, [move.id]: move },
+      order: [...doc.order, move.id],
+      connections: doc.connections.flatMap((c) =>
+        c.id === "c_cut_buf"
+          ? [
+              { ...c, to: move.id },
+              { id: "c_belt_buf", from: move.id, fromPort: "out" as const, to: c.to },
+            ]
+          : [c],
+      ),
+    };
+    const files = toFiles(withMove, empty);
+    expect(files.project.model.objects.find((o) => o.id === "move_belt")).toMatchObject({
+      travel: { kind: "path", path: "path_conveyor", speed: { value: 2, unit: "m/s" } },
+    });
+    expect(files.layout.paths).toContainEqual(
+      expect.objectContaining({ id: "path_conveyor", transportLink: move.id }),
+    );
+    expect(filesToDocument(files).blocks[move.id]).toMatchObject({ path: "path_conveyor" });
   });
 
   it("the UI sample builds a real model: the embedded queue and router become model objects", () => {
@@ -100,6 +134,24 @@ describe("editor document ⇄ project files", () => {
     ]);
   });
 
+  it.each([
+    { kind: "lognormal", mean: 3, sd: 1.5, unit: "min" },
+    { kind: "erlang", k: 4, mean: 3, unit: "min" },
+  ] as const)("a $kind process time survives editor → project → editor", (duration) => {
+    const base = loadSample("production-line");
+    const doc = filesToDocument(base);
+    const cutting = doc.blocks.proc_cutting;
+    if (cutting?.kind !== "processor") throw new Error("sample changed");
+    const files = toFiles(
+      { ...doc, blocks: { ...doc.blocks, proc_cutting: { ...cutting, duration } } },
+      base,
+    );
+    const cut = Project.parse(files.project).model.objects.find((o) => o.id === "proc_cutting");
+    expect(cut?.kind === "processor" && cut.processTime).toEqual(duration);
+    const back = filesToDocument(files).blocks.proc_cutting;
+    expect(back?.kind === "processor" && back.duration).toEqual(duration);
+  });
+
   it("removing downtime sends null so the server removes the field", () => {
     const base = loadSample("production-line");
     const doc = filesToDocument(base);
@@ -129,8 +181,8 @@ describe("editor document ⇄ project files", () => {
     const base = loadSample("production-line");
     const doc = filesToDocument(base);
     expect(doc.blocks.proc_cutting?.assumptions).toEqual({
-      duration: "measured",
-      downtime: "imported",
+      duration: { status: "measured", source: "Time study 2026-Q3" },
+      downtime: { status: "imported", source: "CMMS export" },
     });
     const cutting = doc.blocks.proc_cutting;
     if (!cutting) throw new Error("sample changed");
@@ -141,7 +193,7 @@ describe("editor document ⇄ project files", () => {
           ...doc.blocks,
           proc_cutting: {
             ...cutting,
-            assumptions: { ...cutting.assumptions, servers: "estimated" },
+            assumptions: { ...cutting.assumptions, servers: { status: "estimated" } },
           },
         },
       },
@@ -156,5 +208,35 @@ describe("editor document ⇄ project files", () => {
       ["a_proc_cutting_capacity", "capacity", "estimated"],
     ]);
     expect(about[0]?.source).toBe("Time study 2026-Q3");
+  });
+
+  it("writes an edited source note and drops a cleared one", () => {
+    const base = loadSample("production-line");
+    const doc = filesToDocument(base);
+    const cutting = doc.blocks.proc_cutting;
+    if (!cutting) throw new Error("sample changed");
+    const next = toFiles(
+      {
+        ...doc,
+        blocks: {
+          ...doc.blocks,
+          proc_cutting: {
+            ...cutting,
+            assumptions: {
+              duration: { status: "measured", source: "Stopwatch, line 2" },
+              downtime: { status: "imported" },
+            },
+          },
+        },
+      },
+      base,
+    );
+    const about = apply(base, next).project.model.assumptions.filter(
+      (a) => a.subject?.objectId === "proc_cutting",
+    );
+    expect(about.map((a) => [a.subject?.field, a.source])).toEqual([
+      ["processTime", "Stopwatch, line 2"],
+      ["downtime", undefined],
+    ]);
   });
 });

@@ -2,10 +2,17 @@ import {
   type ErrorInfo,
   type ExperimentResult,
   ExperimentResult as ExperimentResultSchema,
+  ExperimentResultV1,
+  type RunHistory,
   RunManifest,
-  UnbuiltError,
-} from "@unbuilt/contracts";
-import { createInProcessExecutor, type ReplicationExecutor } from "@unbuilt/experiments";
+  TorvelError,
+} from "@torvel/contracts";
+import type { HistoryRequest } from "@torvel/engine";
+import {
+  createInProcessExecutor,
+  type ReplicationExecutor,
+  upgradeResult,
+} from "@torvel/experiments";
 import {
   Autosaver,
   DEFAULT_RESULT_RETENTION,
@@ -19,7 +26,8 @@ import {
   ResultRetention,
   type RunId,
   saveResult,
-} from "@unbuilt/persistence";
+} from "@torvel/persistence";
+import { z } from "zod";
 import { type Actor, actorLabel } from "./actor.ts";
 import { Approvals } from "./approvals.ts";
 import { AuditLog, summarizeInput } from "./audit.ts";
@@ -30,7 +38,9 @@ import { invalidInput, toErrorInfo } from "./errors.ts";
 import { Emitter, type SessionEvent } from "./events.ts";
 import { History } from "./history.ts";
 import { JobTable } from "./jobs.ts";
-import { resolveUserPath } from "./paths.ts";
+import { checkRoot, resolveUserPath } from "./paths.ts";
+import type { PresenceGate } from "./presence.ts";
+import { PresenceCommand, type PresenceLevel } from "./presence-wire.ts";
 import {
   ExperimentManifest,
   type ExperimentRecord,
@@ -38,6 +48,8 @@ import {
   StoredRunBody,
 } from "./results.ts";
 import { FULL_ACCESS, type PermissionPolicy, READ_ONLY } from "./scope.ts";
+import { suggestingErrors, unknownCommandMessage } from "./suggest.ts";
+import type { WorkspaceSnapshot } from "./workspace.ts";
 
 export interface OpenDocument {
   readonly files: ProjectFiles;
@@ -48,6 +60,17 @@ export interface OpenDocument {
 export type CommandResult =
   | { readonly ok: true; readonly output: unknown }
   | { readonly ok: false; readonly error: ErrorInfo };
+
+/** Per-call extras that come from the transport, not the command input. */
+export interface DispatchOptions {
+  /** A human-presence proof minted by the desktop main process (presence.ts). */
+  readonly presenceProof?: string | null;
+}
+
+/** The document change a write handler asked for; applied only once the whole command succeeded. */
+type Staged =
+  | { readonly kind: "edit"; readonly next: ProjectFiles }
+  | { readonly kind: "travel"; readonly direction: "undo" | "redo" };
 
 export interface Registry {
   get(name: string): Command | undefined;
@@ -60,9 +83,25 @@ export interface SessionOptions {
   readonly executor?: ReplicationExecutor;
   /** Policy for MCP actors. Default: read-only. GUI and CLI always have full access. */
   readonly agentPolicy?: PermissionPolicy;
-  /** Folders MCP actors may read and write. Default: the current working directory. */
+  /**
+   * Folders the user named for MCP actors (`--root`): everything inside is in
+   * reach. Default: none.
+   */
   readonly fileRoots?: readonly string[];
+  /**
+   * Folders the session chose for MCP actors (e.g. a scratch folder), where
+   * hidden files and node_modules stay out of reach. The open project's folder
+   * always counts as one. Default: the current working directory when no
+   * fileRoots are given, unless it is a filesystem root or the home folder.
+   */
+  readonly implicitRoots?: readonly string[];
   readonly approvalTimeoutMs?: number;
+  /**
+   * Checks human-presence proofs for privileged GUI commands. Set when the
+   * desktop app spawned the server; null (plain browser, CLI, tests): approvals
+   * in the GUI are not presence-protected.
+   */
+  readonly presence?: PresenceGate | null;
   /**
    * Where crash-recovery copies live (outside project folders) and the
    * autosave debounce (null: never autosave, only offer existing copies).
@@ -74,6 +113,12 @@ export interface SessionOptions {
   } | null;
   /** How many results the project's runs/ folder keeps. Default 50. */
   readonly keepResults?: number;
+  /**
+   * Who hosts the session: "local" (a CLI or MCP process of its own) or
+   * "server" (the HTTP server behind the GUI, which agents connect to).
+   * Default "local". Reported by system.version.
+   */
+  readonly host?: "local" | "server";
 }
 
 interface PendingAutosave {
@@ -87,6 +132,12 @@ interface EditMeta {
 }
 
 const MAX_RESULTS_IN_MEMORY = 50;
+
+/** A stored experiment result; one saved before Holm families (version 1) is re-judged on read. */
+const StoredExperimentResult = z.union([
+  ExperimentResultSchema,
+  ExperimentResultV1.transform(upgradeResult),
+]);
 
 /** Inserts into an insertion-ordered map, dropping the oldest entry beyond the bound. */
 function remember<K, V>(map: Map<K, V>, key: K, value: V): void {
@@ -109,10 +160,15 @@ export class Session {
   readonly approvals: Approvals;
   readonly executor: ReplicationExecutor;
   readonly fileRoots: readonly string[];
+  readonly implicitRoots: readonly string[];
   readonly recoveryStore: RecoveryStore | null;
   readonly agentTokens = new AgentTokens();
   /** Policy for MCP actors without a token-bound policy (local stdio sessions). */
   agentPolicy: PermissionPolicy;
+  /** What the GUI last said the user is looking at (workspace.publish / workspace.get). */
+  workspace: WorkspaceSnapshot = { workspace: null, updatedAt: null };
+  /** Non-null when privileged GUI commands need a presence proof (desktop app). */
+  readonly presence: PresenceGate | null;
 
   private readonly registry: Registry;
   private doc: OpenDocument | null = null;
@@ -129,12 +185,19 @@ export class Session {
   private readonly retention: ResultRetention;
   private writeQueue: Promise<unknown> = Promise.resolve();
   private readonly autosaver: Autosaver<PendingAutosave> | null;
+  /** See SessionOptions.host. */
+  readonly host: "local" | "server";
 
   constructor(options: SessionOptions) {
     this.registry = options.registry;
+    this.host = options.host ?? "local";
     this.executor = options.executor ?? createInProcessExecutor();
     this.agentPolicy = options.agentPolicy ?? READ_ONLY;
-    this.fileRoots = options.fileRoots ?? [process.cwd()];
+    this.presence = options.presence ?? null;
+    this.fileRoots = options.fileRoots ?? [];
+    this.implicitRoots =
+      options.implicitRoots ??
+      (options.fileRoots === undefined && checkRoot(process.cwd()) === null ? [process.cwd()] : []);
     this.jobs = new JobTable((job, finished) =>
       this.events.emit({ type: finished ? "job.finished" : "job.progress", job }),
     );
@@ -177,7 +240,7 @@ export class Session {
 
   requireDoc(): OpenDocument {
     if (this.doc === null) {
-      throw new UnbuiltError(
+      throw new TorvelError(
         "no_project",
         "No project is open. Use project.open, project.new or sample.open first.",
       );
@@ -197,19 +260,29 @@ export class Session {
   }
 
   resolvePath(actor: Actor, path: string): string {
-    return resolveUserPath(actor, path, [
-      ...this.fileRoots,
-      ...(this.doc?.dir ? [this.doc.dir] : []),
-    ]);
+    return resolveUserPath(actor, path, {
+      explicit: this.fileRoots,
+      implicit: [...this.implicitRoots, ...(this.doc?.dir ? [this.doc.dir] : [])],
+    });
   }
 
   /** Parses, authorizes and runs one command. Never throws; failures come back as error info. */
-  async dispatch(name: string, rawInput: unknown, actor: Actor): Promise<CommandResult> {
+  async dispatch(
+    name: string,
+    rawInput: unknown,
+    actor: Actor,
+    options: DispatchOptions = {},
+  ): Promise<CommandResult> {
     const command = this.registry.get(name);
     const revisionBefore = this.rev;
     let diff: SemanticDiff | null = null;
+    let presence: PresenceLevel | null = null;
+    let approvalId: string | null = null;
     const record = (ok: boolean, error: ErrorInfo | null) => {
-      if (ok && command?.scope === "read" && actor.kind === "gui") return;
+      // GUI reads, and anyone's read of what the GUI shows (the MCP server reads
+      // it after every tool call), are not activity worth listing.
+      if (ok && command?.scope === "read" && (actor.kind === "gui" || name === "workspace.get"))
+        return;
       const entry = this.audit.append({
         at: new Date().toISOString(),
         actor: actorLabel(actor),
@@ -221,47 +294,54 @@ export class Session {
         revisionBefore,
         revisionAfter: this.rev,
         diff,
+        simTimeMs: this.jobs.playbackTime(),
+        ...(presence === null ? {} : { presence }),
+        ...(approvalId === null ? {} : { approvalId }),
       });
       this.events.emit({ type: "audit.appended", entry });
     };
     try {
       if (command === undefined) {
-        throw new UnbuiltError(
+        throw new TorvelError(
           "unknown_command",
-          `Unknown command "${name}". catalog.list lists every command.`,
+          unknownCommandMessage(
+            name,
+            this.registry.list().map((c) => c.name),
+          ),
         );
       }
-      const parsed = command.input.safeParse(rawInput ?? {});
+      const parsed = command.input.safeParse(rawInput ?? {}, { error: suggestingErrors });
       if (!parsed.success) throw invalidInput(parsed.error, name);
       const input = parsed.data as Record<string, unknown>;
       this.authorize(command, actor);
+      presence = this.checkPresence(command, input, actor, options.presenceProof ?? null);
       const enabled = command.enabled(this);
-      if (!enabled.ok) throw new UnbuiltError(enabled.code, enabled.reason);
+      if (!enabled.ok) throw new TorvelError(enabled.code, enabled.reason);
       if (this.policyFor(actor).requireApproval.has(command.scope)) {
-        await this.awaitApproval(command, input, rawInput, actor);
+        const { approval, decided } = this.requestApproval(command, input, rawInput, actor);
+        approvalId = approval.id;
+        await decided;
       }
       const run = async () => {
         if (command.revisioned) this.checkRevision(input.expectedRevision as number);
-        let committed = false;
-        const once = () => {
-          if (committed) throw new Error(`${name} tried to commit twice`);
-          committed = true;
+        // The handler only stages its document change; it is applied after the
+        // handler and the output check succeed, so a failed write changes nothing.
+        let staged: Staged | null = null;
+        const stage = (next: Staged) => {
+          if (staged !== null) throw new Error(`${name} tried to commit twice`);
+          staged = next;
         };
-        const meta = { command: name, actor };
         const ctx: CommandContext = {
           session: this,
           actor,
           commit: (next) => {
-            once();
-            const c = this.commitEdit(next, meta);
-            diff = c.diff;
-            return c;
+            stage({ kind: "edit", next });
+            return this.previewEdit(next);
           },
           travel: (direction) => {
-            once();
-            const c = this.travel(direction, meta);
-            diff = c?.diff ?? null;
-            return c;
+            const preview = this.previewTravel(direction);
+            if (preview !== null) stage({ kind: "travel", direction });
+            return preview;
           },
         };
         const out = await command.execute(input, ctx);
@@ -269,39 +349,50 @@ export class Session {
         if (!checked.success) {
           throw new Error(`${name} broke its output contract: ${checked.error.message}`);
         }
+        if (staged !== null) diff = this.applyStaged(staged, { command: name, actor }).diff;
         return checked.data;
       };
       const output = command.scope === "write" ? await this.serialize(run) : await run();
       record(true, null);
       return { ok: true, output };
     } catch (err) {
-      const error = toErrorInfo(err);
+      const info = toErrorInfo(err);
+      const error: ErrorInfo = command?.scope === "write" ? { ...info, applied: false } : info;
       record(false, error);
       return { ok: false, error };
     }
   }
 
+  /** Null when the command needs no presence here; the proof's level when it does and is valid. */
+  private checkPresence(
+    command: Command,
+    input: unknown,
+    actor: Actor,
+    proof: string | null,
+  ): PresenceLevel | null {
+    const rule = command.presence;
+    if (rule === null || this.presence === null || actor.kind !== "gui") return null;
+    if (!rule.required(input, this)) return null;
+    const presenceCommand = PresenceCommand.parse(command.name);
+    return this.presence.consume(proof, presenceCommand, rule.target(input)).presence;
+  }
   private authorize(command: Command, actor: Actor): void {
     if (command.actors !== null && !command.actors.includes(actor.kind)) {
-      throw new UnbuiltError(
+      throw new TorvelError(
         "permission_denied",
         `${command.name} can only be used from: ${command.actors.join(", ")}`,
       );
     }
     if (!this.policyFor(actor).granted.has(command.scope)) {
-      throw new UnbuiltError(
+      throw new TorvelError(
         "permission_denied",
         `${command.name} needs the "${command.scope}" scope, which ${actorLabel(actor)} has not been granted. Ask the user to grant it (a new agent token with that scope, or MCP --allow ${command.scope} for a local session).`,
       );
     }
   }
 
-  private async awaitApproval(
-    command: Command,
-    input: unknown,
-    rawInput: unknown,
-    actor: Actor,
-  ): Promise<void> {
+  /** Queues the command for the user's decision; `decided` settles when they decide. */
+  private requestApproval(command: Command, input: unknown, rawInput: unknown, actor: Actor) {
     let preview: SemanticDiff | null = null;
     if (command.preview && this.doc) {
       try {
@@ -319,7 +410,7 @@ export class Session {
       createdAt: new Date().toISOString(),
     });
     this.events.emit({ type: "approval.pending", approval });
-    await decided;
+    return { approval, decided };
   }
 
   private serialize<T>(fn: () => Promise<T>): Promise<T> {
@@ -330,7 +421,7 @@ export class Session {
 
   checkRevision(expected: number): void {
     if (expected !== this.rev) {
-      throw new UnbuiltError(
+      throw new TorvelError(
         "conflict",
         `The model is at revision ${this.rev}, not ${expected}. Re-read it (model.inspect) and retry against the current revision.`,
       );
@@ -353,6 +444,27 @@ export class Session {
       });
     }
     return this.rev;
+  }
+
+  /** What committing `next` would produce, without changing anything. */
+  private previewEdit(next: ProjectFiles): Committed {
+    const diff = diffProjects(this.requireDoc().files, next);
+    return { revision: diff.entries.length === 0 ? this.rev : this.rev + 1, diff };
+  }
+
+  private previewTravel(direction: "undo" | "redo"): Committed | null {
+    const doc = this.requireDoc();
+    const step = this.history.peek(direction);
+    if (step === null) return null;
+    const target = direction === "undo" ? step.before : step.after;
+    return { revision: this.rev + 1, diff: diffProjects(doc.files, target) };
+  }
+
+  private applyStaged(staged: Staged, meta: EditMeta): Committed {
+    if (staged.kind === "edit") return this.commitEdit(staged.next, meta);
+    const done = this.travel(staged.direction, meta);
+    if (done === null) throw new Error(`${meta.command} found nothing to ${staged.direction}`);
+    return done;
   }
 
   private commitEdit(next: ProjectFiles, meta: EditMeta): Committed {
@@ -397,7 +509,7 @@ export class Session {
 
   ensureDiscardable(discardUnsaved: boolean): void {
     if (this.isDirty() && !discardUnsaved) {
-      throw new UnbuiltError(
+      throw new TorvelError(
         "unsaved_changes",
         "The open project has unsaved changes. Save it first or pass discardUnsaved: true.",
       );
@@ -420,6 +532,11 @@ export class Session {
 
   emitSnapshot(event: Extract<SessionEvent, { type: "run.snapshot" }>): void {
     this.events.emit(event);
+  }
+
+  /** Recorded history of a playback job, or null if `jobId` is not a known playback. */
+  playbackHistory(jobId: string, request: HistoryRequest): RunHistory | null {
+    return this.jobs.find(jobId)?.playback?.history(request) ?? null;
   }
 
   /** Keeps a finished run and stores it in the project's runs/ folder. Returns a storage warning. */
@@ -456,7 +573,7 @@ export class Session {
     if (cached) return cached.result;
     const stored = await loadResult(this.storedDir(experimentId), experimentId, {
       manifest: ExperimentManifest,
-      summary: ExperimentResultSchema,
+      summary: StoredExperimentResult,
     });
     return stored.summary;
   }
@@ -471,7 +588,7 @@ export class Session {
 
   private storedDir(id: ResultId): string {
     const dir = this.doc?.dir;
-    if (!dir) throw new UnbuiltError("not_found", `No ${isRunId(id) ? "run" : "experiment"} ${id}`);
+    if (!dir) throw new TorvelError("not_found", `No ${isRunId(id) ? "run" : "experiment"} ${id}`);
     return dir;
   }
 

@@ -1,0 +1,49 @@
+{
+  "name": "revert-one-change",
+  "about": "Reverting another agent's earlier edit undoes only that edit and keeps the user's later rename.",
+  "from": "tools/agent-evals task revert-one-change",
+  "sample": "production-line",
+  "grant": ["write"],
+  "steps": [
+    {
+      "as": "colleague",
+      "command": "model.apply",
+      "input": {
+        "expectedRevision": "$revision",
+        "ops": [
+          { "op": "set_parameter", "objectId": "proc_cutting", "path": ["capacity"], "value": 3 }
+        ]
+      },
+      "save": "colleague"
+    },
+    {
+      "as": "gui",
+      "command": "model.apply",
+      "input": {
+        "expectedRevision": "$revision",
+        "ops": [
+          {
+            "op": "set_parameter",
+            "objectId": "q_raw",
+            "path": ["name"],
+            "value": "Raw material stock"
+          }
+        ]
+      }
+    },
+    {
+      "command": "history.revert",
+      "input": { "revision": "$colleague.revision", "expectedRevision": "$revision" }
+    },
+    {
+      "command": "model.get_object",
+      "input": { "id": "proc_cutting" },
+      "expect": { "output": { "object": { "capacity": 1 } } }
+    },
+    {
+      "command": "model.get_object",
+      "input": { "id": "q_raw" },
+      "expect": { "output": { "object": { "name": "Raw material stock" } } }
+    }
+  ]
+}

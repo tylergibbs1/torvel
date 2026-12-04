@@ -1,4 +1,4 @@
-import type { ObjectId } from "@unbuilt/contracts";
+import type { ObjectId } from "@torvel/contracts";
 import { describe, expect, it } from "vitest";
 import { createSimulation, type EngineModel, runReplication } from "../src/index.ts";
 
@@ -22,13 +22,15 @@ function line(stochastic = false): EngineModel {
         startAt: 0,
         maxArrivals: null,
         assign: [],
+        whenBlocked: "queueAtSource",
       },
       {
         kind: "queue",
         id: id("buf"),
         next: 2,
         capacity: Number.POSITIVE_INFINITY,
-        discipline: "fifo",
+        discipline: { kind: "fifo" },
+        whenFull: "block",
       },
       {
         kind: "processor",
@@ -41,6 +43,8 @@ function line(stochastic = false): EngineModel {
         resources: [],
         schedule: null,
         downtime: null,
+        releaseOn: "exit",
+        resourcePriority: null,
       },
       { kind: "sink", id: id("exit"), disposition: "completed" },
     ],
@@ -117,9 +121,24 @@ describe("termination", () => {
           startAt: 0,
           maxArrivals: null,
           assign: [],
+          whenBlocked: "queueAtSource",
         },
-        { kind: "queue", id: id("q1"), next: 2, capacity: 10, discipline: "fifo" },
-        { kind: "queue", id: id("q2"), next: 1, capacity: 10, discipline: "fifo" },
+        {
+          kind: "queue",
+          id: id("q1"),
+          next: 2,
+          capacity: 10,
+          discipline: { kind: "fifo" },
+          whenFull: "block",
+        },
+        {
+          kind: "queue",
+          id: id("q2"),
+          next: 1,
+          capacity: 10,
+          discipline: { kind: "fifo" },
+          whenFull: "block",
+        },
       ],
     };
     const outcome = runReplication(model, { seed: 1, horizon: 10_000, maxEventsPerInstant: 1000 });

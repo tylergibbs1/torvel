@@ -114,7 +114,8 @@
         "startAt": {
           "unit": "s",
           "value": 0
-        }
+        },
+        "whenBlocked": "queueAtSource"
       },
       {
         "capacity": {
@@ -128,6 +129,7 @@
       {
         "capacity": 1,
         "downtime": {
+          "clock": "calendar",
           "preemption": "resume",
           "timeBetweenFailures": {
             "kind": "exponential",
@@ -152,6 +154,7 @@
           "mode": 2.5,
           "unit": "min"
         },
+        "releaseOn": "exit",
         "resources": [],
         "schedule": "two_shift"
       },
@@ -184,6 +187,7 @@
           "mode": 5,
           "unit": "min"
         },
+        "releaseOn": "exit",
         "resources": [
           {
             "pool": "pool_operators",
@@ -202,6 +206,7 @@
           "min": 1.5,
           "unit": "min"
         },
+        "releaseOn": "exit",
         "resources": [],
         "schedule": "two_shift"
       },

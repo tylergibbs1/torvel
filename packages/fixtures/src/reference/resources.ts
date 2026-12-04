@@ -14,8 +14,22 @@ export const resourceContention: ReferenceFixture = {
     {
       entityTypes: PART,
       objects: [
-        { kind: "source", id: "s1", name: "S1", entityType: "part", interarrival: constant(10) },
-        { kind: "source", id: "s2", name: "S2", entityType: "part", interarrival: constant(10) },
+        {
+          kind: "source",
+          id: "s1",
+          name: "S1",
+          entityType: "part",
+          interarrival: constant(10),
+          whenBlocked: "pauseArrivals",
+        },
+        {
+          kind: "source",
+          id: "s2",
+          name: "S2",
+          entityType: "part",
+          interarrival: constant(10),
+          whenBlocked: "pauseArrivals",
+        },
         { kind: "resourcePool", id: "operators", name: "Operators", capacity: 1 },
         {
           kind: "processor",

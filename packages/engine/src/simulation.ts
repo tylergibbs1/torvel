@@ -5,14 +5,18 @@ import {
   type ObjectId,
   type ObjectMetrics,
   type ReplicationResult,
+  type RunHistory,
   type SimSnapshot,
+  TorvelError,
   type Trace,
   type TraceKind,
-  UnbuiltError,
-} from "@unbuilt/contracts";
+} from "@torvel/contracts";
 import {
   type Dispatchable,
   type EntityView,
+  type EventOwner,
+  NOT_RECORDED,
+  type Observed,
   Phase,
   type SimContext,
   type SimEvent,
@@ -20,11 +24,18 @@ import {
 import type { EngineModel, EngineNode } from "./engine-model.ts";
 import type { Entity } from "./entity.ts";
 import { EventHeap } from "./heap.ts";
+import {
+  checkHistoryOptions,
+  type HistoryOptions,
+  HistoryRecorder,
+  type HistoryRequest,
+} from "./history/recorder.ts";
 import { BatchNode } from "./nodes/batch.ts";
 import { type FlowNode, MS_TO_S } from "./nodes/flow-node.ts";
 import { PoolRuntime } from "./nodes/pool.ts";
 import { ProcessorNode } from "./nodes/processor.ts";
 import { QueueNode } from "./nodes/queue.ts";
+import { ResourceArbiter } from "./nodes/resource-arbiter.ts";
 import { RouterNode } from "./nodes/router.ts";
 import { ScheduleRuntime } from "./nodes/schedule.ts";
 import { SinkNode } from "./nodes/sink.ts";
@@ -53,6 +64,8 @@ export interface SimulationOptions {
   readonly wipBuckets?: number;
   /** Livelock bound: events allowed at one instant before failing. */
   readonly maxEventsPerInstant?: number;
+  /** Record every object's state history (bounded). Default: not recorded. */
+  readonly history?: HistoryOptions;
 }
 
 export interface CancellationControl {
@@ -83,13 +96,26 @@ export interface Simulation {
   trace(): Trace | null;
 }
 
+/** A simulation created with `history`: it can also read back what happened so far. */
+export interface RecordingSimulation extends Simulation {
+  /** Recorded history over a window of `[0, now)`. */
+  history(request: HistoryRequest): RunHistory;
+  /** Memory reserved for the history, fixed when the simulation is created. */
+  readonly historyBytes: number;
+}
+
+export function createSimulation(
+  model: EngineModel,
+  options: SimulationOptions & { readonly history: HistoryOptions },
+): RecordingSimulation;
+export function createSimulation(model: EngineModel, options: SimulationOptions): Simulation;
 export function createSimulation(model: EngineModel, options: SimulationOptions): Simulation {
   return new SimulationImpl(model, options);
 }
 
 function checkOptions(o: SimulationOptions): void {
   const bad = (msg: string) => {
-    throw new UnbuiltError("invalid_input", msg);
+    throw new TorvelError("invalid_input", msg);
   };
   if (!Number.isInteger(o.seed) || o.seed < 0 || o.seed > 0xffff_ffff) bad("seed must be a uint32");
   if (!Number.isSafeInteger(o.horizon) || o.horizon <= 0)
@@ -100,9 +126,10 @@ function checkOptions(o: SimulationOptions): void {
   const b = o.wipBuckets;
   if (b !== undefined && (!Number.isInteger(b) || b < 1 || b > MAX_SERIES_BUCKETS))
     bad(`wipBuckets must be an integer in [1, ${MAX_SERIES_BUCKETS}]`);
+  if (o.history !== undefined) checkHistoryOptions(o.history);
 }
 
-class SimulationImpl implements Simulation, SimContext {
+class SimulationImpl implements RecordingSimulation, SimContext {
   now = 0;
   eventCount = 0;
   finished = false;
@@ -114,10 +141,12 @@ class SimulationImpl implements Simulation, SimContext {
   private readonly warmup: number;
   private warmedUp = false;
   private readonly nodes: FlowNode[];
+  private readonly arbiter: ResourceArbiter;
   private readonly pools: PoolRuntime[];
   private readonly schedules: ScheduleRuntime[];
   private readonly tracer: TraceRecorder | null;
   private readonly wipSeries: BucketSeries | null;
+  private readonly recorder: HistoryRecorder | null;
   private readonly maxPerInstant: number;
   private instant = -1;
   private instantCount = 0;
@@ -140,9 +169,22 @@ class SimulationImpl implements Simulation, SimContext {
         ? null
         : new BucketSeries(this.warmup, this.horizon, options.wipBuckets);
     this.schedules = model.schedules.map((s) => new ScheduleRuntime(this, s));
-    this.pools = model.pools.map((p) => new PoolRuntime(this, p));
+    this.arbiter = new ResourceArbiter(this);
+    this.pools = model.pools.map((p) => new PoolRuntime(this, p, this.arbiter));
     this.nodes = model.nodes.map((n, i) => this.buildNode(n, i));
     this.wire();
+    this.recorder =
+      options.history === undefined
+        ? null
+        : new HistoryRecorder(
+            this.model.nodes,
+            this.nodes,
+            this.pools,
+            this.system,
+            this.horizon,
+            this.warmup,
+            options.history,
+          );
     for (const s of this.schedules) s.start();
     for (const n of this.nodes) n.start();
   }
@@ -156,7 +198,7 @@ class SimulationImpl implements Simulation, SimContext {
       case "queue":
         return new QueueNode(this, n);
       case "processor":
-        return new ProcessorNode(this, n, this.pools);
+        return new ProcessorNode(this, n, this.pools, this.arbiter);
       case "router":
         return new RouterNode(this, index, n);
       case "batch":
@@ -176,7 +218,7 @@ class SimulationImpl implements Simulation, SimContext {
     const resolve = (i: number): FlowNode => {
       const node = this.nodes[i];
       if (node === undefined)
-        throw new UnbuiltError("invalid_input", `node index ${i} out of range`);
+        throw new TorvelError("invalid_input", `node index ${i} out of range`);
       return node;
     };
     this.model.nodes.forEach((spec, i) => {
@@ -198,7 +240,7 @@ class SimulationImpl implements Simulation, SimContext {
 
   // ---------------------------------------------------------------- SimContext
 
-  schedule(delay: number, phase: Phase, owner: string, fire: () => void): SimEvent {
+  schedule(delay: number, phase: Phase, owner: EventOwner, fire: () => void): SimEvent {
     const ev: SimEvent = {
       time: this.now + delay,
       phase,
@@ -214,7 +256,7 @@ class SimulationImpl implements Simulation, SimContext {
   requestDispatch(node: Dispatchable): void {
     if (node.dispatchPending) return;
     node.dispatchPending = true;
-    this.schedule(0, Phase.Dispatch, node.id, () => {
+    this.schedule(0, Phase.Dispatch, node, () => {
       node.dispatchPending = false;
       node.dispatch();
     });
@@ -235,6 +277,8 @@ class SimulationImpl implements Simulation, SimContext {
       members,
       enteredAt: this.now,
       routes: null,
+      blockedSince: null,
+      offeredAt: null,
     };
   }
 
@@ -244,6 +288,10 @@ class SimulationImpl implements Simulation, SimContext {
 
   record(kind: TraceKind, objectId: ObjectId, entity: Entity | null): void {
     this.tracer?.record({ timeMs: this.now, kind, objectId, entityId: entity?.id ?? null });
+  }
+
+  changed(object: Observed): void {
+    if (object.historySlot !== NOT_RECORDED) this.recorder?.flag(object.historySlot);
   }
 
   // ---------------------------------------------------------------- execution
@@ -261,18 +309,21 @@ class SimulationImpl implements Simulation, SimContext {
         this.instant = ev.time;
         this.instantCount = 1;
       }
-      this.recentOwners[this.eventCount & 1023] = ev.owner;
+      this.recentOwners[this.eventCount & 1023] = ev.owner.id;
       this.eventCount++;
       ev.fire();
+      if (ev.owner.historySlot !== NOT_RECORDED) this.recorder?.flag(ev.owner.historySlot);
       return true;
     }
   }
 
   private moveClock(t: number): void {
+    if (t > this.now) this.recorder?.observe(this.now);
     this.wipSeries?.add(this.now, t, this.system.wip.current);
     if (!this.warmedUp && t >= this.warmup) {
       this.warmedUp = true;
       this.system.reset(this.warmup);
+      this.recorder?.countersReset();
       for (const n of this.nodes) n.resetStats(this.warmup);
       for (const p of this.pools) p.resetStats(this.warmup);
     }
@@ -287,7 +338,7 @@ class SimulationImpl implements Simulation, SimContext {
       .slice(0, 3)
       .map(([id, n]) => `${id} (${n})`)
       .join(", ");
-    throw new UnbuiltError(
+    throw new TorvelError(
       "livelock",
       `Livelock: more than ${this.maxPerInstant} events at t=${this.now} ms without the clock advancing. ` +
         `Check for a loop of zero-duration objects. Most active recently: ${top}.`,
@@ -308,7 +359,7 @@ class SimulationImpl implements Simulation, SimContext {
 
   advanceTo(time: number): void {
     if (time < this.now) {
-      throw new UnbuiltError(
+      throw new TorvelError(
         "invalid_input",
         `cannot advance backwards from ${this.now} to ${time}`,
       );
@@ -346,7 +397,7 @@ class SimulationImpl implements Simulation, SimContext {
 
   private typeId(type: number): EntityTypeId {
     const t = this.model.entityTypes[type];
-    if (t === undefined) throw new UnbuiltError("internal", `unknown entity type index ${type}`);
+    if (t === undefined) throw new TorvelError("internal", `unknown entity type index ${type}`);
     return t.id;
   }
 
@@ -375,6 +426,7 @@ class SimulationImpl implements Simulation, SimContext {
     return {
       timeMs: this.now,
       horizonMs: this.horizon,
+      warmupMs: this.warmup,
       eventCount: this.eventCount,
       finished: this.finished,
       objects,
@@ -422,11 +474,12 @@ class SimulationImpl implements Simulation, SimContext {
       created: sys.created,
       completions: sys.completions,
       scrapped: sys.scrapped,
+      dropped: sys.dropped,
       consumed: sys.consumed,
       inSystemAtEnd,
       balanced:
         sys.inSystemAtStart + sys.arrivals + sys.created ===
-          sys.completions + sys.scrapped + sys.consumed + inSystemAtEnd &&
+          sys.completions + sys.scrapped + sys.dropped + sys.consumed + inSystemAtEnd &&
         inSystemAtEnd === sys.inSystem,
     };
 
@@ -440,6 +493,7 @@ class SimulationImpl implements Simulation, SimContext {
         arrivals: sys.arrivals,
         completions: sys.completions,
         scrapped: sys.scrapped,
+        dropped: sys.dropped,
         throughputPerHour: windowMs > 0 ? (sys.completions / windowMs) * 3_600_000 : null,
         wip: sys.wip.stat(now),
         queueWait: sys.queueWait.stat(MS_TO_S),
@@ -461,5 +515,16 @@ class SimulationImpl implements Simulation, SimContext {
 
   trace(): Trace | null {
     return this.tracer?.toTrace() ?? null;
+  }
+
+  history(request: HistoryRequest): RunHistory {
+    if (this.recorder === null) {
+      throw new TorvelError("internal", "history() on a simulation created without history");
+    }
+    return this.recorder.read(request, this.now);
+  }
+
+  get historyBytes(): number {
+    return this.recorder?.bytes ?? 0;
   }
 }

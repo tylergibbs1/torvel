@@ -1,0 +1,14 @@
+{
+  "name": "@torvel/action-matrix",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": {
+    "matrix": "node src/main.ts"
+  },
+  "dependencies": {
+    "@torvel/commands": "workspace:*",
+    "@torvel/fixtures": "workspace:*"
+  }
+}

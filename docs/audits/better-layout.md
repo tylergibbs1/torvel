@@ -1,4 +1,4 @@
-# Layout review: Unbuilt web workspace
+# Layout review: Torvel web workspace
 
 Skill: better-layout (review mode). Scope: `apps/web/src/workspace`, `packages/ui/src`. Intent: `docs/DESIGN.md` (AnyLogic panel placement: Projects/Palette left, editor centre, Properties right, Problems/Console bottom; all kept by every fix below), `docs/UI-ARCHITECTURE.md` (1280x720 target plus a small-window check).
 

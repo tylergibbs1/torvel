@@ -1,5 +1,5 @@
 {
-  "name": "@unbuilt/experiments",
+  "name": "@torvel/experiments",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -8,15 +8,16 @@
     ".": "./src/index.ts",
     "./thread-executor": "./src/thread/executor.ts",
     "./verdict": "./src/verdict.ts",
+    "./holm": "./src/stats/holm.ts",
     "./student-t": "./src/stats/student-t.ts"
   },
   "dependencies": {
-    "@unbuilt/contracts": "workspace:*",
-    "@unbuilt/engine": "workspace:*",
-    "@unbuilt/model": "workspace:*",
+    "@torvel/contracts": "workspace:*",
+    "@torvel/engine": "workspace:*",
+    "@torvel/model": "workspace:*",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@unbuilt/fixtures": "workspace:*"
+    "@torvel/fixtures": "workspace:*"
   }
 }

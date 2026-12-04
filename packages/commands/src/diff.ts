@@ -1,5 +1,5 @@
-import { canonicalJson } from "@unbuilt/contracts";
-import type { ProjectFiles } from "@unbuilt/persistence";
+import { canonicalJson } from "@torvel/contracts";
+import type { ProjectFiles } from "@torvel/persistence";
 import { z } from "zod";
 
 export const DIFF_COLLECTIONS = [

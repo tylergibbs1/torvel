@@ -1,5 +1,5 @@
-import { createSession, type Session } from "@unbuilt/commands";
-import { type RunningServer, startServer } from "@unbuilt/server";
+import { createSession, type Session } from "@torvel/commands";
+import { type RunningServer, startServer } from "@torvel/server";
 import { type ConnectionState, ServerClient } from "../../src/data/server/client.ts";
 
 /** A real apps/server on a random loopback port, with its session. */

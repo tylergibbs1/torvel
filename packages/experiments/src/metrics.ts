@@ -7,7 +7,7 @@ import {
   STATION_STATES,
   type StationState,
   type ValidationIssue,
-} from "@unbuilt/contracts";
+} from "@torvel/contracts";
 
 const STATE_OF_METRIC = new Map<string, StationState>(
   STATION_STATES.map((s) => [STATE_FRACTION_METRICS[s], s]),
@@ -25,6 +25,8 @@ export function readMetric(result: ReplicationResult, ref: MetricRef): number | 
           return s.completions;
         case "scrapped":
           return s.scrapped;
+        case "dropped":
+          return s.dropped;
         case "throughputPerHour":
           return s.throughputPerHour;
         case "wipMean":
@@ -49,6 +51,8 @@ export function readMetric(result: ReplicationResult, ref: MetricRef): number | 
           return o.entered;
         case "exited":
           return o.exited;
+        case "dropped":
+          return o.dropped;
         case "occupancyMean":
           return o.occupancy.mean;
         case "occupancyMax":

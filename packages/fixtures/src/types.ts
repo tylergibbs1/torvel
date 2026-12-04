@@ -1,9 +1,11 @@
-import type { ProjectInput, StationState, TraceKind } from "@unbuilt/contracts";
+import type { LayoutInput, ProjectInput, StationState, TraceKind } from "@torvel/contracts";
+import type { Provenance, Tolerance } from "./oracle/equivalence.ts";
 
 export interface ObjectExpectation {
   readonly states?: Partial<Record<StationState, number>>;
   readonly entered?: number;
   readonly exited?: number;
+  readonly dropped?: number;
   readonly finalOccupancy?: number;
   readonly meanOccupancy?: number;
   readonly meanTimeInObjectSeconds?: number;
@@ -18,6 +20,7 @@ export interface DeterministicExpectation {
   readonly arrivals?: number;
   readonly completions?: number;
   readonly scrapped?: number;
+  readonly dropped?: number;
   readonly inSystemAtStart?: number;
   readonly inSystemAtEnd?: number;
   readonly created?: number;
@@ -31,15 +34,33 @@ export interface DeterministicExpectation {
   readonly trace?: { readonly kinds: readonly TraceKind[]; readonly rows: readonly TraceRow[] };
 }
 
+/** A replication statistic an analytic fixture predicts. */
+export type AnalyticMetric =
+  /** Calendar utilization of a processor or resource pool. */
+  | { readonly kind: "utilization"; readonly objectId: string }
+  /** Time-weighted mean number of entities in the system. */
+  | { readonly kind: "wip" }
+  /** Mean time from creation to completion. */
+  | { readonly kind: "cycleTimeSeconds"; readonly entityTypeId: string }
+  | { readonly kind: "throughputPerHour" }
+  /** Share of the window a processor spent in `state`. */
+  | { readonly kind: "stateShare"; readonly objectId: string; readonly state: StationState }
+  /** Time-weighted mean number of entities inside an object. */
+  | { readonly kind: "meanOccupancy"; readonly objectId: string }
+  /** Entities full queues dropped, per hour of the window. */
+  | { readonly kind: "droppedPerHour" };
+
+export interface AnalyticCheck {
+  readonly metric: AnalyticMetric;
+  /** Exact long-run value of the metric. */
+  readonly trueValue: number;
+  /** The run passes only if its whole 99% interval lies within trueValue ± tolerance. */
+  readonly tolerance: Tolerance;
+  readonly source: Provenance;
+}
+
 export interface AnalyticExpectation {
-  readonly utilization: number;
-  readonly meanWip: number;
-  readonly meanSystemTimeSeconds: number;
-  /** Two-sided confidence level of the across-replication Student-t interval. */
-  readonly confidence: 0.99;
-  /** The station whose utilization is compared. */
-  readonly stationId: string;
-  readonly entityTypeId: string;
+  readonly checks: readonly [AnalyticCheck, ...AnalyticCheck[]];
 }
 
 export type ReferenceFixture =
@@ -48,6 +69,8 @@ export type ReferenceFixture =
       readonly title: string;
       readonly kind: "deterministic";
       readonly project: ProjectInput;
+      /** Floor layout the project's Move To paths refer to. */
+      readonly layout?: LayoutInput;
       readonly expected: DeterministicExpectation;
     }
   | {
@@ -55,5 +78,6 @@ export type ReferenceFixture =
       readonly title: string;
       readonly kind: "analytic";
       readonly project: ProjectInput;
+      readonly layout?: LayoutInput;
       readonly expected: AnalyticExpectation;
     };

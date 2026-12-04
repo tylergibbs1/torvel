@@ -5,10 +5,11 @@ import {
   type ModelObject,
   polylineLength,
   type ValidationIssue,
-} from "@unbuilt/contracts";
-import type { TickDistribution } from "@unbuilt/engine";
+} from "@torvel/contracts";
+import type { TickDistribution } from "@torvel/engine";
 import { cycles, type FlowGraph, flowGraph, reachableFrom } from "./graph.ts";
 import { error, warning } from "./issues.ts";
+import { type PathLengths, pathLengths, resolveTravel } from "./paths.ts";
 import { distributionTicks, durationTicks, maxTicks, travelTicks } from "./ticks.ts";
 
 /**
@@ -17,6 +18,7 @@ import { distributionTicks, durationTicks, maxTicks, travelTicks } from "./ticks
  */
 export function validateModel(model: Model, layout?: Layout): ValidationIssue[] {
   const graph = flowGraph(model);
+  const lengths = pathLengths(layout);
   return [
     ...duplicateIds(model),
     ...connectionIssues(model),
@@ -24,8 +26,9 @@ export function validateModel(model: Model, layout?: Layout): ValidationIssue[] 
     ...referenceIssues(model),
     ...routerIssues(model, graph),
     ...attributeIssues(model),
-    ...durationIssues(model),
-    ...zeroDurationCycles(graph),
+    ...pathIssues(model, layout),
+    ...durationIssues(model, lengths),
+    ...zeroDurationCycles(graph, lengths),
     ...scheduleIssues(model),
     ...(layout ? layoutIssues(model, layout) : []),
   ];
@@ -295,6 +298,28 @@ function attributeIssues(model: Model): ValidationIssue[] {
         }
       }
     }
+    const rule =
+      o.kind === "queue" && typeof o.discipline === "object"
+        ? o.discipline
+        : o.kind === "processor"
+          ? o.resourcePriority
+          : undefined;
+    if (rule !== undefined) {
+      const lacking = model.entityTypes.filter(
+        (t) => t.attributes[rule.attribute]?.type !== "number",
+      );
+      if (lacking.length > 0) {
+        issues.push(
+          error(
+            "attribute_mismatch",
+            `${label(o)} ranks by "${rule.attribute}", which must be a number attribute of every entity type; ${lacking
+              .map((t) => `"${t.name}"`)
+              .join(", ")} ${lacking.length === 1 ? "has" : "have"} no number "${rule.attribute}"`,
+            { objectId: o.id },
+          ),
+        );
+      }
+    }
     if (o.kind === "router" && o.rule.kind === "byAttribute") {
       const { attribute, cases } = o.rule;
       const defs = model.entityTypes
@@ -323,7 +348,10 @@ function attributeIssues(model: Model): ValidationIssue[] {
 }
 
 /** Converted duration of every timed parameter, for the checks below. */
-export function nodeDurations(o: ModelObject): { field: string; ticks: TickDistribution | null }[] {
+export function nodeDurations(
+  o: ModelObject,
+  lengths: PathLengths,
+): { field: string; ticks: TickDistribution | null }[] {
   switch (o.kind) {
     case "source":
       return [{ field: "interarrival", ticks: distributionTicks(o.interarrival) }];
@@ -342,8 +370,11 @@ export function nodeDurations(o: ModelObject): { field: string; ticks: TickDistr
       ];
     case "delay":
       return [{ field: "duration", ticks: distributionTicks(o.duration) }];
-    case "transportLink":
-      return [{ field: "travel", ticks: travelTicks(o.travel) }];
+    case "transportLink": {
+      // A missing path is reported by pathIssues.
+      const travel = resolveTravel(o.travel, lengths);
+      return travel ? [{ field: "travel", ticks: travelTicks(travel) }] : [];
+    }
     case "storage":
       return o.dwell ? [{ field: "dwell", ticks: distributionTicks(o.dwell) }] : [];
     default:
@@ -351,7 +382,7 @@ export function nodeDurations(o: ModelObject): { field: string; ticks: TickDistr
   }
 }
 
-function durationIssues(model: Model): ValidationIssue[] {
+function durationIssues(model: Model, lengths: PathLengths): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   for (const o of model.objects) {
     if (o.kind === "source" && durationTicks(o.startAt) === null) {
@@ -363,7 +394,7 @@ function durationIssues(model: Model): ValidationIssue[] {
         ),
       );
     }
-    for (const { field, ticks } of nodeDurations(o)) {
+    for (const { field, ticks } of nodeDurations(o, lengths)) {
       if (ticks === null) {
         issues.push(
           error(
@@ -389,9 +420,9 @@ function durationIssues(model: Model): ValidationIssue[] {
 }
 
 /** A cycle in which every object always takes zero time would loop forever at one instant. */
-function zeroDurationCycles(graph: FlowGraph): ValidationIssue[] {
+function zeroDurationCycles(graph: FlowGraph, lengths: PathLengths): ValidationIssue[] {
   const alwaysZero = (o: ModelObject) =>
-    nodeDurations(o)
+    nodeDurations(o, lengths)
       .filter((d) => !d.field.startsWith("downtime"))
       .every((d) => d.ticks !== null && maxTicks(d.ticks) === 0);
   return cycles(graph)
@@ -433,6 +464,36 @@ function scheduleIssues(model: Model): ValidationIssue[] {
       const prev = sorted[i - 1];
       if (prev && x.start < prev.end) bad("shifts overlap");
     });
+  }
+  return issues;
+}
+
+/** Every path a Move To follows exists in the layout and is drawn for that link. */
+function pathIssues(model: Model, layout: Layout | undefined): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  for (const o of model.objects) {
+    if (o.kind !== "transportLink" || o.travel.kind !== "path") continue;
+    const id = o.travel.path;
+    const path = layout?.paths.find((p) => p.id === id);
+    if (!path) {
+      issues.push(
+        error(
+          "missing_path",
+          layout
+            ? `${label(o)} follows path "${id}", which is not in the layout`
+            : `${label(o)} follows path "${id}" but no layout was given`,
+          { objectId: o.id },
+        ),
+      );
+    } else if (path.transportLink !== o.id) {
+      issues.push(
+        error(
+          "missing_path",
+          `${label(o)} follows path "${id}", which is drawn for "${path.transportLink}"`,
+          { objectId: o.id },
+        ),
+      );
+    }
   }
   return issues;
 }

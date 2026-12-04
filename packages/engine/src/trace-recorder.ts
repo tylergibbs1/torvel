@@ -1,4 +1,4 @@
-import type { Trace, TraceEntry } from "@unbuilt/contracts";
+import type { Trace, TraceEntry } from "@torvel/contracts";
 
 /** Keeps the first `maxEntries` trace entries and counts the rest as dropped. */
 export class TraceRecorder {

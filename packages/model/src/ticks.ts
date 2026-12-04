@@ -4,9 +4,14 @@ import {
   METRES_PER_LENGTH_UNIT,
   METRES_PER_SECOND_PER_SPEED_UNIT,
   MS_PER_TIME_UNIT,
-  type Travel,
-} from "@unbuilt/contracts";
-import { cumulativeWeights, roundHalfEven, type TickDistribution } from "@unbuilt/engine";
+} from "@torvel/contracts";
+import {
+  cumulativeWeights,
+  lognormalTicks,
+  roundHalfEven,
+  type TickDistribution,
+} from "@torvel/engine";
+import type { ResolvedTravel } from "./paths.ts";
 
 /**
  * Unit conversion to ticks (1 tick = 1 ms) happens only here. Durations are
@@ -39,6 +44,10 @@ export function distributionTicks(d: Distribution): TickDistribution | null {
         : null;
     case "exponential":
       return ok(d.mean) ? { kind: "exponential", mean: d.mean * f } : null;
+    case "lognormal":
+      return ok(d.mean, d.sd) ? lognormalTicks(d.mean * f, d.sd * f) : null;
+    case "erlang":
+      return ok(d.mean) ? { kind: "erlang", k: d.k, mean: d.mean * f } : null;
     case "empirical": {
       const ticks = d.values.map((v) => representable(v * f));
       if (ticks.some((t) => t === null)) return null;
@@ -51,7 +60,7 @@ export function distributionTicks(d: Distribution): TickDistribution | null {
   }
 }
 
-export function travelTicks(t: Travel): TickDistribution | null {
+export function travelTicks(t: ResolvedTravel): TickDistribution | null {
   if (t.kind === "time") return distributionTicks(t.time);
   const metres = t.distance.value * METRES_PER_LENGTH_UNIT[t.distance.unit];
   const mps = t.speed.value * METRES_PER_SECOND_PER_SPEED_UNIT[t.speed.unit];
@@ -68,6 +77,8 @@ export function maxTicks(d: TickDistribution): number {
     case "triangular":
       return roundHalfEven(d.max);
     case "exponential":
+    case "lognormal":
+    case "erlang":
       return Number.POSITIVE_INFINITY;
     case "empirical":
       return Math.max(...d.ticks);

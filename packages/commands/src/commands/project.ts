@@ -1,7 +1,7 @@
-import { Layout, Project, UnbuiltError } from "@unbuilt/contracts";
-import { loadSample, SAMPLE_NAMES } from "@unbuilt/fixtures";
-import { hashModel } from "@unbuilt/model";
-import { emptyLayout, readProjectDir, writeProjectDir } from "@unbuilt/persistence";
+import { Layout, Project, TorvelError } from "@torvel/contracts";
+import { loadSample, SAMPLE_NAMES } from "@torvel/fixtures";
+import { hashModel } from "@torvel/model";
+import { emptyLayout, readProjectDir, writeProjectDir } from "@torvel/persistence";
 import { z } from "zod";
 import { actorLabel } from "../actor.ts";
 import { defineCommand, needsProject } from "../command.ts";
@@ -103,6 +103,7 @@ export const projectNew = defineCommand({
   description:
     "Starts an empty, unsaved project (8 h horizon by default). Save it with project.save and a path.",
   scope: "write",
+  effects: { destructive: true, idempotent: false, openWorld: false },
   ui: {
     label: "New Project",
     icon: "file-plus",
@@ -148,6 +149,7 @@ export const projectOpen = defineCommand({
   description:
     "Opens a project directory (containing project.json, optional layout.json). Older schema versions are migrated in memory; newer ones are refused untouched. If a crash-recovery copy newer than the saved project exists (kept in the app data folder, not the project) it is reported as recoveryAvailable; pass recover: true to open it instead.",
   scope: "write",
+  effects: { destructive: true, idempotent: true, openWorld: true },
   ui: {
     label: "Open Project",
     icon: "folder-open",
@@ -172,7 +174,7 @@ export const projectOpen = defineCommand({
     const dir = session.resolvePath(actor, input.path);
     const recovery = (await session.recoveryStore?.readNewerThanSaved(dir)) ?? null;
     if (input.recover) {
-      if (!recovery) throw new UnbuiltError("not_found", `No recovery copy for ${dir}`);
+      if (!recovery) throw new TorvelError("not_found", `No recovery copy for ${dir}`);
       const revision = session.replaceDocument(
         { files: { project: recovery.project, layout: recovery.layout }, dir },
         { command: "project.open", actor },
@@ -213,6 +215,7 @@ export const projectSave = defineCommand({
   description:
     "Writes project.json and layout.json canonically and atomically. Pass path to save to a new directory (save as); required for a never-saved project.",
   scope: "write",
+  effects: { destructive: true, idempotent: true, openWorld: true },
   ui: { label: "Save", icon: "save", toolbar: { group: "file", order: 3 }, key: "Mod+S" },
   enabled: needsProject,
   input: { path: z.string().min(1).optional() },
@@ -225,7 +228,7 @@ export const projectSave = defineCommand({
     const doc = session.requireDoc();
     const dir = input.path !== undefined ? session.resolvePath(actor, input.path) : doc.dir;
     if (dir === null) {
-      throw new UnbuiltError("invalid_input", "This project has never been saved; pass a path.");
+      throw new TorvelError("invalid_input", "This project has never been saved; pass a path.");
     }
     await writeProjectDir(dir, doc.files);
     await session.markSaved(dir, doc.files);
@@ -274,9 +277,10 @@ export const sampleList = defineCommand({
 export const sampleOpen = defineCommand({
   name: "sample.open",
   title: "Open sample",
-  use: "Use to explore Unbuilt or demonstrate a workflow with a ready-made model.",
+  use: "Use to explore Torvel or demonstrate a workflow with a ready-made model.",
   description: "Opens a bundled sample as a new unsaved project.",
   scope: "write",
+  effects: { destructive: true, idempotent: true, openWorld: false },
   ui: { label: "Open Sample", icon: "library" },
   input: { name: z.enum(SAMPLE_NAMES), discardUnsaved: DiscardUnsaved },
   output: Opened,

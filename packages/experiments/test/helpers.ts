@@ -2,8 +2,8 @@ import {
   ExperimentDefinition,
   type ExperimentDefinitionInput,
   type ExperimentResult,
-} from "@unbuilt/contracts";
-import { loadSample } from "@unbuilt/fixtures";
+} from "@torvel/contracts";
+import { loadSample } from "@torvel/fixtures";
 import { type ReplicationExecutor, startExperiment } from "../src/index.ts";
 
 export const productionLine = () => loadSample("production-line").project;

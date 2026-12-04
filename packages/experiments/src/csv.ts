@@ -1,4 +1,4 @@
-import type { Estimate, ExperimentResult } from "@unbuilt/contracts";
+import type { Estimate, ExperimentResult } from "@torvel/contracts";
 import { QUANTILE_POINTS } from "./stats/estimate.ts";
 
 type Cell = string | number | null;
@@ -45,7 +45,8 @@ const parts = (e: Estimate | undefined): Cell[] => {
 
 /**
  * One row per arm and metric: mean, sample standard deviation, 95% interval,
- * quantiles of the replication values, and the paired difference to the baseline.
+ * quantiles of the replication values, the paired difference to the baseline (unadjusted 95%),
+ * and that difference judged within the metric's Holm family (`holm_*`).
  */
 export function summaryCsv(result: ExperimentResult): string {
   const qs = QUANTILE_POINTS;
@@ -68,6 +69,13 @@ export function summaryCsv(result: ExperimentResult): string {
       "diff_std_dev",
       "diff_ci95_lower",
       "diff_ci95_upper",
+      "holm_family_size",
+      "holm_p",
+      "holm_adjusted_p",
+      "holm_level",
+      "holm_lower",
+      "holm_upper",
+      "holm_significant",
     ],
   ];
   for (const arm of result.arms) {
@@ -84,6 +92,17 @@ export function summaryCsv(result: ExperimentResult): string {
         ...qs.map((p) => s.quantiles?.points.find((q) => q.p === p)?.value ?? null),
         s.difference?.pairs ?? null,
         ...diff.slice(1),
+        ...(s.test === null
+          ? [null, null, null, null, null, null, null]
+          : [
+              s.test.family.size,
+              s.test.p,
+              s.test.adjustedP,
+              s.test.interval.level,
+              s.test.interval.lower,
+              s.test.interval.upper,
+              s.test.significant ? "yes" : "no",
+            ]),
       ]);
     }
   }

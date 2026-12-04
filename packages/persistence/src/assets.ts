@@ -1,6 +1,6 @@
 import { copyFile, lstat, mkdir, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { dirname, extname, join, relative, sep } from "node:path";
-import { UnbuiltError } from "@unbuilt/contracts";
+import { TorvelError } from "@torvel/contracts";
 import { z } from "zod";
 import { ioError } from "./atomic-write.ts";
 import { isNotFound } from "./json-file.ts";
@@ -43,7 +43,7 @@ export type AssetPath = z.infer<typeof AssetPath>;
 export function parseAssetPath(input: string): AssetPath {
   const r = AssetPath.safeParse(input);
   if (!r.success) {
-    throw new UnbuiltError(
+    throw new TorvelError(
       "unsafe_path",
       `Rejected asset path ${JSON.stringify(input)}: ${r.error.issues[0]?.message ?? "invalid"}`,
     );
@@ -59,12 +59,12 @@ export async function resolveAsset(projectDir: string, asset: AssetPath): Promis
   const realRoot = await realpath(root);
   const realParent = await realExistingAncestor(dirname(target));
   if (!isInside(realRoot, realParent)) {
-    throw new UnbuiltError("unsafe_path", `Asset ${asset} resolves outside the assets folder`);
+    throw new TorvelError("unsafe_path", `Asset ${asset} resolves outside the assets folder`);
   }
   try {
     const realTarget = await realpath(target);
     if (!isInside(realRoot, realTarget)) {
-      throw new UnbuiltError("unsafe_path", `Asset ${asset} links outside the assets folder`);
+      throw new TorvelError("unsafe_path", `Asset ${asset} links outside the assets folder`);
     }
   } catch (err) {
     if (!isNotFound(err)) throw err;
@@ -80,12 +80,12 @@ export async function importAsset(
 ): Promise<{ readonly asset: AssetPath; readonly bytes: number }> {
   const info = await stat(sourceFile).catch((err: unknown) => {
     throw isNotFound(err)
-      ? new UnbuiltError("not_found", `No file at ${sourceFile}`)
+      ? new TorvelError("not_found", `No file at ${sourceFile}`)
       : ioError(`Could not read ${sourceFile}`, err);
   });
-  if (!info.isFile()) throw new UnbuiltError("invalid_input", `${sourceFile} is not a file`);
+  if (!info.isFile()) throw new TorvelError("invalid_input", `${sourceFile} is not a file`);
   if (info.size > maxBytes) {
-    throw new UnbuiltError("too_large", `${sourceFile} is ${info.size} bytes; limit ${maxBytes}`);
+    throw new TorvelError("too_large", `${sourceFile} is ${info.size} bytes; limit ${maxBytes}`);
   }
   const target = await resolveAsset(projectDir, asset);
   await mkdir(dirname(target), { recursive: true });
@@ -99,7 +99,7 @@ export async function readAsset(projectDir: string, asset: AssetPath): Promise<B
   const target = await resolveAsset(projectDir, asset);
   return readFile(target).catch((err: unknown) => {
     throw isNotFound(err)
-      ? new UnbuiltError("not_found", `No asset ${asset}`)
+      ? new TorvelError("not_found", `No asset ${asset}`)
       : ioError(`Could not read asset ${asset}`, err);
   });
 }

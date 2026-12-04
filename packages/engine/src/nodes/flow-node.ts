@@ -1,23 +1,35 @@
-import type { ObjectId, ObjectKind, ObjectMetrics, ObjectState } from "@unbuilt/contracts";
-import type { Dispatchable, EntityView, SimContext } from "../context.ts";
+import type { ObjectId, ObjectKind, ObjectMetrics, ObjectState } from "@torvel/contracts";
+import {
+  type Dispatchable,
+  type EntityView,
+  NOT_RECORDED,
+  type Observed,
+  type SimContext,
+} from "../context.ts";
 import type { Entity } from "../entity.ts";
 import { SampleAccumulator, TimeWeighted } from "../stats.ts";
+import { WaitList } from "../wait-list.ts";
 
 export const MS_TO_S = 1 / 1000;
 
 /**
  * Base for every object entities pass through. Flow is push-based: a node
- * offers an entity with `downstream.receive(this, e)`. A refusal registers the
- * offering node as a waiter; when capacity frees up the waiters get a dispatch
- * event (phase 3) and offer again, in the order they were refused.
+ * offers an entity with `downstream.receive(this, e)`. A refusal puts the
+ * offer in the node's `WaitList`; refused offers get in by block time (FIFO),
+ * before any newcomer, and freed capacity wakes the first in line with a
+ * dispatch event (phase 3).
  */
-export abstract class FlowNode implements Dispatchable {
+export abstract class FlowNode implements Dispatchable, Observed {
   dispatchPending = false;
-  private waiters: Dispatchable[] = [];
+  historySlot = NOT_RECORDED;
+  private readonly waitList: WaitList;
   private nextNode: FlowNode | null = null;
   protected entered = 0;
   protected exited = 0;
-  protected readonly occupancy = new TimeWeighted(0);
+  /** Entities this object removed because it was full (queues set to drop). */
+  protected dropped = 0;
+  /** Private so every change goes through `adjustOccupancy`, which history sees. */
+  private readonly occupancy = new TimeWeighted(0);
   protected readonly timeIn: SampleAccumulator | null;
 
   protected readonly ctx: SimContext;
@@ -29,6 +41,7 @@ export abstract class FlowNode implements Dispatchable {
     this.id = id;
     this.kind = kind;
     this.timeIn = tracksTimeIn ? new SampleAccumulator() : null;
+    this.waitList = new WaitList(ctx);
   }
 
   /** Wire the single downstream node (not used by sinks and routers). */
@@ -43,14 +56,30 @@ export abstract class FlowNode implements Dispatchable {
   abstract contents(out: EntityView[]): void;
   abstract capacity(): number | null;
 
+  /** Whether `from`'s offer of `e` would be taken now: there is room and it is `from`'s turn. */
+  admits(from: Dispatchable, e: Entity): boolean {
+    return this.canAccept(e) && this.waitList.isTurn(from);
+  }
+
   receive(from: Dispatchable, e: Entity): boolean {
-    if (this.canAccept(e)) {
+    if (this.admits(from, e)) {
+      WaitList.admitted(e);
       this.accept(e);
       return true;
     }
-    this.addWaiter(from);
-    this.refused(e);
+    this.refuse(from, e);
     return false;
+  }
+
+  /**
+   * Turn `e` away: the offer waits in line and `from` is woken when it is
+   * first and this node may have room; a node short of room notes the refusal
+   * (a processor queues for resources). The only way to register a waiter,
+   * so no caller can skip the bookkeeping.
+   */
+  refuse(from: Dispatchable, e: Entity): void {
+    this.waitList.add(from, e);
+    if (!this.canAccept(e)) this.refused(e);
   }
 
   /**
@@ -65,15 +94,9 @@ export abstract class FlowNode implements Dispatchable {
   /** Hook for nodes that track why they refused (processors waiting for resources). */
   protected refused(_e: Entity): void {}
 
-  addWaiter(node: Dispatchable): void {
-    if (!this.waiters.includes(node)) this.waiters.push(node);
-  }
-
+  /** Room may have freed up: the first offer in line tries again. */
   protected wakeUpstream(): void {
-    if (this.waiters.length === 0) return;
-    const waiters = this.waiters;
-    this.waiters = [];
-    for (const w of waiters) this.ctx.requestDispatch(w);
+    this.waitList.wake();
   }
 
   /** Schedule initial events. */
@@ -91,7 +114,7 @@ export abstract class FlowNode implements Dispatchable {
     const enteredAt = e.enteredAt;
     if (!this.nextNode.receive(this, e)) return false;
     this.exited++;
-    this.occupancy.add(this.ctx.now, -1);
+    this.adjustOccupancy(-1);
     this.timeIn?.add(this.ctx.now - enteredAt);
     return true;
   }
@@ -100,7 +123,13 @@ export abstract class FlowNode implements Dispatchable {
     e.enteredAt = this.ctx.now;
     e.routes = null;
     this.entered++;
-    this.occupancy.add(this.ctx.now, 1);
+    this.adjustOccupancy(1);
+  }
+
+  /** Changes the entity count inside this object by `delta`, now. */
+  protected adjustOccupancy(delta: number): void {
+    this.occupancy.add(this.ctx.now, delta);
+    this.ctx.changed(this);
   }
 
   get occupancyNow(): number {
@@ -119,6 +148,7 @@ export abstract class FlowNode implements Dispatchable {
   resetStats(t: number): void {
     this.entered = 0;
     this.exited = 0;
+    this.dropped = 0;
     this.occupancy.reset(t);
     this.timeIn?.reset();
   }
@@ -132,6 +162,7 @@ export abstract class FlowNode implements Dispatchable {
       timeInObject: this.timeIn?.stat(MS_TO_S) ?? null,
       states: null,
       utilization: null,
+      dropped: this.dropped,
     };
   }
 }

@@ -1,6 +1,6 @@
 import { Line } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
-import { inkColorFor, type SceneTheme } from "@unbuilt/ui";
+import { inkColorFor, type SceneTheme } from "@torvel/ui";
 import { useLayoutEffect } from "react";
 import * as THREE from "three";
 import { pathPoints } from "../../data/geometry.ts";

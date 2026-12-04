@@ -1,68 +1,108 @@
-import { cx, Input, StatusDot } from "@unbuilt/ui";
-import { Handle, type Node, type NodeProps, Position } from "@xyflow/react";
-import { memo, useState } from "react";
+import { cx, FloatingCard, Input, StatusDot } from "@torvel/ui";
+import {
+  Handle,
+  type Node,
+  type NodeProps,
+  NodeToolbar,
+  Position,
+  useReactFlow,
+} from "@xyflow/react";
+import { memo, type RefObject, useMemo, useRef, useState } from "react";
 import { formatDistribution } from "../../data/distribution.ts";
 import { BLOCK_LABEL, type Block } from "../../data/types.ts";
 import { t } from "../../locales/t.ts";
-import { useModelStore } from "../../state/model-store.ts";
+import { useDoc, useModelStore } from "../../state/model-store.ts";
 import { useBlockLive } from "../../state/run-store.ts";
 import { useUi } from "../../state/ui-store.ts";
+import { usePendingBlockIds } from "../agent/pending.ts";
 import { BlockIcon } from "../BlockIcon.tsx";
+import { useInteraction } from "../canvas/overlays.tsx";
+import { HoverValue } from "../colour-by/ColourBy.tsx";
+import { detailCardShown } from "./flow-nodes.ts";
 import { NODE_H, NODE_W } from "./geometry.ts";
 
-/** Vertical centre of the header row, where AnyLogic-style ports sit. */
-const PORT_Y = 22;
+/** Vertical centre of the card, where AnyLogic-style ports sit. */
+const PORT_Y = NODE_H / 2;
 
 export type BlockNodeData = { block: Block };
 export type BlockFlowNode = Node<BlockNodeData, "block">;
 
+/**
+ * A block card: icon, name and, while a run is live, one value. Everything else (kind,
+ * parameters, the other live counts) is in the detail card shown on hover and selection. The
+ * left edge carries the "Colour by" encoding, painted from outside through `--colour-by`.
+ */
 export const BlockNode = memo(function BlockNode({ data, selected }: NodeProps<BlockFlowNode>) {
   const { block } = data;
   const state = useBlockLive(block.id, (b) => b.state);
   const renaming = useUi((s) => s.renaming === block.id);
+  const pending = usePendingBlockIds().has(block.id);
+  const [hovered, setHovered] = useState(false);
   const isPool = block.kind === "resourcePool";
   const hasIn = block.kind !== "source" && !isPool;
   const hasOut = block.kind !== "sink" && !isPool;
+  const interaction = useInteraction("process");
+  const detailShown = detailCardShown({ hovered, selected, renaming }, interaction);
+  const root = useRef<HTMLDivElement>(null);
+  const detailSide = useDetailSide(block.id, detailShown, root);
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: hover only reveals the detail card; keyboard users select the block, which opens Properties
     <div
+      ref={root}
       data-handle={`canvas:node:${block.id}`}
+      data-colour-object={block.id}
+      data-agent-pending={pending || undefined}
+      data-selected={selected || undefined}
       style={{ width: NODE_W, height: NODE_H }}
       className={cx(
-        "relative flex flex-col rounded-panel bg-surface-2 transition-shadow duration-150",
-        selected ? "edge-accent" : state === "down" ? "edge-down" : "edge-strong",
+        "relative flex items-center gap-1.5 overflow-hidden rounded-panel bg-surface-2 pr-2 pl-2.5 transition-shadow duration-150",
+        // While renaming, the input's ring is the one ring on the block.
+        selected && !renaming ? "flow-selected" : state === "down" ? "edge-down" : "edge-strong",
         isPool && "hatch",
       )}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
     >
-      <div
+      <span
+        aria-hidden
+        className="absolute inset-y-0 left-0 w-1"
+        style={{ background: "var(--colour-by, transparent)" }}
+      />
+      <span
         className={cx(
-          "flex h-11 items-center gap-2 pl-2",
-          block.kind === "router" ? "pr-6" : "pr-2.5",
+          "grid size-5 shrink-0 place-items-center rounded-control bg-surface-3",
+          // Selection is the ring (data-selected, `.flow-selected`); the icon stays neutral.
+          selected ? "text-fg" : "text-muted-foreground",
         )}
       >
+        <BlockIcon kind={block.kind} className="size-3.5" />
+      </span>
+      <div className="min-w-0 flex-1 leading-none">
+        {renaming ? (
+          <RenameInput block={block} />
+        ) : (
+          <div
+            className={cx(
+              NAME_TEXT,
+              "truncate text-fg group-data-[detail=overview]/flow:invisible",
+            )}
+            title={block.name}
+          >
+            {block.name}
+          </div>
+        )}
+      </div>
+      {/* The name keeps the card's width during a run; values are in the detail card. The
+          glyph keeps its screen size at every zoom (screen-space.ts). */}
+      {state && (
         <span
-          className={cx(
-            "grid size-6 shrink-0 place-items-center rounded-control bg-surface-3",
-            selected ? "text-accent-ink" : "text-muted-foreground",
-          )}
+          className="grid shrink-0 place-items-center"
+          style={{ width: "var(--adorn-status)", height: "var(--adorn-status)" }}
         >
-          <BlockIcon kind={block.kind} className="size-4" />
+          <StatusDot state={state} pulse={state === "down"} className="size-full" />
         </span>
-        <div className="min-w-0 flex-1 leading-none">
-          {renaming ? (
-            <RenameInput block={block} />
-          ) : (
-            <div className="truncate text-13 font-medium text-fg" title={block.name}>
-              {block.name}
-            </div>
-          )}
-          <div className="mt-1 truncate text-13 text-faint">{BLOCK_LABEL[block.kind]}</div>
-        </div>
-        {state && <StatusDot state={state} pulse={state === "down"} />}
-      </div>
-      <div className="flex h-6 items-center justify-between gap-2 px-2 font-mono text-13 tracking-tight text-muted-foreground tnum hairline-t">
-        {state ? <LiveMetrics block={block} /> : <Summary block={block} />}
-      </div>
+      )}
 
       {hasIn && <Handle type="target" position={Position.Left} id="in" style={{ top: PORT_Y }} />}
       {hasOut && block.kind !== "router" && (
@@ -70,20 +110,8 @@ export const BlockNode = memo(function BlockNode({ data, selected }: NodeProps<B
       )}
       {block.kind === "router" && (
         <>
-          <Handle type="source" position={Position.Right} id="outT" style={{ top: PORT_Y }} />
-          <Handle type="source" position={Position.Right} id="outF" style={{ top: NODE_H - 12 }} />
-          <span
-            className="pointer-events-none absolute right-2 font-mono text-13 leading-4 text-faint"
-            style={{ top: PORT_Y - 8 }}
-          >
-            {t("node.true")}
-          </span>
-          <span
-            className="pointer-events-none absolute right-2 font-mono text-13 leading-4 text-faint"
-            style={{ top: NODE_H - 20 }}
-          >
-            {t("node.false")}
-          </span>
+          <Handle type="source" position={Position.Right} id="outT" style={{ top: ROUTER_T }} />
+          <Handle type="source" position={Position.Right} id="outF" style={{ top: ROUTER_F }} />
         </>
       )}
       {/* Hidden anchors for the dashed "uses resource" links; not user-connectable. */}
@@ -105,9 +133,119 @@ export const BlockNode = memo(function BlockNode({ data, selected }: NodeProps<B
           className="!pointer-events-none !opacity-0"
         />
       )}
+      <NodeToolbar
+        isVisible={detailShown}
+        position={detailSide.position}
+        align={detailSide.align}
+        offset={DETAIL_GAP}
+      >
+        <BlockDetail block={block} live={state !== undefined} />
+      </NodeToolbar>
     </div>
   );
 });
+
+const ROUTER_T = 13;
+const ROUTER_F = NODE_H - 13;
+
+/** Screen size the detail card is planned for (its max width, three lines tall). */
+const DETAIL = { w: 256, h: 76 };
+const DETAIL_GAP = 6;
+type Placement = { position: Position; align: "start" | "center" | "end" };
+const BELOW: Placement = { position: Position.Bottom, align: "center" };
+/** Below, then above (each centred, then shifted to stay on the canvas), then right and left. */
+const PLACEMENTS: readonly Placement[] = [Position.Bottom, Position.Top]
+  .flatMap((position) =>
+    (["center", "end", "start"] as const).map((align) => ({ position, align })),
+  )
+  .concat([
+    { position: Position.Right, align: "center" },
+    { position: Position.Left, align: "center" },
+  ]);
+
+/**
+ * Where the detail opens: the first placement (`PLACEMENTS`) that stays
+ * on the canvas and covers no other block (then the first that stays on the canvas). Read once
+ * when it opens.
+ */
+function useDetailSide(
+  id: string,
+  shown: boolean,
+  card: RefObject<HTMLDivElement | null>,
+): Placement {
+  const flow = useReactFlow<BlockFlowNode>();
+  return useMemo(() => {
+    if (!shown) return BELOW;
+    const vp = flow.getViewport();
+    const zoom = vp.zoom || 1;
+    const pane = card.current?.closest(".react-flow");
+    const view = {
+      x: -vp.x / zoom,
+      y: -vp.y / zoom,
+      w: (pane?.clientWidth ?? Number.POSITIVE_INFINITY) / zoom,
+      h: (pane?.clientHeight ?? Number.POSITIVE_INFINITY) / zoom,
+    };
+    const onCanvas = (r: { x: number; y: number; w: number; h: number }) =>
+      r.x >= view.x &&
+      r.y >= view.y &&
+      r.x + r.w <= view.x + view.w &&
+      r.y + r.h <= view.y + view.h;
+    const nodes = flow.getNodes();
+    const self = nodes.find((n) => n.id === id)?.position;
+    if (!self) return BELOW;
+    const w = DETAIL.w / zoom;
+    const h = DETAIL.h / zoom;
+    const gap = DETAIL_GAP / zoom;
+    const cx = self.x + NODE_W / 2;
+    const cy = self.y + NODE_H / 2;
+    const rect = ({ position, align }: Placement) => {
+      const x = align === "start" ? self.x : align === "end" ? self.x + NODE_W - w : cx - w / 2;
+      return position === Position.Bottom
+        ? { x, y: self.y + NODE_H + gap, w, h }
+        : position === Position.Top
+          ? { x, y: self.y - gap - h, w, h }
+          : position === Position.Right
+            ? { x: self.x + NODE_W + gap, y: cy - h / 2, w, h }
+            : { x: self.x - gap - w, y: cy - h / 2, w, h };
+    };
+    const others = nodes.filter((n) => n.id !== id);
+    const free = (r: { x: number; y: number; w: number; h: number }) =>
+      others.every((n) => {
+        const p = n.position;
+        return r.x >= p.x + NODE_W || p.x >= r.x + r.w || r.y >= p.y + NODE_H || p.y >= r.y + r.h;
+      });
+    return (
+      PLACEMENTS.find((p) => onCanvas(rect(p)) && free(rect(p))) ??
+      PLACEMENTS.find((p) => onCanvas(rect(p))) ??
+      BELOW
+    );
+  }, [flow, id, shown, card]);
+}
+
+/** Hover and selection detail: kind, parameters and, while running, every live count. */
+function BlockDetail({ block, live }: { block: Block; live: boolean }) {
+  const doc = useDoc();
+  return (
+    <FloatingCard
+      className="flex max-w-64 flex-col gap-1 px-2.5 py-2 text-12"
+      data-handle={`canvas:detail:${block.id}`}
+    >
+      <span className="flex items-baseline justify-between gap-3">
+        <span className="truncate font-medium">{block.name}</span>
+        <span className="shrink-0 text-11 text-muted-foreground">{BLOCK_LABEL[block.kind]}</span>
+      </span>
+      <span className="truncate font-mono text-11 text-muted-foreground tnum">
+        {summary(block)}
+      </span>
+      {live && (
+        <span className="flex items-center justify-between gap-3 font-mono text-11 text-muted-foreground tnum">
+          <LiveMetrics block={block} />
+        </span>
+      )}
+      <HoverValue canvas="process" doc={doc} id={block.id} />
+    </FloatingCard>
+  );
+}
 
 /** Live counts for one block; each reads only the fields it shows. */
 function LiveMetrics({ block }: { block: Block }) {
@@ -164,15 +302,6 @@ function PassedMetric({ id }: { id: string }) {
   return <span>{t("node.passed", { n })}</span>;
 }
 
-function Summary({ block }: { block: Block }) {
-  const text = summary(block);
-  return (
-    <span className="truncate text-faint" title={text}>
-      {text}
-    </span>
-  );
-}
-
 function QueueBar({ value }: { value: number }) {
   return (
     <span className="flex h-1.5 w-16 gap-px" aria-hidden>
@@ -211,7 +340,7 @@ export function summary(block: Block): string {
         ? t("node.capacityInf")
         : t("node.capacity", { n: block.capacity.value });
     case "resourcePool":
-      return t("node.units", { n: block.capacity });
+      return t("node.units", { count: block.capacity });
     case "router":
       return t("node.router", {
         t: Math.round(block.probabilityTrue * 100),
@@ -220,13 +349,19 @@ export function summary(block: Block): string {
     case "batch":
       return t("node.batch", { n: block.size });
     case "split":
-      return t("node.split", { n: block.copies });
+      return t("node.split", { count: block.copies });
     case "transportLink":
       return t("node.speed", { n: block.speed });
     case "sink":
       return t("node.sink");
   }
 }
+
+/**
+ * The block name's type, shared by the label and its rename input so the text never changes
+ * size on edit. Matches NODE_TEXT_PX (geometry.ts), which the 11px-floor overview is based on.
+ */
+const NAME_TEXT = "text-13 md:text-13 font-medium";
 
 function RenameInput({ block }: { block: Block }) {
   const store = useModelStore();
@@ -238,7 +373,8 @@ function RenameInput({ block }: { block: Block }) {
   return (
     <Input
       appearance="compact"
-      frameClassName="nodrag"
+      frameClassName={cx("nodrag", NAME_TEXT)}
+      className={NAME_TEXT}
       autoFocus
       aria-label={t("node.name")}
       data-handle={`canvas:rename:${block.id}`}

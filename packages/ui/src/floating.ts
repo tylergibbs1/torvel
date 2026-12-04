@@ -1,14 +1,13 @@
 /**
  * Chrome that floats over a canvas (Process, Layout, 3D): docks, chips, pills, cards and the
  * contextual popover. One recipe for all of them (adopted from Pascal editor, MIT): a ≈92%
- * background fill, 14px backdrop blur, a 1px 6% ring in light, a soft drop below, and in dark an
- * inset top highlight. Pair it with `rounded-full` for pills and docks, `rounded-xl` for cards.
+ * background fill, 14px backdrop blur and the `float` shadow token (tokens.ts): a `line` rim
+ * and a soft drop below. Pair it with `rounded-full` for pills and docks, `rounded-xl` for cards.
  */
-export const floatingSurface =
-  "bg-background/92 backdrop-blur-[14px] shadow-[0_0_0_1px_rgba(0,0,0,0.06),0_8px_22px_-10px_rgba(0,0,0,0.22)] dark:shadow-[0_8px_22px_-8px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06),0_0_0_1px_rgba(255,255,255,0.06)]";
+export const floatingSurface = "bg-background/92 backdrop-blur-[14px] shadow-float";
 
 /** The raised item inside floating chrome: the active tool, view or toggle. */
-export const floatingActive = "bg-raised text-foreground dark:bg-selected";
+export const floatingActive = "bg-control-hover text-foreground";
 
 /**
  * The bottom-centre canvas dock: a dark pill of 28px round buttons. It is always dark-scoped

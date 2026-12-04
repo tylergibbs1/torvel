@@ -99,7 +99,8 @@
         "startAt": {
           "unit": "s",
           "value": 0
-        }
+        },
+        "whenBlocked": "queueAtSource"
       },
       {
         "capacity": {
@@ -128,6 +129,7 @@
           "mode": 2,
           "unit": "min"
         },
+        "releaseOn": "exit",
         "resources": [
           {
             "pool": "pool_forklifts",
@@ -190,6 +192,7 @@
           "mode": 3,
           "unit": "min"
         },
+        "releaseOn": "exit",
         "resources": [
           {
             "pool": "pool_pickers",
@@ -228,6 +231,7 @@
           "min": 1.5,
           "unit": "min"
         },
+        "releaseOn": "exit",
         "resources": []
       },
       {

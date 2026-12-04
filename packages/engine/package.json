@@ -1,5 +1,5 @@
 {
-  "name": "@unbuilt/engine",
+  "name": "@torvel/engine",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -8,6 +8,6 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@unbuilt/contracts": "workspace:*"
+    "@torvel/contracts": "workspace:*"
   }
 }

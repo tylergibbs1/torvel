@@ -1,4 +1,4 @@
-import { ExperimentDefinition, type ValidationIssue } from "@unbuilt/contracts";
+import { ExperimentDefinition, type ValidationIssue } from "@torvel/contracts";
 
 export type DefinitionResult =
   | { readonly ok: true; readonly definition: ExperimentDefinition }

@@ -1,4 +1,4 @@
-import type { ThemeName } from "./tokens.ts";
+import { colors, type ThemeName } from "./tokens.ts";
 
 /**
  * Scene themes for the Layout and 3D canvases, as data (structure and values adapted from
@@ -35,6 +35,11 @@ export interface SceneTheme {
     readonly occluded: string;
     readonly hover: string;
   };
+  /**
+   * Entity tokens (parts travelling through the line), the same colours the flowchart draws
+   * them in: `text` for a part, the blocked amber for one sent to rework. Never the violet
+   * accent, which means selection and focus only (scene-themes.test.ts holds them apart).
+   */
   readonly entity: { readonly normal: string; readonly rework: string };
 }
 
@@ -57,7 +62,7 @@ export const SCENE_THEMES: Readonly<Record<ThemeName, SceneTheme>> = {
     },
     grid: { minor: "#2c2c32", major: "#41414a", cursor: "#8b8b96" },
     outline: { selected: "#ffffff", occluded: "#facc15", hover: "#22d3ee" },
-    entity: { normal: "#a78bfa", rework: "#f5b83d" },
+    entity: { normal: colors.dark.text, rework: colors.dark["state-blocked"] },
   },
   light: {
     appearance: "light",
@@ -77,7 +82,7 @@ export const SCENE_THEMES: Readonly<Record<ThemeName, SceneTheme>> = {
     },
     grid: { minor: "#d8d7d1", major: "#bfbdb6", cursor: "#7d7b75" },
     outline: { selected: "#18181b", occluded: "#ca8a04", hover: "#0891b2" },
-    entity: { normal: "#7c3aed", rework: "#a16207" },
+    entity: { normal: colors.light.text, rework: colors.light["state-blocked"] },
   },
 };
 

@@ -1,0 +1,8 @@
+language js
+
+// An async function's result is always a flat Promise: `async (): Promise<Promise<T>>` makes callers
+// that `await` it wait for the inner promise too (it once deadlocked a test that meant to open a
+// socket first and wait for an event later). Return an object holding the inner promise instead.
+`Promise<Promise<$inner>>` as $type where {
+  register_diagnostic(span=$type, message="Promise<Promise<…>> flattens when returned from an async function; return { next: Promise<…> } instead.")
+}

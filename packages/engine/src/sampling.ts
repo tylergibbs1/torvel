@@ -1,10 +1,19 @@
+import { exp, log, log1p } from "./det-math.ts";
+import { normalQuantile } from "./normal-quantile.ts";
 import type { Pcg32 } from "./rng.ts";
 import { roundHalfEven } from "./rounding.ts";
 
 /**
  * A time distribution with parameters already converted to ticks (ms).
- * Samples are rounded half-to-even to whole ticks. Every non-constant kind
- * consumes exactly one 32-bit draw per sample; constant consumes none.
+ * Samples are rounded half-to-even to whole ticks. Each kind consumes a fixed
+ * number of 32-bit draws per sample, so streams stay aligned whatever the
+ * values: constant none, erlang `k`, every other kind exactly one.
+ *
+ * lognormal: `mu`, `sigma` describe ln(sample in ticks) ~ Normal(mu, sigma²);
+ * build it from a mean and sd with `lognormalTicks`. Sampled by inversion,
+ * exp(mu + sigma·Φ⁻¹(U)) with AS241.
+ * erlang: sum of `k` exponential phases of mean `mean / k` (rate per phase
+ * k / mean), sampled as −(mean/k)·Σ ln(Uᵢ).
  */
 export type TickDistribution =
   | { readonly kind: "constant"; readonly ticks: number }
@@ -16,6 +25,8 @@ export type TickDistribution =
       readonly max: number;
     }
   | { readonly kind: "exponential"; readonly mean: number }
+  | { readonly kind: "lognormal"; readonly mu: number; readonly sigma: number }
+  | { readonly kind: "erlang"; readonly k: number; readonly mean: number }
   | {
       readonly kind: "empirical";
       readonly ticks: readonly number[];
@@ -39,10 +50,24 @@ export function sampleTicks(d: TickDistribution, rng: Pcg32): number {
       return roundHalfEven(x);
     }
     case "exponential":
-      return roundHalfEven(-d.mean * Math.log(rng.nextOpen01()));
+      return roundHalfEven(-d.mean * log(rng.nextOpen01()));
+    case "lognormal":
+      return roundHalfEven(exp(d.mu + d.sigma * normalQuantile(rng.nextOpen01())));
+    case "erlang": {
+      let sumLog = 0;
+      for (let i = 0; i < d.k; i++) sumLog += log(rng.nextOpen01());
+      return roundHalfEven((-d.mean / d.k) * sumLog);
+    }
     case "empirical":
       return d.ticks[pickIndex(d.cumulative, rng.nextOpen01())] ?? 0;
   }
+}
+
+/** A lognormal with this mean and standard deviation (both in ticks, > 0). */
+export function lognormalTicks(mean: number, sd: number): TickDistribution {
+  const cv = sd / mean;
+  const variance = log1p(cv * cv);
+  return { kind: "lognormal", mu: log(mean) - variance / 2, sigma: Math.sqrt(variance) };
 }
 
 /** Index of the first cumulative weight >= u (binary search). */
@@ -66,6 +91,8 @@ export function minTicks(d: TickDistribution): number {
     case "triangular":
       return roundHalfEven(d.min);
     case "exponential":
+    case "lognormal":
+    case "erlang":
       return 0;
     case "empirical":
       return Math.min(...d.ticks);

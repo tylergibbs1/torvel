@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { UnbuiltError } from "@unbuilt/contracts";
+import { TorvelError } from "@torvel/contracts";
 import { z } from "zod";
 import { writeFilesAtomic } from "./atomic-write.ts";
 import { serializeDocument } from "./document.ts";
@@ -91,7 +91,7 @@ export async function saveResult(
 ): Promise<void> {
   const summary = serializeDocument(result.summary);
   if (Buffer.byteLength(summary) > retention.maxSummaryBytes) {
-    throw new UnbuiltError(
+    throw new TorvelError(
       "too_large",
       `Result summary exceeds ${retention.maxSummaryBytes} bytes; reduce replications or detail`,
     );
@@ -134,12 +134,12 @@ export async function loadResult<M, S>(
   const rawManifest = await readJsonFile(join(dir, "manifest.json"));
   const rawSummary = await readJsonFile(join(dir, "summary.json"));
   if (rawManifest === null || rawSummary === null) {
-    throw new UnbuiltError("not_found", `No stored result ${id}`);
+    throw new TorvelError("not_found", `No stored result ${id}`);
   }
   const manifest = schemas.manifest.safeParse(rawManifest);
   const summary = schemas.summary.safeParse(rawSummary);
   if (!manifest.success || !summary.success) {
-    throw new UnbuiltError("malformed_file", `Stored result ${id} is damaged`);
+    throw new TorvelError("malformed_file", `Stored result ${id} is damaged`);
   }
   return { id, manifest: manifest.data, summary: summary.data };
 }
@@ -152,8 +152,8 @@ export async function loadResultManifest<M>(
 ): Promise<M> {
   const file = join(projectDir, RUNS_DIR, id, "manifest.json");
   const raw = await readJsonFile(file);
-  if (raw === null) throw new UnbuiltError("not_found", `No stored result ${id}`);
+  if (raw === null) throw new TorvelError("not_found", `No stored result ${id}`);
   const manifest = schema.safeParse(raw);
-  if (!manifest.success) throw new UnbuiltError("malformed_file", `${file} is damaged`);
+  if (!manifest.success) throw new TorvelError("malformed_file", `${file} is damaged`);
   return manifest.data;
 }

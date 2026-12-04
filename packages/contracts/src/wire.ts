@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ErrorInfo } from "./errors.ts";
 
 /** WebSocket subprotocol spoken by the local server. */
-export const WS_PROTOCOL = "unbuilt.v1";
+export const WS_PROTOCOL = "torvel.v1";
 /** Browsers cannot set headers on WebSockets, so the token rides as a second subprotocol. */
 export const WS_BEARER_PREFIX = "bearer.";
 
@@ -21,6 +21,11 @@ export const RequestEnvelope = z
      * refuses a request whose claim differs.
      */
     actor: z.string().max(80).optional(),
+    /**
+     * Human-presence proof for a privileged GUI command (approvals, agent
+     * tokens), minted by the desktop main process after OS authentication.
+     */
+    presence: z.string().max(2048).optional(),
   })
   .strict();
 export type RequestEnvelope = z.infer<typeof RequestEnvelope>;

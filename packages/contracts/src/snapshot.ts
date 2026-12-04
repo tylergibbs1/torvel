@@ -17,6 +17,8 @@ export const SimSnapshot = z
   .object({
     timeMs: z.number().int().nonnegative(),
     horizonMs: z.number().int().positive(),
+    /** Statistics are collected from this time on; playback runs from 0 regardless. */
+    warmupMs: z.number().int().nonnegative(),
     eventCount: z.number().int().nonnegative(),
     finished: z.boolean(),
     objects: z.record(
@@ -51,6 +53,7 @@ export const TraceKind = z.enum([
   "finish",
   "leave",
   "complete",
+  "drop",
   "scrap",
   "batch",
   "split",

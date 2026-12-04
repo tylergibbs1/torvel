@@ -1,13 +1,13 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { type Actor, actorLabel, type Session } from "@unbuilt/commands";
+import { type Actor, actorLabel, type Session } from "@torvel/commands";
 import {
   type ErrorInfo,
   RequestEnvelope,
   type ResponseEnvelope,
   type ServerFrame,
   WS_PROTOCOL,
-} from "@unbuilt/contracts";
+} from "@torvel/contracts";
 import { type WebSocket, WebSocketServer } from "ws";
 import { newToken, originAllowed, presentedToken, tokenMatches } from "./auth.ts";
 import { PushChannel } from "./push.ts";
@@ -83,7 +83,9 @@ async function handleEnvelope(
       message: `This credential acts as ${actorLabel(actor)}, not ${JSON.stringify(claimed)}. Identity comes from the token; drop the actor field or use the matching token.`,
     });
   }
-  const result = await session.dispatch(env.data.command, env.data.input, actor);
+  const result = await session.dispatch(env.data.command, env.data.input, actor, {
+    presenceProof: env.data.presence ?? null,
+  });
   return result.ok
     ? { id: env.data.id, ok: true, output: result.output }
     : failure(env.data.id, result.error);
@@ -179,6 +181,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     const channel = new PushChannel(ws, {
       hz: options.pushHz ?? 30,
       maxBufferedBytes: 8 * 1024 * 1024,
+      history: (jobId, fromMs) => session.playbackHistory(jobId, { fromMs }),
     });
     const off = session.events.on((e) => channel.push(e));
     ws.on("message", (data) => {

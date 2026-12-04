@@ -26,7 +26,11 @@ export {
   type MigrationOutcome,
   type Migrator,
   PROJECT_MIGRATIONS,
+  PROJECT_RESULT_DEFAULTS,
+  pinObjectField,
+  pinRunSetting,
   projectMigrator,
+  type ResultDefaultChange,
 } from "./migrations.ts";
 export {
   ASSETS_DIR,

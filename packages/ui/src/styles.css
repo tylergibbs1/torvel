@@ -1,6 +1,6 @@
 /*
- * Unbuilt design tokens and Tailwind v4 theme mapping (docs/DESIGN.md).
- * Consumers: `@import "tailwindcss"; @import "@unbuilt/ui/styles.css";`
+ * Torvel design tokens and Tailwind v4 theme mapping (docs/DESIGN.md).
+ * Consumers: `@import "tailwindcss"; @import "@torvel/ui/styles.css";`
  * and add `@source` for this package's src so its class names are generated.
  */
 
@@ -12,8 +12,8 @@
 @custom-variant data-vertical (&[data-orientation="vertical"]);
 
 /*
- * shadcn/ui semantic variables, defined from Unbuilt tokens (tokens.ts → tokens.css).
- * `--accent` is NOT shadcn's hover surface here: in Unbuilt it is the violet selection colour
+ * shadcn/ui semantic variables, defined from Torvel tokens (tokens.ts → tokens.css).
+ * `--accent` is NOT shadcn's hover surface here: in Torvel it is the violet selection colour
  * (tokens.ts). Hover and highlighted menu rows use `bg-hover` / `bg-raised`; check-components
  * rejects shadcn's `bg-accent` hover idiom in src/components so a fresh `shadcn add` can't paint
  * every hovered row violet.
@@ -68,6 +68,7 @@
   --color-raised: var(--raised);
   --color-control: var(--control);
   --color-selected: var(--selected);
+  --color-control-hover: var(--control-hover);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-line-control: var(--line-control);
@@ -99,12 +100,17 @@
   --color-series-2: var(--series-2);
   --color-series-3: var(--series-3);
   --color-series-4: var(--series-4);
+  --color-scope-read: var(--scope-read);
+  --color-scope-write: var(--scope-write);
+  --color-scope-run: var(--scope-run);
+  --color-scope-export: var(--scope-export);
 
-  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", monospace;
+  /* The type scale (--text-11 … --text-56), named radii (rounded-chip … rounded-stage), font
+     families and --ease-out-quint are generated into tokens.css from tokens.ts. */
 
-  /* The type scale (--text-11 … --text-56) and named radii (rounded-chip … rounded-stage) are
-     generated into tokens.css from tokens.ts. */
+  /* Every `ease-out` and bare `transition` uses the motion token. */
+  --ease-out: var(--ease-out-quint);
+  --default-transition-timing-function: var(--ease-out-quint);
 
   --shadow-elevation-0: var(--elevation-0);
   --shadow-elevation-1: var(--elevation-1);
@@ -115,12 +121,10 @@
   --shadow-elevation-6: var(--elevation-6);
   --shadow-card: var(--card-shadow);
   --shadow-popover: var(--popover-shadow);
-  --shadow-float: var(--popover-shadow);
+  --shadow-float: var(--float-shadow);
   --shadow-control: var(--control-shadow);
   --shadow-field: var(--field-shadow);
   --shadow-selected: var(--selected-shadow);
-
-  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @layer base {
@@ -153,7 +157,7 @@
     font-family: var(--font-sans);
     font-size: 13px;
     line-height: 20px;
-    font-feature-settings: "cv11", "ss01";
+    font-feature-settings: var(--font-features);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -162,6 +166,13 @@
 
   ::selection {
     background: var(--accent-soft);
+  }
+
+  /* Every placeholder is the faint text token (Tailwind's preflight mixes currentColor at 50 %,
+     which falls below 4.5:1 in light). */
+  ::placeholder {
+    color: var(--text-faint);
+    opacity: 1;
   }
 
   :focus-visible {
@@ -190,7 +201,29 @@
 
 @utility tnum {
   font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum", "cv11", "ss01";
+  font-feature-settings: "tnum", var(--font-features);
+}
+
+/* The focus-ring token (2px accent outline, 1px offset). The base :focus-visible rule draws it on
+   any focused element; these are its two other shapes. */
+@utility focus-ring-inset {
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+}
+/* A frame around a focused inner control (input groups). */
+@utility focus-ring-within {
+  &:has(:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+}
+
+/* An invalid field: the frame turns danger in place of line-control (the one frame a field has),
+   so the violet focus outline still draws on top of it. */
+@utility field-invalid {
+  box-shadow: inset 0 0 0 1px var(--danger);
 }
 
 @utility hairline-b {
@@ -199,6 +232,10 @@
 
 @utility hairline-r {
   box-shadow: inset -1px 0 0 var(--line);
+}
+
+@utility hairline-l {
+  box-shadow: inset 1px 0 0 var(--line);
 }
 
 @utility hairline-t {
@@ -264,4 +301,55 @@
 /* Squircle corners where the browser supports them; pair with any rounded-* class. */
 @utility squircle {
   corner-shape: squircle;
+}
+
+/* Title bar drag region (desktop shell): the background moves the window, every control inside
+   stays clickable and shows the arrow cursor. A no-op in a plain browser. */
+@utility app-drag {
+  -webkit-app-region: drag;
+  & :is(button, a, input, select, textarea, [role="button"], [role="combobox"], [tabindex]) {
+    -webkit-app-region: no-drag;
+    cursor: default;
+  }
+}
+@utility app-no-drag {
+  -webkit-app-region: no-drag;
+}
+/* Room for the Windows/Linux caption-button overlay at the end of the title bar; 8 px without one. */
+@utility titlebar-overlay-end {
+  padding-inline-end: calc(
+    100vw -
+    env(titlebar-area-x, 0px) -
+    env(titlebar-area-width, 100vw) +
+    0.5rem
+  );
+}
+
+/* Working: three dots light in turn (kit Working). Only when motion is allowed; otherwise they
+   hold at the dimmed rest, which the label beside them still names. */
+@keyframes working-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+@utility working-dots {
+  & > * {
+    opacity: 0.6;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    & > * {
+      animation: working-dot 1.2s ease-in-out infinite;
+    }
+    & > :nth-child(2) {
+      animation-delay: 0.16s;
+    }
+    & > :nth-child(3) {
+      animation-delay: 0.32s;
+    }
+  }
 }

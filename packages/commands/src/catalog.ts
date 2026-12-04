@@ -1,5 +1,15 @@
 import { z } from "zod";
 import type { Command } from "./command.ts";
+
+const Annotations = z
+  .object({
+    readOnly: z.boolean(),
+    destructive: z.boolean(),
+    idempotent: z.boolean(),
+    openWorld: z.boolean(),
+  })
+  .strict();
+
 import type { Session } from "./session.ts";
 
 export const CatalogEntry = z
@@ -21,9 +31,33 @@ export const CatalogEntry = z
     inputSchema: z.record(z.string(), z.unknown()),
     outputSchema: z.record(z.string(), z.unknown()),
     examples: z.array(z.object({ title: z.string(), input: z.unknown() }).strict()),
+    annotations: Annotations,
+    /** Input values agents get for omitted fields (MCP applies them; the GUI keeps schema defaults). */
+    agentDefaults: z.record(z.string(), z.unknown()),
+    /** For a command that starts a job: the command that cancels it. */
+    job: z
+      .object({ cancel: z.literal("job.cancel") })
+      .strict()
+      .nullable(),
   })
   .strict();
 export type CatalogEntry = z.infer<typeof CatalogEntry>;
+
+/** The catalog's concise form: enough to pick a command, without schemas (about 5% of the size). */
+export const CatalogSummary = CatalogEntry.pick({
+  name: true,
+  title: true,
+  use: true,
+  scope: true,
+  annotations: true,
+  enabled: true,
+});
+export type CatalogSummary = z.infer<typeof CatalogSummary>;
+
+export function catalogSummary(e: CatalogEntry): CatalogSummary {
+  const { name, title, use, scope, annotations, enabled } = e;
+  return { name, title, use, scope, annotations, enabled };
+}
 
 const schemas = new WeakMap<
   Command,
@@ -62,5 +96,8 @@ export function catalogEntry(command: Command, session: Session): CatalogEntry {
     inputSchema: input,
     outputSchema: output,
     examples: command.examples.map((e) => ({ title: e.title, input: e.input })),
+    annotations: { ...command.annotations },
+    agentDefaults: { ...command.agentDefaults },
+    job: command.job ? { cancel: command.job.cancel } : null,
   };
 }

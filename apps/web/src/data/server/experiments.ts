@@ -4,17 +4,17 @@ import type {
   MetricRef,
   ObjectId,
   Project,
-} from "@unbuilt/contracts";
+} from "@torvel/contracts";
 import {
   metricKey,
   STATE_FRACTION_METRICS,
   STATION_STATES,
   type StationState,
   type WipBand,
-} from "@unbuilt/contracts";
+} from "@torvel/contracts";
 import type {
+  ExperimentCounts,
   ExperimentDefinition,
-  ExperimentProgress,
   ExperimentResults,
   KpiDefinition,
   KpiKey,
@@ -30,7 +30,7 @@ export function defaultExperiment(project: Project, summary: ProjectSummary): Ex
   const s = project.runSettings;
   return {
     id: "exp_compare",
-    name: "Compare Runs",
+    name: "Compare scenarios",
     kind: "compare",
     baseline: "baseline",
     candidates: summary.scenarios.filter((x) => x.id !== "baseline").map((x) => x.id),
@@ -121,29 +121,58 @@ export function toServerDefinition(
   };
 }
 
-const WORKERS = 6;
+/** What progress and results need of a definition: its arms and replications per arm. */
+export type ExperimentArms = Pick<
+  ExperimentDefinition,
+  "id" | "baseline" | "candidates" | "replications"
+>;
 
-/** Per-replication progress from the job's completed/total count (arms in order, replications within). */
-export function progressOf(
-  def: ExperimentDefinition,
-  completed: number,
-  status: ExperimentProgress["status"],
-): ExperimentProgress {
-  const arms = [def.baseline, ...def.candidates];
-  const replications = arms.flatMap((scenario, a) =>
-    Array.from({ length: def.replications }, (_, replication) => {
-      const index = a * def.replications + replication;
-      const done = index < completed || status === "completed";
-      const running = !done && status === "running" && index < completed + WORKERS;
-      return {
-        scenario,
-        replication,
-        progress: done ? 1 : 0,
-        status: done ? ("done" as const) : running ? ("running" as const) : ("queued" as const),
-      };
-    }),
-  );
-  return { status, replications };
+/**
+ * The arms of an experiment the editor did not start, read off its job: the server lists the
+ * baseline first, then each candidate, and every arm runs the same number of replications.
+ */
+export function armsOfJob(job: {
+  readonly scenarios: readonly string[];
+  readonly progress: { readonly total: number };
+  readonly experiment: { readonly experimentId: string };
+}): ExperimentArms {
+  const [baseline = "baseline", ...candidates] = job.scenarios;
+  return {
+    id: job.experiment.experimentId,
+    baseline,
+    candidates,
+    replications: Math.max(1, Math.round(job.progress.total / Math.max(1, job.scenarios.length))),
+  };
+}
+
+/** Counts before the server has reported anything: every arm at 0. */
+export function emptyCounts(def: ExperimentArms): ExperimentCounts {
+  const arms = [def.baseline, ...def.candidates].map((scenario) => ({
+    scenario,
+    done: 0,
+    total: def.replications,
+  }));
+  return { arms, completed: 0, total: arms.length * def.replications };
+}
+
+/**
+ * Replication counts exactly as the server's job reports them: per arm, completed replications
+ * only (cancelled or failed ones never count). Arms the server has not reported read 0.
+ */
+export function countsFromJob(
+  def: ExperimentArms,
+  progress: { readonly arms: readonly { arm: string; completed: number; total: number }[] },
+): ExperimentCounts {
+  const reported = new Map(progress.arms.map((a) => [a.arm, a]));
+  const arms = emptyCounts(def).arms.map((a) => {
+    const r = reported.get(a.scenario);
+    return r === undefined ? a : { scenario: a.scenario, done: r.completed, total: r.total };
+  });
+  return {
+    arms,
+    completed: arms.reduce((n, a) => n + a.done, 0),
+    total: arms.reduce((n, a) => n + a.total, 0),
+  };
 }
 
 type KpiText = Omit<KpiDefinition, "objective">;
@@ -153,6 +182,7 @@ const KPIS: readonly KpiText[] = [
     key: "throughput",
     label: "Throughput",
     unit: "/h",
+    domain: "nonNegative",
     decimals: 1,
     definition: "Completed entities after warm-up divided by the measurement window.",
   },
@@ -160,13 +190,15 @@ const KPIS: readonly KpiText[] = [
     key: "cycleTime",
     label: "Mean cycle time",
     unit: "min",
+    domain: "nonNegative",
     decimals: 1,
     definition: "Mean time from creation to completion of entities completed in the window.",
   },
   {
     key: "wip",
     label: "Mean WIP",
-    unit: "",
+    unit: "entities",
+    domain: "nonNegative",
     decimals: 1,
     definition: "Time-weighted mean number of entities in the system over the window.",
   },
@@ -174,6 +206,7 @@ const KPIS: readonly KpiText[] = [
     key: "utilization",
     label: "Mean station utilization",
     unit: "%",
+    domain: "nonNegative",
     decimals: 1,
     definition: "Busy slot-time ÷ (slots × window), averaged over all stations.",
   },
@@ -208,15 +241,19 @@ function wipSeriesOf(band: WipBand | null): ScenarioResult["wipSeries"] {
 
 /** The results view's shape, from the server's experiment result and the model it ran on. */
 export function toExperimentResults(
-  def: ExperimentDefinition,
+  def: ExperimentArms,
   result: ExperimentResult,
   project: Project,
   revision: number | null,
 ): ExperimentResults {
   const stations = processors(project);
   const types = project.model.entityTypes;
+  const common = commonReplications(result);
   const scenarios: ScenarioResult[] = result.arms.map((arm) => {
-    const reps = arm.replications.flatMap((r) => (r.status === "completed" ? [r] : []));
+    const reps = common.flatMap((i) => {
+      const r = arm.replications[i];
+      return r?.status === "completed" ? [r] : [];
+    });
     const value = (key: string) => reps.map((r) => r.values[key] ?? null);
     const nums = (xs: readonly (number | null)[]) => xs.map((x) => x ?? Number.NaN);
     const present = (xs: readonly (number | null)[]) =>
@@ -260,6 +297,16 @@ export function toExperimentResults(
     return {
       scenario: arm.id,
       values,
+      busyByBlock: Object.fromEntries(
+        stations.map((p) => [
+          p.id,
+          nums(
+            value(
+              metricKey({ scope: "object", objectId: p.id, metric: STATE_FRACTION_METRICS.busy }),
+            ),
+          ),
+        ]),
+      ),
       utilizationByBlock: stations.map((p) => {
         const shares = Object.fromEntries(
           UTIL_STATES.map((band) => [band, stateShare(p.id, band)]),
@@ -267,7 +314,7 @@ export function toExperimentResults(
         return { block: p.name, ...shares };
       }),
       wipSeries: wipSeriesOf(arm.wipSeries),
-      cycleTimes: cycle.filter((x) => Number.isFinite(x)),
+      feasibility: arm.feasibility.status,
     };
   });
   const baseline = result.arms.find((a) => a.role === "baseline");
@@ -275,8 +322,22 @@ export function toExperimentResults(
     experiment: def.id,
     kpis: kpisOf(result, project),
     scenarios,
-    replications: def.replications,
-    seeds: result.seeds,
+    replications: common.length,
+    seeds: common.map((i) => result.seeds[i] ?? 0),
     provenance: { revision, modelHash: baseline?.manifest?.modelHash ?? "" },
+    partial:
+      common.length < def.replications
+        ? { completed: common.length, planned: def.replications }
+        : null,
   };
+}
+
+/**
+ * Replication indices that completed in every arm. Arms share seeds, so only these pair: a
+ * cancelled or failed replication in any arm drops that seed from every comparison.
+ */
+export function commonReplications(result: ExperimentResult): number[] {
+  return result.seeds.flatMap((_, i) =>
+    result.arms.every((a) => a.replications[i]?.status === "completed") ? [i] : [],
+  );
 }

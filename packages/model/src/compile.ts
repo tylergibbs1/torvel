@@ -1,21 +1,27 @@
 import {
+  type Layout,
   type Model,
   type ModelObject,
+  type PriorityRule,
   type Project,
+  type QueueDiscipline,
   type ScenarioRef,
-  UnbuiltError,
+  TorvelError,
   type ValidationIssue,
-} from "@unbuilt/contracts";
+} from "@torvel/contracts";
 import {
   cumulativeWeights,
   type EngineEntityType,
   type EngineModel,
   type EngineNode,
+  type EnginePriority,
+  type EngineQueueDiscipline,
   type EngineRouterRule,
   type TickDistribution,
-} from "@unbuilt/engine";
+} from "@torvel/engine";
 import { flowGraph } from "./graph.ts";
 import { hashModel } from "./hash.ts";
+import { type PathLengths, pathLengths, resolvePaths, resolveTravel } from "./paths.ts";
 import { applyScenario } from "./scenario.ts";
 import { distributionTicks, durationTicks, travelTicks } from "./ticks.ts";
 import { validateModel } from "./validate-model.ts";
@@ -36,27 +42,32 @@ export type CompileResult =
  * Fails with the validation issues if any error is found, so an engine model
  * only ever comes from a valid semantic model.
  */
-export function compile(project: Project, options: { scenario?: ScenarioRef } = {}): CompileResult {
+/** `layout` supplies the paths that Move To objects follow; models without path travel need none. */
+export function compile(
+  project: Project,
+  options: { scenario?: ScenarioRef; layout?: Layout } = {},
+): CompileResult {
   const applied = applyScenario(project, options.scenario ?? "baseline");
   if (!applied.ok) return { ok: false, issues: applied.issues };
-  const issues = validateModel(applied.model);
+  const issues = validateModel(applied.model, options.layout);
   if (issues.some((i) => i.severity === "error")) return { ok: false, issues };
+  const lengths = pathLengths(options.layout);
   return {
     ok: true,
-    engineModel: toEngineModel(applied.model),
+    engineModel: toEngineModel(applied.model, lengths),
     model: applied.model,
-    modelHash: hashModel(applied.model),
+    modelHash: hashModel(resolvePaths(applied.model, lengths)),
     warnings: issues,
   };
 }
 
 /** Invariant guaranteed by validation; reaching the throw is a compiler bug. */
 function must<T>(value: T | null | undefined, what: string): T {
-  if (value === null || value === undefined) throw new UnbuiltError("internal", `compile: ${what}`);
+  if (value === null || value === undefined) throw new TorvelError("internal", `compile: ${what}`);
   return value;
 }
 
-function toEngineModel(model: Model): EngineModel {
+function toEngineModel(model: Model, lengths: PathLengths): EngineModel {
   const graph = flowGraph(model);
   const flow = model.objects.filter((o) => o.kind !== "resourcePool");
   const pools = model.objects.filter((o) => o.kind === "resourcePool");
@@ -86,6 +97,15 @@ function toEngineModel(model: Model): EngineModel {
   const type = (id: string) => must(typeIndex.get(id), `unknown entity type ${id}`);
   const schedule = (id: string | undefined) =>
     id === undefined ? null : must(scheduleIndex.get(id), `unknown schedule ${id}`);
+
+  const priority = (rule: PriorityRule): EnginePriority => ({
+    attributeIndexByType: entityTypes.map((_, t) =>
+      must(attrIndex(t, rule.attribute), `priority attribute ${rule.attribute}`),
+    ),
+    highestFirst: rule.order === "highestFirst",
+  });
+  const discipline = (d: QueueDiscipline): EngineQueueDiscipline =>
+    typeof d === "string" ? { kind: d } : { kind: "priority", ...priority(d) };
 
   const routerRule = (o: Extract<ModelObject, { kind: "router" }>): EngineRouterRule => {
     const r = o.rule;
@@ -122,6 +142,7 @@ function toEngineModel(model: Model): EngineModel {
           interarrival: dist(o.interarrival, `${o.id}.interarrival`),
           startAt: must(durationTicks(o.startAt), `${o.id}.startAt`),
           maxArrivals: o.maxArrivals ?? null,
+          whenBlocked: o.whenBlocked,
           assign: o.assign.map((a) => ({
             attribute: must(attrIndex(t, a.attribute), `${o.id} attribute ${a.attribute}`),
             value:
@@ -143,7 +164,8 @@ function toEngineModel(model: Model): EngineModel {
           id: o.id,
           next: next(o),
           capacity: cap(o.capacity),
-          discipline: o.discipline,
+          discipline: discipline(o.discipline),
+          whenFull: o.whenFull,
         };
       case "processor":
         return {
@@ -161,8 +183,12 @@ function toEngineModel(model: Model): EngineModel {
             ? {
                 timeBetweenFailures: dist(o.downtime.timeBetweenFailures, `${o.id}.tbf`),
                 timeToRepair: dist(o.downtime.timeToRepair, `${o.id}.ttr`),
+                clock: o.downtime.clock,
+                preemption: o.downtime.preemption,
               }
             : null,
+          releaseOn: o.releaseOn,
+          resourcePriority: o.resourcePriority === undefined ? null : priority(o.resourcePriority),
         };
       case "router":
         return { kind: "router", id: o.id, rule: routerRule(o) };
@@ -195,7 +221,10 @@ function toEngineModel(model: Model): EngineModel {
           kind: "transportLink",
           id: o.id,
           next: next(o),
-          travel: must(travelTicks(o.travel), `${o.id}.travel`),
+          travel: must(
+            travelTicks(must(resolveTravel(o.travel, lengths), `${o.id}.travel.path`)),
+            `${o.id}.travel`,
+          ),
           capacity: cap(o.capacity),
         };
       case "storage":

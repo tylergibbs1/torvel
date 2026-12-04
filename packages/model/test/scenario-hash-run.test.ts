@@ -1,5 +1,5 @@
-import { Project, type ProjectInput } from "@unbuilt/contracts";
-import { ENGINE_VERSION } from "@unbuilt/engine";
+import { Project, type ProjectInput } from "@torvel/contracts";
+import { ENGINE_VERSION } from "@torvel/engine";
 import { describe, expect, it } from "vitest";
 import {
   applyScenario,

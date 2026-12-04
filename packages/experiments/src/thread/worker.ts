@@ -1,5 +1,5 @@
 import { parentPort, workerData } from "node:worker_threads";
-import type { EngineModel } from "@unbuilt/engine";
+import type { EngineModel } from "@torvel/engine";
 import { executeTask } from "../executor.ts";
 import { deepFreeze } from "../freeze.ts";
 import { type RunRequest, WorkerInit, type WorkerReply } from "./protocol.ts";

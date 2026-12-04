@@ -7,7 +7,14 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!packages/fixtures/samples"]
+    "includes": [
+      "**",
+      "!packages/fixtures/samples",
+      "!packages/commands/src/design.generated.ts",
+      "!docs/DESIGN.md",
+      "!**/SKILL.md",
+      "!THIRD-PARTY-DEPENDENCIES.md"
+    ]
   },
   "formatter": {
     "enabled": true,
@@ -19,19 +26,33 @@
     "enabled": true,
     "rules": {
       "preset": "recommended",
+      "correctness": {
+        "useExhaustiveDependencies": "error"
+      },
       "suspicious": {
         "noExplicitAny": "error"
       },
       "style": {
         "noNonNullAssertion": "error",
         "useImportType": "error",
-        "useConst": "error"
+        "useConst": "error",
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "@react-three/drei": {
+                "importNames": ["Html"],
+                "message": "drei <Html> mounts a separate React root per element and unmounts it synchronously during our render (\"Attempted to synchronously unmount a root\"), and app contexts do not reach it. Draw DOM labels in the canvas overlay band and position them from useFrame (see apps/web/src/workspace/three/SceneLabels.tsx)."
+              }
+            }
+          }
+        }
       }
     }
   },
   "overrides": [
     {
-      "includes": ["packages/*/test/**", "apps/*/test/**"],
+      "includes": ["**/test/**"],
       "linter": {
         "rules": {
           "style": {
@@ -39,8 +60,8 @@
               "level": "error",
               "options": {
                 "deniedGlobals": {
-                  "setTimeout": "Tests must not sleep: await the event, promise or flush() that signals completion (e.g. session.flushAutosave(), nextEvent()).",
-                  "setInterval": "Tests must not poll on a timer: await the event or promise that signals completion."
+                  "setTimeout": "Tests must not sleep: await the event, promise or flush() that signals completion (e.g. session.flushAutosave(), nextEvent() from packages/commands/test/helpers.ts).",
+                  "setInterval": "Tests must not poll on a timer: await the event or promise that signals completion (e.g. nextEvent() from packages/commands/test/helpers.ts)."
                 }
               }
             }
@@ -61,5 +82,6 @@
         "organizeImports": "on"
       }
     }
-  }
+  },
+  "plugins": ["./lint/no-nested-async-promise.grit"]
 }

@@ -1,5 +1,5 @@
 import { type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
-import { colors, type SceneTheme, STATE_TOKEN, type SurfaceRole } from "@unbuilt/ui";
+import { colors, type SceneTheme, STATE_TOKEN, type SurfaceRole } from "@torvel/ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from "three-mesh-bvh";
@@ -12,7 +12,15 @@ import { editPose } from "./agent-edits.ts";
 import { editAnimation } from "./agent-fx.ts";
 import { floorToWorld } from "./framing.ts";
 import { lightPole, lightPosition, machineParts, type Part, type Shape } from "./machine-parts.ts";
-import { clay, glowingClay, signalMaterial, TINTED_ROLES, tintableClay } from "./materials.ts";
+import {
+  clay,
+  glowingClay,
+  signalMaterial,
+  TINT_STRENGTH,
+  TINTED_ROLES,
+  tintableClay,
+  withTintGlow,
+} from "./materials.ts";
 import { useOutlineTargets } from "./PostFx.tsx";
 
 // BVH raycasting for every mesh (instances raycast through Mesh.prototype.raycast).
@@ -85,8 +93,6 @@ interface Batch {
 const stateColor = (theme: SceneTheme, s: BlockState | undefined) =>
   s ? colors[theme.appearance][STATE_TOKEN[s]] : theme.clay.machineShade;
 
-/** How much of an encoded colour shows over clay: enough to read, still matte. */
-const TINT = 0.85;
 const STACK_UNIT = 0.22;
 const STACK_MAX = 4;
 
@@ -98,7 +104,7 @@ function partColour(
   out: THREE.Color,
 ) {
   out.set(theme.clay[role]);
-  return tint ? out.lerp(tmpColour.set(tint), TINT) : out;
+  return tint ? out.lerp(tmpColour.set(tint), TINT_STRENGTH[role] ?? 0) : out;
 }
 const tmpColour = new THREE.Color();
 
@@ -285,11 +291,8 @@ function Batched({
   return (
     <instancedMesh
       ref={ref}
-      args={[
-        GEOMETRY[batch.shape],
-        tinted ? tintableClay(theme, batch.role) : clay(theme, batch.role),
-        batch.matrices.length,
-      ]}
+      args={[GEOMETRY[batch.shape], undefined, batch.matrices.length]}
+      material={tinted ? tintableClay(theme, batch.role) : clay(theme, batch.role)}
       castShadow
       receiveShadow
     />
@@ -350,7 +353,8 @@ function StateLights({
   return (
     <instancedMesh
       ref={ref}
-      args={[GEOMETRY.sphere, material, Math.max(1, matrices.length)]}
+      args={[GEOMETRY.sphere, undefined, Math.max(1, matrices.length)]}
+      material={material}
       count={matrices.length}
       raycast={noRaycast}
       userData={{ signal: true }}
@@ -388,9 +392,9 @@ function Released({
   const light = fp ? lightPosition(block, fp.w, fp.d) : null;
   const materials = useMemo(
     () => ({
-      machine: glowingClay(theme, "machine"),
-      machineShade: glowingClay(theme, "machineShade"),
-      operator: glowingClay(theme, "operator"),
+      machine: withTintGlow(glowingClay(theme, "machine")),
+      machineShade: withTintGlow(glowingClay(theme, "machineShade")),
+      operator: withTintGlow(glowingClay(theme, "operator")),
       area: glowingClay(theme, "area"),
       conveyor: glowingClay(theme, "conveyor"),
       floor: glowingClay(theme, "floor"),
@@ -439,6 +443,7 @@ function Released({
       const tint = field.objects.get(id)?.colour;
       partColour(theme, "machine", tint, materials.machine.color);
       partColour(theme, "operator", tint, materials.operator.color);
+      partColour(theme, "machineShade", tint, materials.machineShade.color);
       neutral = field.mode !== "none" && field.mode !== "state";
       paint();
     });
@@ -541,7 +546,8 @@ function Stacks({
   return (
     <instancedMesh
       ref={ref}
-      args={[GEOMETRY.box, material, capacity]}
+      args={[GEOMETRY.box, undefined, capacity]}
+      material={material}
       count={0}
       castShadow
       raycast={noRaycast}

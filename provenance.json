@@ -1,0 +1,43 @@
+{
+  "$schema-note": "Read by scripts/check-clean-room.mjs. Every asset, sample and vendored file must be covered by an entry here. See docs/CLEAN-ROOM.md \"Provenance\". New entries go in provenance.pending/<topic>.json; `pnpm fold:pending` folds them in. Original entries name their licence.",
+  "original": [
+    {
+      "path": "apps/desktop/build/",
+      "how": "App icons rendered by `pnpm gen:brand` from our own logo geometry (packages/ui/src/logo-geometry.ts).",
+      "licence": "Apache-2.0"
+    },
+    {
+      "path": "apps/web/public/",
+      "how": "Favicons rendered by `pnpm gen:brand` from our own logo geometry (packages/ui/src/logo-geometry.ts).",
+      "licence": "Apache-2.0"
+    },
+    {
+      "path": "packages/fixtures/samples/",
+      "how": "Sample projects written for Torvel from invented numbers (PRD S1/S2); run folders are our engine's output.",
+      "licence": "Apache-2.0"
+    },
+    {
+      "path": "docs/media/",
+      "how": "README wordmark drawn from our own logo geometry (packages/ui/src/logo-geometry.ts); screenshots and GIFs captured from Torvel running its own production-line sample (scripts/gen-readme-media.ts).",
+      "licence": "Apache-2.0"
+    }
+  ],
+  "thirdParty": [],
+  "bundled": [
+    {
+      "package": "@fontsource-variable/inter",
+      "notice": "Inter typeface",
+      "source": "https://github.com/rsms/inter"
+    },
+    {
+      "package": "@fontsource-variable/jetbrains-mono",
+      "notice": "JetBrains Mono typeface",
+      "source": "https://github.com/JetBrains/JetBrainsMono"
+    },
+    {
+      "package": "lucide-react",
+      "notice": "Lucide icons",
+      "source": "https://github.com/lucide-icons/lucide"
+    }
+  ]
+}

@@ -16,6 +16,8 @@ export interface LabelRequest {
   text: string;
   /** Screen box of the object being named (a footprint, or a short span of a path). */
   anchor: Box;
+  /** Shown only where it fits without covering anything; otherwise left out (label policy). */
+  optional?: boolean;
 }
 
 export interface PlacedLabel {
@@ -80,7 +82,8 @@ export interface Obstacle {
 }
 
 /**
- * Places labels in request order (earlier requests get the better spots). `fixed` are labels
+ * Places labels in request order (earlier requests get the better spots); an optional label with
+ * no free spot is left out. `fixed` are labels
  * already drawn elsewhere (such as area names) that later labels must avoid.
  */
 export function placeLabels(
@@ -90,7 +93,7 @@ export function placeLabels(
   measure: (text: string) => number = estimateWidth,
 ): PlacedLabel[] {
   const taken: Box[] = [...fixed];
-  return requests.map((r) => {
+  return requests.flatMap((r): PlacedLabel[] => {
     const w = measure(r.text);
     const options = candidates(r.anchor, w);
     const free = options.find(
@@ -98,17 +101,20 @@ export function placeLabels(
         !obstacles.some((b) => b.id !== r.id && overlaps(o.box, b.box)) &&
         !taken.some((b) => overlaps(o.box, b)),
     );
+    if (!free && r.optional) return [];
     // Nothing is free (a crowded floor): fall back to the first spot that avoids other labels,
     // and failing that to directly above, so the object is still named.
     const chosen =
       free ?? options.find((o) => !taken.some((b) => overlaps(o.box, b))) ?? options[0];
     if (!chosen) throw new Error("candidates() always returns options");
     taken.push(chosen.box);
-    return {
-      id: r.id,
-      text: r.text,
-      box: chosen.box,
-      ...(chosen.leader ? { leader: leaderFor(r.anchor, chosen.box) } : {}),
-    };
+    return [
+      {
+        id: r.id,
+        text: r.text,
+        box: chosen.box,
+        ...(chosen.leader ? { leader: leaderFor(r.anchor, chosen.box) } : {}),
+      },
+    ];
   });
 }

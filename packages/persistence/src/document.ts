@@ -1,4 +1,4 @@
-import { canonicalJson } from "@unbuilt/contracts";
+import { canonicalJson } from "@torvel/contracts";
 
 /** Canonical on-disk form: sorted keys, 2-space indent, trailing newline. */
 export function serializeDocument(value: unknown): string {

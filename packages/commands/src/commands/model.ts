@@ -4,14 +4,22 @@ import {
   OBJECT_KINDS,
   Placement,
   resolveObjectKind,
-  UnbuiltError,
+  TorvelError,
   ValidationIssue,
-} from "@unbuilt/contracts";
+} from "@torvel/contracts";
 import { z } from "zod";
+import { Alert, NewIssue, newIssues, newIssuesAlert } from "../checks.ts";
 import { defineCommand, defineEdit, needsProject } from "../command.ts";
 import { diffProjects, SemanticDiff } from "../diff.ts";
 import { applyEdits, EditOps } from "../ops.ts";
-import { currentFiles, kindLabel, ValidationSummary, validationSummary } from "./shared.ts";
+import { unknownKindMessage } from "../suggest.ts";
+import {
+  allIssues,
+  currentFiles,
+  kindLabel,
+  ValidationSummary,
+  validationSummary,
+} from "./shared.ts";
 
 const KindFilter = z
   .string()
@@ -20,20 +28,20 @@ const KindFilter = z
     if (kind === null) {
       ctx.addIssue({
         code: "custom",
-        message: `Unknown object kind "${s}". Kinds: ${OBJECT_KINDS.join(", ")} (AnyLogic names like Service, SelectOutput, MoveTo also work).`,
+        message: `${unknownKindMessage(s)} Kinds: ${OBJECT_KINDS.join(", ")} (display labels and aliases like Service, Select Output, Move To also work).`,
       });
       return z.NEVER;
     }
     return kind;
   })
-  .describe("Object kind or alias (e.g. processor, Service, queue, SelectOutput).");
+  .describe("Object kind or alias (e.g. processor, Service, queue, Select Output).");
 
 export const modelInspect = defineCommand({
   name: "model.inspect",
   title: "Inspect model",
   use: "Use first to see the model's objects, connections and current revision before reading details or editing.",
   description:
-    'Overview of the open model: every object (id, kind, AnyLogic-style label, name), connections, entity types, scenarios, validation counts and the current revision. Start here before editing. Filter by kind with an alias such as "Service".',
+    'Overview of the open model: every object (id, kind, display label, name), connections, entity types, scenarios, validation counts and the current revision. Start here before editing. Filter by kind with an alias such as "Service".',
   scope: "read",
   ui: { label: "Inspect Model", icon: "list-tree" },
   enabled: needsProject,
@@ -58,7 +66,7 @@ export const modelInspect = defineCommand({
     .strict(),
   examples: [
     { title: "Whole model", input: {} },
-    { title: "Only stations (AnyLogic Service)", input: { kind: "Service" } },
+    { title: "Only stations (Service)", input: { kind: "Service" } },
   ],
   handler: (input, { session }) => {
     const files = currentFiles(session);
@@ -107,7 +115,7 @@ export const modelGetObject = defineCommand({
     const files = currentFiles(session);
     const object = files.project.model.objects.find((o) => o.id === input.id);
     if (!object) {
-      throw new UnbuiltError(
+      throw new TorvelError(
         "not_found",
         `No object "${input.id}". model.inspect lists object ids.`,
       );
@@ -159,16 +167,23 @@ export const modelApply = defineEdit({
   name: "model.apply",
   title: "Apply model edits",
   use: "Use to change the model (add, remove, connect or reconfigure objects) as one undoable step.",
-  description: `Applies a batch of edits atomically as one undo step: all apply or none do. Returns the semantic diff and validation. Preview first with model.diff. ${OPS_DESCRIPTION}`,
+  destructive: true,
+  description: `Applies a batch of edits atomically as one undo step: all apply or none do. Returns the semantic diff, validation, and newIssues: the validation issues this edit introduced (with object names). When there are any, alert says so and MCP reports the call as an error with applied: true; the edit is kept, so fix forward instead of resending. Preview first with model.diff (a dry run). ${OPS_DESCRIPTION}`,
   ui: { label: "Apply Edits", icon: "pencil" },
   input: { ops: EditOps },
   output: z
-    .object({ revision: z.number().int(), diff: SemanticDiff, validation: ValidationSummary })
+    .object({
+      revision: z.number().int(),
+      diff: SemanticDiff,
+      validation: ValidationSummary,
+      newIssues: z.array(NewIssue),
+      alert: Alert,
+    })
     .strict(),
   examples: [
     { title: "Add a second assembly slot", input: { ops: EXAMPLE_OPS, expectedRevision: 1 } },
     {
-      title: "Insert a buffer (AnyLogic Queue) between two stations",
+      title: "Insert a buffer (Queue) between two stations",
       input: {
         expectedRevision: 1,
         ops: [
@@ -193,9 +208,17 @@ export const modelApply = defineEdit({
     return diffProjects(files, applyEdits(files, input.ops));
   },
   handler: (input, ctx) => {
-    const next = applyEdits(currentFiles(ctx.session), input.ops);
+    const files = currentFiles(ctx.session);
+    const next = applyEdits(files, input.ops);
     const { revision, diff } = ctx.commit(next);
-    return { revision, diff, validation: validationSummary(next) };
+    const added = newIssues(allIssues(files), allIssues(next), next.project.model.objects);
+    return {
+      revision,
+      diff,
+      validation: validationSummary(next),
+      newIssues: added,
+      alert: newIssuesAlert(revision, added),
+    };
   },
 });
 

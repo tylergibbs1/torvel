@@ -1,101 +1,133 @@
-import { type ObjectMetrics, STATION_STATES, type StationState } from "@unbuilt/contracts";
+import { type ObjectMetrics, STATION_STATES, type StationState } from "@torvel/contracts";
 import { type EntityView, Phase, type SimContext, type SimEvent } from "../context.ts";
 import { Deque } from "../deque.ts";
 import type { EngineNodeOfKind } from "../engine-model.ts";
 import type { Entity } from "../entity.ts";
+import { rankOf } from "../priority.ts";
 import type { Pcg32 } from "../rng.ts";
 import { sampleTicks } from "../sampling.ts";
 import { StateClock, TimeWeighted } from "../stats.ts";
+import { type FailureHost, FailureProcess } from "./downtime.ts";
 import { FlowNode, MS_TO_S } from "./flow-node.ts";
-import type { PoolRuntime, ResourceWaiter } from "./pool.ts";
+import type { PoolRuntime } from "./pool.ts";
+import type { Claimant, Lease, ResourceArbiter, ResourceClaim } from "./resource-arbiter.ts";
 import type { ShiftListener } from "./schedule.ts";
 
+type Working = { readonly entity: Entity; readonly lease: Lease; readonly total: number };
+
+/**
+ * A finished entity waiting to leave. It keeps the station's resource units
+ * unless the station releases them at process end: a blocked entity without
+ * its lease exists only under `releaseOn: "processEnd"`.
+ */
+type BlockedSlot =
+  | {
+      readonly status: "blocked";
+      readonly releaseOn: "exit";
+      readonly entity: Entity;
+      readonly lease: Lease;
+    }
+  | { readonly status: "blocked"; readonly releaseOn: "processEnd"; readonly entity: Entity };
+
 type Slot =
-  | { status: "idle" }
-  | { status: "processing"; entity: Entity; total: number; endTime: number; event: SimEvent }
-  | { status: "paused"; entity: Entity; total: number; remaining: number }
-  | { status: "blocked"; entity: Entity };
+  | { readonly status: "idle" }
+  | (Working & {
+      readonly status: "processing";
+      readonly endTime: number;
+      readonly event: SimEvent;
+    })
+  | (Working & { readonly status: "paused"; readonly remaining: number })
+  | BlockedSlot;
 
 /**
  * Station with parallel slots. Accepts only when up, on shift, a slot is free
- * and all required resources are available (acquired atomically, released when
- * processing ends). Finished entities keep their slot until downstream accepts.
- * Failures pause processing; repair resumes it with the remaining time.
+ * and the arbiter grants all required resources at once. Units are released
+ * when processing ends or when the entity leaves (`releaseOn`). Finished
+ * entities keep their slot until downstream accepts them. Failures follow the
+ * station's `FailureProcess`.
  */
-export class ProcessorNode extends FlowNode implements ShiftListener, ResourceWaiter {
+export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, FailureHost {
   private readonly slots: Slot[];
   private readonly blockedSlots = new Deque<number>();
   private freeSlots: number;
   private processing = 0;
-  private up = true;
   private onShift = true;
-  private waitingResource = false;
   private readonly busyUnits = new TimeWeighted(0);
   private readonly available = new TimeWeighted(0, 1);
   private readonly states = new StateClock<StationState>(STATION_STATES, "starved", 0);
   private readonly processRng: Pcg32;
-  private readonly failureRng: Pcg32;
-  private readonly repairRng: Pcg32;
-  private readonly requirements: readonly { pool: PoolRuntime; quantity: number }[];
+  private readonly claim: ResourceClaim;
+  private readonly failure: FailureProcess | null;
 
   private readonly spec: EngineNodeOfKind<"processor">;
 
-  constructor(ctx: SimContext, spec: EngineNodeOfKind<"processor">, pools: readonly PoolRuntime[]) {
+  constructor(
+    ctx: SimContext,
+    spec: EngineNodeOfKind<"processor">,
+    pools: readonly PoolRuntime[],
+    arbiter: ResourceArbiter,
+  ) {
     super(ctx, spec.id, "processor", true);
     this.spec = spec;
     this.slots = Array.from({ length: spec.slots }, () => ({ status: "idle" }));
     this.freeSlots = spec.slots;
     this.processRng = ctx.stream(spec.id, "process");
-    this.failureRng = ctx.stream(spec.id, "failure");
-    this.repairRng = ctx.stream(spec.id, "repair");
-    this.requirements = spec.resources.map((r) => {
-      const pool = pools[r.pool];
-      if (pool === undefined) throw new Error(`${spec.id}: unknown pool index ${r.pool}`);
-      return { pool, quantity: r.quantity };
-    });
+    this.claim = arbiter.claim(
+      this,
+      spec.resources.map((r) => {
+        const pool = pools[r.pool];
+        if (pool === undefined) throw new Error(`${spec.id}: unknown pool index ${r.pool}`);
+        return { pool, quantity: r.quantity };
+      }),
+    );
+    this.failure = spec.downtime === null ? null : new FailureProcess(ctx, this, spec.downtime);
   }
 
   override start(): void {
-    this.scheduleFailure();
+    this.failure?.start();
+  }
+
+  /** Up, not about to fail, on shift and with a free slot: everything but resources. */
+  private get open(): boolean {
+    return (this.failure?.accepting ?? true) && this.onShift && this.freeSlots > 0;
   }
 
   canAccept(): boolean {
-    return this.up && this.onShift && this.freeSlots > 0 && this.resourcesAvailable();
+    return this.open && this.claim.canAcquire();
   }
 
-  private resourcesAvailable(): boolean {
-    for (const r of this.requirements) if (r.pool.free() < r.quantity) return false;
-    return true;
+  protected override refused(e: Entity): void {
+    if (!this.open) return;
+    const rule = this.spec.resourcePriority;
+    this.claim.request(rule === null ? 0 : rankOf(rule, e), e.enteredAt);
+    this.settle();
   }
 
-  protected override refused(): void {
-    if (!(this.up && this.onShift && this.freeSlots > 0)) return;
-    for (const r of this.requirements) if (r.pool.free() < r.quantity) r.pool.wait(this);
-    this.waitingResource = true;
-    this.refresh();
-  }
-
-  resourcesFreed(): void {
-    this.waitingResource = false;
+  granted(): void {
     this.wakeUpstream();
-    this.refresh();
+  }
+
+  waitingChanged(): void {
+    this.recordState();
   }
 
   protected accept(e: Entity): void {
-    const ctx = this.ctx;
-    for (const r of this.requirements) r.pool.acquire(r.quantity);
+    const lease = this.claim.acquire();
     const index = this.slots.findIndex((s) => s.status === "idle");
     this.markEnter(e);
     this.freeSlots--;
-    this.waitingResource = false;
-    this.begin(index, e, sampleTicks(this.spec.processTime, this.processRng));
-    ctx.record("start", this.id, e);
-    this.refresh();
+    this.begin(index, {
+      entity: e,
+      lease,
+      total: sampleTicks(this.spec.processTime, this.processRng),
+    });
+    this.ctx.record("start", this.id, e);
+    this.settle();
   }
 
-  private begin(index: number, entity: Entity, remaining: number, total = remaining): void {
-    const event = this.ctx.schedule(remaining, Phase.Departure, this.id, () => this.finish(index));
-    this.slots[index] = { status: "processing", entity, total, endTime: event.time, event };
+  private begin(index: number, work: Working, remaining = work.total): void {
+    const event = this.ctx.schedule(remaining, Phase.Departure, this, () => this.finish(index));
+    this.slots[index] = { ...work, status: "processing", endTime: event.time, event };
     this.processing++;
     this.busyUnits.add(this.ctx.now, 1);
   }
@@ -103,20 +135,30 @@ export class ProcessorNode extends FlowNode implements ShiftListener, ResourceWa
   private finish(index: number): void {
     const slot = this.slots[index];
     if (slot?.status !== "processing") return;
-    const e = slot.entity;
-    this.slots[index] = { status: "blocked", entity: e };
+    this.slots[index] = this.blocked(slot);
     this.processing--;
     this.busyUnits.add(this.ctx.now, -1);
-    this.ctx.record("finish", this.id, e);
-    for (const r of this.requirements) r.pool.release(r.quantity);
-    if (this.blockedSlots.length === 0 && this.forward(e)) this.vacate(index);
+    this.ctx.record("finish", this.id, slot.entity);
+    if (this.blockedSlots.length === 0 && this.forward(slot.entity)) this.vacate(index);
     else this.blockedSlots.pushBack(index);
-    this.refresh();
+    this.settle();
+  }
+
+  private blocked({ entity, lease }: Working): BlockedSlot {
+    switch (this.spec.releaseOn) {
+      case "exit":
+        return { status: "blocked", releaseOn: "exit", entity, lease };
+      case "processEnd":
+        this.claim.release(lease);
+        return { status: "blocked", releaseOn: "processEnd", entity };
+    }
   }
 
   private vacate(index: number): void {
+    const slot = this.slots[index];
     this.slots[index] = { status: "idle" };
     this.freeSlots++;
+    if (slot?.status === "blocked" && slot.releaseOn === "exit") this.claim.release(slot.lease);
     this.wakeUpstream();
   }
 
@@ -129,48 +171,46 @@ export class ProcessorNode extends FlowNode implements ShiftListener, ResourceWa
       this.blockedSlots.popFront();
       this.vacate(index);
     }
-    this.refresh();
+    this.settle();
   }
 
-  private scheduleFailure(): void {
-    const d = this.spec.downtime;
-    if (d === null) return;
-    const ttf = sampleTicks(d.timeBetweenFailures, this.failureRng);
-    this.ctx.schedule(ttf, Phase.Failure, this.id, () => this.fail());
+  // ---------------------------------------------------------------- failures (FailureHost)
+
+  isBusy(): boolean {
+    return this.processing > 0;
   }
 
-  private fail(): void {
-    const d = this.spec.downtime;
-    if (d === null) return;
+  failurePending(): void {
+    this.claim.withdraw();
+    this.settle();
+  }
+
+  breakDown(preempt: boolean): void {
     const now = this.ctx.now;
-    this.up = false;
-    this.slots.forEach((slot, i) => {
-      if (slot.status !== "processing") return;
-      slot.event.cancelled = true;
-      this.slots[i] = {
-        status: "paused",
-        entity: slot.entity,
-        total: slot.total,
-        remaining: slot.endTime - now,
-      };
-      this.processing--;
-      this.busyUnits.add(now, -1);
-    });
+    this.claim.withdraw();
+    if (preempt) {
+      this.slots.forEach((slot, i) => {
+        if (slot.status !== "processing") return;
+        slot.event.cancelled = true;
+        const { entity, lease, total } = slot;
+        this.slots[i] = { status: "paused", entity, lease, total, remaining: slot.endTime - now };
+        this.processing--;
+        this.busyUnits.add(now, -1);
+      });
+    }
     this.ctx.record("fail", this.id, null);
-    const ttr = sampleTicks(d.timeToRepair, this.repairRng);
-    this.ctx.schedule(ttr, Phase.Failure, this.id, () => this.repair());
-    this.refresh();
+    this.settle();
   }
 
-  private repair(): void {
-    this.up = true;
+  repaired(): void {
     this.slots.forEach((slot, i) => {
-      if (slot.status === "paused") this.begin(i, slot.entity, slot.remaining, slot.total);
+      if (slot.status !== "paused") return;
+      const { entity, lease, total } = slot;
+      this.begin(i, { entity, lease, total }, slot.remaining);
     });
     this.ctx.record("repair", this.id, null);
-    this.scheduleFailure();
     this.wakeUpstream();
-    this.refresh();
+    this.settle();
   }
 
   setShift(on: boolean): void {
@@ -178,22 +218,34 @@ export class ProcessorNode extends FlowNode implements ShiftListener, ResourceWa
     this.onShift = on;
     this.ctx.record(on ? "shiftOn" : "shiftOff", this.id, null);
     if (on) this.wakeUpstream();
-    this.refresh();
+    else this.claim.withdraw();
+    this.settle();
   }
 
   state(): StationState {
-    if (!this.up) return "down";
+    if (this.failure?.isDown) return "down";
     if (this.processing > 0) return "busy";
     if (this.blockedSlots.length > 0) return "blocked";
     if (!this.onShift) return "offShift";
-    return this.waitingResource ? "waitingResource" : "starved";
+    return this.claim.waiting ? "waitingResource" : "starved";
   }
 
-  /** Records the station state; available = up and (on shift or finishing work past shift end). */
-  private refresh(): void {
+  /**
+   * Lets the failure clock see the new busy status, then records the station
+   * state; available = up and (on shift or finishing work past shift end).
+   */
+  private settle(): void {
+    this.failure?.workChanged();
+    this.recordState();
     const now = this.ctx.now;
-    this.states.set(now, this.state());
-    this.available.set(now, this.up && (this.onShift || this.processing > 0) ? 1 : 0);
+    const up = !(this.failure?.isDown ?? false);
+    this.available.set(now, up && (this.onShift || this.processing > 0) ? 1 : 0);
+  }
+
+  /** Time in each state follows `state()`; history hears of the change too. */
+  private recordState(): void {
+    this.states.set(this.ctx.now, this.state());
+    this.ctx.changed(this);
   }
 
   contents(out: EntityView[]): void {

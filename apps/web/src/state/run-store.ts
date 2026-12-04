@@ -84,9 +84,9 @@ type RunStream = Pick<WorkspaceSource, "subscribeRun" | "subscribeLog">;
 
 /** Connects a source's run and log streams to the frame bus and the store. Call once. */
 export function connectRunStream(stream: RunStream): Unsubscribe {
-  const readouts = latestThrottle<RunFrame | null>(READOUT_MS, (slow) =>
-    runStore.setState({ slow }),
-  );
+  const readouts = latestThrottle<RunFrame | null>(READOUT_MS, (slow) => {
+    runStore.setState({ slow });
+  });
   const logs = latestThrottle<readonly LogEntry[]>(READOUT_MS, (incoming) => {
     const log = appendLog(runStore.getState().log, incoming);
     if (log !== runStore.getState().log) runStore.setState({ log });

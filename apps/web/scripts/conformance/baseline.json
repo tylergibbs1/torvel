@@ -1,0 +1,18 @@
+{
+  "scenarios": 292,
+  "counts": {
+    "colour-token": 0,
+    "border-strength": 0,
+    "accent-role": 0,
+    "green-run": 0,
+    "type-floor": 0,
+    "type-scale": 0,
+    "type-weight": 0,
+    "radius": 0,
+    "shadow": 0,
+    "spacing-grid": 0,
+    "contrast": 0,
+    "eyebrow": 0,
+    "truncation": 0
+  }
+}

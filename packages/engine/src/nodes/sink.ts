@@ -1,4 +1,4 @@
-import type { ObjectState } from "@unbuilt/contracts";
+import type { ObjectState } from "@torvel/contracts";
 import type { SimContext } from "../context.ts";
 import type { EngineNodeOfKind } from "../engine-model.ts";
 import type { Entity } from "../entity.ts";

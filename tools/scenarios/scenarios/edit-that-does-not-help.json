@@ -1,0 +1,70 @@
+{
+  "name": "edit-that-does-not-help",
+  "about": "A second Inspection station does not move throughput on an arrival-bound line: an expect that the CI excludes the old mean reports the miss and keeps the run.",
+  "from": "tools/agent-evals task edit-that-does-not-help",
+  "sample": "production-line",
+  "grant": ["write", "run"],
+  "steps": [
+    {
+      "command": "simulation.start",
+      "input": {
+        "replications": 5,
+        "seed": 1,
+        "wait": true
+      },
+      "save": "before"
+    },
+    {
+      "command": "results.get",
+      "input": {
+        "runId": "$before.runId",
+        "responseFormat": "concise"
+      },
+      "save": "baseline"
+    },
+    {
+      "command": "model.apply",
+      "input": {
+        "expectedRevision": "$revision",
+        "ops": [
+          {
+            "op": "set_parameter",
+            "objectId": "proc_inspection",
+            "path": ["capacity"],
+            "value": 2
+          }
+        ]
+      }
+    },
+    {
+      "command": "simulation.start",
+      "input": {
+        "replications": 5,
+        "seed": 1,
+        "wait": true,
+        "expect": [
+          {
+            "metric": {
+              "scope": "system",
+              "metric": "throughputPerHour"
+            },
+            "ciExcludes": "$baseline.system.throughputPerHour.mean"
+          }
+        ]
+      },
+      "expect": {
+        "output": {
+          "runId": {
+            "$exists": true
+          },
+          "expectation": {
+            "ok": false
+          },
+          "alert": {
+            "$exists": true
+          }
+        }
+      }
+    }
+  ]
+}

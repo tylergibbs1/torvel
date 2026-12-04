@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { KeymapName } from "../workspace/keymap.ts";
+import { type KeymapName, parseKeymapName } from "../workspace/keymap.ts";
 import {
   type PanelAction,
   type PanelLayout,
@@ -10,13 +10,19 @@ import {
 } from "./panels.ts";
 
 export type WorkspaceTab = "process" | "layout" | "3d" | "experiments" | "results";
-export type DockTab = "run" | "problems" | "console" | "agent";
+export type DockTab = "run" | "timeline" | "problems" | "console" | "agent";
 export type Theme = "dark" | "light";
+/** What the user picked in Settings; "system" follows the OS appearance. */
+export type ThemePreference = Theme | "system";
+/** What ⌘K lists: everything, or only blocks to insert ("Insert…", the A key). */
+export type CommandMode = "all" | "insert";
 
-const PANELS_KEY = "unbuilt.panels";
+const PANELS_KEY = "torvel.panels";
 
 interface UiState {
+  /** The theme in use, resolved from the preference. */
   theme: Theme;
+  themePreference: ThemePreference;
   keymap: KeymapName;
   tab: WorkspaceTab;
   dockTab: DockTab;
@@ -25,8 +31,13 @@ interface UiState {
   selection: readonly string[];
   renaming: string | null;
   commandOpen: boolean;
+  commandMode: CommandMode;
   shortcutsOpen: boolean;
-  setTheme(theme: Theme): void;
+  settingsOpen: boolean;
+  /** The Agent access dialog: tokens and how to connect an agent. */
+  agentOpen: boolean;
+  /** Picks a theme; `setTheme("light")` is the same as choosing Light in Settings. */
+  setTheme(theme: ThemePreference): void;
   setKeymap(keymap: KeymapName): void;
   setTab(tab: WorkspaceTab): void;
   setDockTab(tab: DockTab): void;
@@ -35,8 +46,10 @@ interface UiState {
   select(ids: readonly string[]): void;
   toggleSelected(id: string): void;
   setRenaming(id: string | null): void;
-  setCommandOpen(open: boolean): void;
+  setCommandOpen(open: boolean, mode?: CommandMode): void;
   setShortcutsOpen(open: boolean): void;
+  setSettingsOpen(open: boolean): void;
+  setAgentOpen(open: boolean): void;
 }
 
 const sameIds = (a: readonly string[], b: readonly string[]) =>
@@ -44,11 +57,18 @@ const sameIds = (a: readonly string[], b: readonly string[]) =>
 
 const storage = typeof localStorage === "undefined" ? null : localStorage;
 
+/** Before the user picks one, the theme follows the system (as the desktop shell's first frame does). */
+const systemTheme = (): Theme =>
+  typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: light)").matches
+    ? "light"
+    : "dark";
+
 export const useUi = create<UiState>()(
   persist(
     (set, get) => ({
-      theme: "dark",
-      keymap: "unbuilt",
+      theme: systemTheme(),
+      themePreference: "system",
+      keymap: "torvel",
       tab: "process",
       dockTab: "run",
       panels: parseLayout(storage?.getItem(PANELS_KEY) ?? null),
@@ -56,15 +76,20 @@ export const useUi = create<UiState>()(
       selection: [],
       renaming: null,
       commandOpen: false,
+      commandMode: "all",
       shortcutsOpen: false,
-      setTheme: (theme) => set({ theme }),
+      settingsOpen: false,
+      agentOpen: false,
+      setTheme: (themePreference) =>
+        set({
+          themePreference,
+          theme: themePreference === "system" ? systemTheme() : themePreference,
+        }),
       setKeymap: (keymap) => set({ keymap }),
       setTab: (tab) => set({ tab }),
       setDockTab: (dockTab) => {
-        const panels = get().panels.panels.dock?.collapsed
-          ? panelsReducer(get().panels, { type: "toggle", id: "dock" })
-          : get().panels;
-        set({ dockTab, panels });
+        get().dispatchPanels({ type: "setCollapsed", id: "dock", collapsed: false });
+        set({ dockTab });
       },
       dispatchPanels: (action) => {
         const next = panelsReducer(get().panels, action);
@@ -82,13 +107,37 @@ export const useUi = create<UiState>()(
         set({ selection: s.includes(id) ? s.filter((x) => x !== id) : [...s, id] });
       },
       setRenaming: (renaming) => set({ renaming }),
-      setCommandOpen: (commandOpen) => set({ commandOpen }),
+      setCommandOpen: (commandOpen, commandMode = "all") => set({ commandOpen, commandMode }),
       setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
+      setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+      setAgentOpen: (agentOpen) => set({ agentOpen }),
     }),
     {
-      name: "unbuilt.workspace.ui",
-      version: 2,
-      partialize: (s) => ({ theme: s.theme, keymap: s.keymap, tab: s.tab, dockTab: s.dockTab }),
+      name: "torvel.workspace.ui",
+      version: 3,
+      partialize: (s) => ({
+        theme: s.theme,
+        themePreference: s.themePreference,
+        keymap: s.keymap,
+        tab: s.tab,
+        dockTab: s.dockTab,
+      }),
+      // v2 stored only the theme the user had toggled to: keep it as their explicit choice.
+      migrate: (state, version) => {
+        const s = state as { theme?: Theme; themePreference?: ThemePreference };
+        return version < 3 && s.theme ? { ...s, themePreference: s.theme } : s;
+      },
+      merge: (persisted, current) => {
+        const saved = persisted as Partial<UiState>;
+        const next = { ...current, ...saved, keymap: parseKeymapName(saved.keymap) };
+        return next.themePreference === "system" ? { ...next, theme: systemTheme() } : next;
+      },
     },
   ),
 );
+
+// While the preference is "system", follow the OS switching between light and dark.
+if (typeof matchMedia === "function")
+  matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
+    if (useUi.getState().themePreference === "system") useUi.setState({ theme: systemTheme() });
+  });

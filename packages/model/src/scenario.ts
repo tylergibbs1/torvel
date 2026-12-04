@@ -1,4 +1,4 @@
-import { Model, type Project, type ScenarioRef, type ValidationIssue } from "@unbuilt/contracts";
+import { Model, type Project, type ScenarioRef, type ValidationIssue } from "@torvel/contracts";
 import { error, schemaIssues } from "./issues.ts";
 
 export type ScenarioResult =

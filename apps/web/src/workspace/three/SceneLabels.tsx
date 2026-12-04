@@ -1,142 +1,260 @@
-import { Html } from "@react-three/drei";
-import { useFrame } from "@react-three/fiber";
-import { cx, FloatingCard, IconButton, StatusDot } from "@unbuilt/ui";
+import { useFrame, useThree } from "@react-three/fiber";
+import { cx, FloatingCard, IconButton, StatusDot, Tooltip } from "@torvel/ui";
 import { Copy, Focus, Trash2, Workflow } from "lucide-react";
-import { useRef } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
 import { BLOCK_LABEL, type ModelDocument } from "../../data/types.ts";
 import { fmt } from "../../lib/format.ts";
 import { t } from "../../locales/t.ts";
 import { useBlockLive } from "../../state/run-store.ts";
 import { useUi } from "../../state/ui-store.ts";
+import { SELECTION } from "../canvas/accent.ts";
 import { cameraCommands } from "../canvas/camera-bus.ts";
-import { floorToWorld, menuScale } from "./framing.ts";
+import {
+  type Box,
+  overlaps,
+  placePopover,
+  placeScreenLabels,
+  type ScreenLabel,
+} from "../canvas/label-policy.ts";
+import { TEXT_HALO } from "../canvas/text-halo.ts";
+import { summary } from "../process/BlockNode.tsx";
+import { floorToWorld } from "./framing.ts";
 import { machineHeight } from "./machine-parts.ts";
 
-const HALO = {
-  textShadow: "0 0 2px var(--bg), 0 0 3px var(--bg), 0 0 4px var(--bg), 0 0 6px var(--bg)",
-};
-
-/** Callouts and the popover never rise above app chrome (the canvas wrapper is isolated). */
-const Z: [number, number] = [9, 0];
-
 /**
- * Machine names as callouts: a dot on the machine top, a hairline up, and the name with a
- * text halo (no boxed labels). Their visibility follows the overlay policy through the
- * canvas wrapper's `data-labels` attribute, so an interaction never re-renders them.
+ * Machine names and the selection popover are plain DOM in the canvas overlay band, positioned
+ * from the scene camera every rendered frame (no React renders, no extra React roots). The
+ * projector inside the canvas and the layer outside it meet in a `LabelRig`.
  */
-export function Callouts({ doc, selected }: { doc: ModelDocument; selected: ReadonlySet<string> }) {
-  return (
-    <>
-      {doc.order.map((id) => {
-        const fp = doc.layout.footprints[id];
-        const b = doc.blocks[id];
-        if (!fp || !b) return null;
-        const [x, , z] = floorToWorld(doc.layout, fp);
-        const on = selected.has(id);
-        return (
-          <Html
-            key={id}
-            position={[x, machineHeight(b) + 0.15, z]}
-            zIndexRange={Z}
-            pointerEvents="none"
-            className="pointer-events-none"
-          >
-            <div
-              className={cx(
-                "flex -translate-x-1/2 -translate-y-full flex-col items-center transition-opacity duration-150 ease-out select-none",
-                "group-data-[labels=hidden]/scene:opacity-0 group-data-[labels=faded]/scene:opacity-35",
-              )}
-              data-handle={`3d:callout:${id}`}
-            >
-              <span
-                className={cx(
-                  "text-12 leading-4 font-medium whitespace-nowrap",
-                  on ? "text-accent-ink" : "text-fg",
-                )}
-                style={HALO}
-              >
-                {b.name}
-              </span>
-              <span className={cx("h-4 w-px", on ? "bg-accent" : "bg-line-strong")} />
-              <span className={cx("size-1.5 rounded-full", on ? "bg-accent" : "bg-fg")} />
-            </div>
-          </Html>
-        );
-      })}
-    </>
-  );
+export interface LabelRig {
+  readonly callouts: Map<string, HTMLElement>;
+  popover: HTMLElement | null;
+  /** Set by the projector: asks the canvas for a frame after the layer's DOM changes. */
+  invalidate: () => void;
 }
+
+export function useLabelRig(): LabelRig {
+  return useMemo(() => ({ callouts: new Map(), popover: null, invalidate: () => {} }), []);
+}
+
+/** Callout: a 16px name line over a 16px hairline and a 6px dot on the machine top. */
+const NAME_H = 16;
+const STEM_H = 22;
 
 const anchor = new THREE.Vector3();
 
 /**
- * Contextual popover above a single selected machine: live state and quick actions. Its size
- * follows distance (½–1×), written to the DOM in useFrame so camera moves never re-render it.
+ * Inside the canvas: projects each machine top to the screen, decides which names show (label
+ * policy: hovered and selected always; the rest once zoomed in and only where they do not
+ * collide) and places the popover beside the selection, clear of its name.
  */
-export interface PopoverAction {
-  readonly label: string;
-  readonly run: () => void;
+export function LabelProjector({
+  doc,
+  rig,
+  selected,
+  hovered,
+  popoverId,
+  enabled,
+}: {
+  doc: ModelDocument;
+  rig: LabelRig;
+  selected: ReadonlySet<string>;
+  hovered: string | null;
+  popoverId: string | null;
+  enabled: boolean;
+}) {
+  const invalidate = useThree((s) => s.invalidate);
+  useLayoutEffect(() => {
+    rig.invalidate = invalidate;
+    invalidate();
+  }, [rig, invalidate]);
+  // Any new props (selection, hover, the labels toggle) need one frame to re-place names.
+  useEffect(() => invalidate());
+
+  useFrame(({ camera, size }) => {
+    const view = { w: size.width, h: size.height };
+    const toScreen = (v: THREE.Vector3) => {
+      const p = v.clone().project(camera);
+      return p.z > 1 ? null : { x: ((p.x + 1) / 2) * view.w, y: ((1 - p.y) / 2) * view.h };
+    };
+    const requests: ScreenLabel[] = [];
+    const anchors = new Map<string, { x: number; y: number }>();
+    for (const id of doc.order) {
+      const fp = doc.layout.footprints[id];
+      const b = doc.blocks[id];
+      const el = rig.callouts.get(id);
+      if (!fp || !b || !el) continue;
+      const [x, , z] = floorToWorld(doc.layout, fp);
+      anchor.set(x, machineHeight(b) + 0.15, z);
+      const at = toScreen(anchor);
+      if (!at) continue;
+      anchors.set(id, at);
+      const isSel = selected.has(id);
+      const isHover = hovered === id;
+      if (!enabled) continue;
+      requests.push({
+        id,
+        at: { x: at.x, y: at.y - STEM_H },
+        w: el.offsetWidth,
+        h: NAME_H,
+        forced: isSel || isHover,
+      });
+    }
+    const placed = placeScreenLabels(requests, [], view);
+
+    let popoverBox: Box | null = null;
+    const pop = rig.popover;
+    const popAt = popoverId ? anchors.get(popoverId) : undefined;
+    if (pop && popAt) {
+      const label = popoverId ? (placed.get(popoverId) ?? null) : null;
+      popoverBox = placePopover(popAt, { w: pop.offsetWidth, h: pop.offsetHeight }, label, view);
+      pop.style.transform = `translate(${popoverBox.x.toFixed(1)}px, ${popoverBox.y.toFixed(1)}px)`;
+      pop.style.visibility = "visible";
+    } else if (pop) pop.style.visibility = "hidden";
+
+    for (const [id, el] of rig.callouts) {
+      const box = placed.get(id);
+      const covered =
+        box !== undefined &&
+        popoverBox !== null &&
+        !selected.has(id) &&
+        hovered !== id &&
+        overlaps(box, popoverBox);
+      const at = anchors.get(id);
+      if (!box || covered || !at) {
+        el.style.visibility = "hidden";
+        continue;
+      }
+      el.style.visibility = "visible";
+      el.style.transform = `translate(${(at.x - box.w / 2).toFixed(1)}px, ${(at.y - STEM_H - NAME_H).toFixed(1)}px)`;
+    }
+  });
+  return null;
 }
 
 /**
- * drei renders Html into its own React root, so app contexts do not reach it: actions that
- * need the command list arrive as plain callbacks.
+ * Outside the canvas, in the overlay band: one callout per machine (hidden until the projector
+ * shows it) and the selection popover. Visibility also follows the overlay policy through the
+ * wrapper's `data-labels` / `data-popover`, so an interaction never re-renders them.
  */
-export function ContextPopover({
+export function SceneLabelLayer({
   doc,
-  id,
+  rig,
+  selected,
+  popoverId,
   duplicate,
   remove,
 }: {
   doc: ModelDocument;
-  id: string;
+  rig: LabelRig;
+  selected: ReadonlySet<string>;
+  popoverId: string | null;
   duplicate: PopoverAction;
   remove: PopoverAction;
 }) {
-  const fp = doc.layout.footprints[id];
-  const b = doc.blocks[id];
-  const inner = useRef<HTMLDivElement>(null);
-  const [x, , z] = fp ? floorToWorld(doc.layout, fp) : [0, 0, 0];
-  const y = b ? machineHeight(b) + 1.1 : 0;
-  useFrame(({ camera }) => {
-    const el = inner.current;
-    if (!el) return;
-    anchor.set(x, y, z);
-    const s = (camera as THREE.OrthographicCamera).isOrthographicCamera
-      ? menuScale({ zoom: (camera as THREE.OrthographicCamera).zoom })
-      : menuScale({ distance: camera.position.distanceTo(anchor) });
-    el.style.transform = `translateY(-50%) scale(${s.toFixed(3)})`;
-  });
-  if (!fp || !b) return null;
+  // New or removed label elements are placed on the next frame.
+  useLayoutEffect(() => rig.invalidate());
+  const popBlock = popoverId ? doc.blocks[popoverId] : undefined;
   return (
-    <Html position={[x, y, z]} center zIndexRange={Z}>
-      <div
-        ref={inner}
-        className="origin-bottom transition-opacity duration-150 group-data-[popover=hidden]/scene:pointer-events-none group-data-[popover=hidden]/scene:opacity-0 group-data-[popover=faded]/scene:pointer-events-none group-data-[popover=faded]/scene:opacity-35"
-      >
-        <PopoverBody
-          id={id}
-          name={b.name}
-          kind={BLOCK_LABEL[b.kind]}
-          duplicate={duplicate}
-          remove={remove}
-        />
-      </div>
-    </Html>
+    <>
+      {doc.order.map((id) => {
+        const b = doc.blocks[id];
+        if (!b || !doc.layout.footprints[id]) return null;
+        const on = selected.has(id);
+        return (
+          <div
+            key={id}
+            ref={(el) => {
+              if (el) rig.callouts.set(id, el);
+              else rig.callouts.delete(id);
+            }}
+            className={cx(
+              "absolute top-0 left-0 flex flex-col items-center transition-opacity duration-150 ease-out select-none",
+              "group-data-[labels=hidden]/scene:opacity-0 group-data-[labels=faded]/scene:opacity-35",
+            )}
+            style={{ visibility: "hidden" }}
+            data-handle={`3d:callout:${id}`}
+          >
+            <span
+              className={cx(
+                "text-12 leading-4 font-medium whitespace-nowrap",
+                on ? SELECTION.inkClass : "text-fg",
+              )}
+              style={TEXT_HALO}
+            >
+              {b.name}
+            </span>
+            <span className={cx("h-4 w-px", on ? SELECTION.fillClass : "bg-line-strong")} />
+            <span className={cx("size-1.5 rounded-full", on ? SELECTION.fillClass : "bg-fg")} />
+          </div>
+        );
+      })}
+      {popoverId && popBlock && (
+        <div
+          ref={(el) => {
+            rig.popover = el;
+          }}
+          className="pointer-events-auto absolute top-0 left-0 transition-opacity duration-150 group-data-[popover=hidden]/scene:pointer-events-none group-data-[popover=hidden]/scene:opacity-0 group-data-[popover=faded]/scene:pointer-events-none group-data-[popover=faded]/scene:opacity-35"
+          style={{ visibility: "hidden" }}
+        >
+          <PopoverBody
+            id={popoverId}
+            name={popBlock.name}
+            kind={BLOCK_LABEL[popBlock.kind]}
+            detail={summary(popBlock)}
+            duplicate={duplicate}
+            remove={remove}
+          />
+        </div>
+      )}
+    </>
   );
+}
+
+/** A popover quick action: a 28px round icon button with its name above (UI-ARCHITECTURE §10). */
+function PopoverButton({
+  label,
+  icon,
+  className,
+  onClick,
+}: {
+  label: string;
+  icon: ReactNode;
+  className?: string;
+  onClick: () => void;
+}) {
+  return (
+    <Tooltip content={label} side="top">
+      <IconButton
+        size="md"
+        label={label}
+        icon={icon}
+        className={cx("rounded-full", className)}
+        onClick={onClick}
+      />
+    </Tooltip>
+  );
+}
+
+export interface PopoverAction {
+  readonly label: string;
+  readonly run: () => void;
 }
 
 function PopoverBody({
   id,
   name,
   kind,
+  detail,
   duplicate,
   remove,
 }: {
   id: string;
   name: string;
   kind: string;
+  /** The block's static parameters, as the flowchart's detail card shows them. */
+  detail: string;
   duplicate: PopoverAction;
   remove: PopoverAction;
 }) {
@@ -172,27 +290,24 @@ function PopoverBody({
           </div>
         </dl>
       ) : (
-        <p className="mt-1.5 text-11 text-muted-foreground">{t("spatial.noRun")}</p>
+        <p className="mt-1.5 truncate font-mono text-11 text-muted-foreground tnum">{detail}</p>
       )}
       <div className="mt-2 flex items-center gap-0.5 border-t border-line pt-1.5">
-        <IconButton
-          size="sm"
+        <PopoverButton
           label={t("cmd.camera.frameSelection")}
           icon={<Focus />}
           onClick={() => cameraCommands.emit({ type: "frame-ids", ids: [id] })}
         />
-        <IconButton
-          size="sm"
+        <PopoverButton
           label={t("spatial.showProcess")}
           icon={<Workflow />}
           onClick={() => useUi.getState().setTab("process")}
         />
-        <IconButton size="sm" label={duplicate.label} icon={<Copy />} onClick={duplicate.run} />
-        <IconButton
-          size="sm"
+        <PopoverButton label={duplicate.label} icon={<Copy />} onClick={duplicate.run} />
+        <PopoverButton
           label={remove.label}
           icon={<Trash2 />}
-          className="ml-auto"
+          className="ml-auto hover:text-danger"
           onClick={remove.run}
         />
       </div>

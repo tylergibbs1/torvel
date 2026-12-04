@@ -1,4 +1,4 @@
-import type { EntityActivity, ObjectId, ObjectState } from "@unbuilt/contracts";
+import type { EntityActivity, ObjectId, ObjectState } from "@torvel/contracts";
 import { type EntityView, Phase, type SimContext } from "../context.ts";
 import { Deque } from "../deque.ts";
 import type { Entity } from "../entity.ts";
@@ -65,7 +65,7 @@ export class TimedBufferNode extends FlowNode {
     const d = sampleTicks(this.duration, this.rng);
     const item: Timed = { entity: e, start: ctx.now, end: ctx.now + d };
     this.active.add(item);
-    ctx.schedule(d, Phase.Departure, this.id, () => this.done(item));
+    ctx.schedule(d, Phase.Departure, this, () => this.done(item));
   }
 
   private done(item: Timed): void {

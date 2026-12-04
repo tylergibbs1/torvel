@@ -1,5 +1,7 @@
 import { chain, exponential, PART, project, seconds, unbounded } from "../dsl.ts";
+import { AGREED_TOLERANCE } from "../oracle/equivalence.ts";
 import type { ReferenceFixture } from "../types.ts";
+import { closedForm } from "./checks.ts";
 
 const LAMBDA = 0.7;
 const MU = 1;
@@ -8,8 +10,7 @@ const RHO = LAMBDA / MU;
 /**
  * M/M/1 with lambda = 0.7/s, mu = 1/s: utilization rho = 0.7, mean number in
  * system rho/(1-rho) = 7/3, mean time in system 1/(mu-lambda) = 10/3 s.
- * 30 replications of [2 000 s, 20 000 s); each analytic value must lie in the
- * two-sided 99% Student-t interval of the replication means.
+ * 30 replications of [2 000 s, 20 000 s).
  */
 export const mm1: ReferenceFixture = {
   id: "mm1",
@@ -41,11 +42,14 @@ export const mm1: ReferenceFixture = {
     },
   ),
   expected: {
-    utilization: RHO,
-    meanWip: RHO / (1 - RHO),
-    meanSystemTimeSeconds: 1 / (MU - LAMBDA),
-    confidence: 0.99,
-    stationId: "server",
-    entityTypeId: "part",
+    checks: [
+      closedForm({ kind: "utilization", objectId: "server" }, RHO, AGREED_TOLERANCE.rate),
+      closedForm({ kind: "wip" }, RHO / (1 - RHO), AGREED_TOLERANCE.level),
+      closedForm(
+        { kind: "cycleTimeSeconds", entityTypeId: "part" },
+        1 / (MU - LAMBDA),
+        AGREED_TOLERANCE.level,
+      ),
+    ],
   },
 };

@@ -1,0 +1,6 @@
+{
+  "agent.client": "Agent client",
+  "agent.clientOther": "Another agent (server command)",
+  "agent.issuedSetup": "Copy this command and run it once in a terminal: it adds Torvel to the agent's MCP settings. Restart the agent afterwards. The token is shown only now and stays hidden.",
+  "cmd.view.connectAgent": "Connect an AI Agent…"
+}

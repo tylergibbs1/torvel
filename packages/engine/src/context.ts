@@ -1,4 +1,4 @@
-import type { EntityActivity, ObjectId, TraceKind } from "@unbuilt/contracts";
+import type { EntityActivity, ObjectId, ObjectState, TraceKind } from "@torvel/contracts";
 import type { Entity } from "./entity.ts";
 import type { HeapEvent } from "./heap.ts";
 import type { Pcg32 } from "./rng.ts";
@@ -12,9 +12,22 @@ import type { SystemStats } from "./system-stats.ts";
 export const Phase = { Departure: 0, Failure: 1, Arrival: 2, Dispatch: 3 } as const;
 export type Phase = (typeof Phase)[keyof typeof Phase];
 
+/** An object or schedule that schedules events. */
+export interface EventOwner {
+  readonly id: string;
+  /**
+   * The object's slot in the history recorder, or NOT_RECORDED (history off,
+   * or not an object). Set once by the recorder; lets it find a changed
+   * object without a lookup.
+   */
+  historySlot: number;
+}
+
+export const NOT_RECORDED = -1;
+
 export interface SimEvent extends HeapEvent {
-  /** Object or schedule that scheduled the event; used for livelock diagnostics. */
-  readonly owner: string;
+  /** Who scheduled the event: marked as changed by it, and named in livelock diagnostics. */
+  readonly owner: EventOwner;
   readonly fire: () => void;
 }
 
@@ -25,7 +38,7 @@ export interface EntityView {
 }
 
 /** Something that can be told to retry pushing entities downstream. */
-export interface Dispatchable {
+export interface Dispatchable extends EventOwner {
   readonly id: ObjectId;
   dispatchPending: boolean;
   dispatch(): void;
@@ -35,7 +48,7 @@ export interface Dispatchable {
 export interface SimContext {
   readonly now: number;
   readonly system: SystemStats;
-  schedule(delay: number, phase: Phase, owner: string, fire: () => void): SimEvent;
+  schedule(delay: number, phase: Phase, owner: EventOwner, fire: () => void): SimEvent;
   /** Schedule one dispatch for `node` at the current time (deduplicated). */
   requestDispatch(node: Dispatchable): void;
   stream(objectId: ObjectId, purpose: string): Pcg32;
@@ -44,4 +57,17 @@ export interface SimContext {
   /** Removes an entity from the system population (sinks, batch inputs, split inputs). */
   retire(e: Entity): void;
   record(kind: TraceKind, objectId: ObjectId, entity: Entity | null): void;
+  /**
+   * `object`'s state or occupancy may have changed outside an event it owns
+   * (events mark their owner already). Lets history recording look only at
+   * objects that changed; never affects the simulation.
+   */
+  changed(object: Observed): void;
+}
+
+/** Anything with a state and an occupancy that history records: flow nodes and resource pools. */
+export interface Observed extends EventOwner {
+  readonly id: ObjectId;
+  readonly occupancyNow: number;
+  state(): ObjectState;
 }

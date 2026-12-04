@@ -1,8 +1,8 @@
 import type { XY } from "../../data/types.ts";
 
 /**
- * Camera commands from the command list (toolbar, ⌘K, shortcuts) to whichever spatial canvas
- * is mounted, and navigation sync between the plan and the 3D scene in split view. Module-level
+ * Camera commands from the command list (toolbar, ⌘K, shortcuts, dock buttons) to whichever
+ * canvas is mounted (Process, Layout or 3D), and navigation sync between the plan and the 3D scene in split view. Module-level
  * pub/sub: nothing here renders, and nothing here owns state beyond the last synced view.
  */
 export type CameraCommand =
@@ -10,7 +10,11 @@ export type CameraCommand =
   | { readonly type: "orbit"; readonly direction: 1 | -1 }
   | { readonly type: "fit-scene" }
   | { readonly type: "frame-selection"; readonly ids: readonly string[] }
-  | { readonly type: "frame-ids"; readonly ids: readonly string[] };
+  | { readonly type: "frame-ids"; readonly ids: readonly string[] }
+  /** Zoom in (1) or out (-1) by one step about the centre of the view. */
+  | { readonly type: "zoom"; readonly direction: 1 | -1 }
+  /** Back to 100%. */
+  | { readonly type: "zoom-reset" };
 
 type Listener<T> = (value: T) => void;
 

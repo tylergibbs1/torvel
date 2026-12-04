@@ -1,5 +1,5 @@
 /** Where crash-recovery copies live; pass one in `SessionOptions.recovery`. */
-export { RecoveryStore } from "@unbuilt/persistence";
+export { RecoveryStore } from "@torvel/persistence";
 export {
   type Actor,
   type ActorKind,
@@ -10,13 +10,40 @@ export {
 } from "./actor.ts";
 export { type PendingApproval, PendingApproval as PendingApprovalSchema } from "./approvals.ts";
 export { type AuditEntry, AuditEntry as AuditEntrySchema } from "./audit.ts";
+export { buildCommit, commitDefine, VERSION } from "./build-info.ts";
 export {
   type CatalogEntry,
   CatalogEntry as CatalogEntrySchema,
+  type CatalogSummary,
   catalogEntry,
+  catalogSummary,
   commandSchemas,
 } from "./catalog.ts";
-export type { Command, CommandContext, CommandUi, Enabled, ToolbarPlacement } from "./command.ts";
+export {
+  Alert,
+  ArmExpectation,
+  ExpectationCheck,
+  ExpectationReport,
+  NewIssue,
+  RunExpectation,
+} from "./checks.ts";
+export type {
+  Annotations,
+  Command,
+  CommandContext,
+  CommandUi,
+  Effects,
+  Enabled,
+  JobSpec,
+  ToolbarPlacement,
+} from "./command.ts";
+export { DesignSpec } from "./commands/design.ts";
+export {
+  type ConciseExperiment,
+  type ConciseRun,
+  conciseExperiment,
+  conciseRun,
+} from "./concise.ts";
 export {
   type AgentActor,
   type AgentCredential,
@@ -24,9 +51,21 @@ export {
   AgentTokens,
 } from "./credentials.ts";
 export { type DiffEntry, diffProjects, type SemanticDiff, summarizeDiff } from "./diff.ts";
+export { type AgentError, agentError, type Recovery, type Retry, recoveryFor } from "./errors.ts";
 export { type SessionEvent, SessionEvent as SessionEventSchema } from "./events.ts";
 export { type JobStatus, JobStatus as JobStatusSchema } from "./jobs.ts";
 export { applyEdits, type EditOp, EditOp as EditOpSchema } from "./ops.ts";
+export { checkRoot, type FileRoots, resolveUserPath } from "./paths.ts";
+export {
+  mintPresenceProof,
+  newPresenceKey,
+  PRESENCE_COMMANDS,
+  PresenceCommand,
+  PresenceGate,
+  type PresenceLevel,
+  type PresenceMethod,
+  parsePresenceKey,
+} from "./presence.ts";
 export { COMMANDS, createRegistry } from "./registry.ts";
 export {
   type ExperimentManifest,
@@ -46,11 +85,13 @@ export {
 } from "./scope.ts";
 export {
   type CommandResult,
+  type DispatchOptions,
   type OpenDocument,
   type Registry,
   Session,
   type SessionOptions,
 } from "./session.ts";
+export { closest, unknownCommandMessage } from "./suggest.ts";
 
 import { createRegistry } from "./registry.ts";
 import { Session, type SessionOptions } from "./session.ts";
@@ -59,3 +100,4 @@ import { Session, type SessionOptions } from "./session.ts";
 export function createSession(options: Omit<SessionOptions, "registry"> = {}): Session {
   return new Session({ ...options, registry: createRegistry() });
 }
+export { endProcess } from "./exit.ts";

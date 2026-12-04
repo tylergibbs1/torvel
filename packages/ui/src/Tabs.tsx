@@ -68,7 +68,7 @@ export function Tab({
       value={value}
       data-handle={`tab:${value}`}
       className={cn(
-        "h-6 flex-none rounded-sm px-2.5 text-13 font-medium transition-[color,background-color,box-shadow] duration-200 ease-out",
+        "h-6 flex-none rounded-sm px-2.5 text-13 font-medium transition-[color,background-color,box-shadow] duration-150 ease-out",
         "[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:text-faint data-active:[&_svg]:text-foreground",
         className,
       )}

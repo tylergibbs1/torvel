@@ -1,5 +1,6 @@
 import {
   type ExperimentDefinition,
+  type Layout,
   type MetricRef,
   metricKey,
   type ParameterPatch,
@@ -8,9 +9,9 @@ import {
   type RunSettings,
   type ScenarioRef,
   type ValidationIssue,
-} from "@unbuilt/contracts";
-import type { EngineModel } from "@unbuilt/engine";
-import { planRun, resolveRunSettings } from "@unbuilt/model";
+} from "@torvel/contracts";
+import type { EngineModel } from "@torvel/engine";
+import { planRun, resolveRunSettings } from "@torvel/model";
 import { deepFreeze } from "./freeze.ts";
 import { expandGrid } from "./grid.ts";
 import { checkMetricRefs } from "./metrics.ts";
@@ -70,6 +71,7 @@ const issue = (code: ValidationIssue["code"], message: string): ValidationIssue 
 export function planExperiment(
   project: Project,
   definition: ExperimentDefinition,
+  layout?: Layout,
 ): ExperimentPlanResult {
   const settings: RunSettings = {
     horizon: definition.horizon,
@@ -135,6 +137,7 @@ export function planExperiment(
     const planned = planRun(derived ?? project, {
       scenario: derived === null ? scenario : id,
       settings,
+      ...(layout ? { layout } : {}),
     });
     if (!planned.ok) return { ok: false, issues: planned.issues };
     return {

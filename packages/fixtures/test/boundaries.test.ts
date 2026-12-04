@@ -24,7 +24,7 @@ const FORBIDDEN: readonly [RegExp, string][] = [
   [/\bTODO\b|\bFIXME\b/, "fix it or file an issue"],
 ];
 
-describe.each(["contracts", "engine", "model"])("@unbuilt/%s boundaries", (pkg) => {
+describe.each(["contracts", "engine", "model"])("@torvel/%s boundaries", (pkg) => {
   const files = sources(join(root, pkg, "src"));
 
   it("has sources", () => {
@@ -39,8 +39,8 @@ describe.each(["contracts", "engine", "model"])("@unbuilt/%s boundaries", (pkg) 
   it("depends only on lower layers", () => {
     const allowed: Record<string, readonly string[]> = {
       contracts: ["zod"],
-      engine: ["@unbuilt/contracts"],
-      model: ["@unbuilt/contracts", "@unbuilt/engine", "zod"],
+      engine: ["@torvel/contracts"],
+      model: ["@torvel/contracts", "@torvel/engine", "zod"],
     };
     for (const f of files) {
       const imports = [...readFileSync(f, "utf8").matchAll(/from "([^".][^"]*)"/g)].map(

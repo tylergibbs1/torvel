@@ -1,16 +1,39 @@
-import { cx, Pressable, SegmentedControl } from "@unbuilt/ui";
+import { cx, Pressable, SegmentedControl } from "@torvel/ui";
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { LogEntry } from "../../data/types.ts";
 import { formatClock } from "../../lib/format.ts";
 import { t } from "../../locales/t.ts";
 import { useDoc } from "../../state/model-store.ts";
-import { useRunLog } from "../../state/run-store.ts";
+import { type RunPhase, useRunPhase } from "../../state/run-phase.ts";
+import { LOG_CAP, useRunLog } from "../../state/run-store.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { CommandTextButton } from "../CommandButton.tsx";
 import { findCommand, useCommands } from "../commands.tsx";
 
+/**
+ * What an empty log says for where the run is; only with no run does it offer to start one.
+ * A failed run always logs its error, so its line covers a failure before any event.
+ */
+export function consoleEmptyCopy(phase: RunPhase): { text: string; offerRun: boolean } {
+  switch (phase.kind) {
+    case "idle":
+      return { text: t("console.empty"), offerRun: true };
+    case "starting":
+      return { text: t("console.emptyStarting"), offerRun: false };
+    case "running":
+    case "paused":
+      return { text: t("console.emptyLive"), offerRun: false };
+    case "finished":
+    case "stopped":
+      return { text: t("console.emptyEnded"), offerRun: false };
+    case "failed":
+      return { text: t("console.emptyFailed"), offerRun: false };
+  }
+}
+
 export function ConsoleLog() {
   const log = useRunLog();
+  const phase = useRunPhase();
   const doc = useDoc();
   const [filter, setFilter] = useState<"all" | "warn">("all");
   const scroller = useRef<HTMLDivElement>(null);
@@ -28,8 +51,10 @@ export function ConsoleLog() {
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-8 shrink-0 items-center justify-between gap-2 px-3 hairline-b">
-        <span className="font-mono text-11 text-faint tnum">
-          {t("console.count", { n: log.length })}
+        <span className="text-12 text-muted-foreground tnum" data-handle="console:count">
+          {log.length >= LOG_CAP
+            ? t("console.countCapped", { count: log.length })
+            : t("console.count", { count: log.length })}
         </span>
         <SegmentedControl
           size="sm"
@@ -52,12 +77,7 @@ export function ConsoleLog() {
         role="log"
         aria-live="off"
       >
-        {log.length === 0 && (
-          <div className="flex flex-col items-center gap-3 px-3 py-6 font-sans text-13 text-muted-foreground">
-            <p>{t("console.empty")}</p>
-            <RunButton />
-          </div>
-        )}
+        {log.length === 0 && <ConsoleEmpty phase={phase} />}
         {log.length > 0 && rows.length === 0 && (
           <p className="px-3 py-6 text-center font-sans text-13 text-muted-foreground">
             {t("console.noWarnings")}
@@ -71,6 +91,20 @@ export function ConsoleLog() {
           />
         ))}
       </div>
+    </div>
+  );
+}
+
+function ConsoleEmpty({ phase }: { phase: RunPhase }) {
+  const { text, offerRun } = consoleEmptyCopy(phase);
+  return (
+    <div
+      className="flex flex-col items-center gap-3 px-3 py-6 font-sans text-13 text-muted-foreground"
+      data-handle="console:empty"
+      data-phase={phase.kind}
+    >
+      <p>{text}</p>
+      {offerRun && <RunButton />}
     </div>
   );
 }
@@ -90,10 +124,16 @@ function RunButton() {
   );
 }
 
-/** One log line. Rows never change once written, so appends render only the new ones. */
+/**
+ * One log line. Rows never change once written, so appends render only the new ones. An error
+ * shows its whole message, wrapped: it is what the user opened Console to read.
+ */
 const LogRow = memo(function LogRow({ e, name }: { e: LogEntry; name: string | null }) {
   return (
-    <div className="log-row grid grid-cols-[--spacing(21)_--spacing(11)_--spacing(30)_1fr] gap-3 px-3 hover:bg-hover">
+    <div
+      className="log-row grid grid-cols-[--spacing(21)_--spacing(11)_--spacing(30)_1fr] items-start gap-3 px-3 hover:bg-hover"
+      data-level={e.level}
+    >
       <span className="text-faint">{formatClock(e.time)}</span>
       <span
         className={cx(
@@ -105,6 +145,8 @@ const LogRow = memo(function LogRow({ e, name }: { e: LogEntry; name: string | n
       {e.object ? (
         <Pressable
           variant="link"
+          // The row's own type, not the link's default size: the source sits in the log's grid.
+          className="min-w-0 justify-start truncate font-mono text-11 leading-5"
           onClick={() => e.object && useUi.getState().select([e.object])}
           data-handle={`console:object:${e.object}`}
         >
@@ -113,7 +155,13 @@ const LogRow = memo(function LogRow({ e, name }: { e: LogEntry; name: string | n
       ) : (
         <span className="text-faint">—</span>
       )}
-      <span className="truncate text-fg">{e.message}</span>
+      {e.level === "error" ? (
+        <span className="break-words whitespace-pre-wrap text-fg">{e.message}</span>
+      ) : (
+        <span className="truncate text-fg" title={e.message}>
+          {e.message}
+        </span>
+      )}
     </div>
   );
 });

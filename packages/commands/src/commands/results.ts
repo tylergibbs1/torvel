@@ -6,14 +6,14 @@ import {
   PairedDifference,
   ReplicationResult,
   RunManifest,
-  UnbuiltError,
-} from "@unbuilt/contracts";
+  TorvelError,
+} from "@torvel/contracts";
 import {
   estimate,
   replicationsCsv as experimentReplicationsCsv,
   pairedDifference,
   summaryCsv,
-} from "@unbuilt/experiments";
+} from "@torvel/experiments";
 import {
   ExperimentId,
   isRunId,
@@ -25,15 +25,19 @@ import {
   resultCreatedAt,
   serializeDocument,
   writeFileAtomic,
-} from "@unbuilt/persistence";
+} from "@torvel/persistence";
 import { z } from "zod";
 import { defineCommand } from "../command.ts";
+import { ConciseExperiment, ConciseRun, conciseExperiment, conciseRun } from "../concise.ts";
 import { experimentReportHtml, runReportHtml } from "../report.ts";
 import { ExperimentManifest, metricValues, RunSummary, summaryMetrics } from "../results.ts";
 import type { Session } from "../session.ts";
+import { ResponseFormat } from "./shared.ts";
 
 const Target = {
-  runId: RunId.optional().describe("Simulation run id (from simulation.status)."),
+  runId: RunId.optional().describe(
+    "Simulation run id (from simulation.start with wait, or job.status).",
+  ),
   experimentId: ExperimentId.optional().describe("Experiment id (from experiment.run)."),
 };
 
@@ -51,7 +55,7 @@ function target(input: {
   if (input.experimentId !== undefined && input.runId === undefined) {
     return { kind: "experiment", id: input.experimentId };
   }
-  throw new UnbuiltError("invalid_input", "Pass exactly one of runId or experimentId");
+  throw new TorvelError("invalid_input", "Pass exactly one of runId or experimentId");
 }
 
 const ResultEntry = z
@@ -96,13 +100,28 @@ export const resultsList = defineCommand({
   title: "List results",
   use: "Use to find runIds and experimentIds, including results stored with the project from earlier sessions.",
   description:
-    "Runs and experiments of this session plus those stored in the project's runs/ folder (kept across reopening), oldest first. Use it to find a runId or experimentId for results.get, results.compare or results.export.",
+    "Runs and experiments of this session plus those stored in the project's runs/ folder (kept across reopening), newest first, `limit` per page. Each entry names its scenario (run) or experiment. Use it to find a runId or experimentId for results.get, results.compare or results.export.",
   scope: "read",
   ui: { label: "Results", icon: "chart-column" },
-  input: {},
-  output: z.object({ results: z.array(ResultEntry) }).strict(),
-  examples: [{ title: "List", input: {} }],
-  handler: async (_input, { session }) => {
+  input: {
+    kind: z.enum(["run", "experiment"]).optional().describe("Only runs or only experiments."),
+    limit: z.number().int().min(1).max(200).default(20),
+    cursor: z.string().regex(/^\d+$/).optional().describe("nextCursor from the previous page."),
+  },
+  output: z
+    .object({
+      results: z.array(ResultEntry),
+      /** Matching results across all pages. */
+      total: z.number().int().nonnegative(),
+      /** Pass as cursor for the next page; null on the last page. */
+      nextCursor: z.string().nullable(),
+    })
+    .strict(),
+  examples: [
+    { title: "Latest 20", input: {} },
+    { title: "Latest 5 experiments", input: { kind: "experiment", limit: 5 } },
+  ],
+  handler: async (input, { session }) => {
     const dir = session.document?.dir;
     const byId = new Map<string, ResultEntry>();
     if (dir) {
@@ -123,8 +142,16 @@ export const resultsList = defineCommand({
         );
       }
     }
-    const results = [...byId.values()].sort((a, b) => a.id.slice(4).localeCompare(b.id.slice(4)));
-    return { results };
+    const all = [...byId.values()]
+      .filter((e) => input.kind === undefined || e.kind === input.kind)
+      .sort((a, b) => b.id.slice(4).localeCompare(a.id.slice(4)));
+    const start = input.cursor === undefined ? 0 : Number(input.cursor);
+    const end = start + input.limit;
+    return {
+      results: all.slice(start, end),
+      total: all.length,
+      nextCursor: end < all.length ? String(end) : null,
+    };
   },
 });
 
@@ -133,11 +160,18 @@ export const resultsGet = defineCommand({
   title: "Get results",
   use: "Use to read a finished run's or experiment's metrics with their uncertainty.",
   description:
-    "Results of a run (manifest with seeds, engine version and model hash; per-metric mean with 95% interval) or of an experiment (full statistical result). includeReplications adds raw per-replication metrics for runs.",
+    'Results of a run (per-metric mean with 95% interval, per object with its name) or of an experiment (verdict, ranking, per-arm means and paired differences against the baseline, each judged within the Holm family of its metric). responseFormat "concise" returns just those, rounded; "detailed" adds the manifest (seeds, engine version, model hash, metric definitions) and, for experiments, per-replication values and assumptions. includeReplications (runs, detailed only) adds raw per-replication metrics.',
   scope: "read",
   ui: { label: "Get Results", icon: "chart-column" },
-  input: { ...Target, includeReplications: z.boolean().default(false) },
-  output: z.discriminatedUnion("kind", [
+  input: {
+    ...Target,
+    includeReplications: z.boolean().default(false),
+    responseFormat: ResponseFormat,
+  },
+  agentDefaults: { responseFormat: "concise" },
+  output: z.union([
+    ConciseRun,
+    ConciseExperiment,
     z
       .object({
         kind: z.literal("run"),
@@ -158,11 +192,22 @@ export const resultsGet = defineCommand({
       .strict(),
   ]),
   examples: [
-    { title: "Run summary", input: { runId: "run_20261202120000000_a1b2c3" } },
+    {
+      title: "Run summary, concise",
+      input: { runId: "run_20261202120000000_a1b2c3", responseFormat: "concise" },
+    },
     { title: "Experiment result", input: { experimentId: "exp_20261202120000000_a1b2c3" } },
   ],
   handler: async (input, { session }) => {
     const t = target(input);
+    const concise = input.responseFormat === "concise" && !input.includeReplications;
+    if (t.kind === "experiment" && concise) {
+      return conciseExperiment(t.id, await session.getExperiment(t.id));
+    }
+    if (t.kind === "run" && concise) {
+      const objects = session.document?.files.project.model.objects ?? [];
+      return conciseRun(await session.getRun(t.runId), objects);
+    }
     if (t.kind === "experiment") {
       return {
         kind: "experiment" as const,
@@ -187,9 +232,9 @@ export const resultsCompare = defineCommand({
   title: "Compare runs",
   use: "Use to quantify the difference between two finished runs metric by metric.",
   description:
-    "Compares two runs metric by metric: candidate minus base. When both used the same seed list the difference is paired per replication (common random numbers) with a 95% Student-t interval; otherwise only the separate estimates are reported. For many scenarios at once use experiment.run.",
+    "Compares two runs metric by metric: candidate minus base. When both used the same seed list the difference is paired per replication (common random numbers) with a 95% Student-t interval; otherwise only the separate estimates are reported. It judges nothing: with more than one candidate, use experiment.run, whose verdicts adjust for the number of comparisons (Holm).",
   scope: "read",
-  ui: { label: "Compare Runs", icon: "git-compare-arrows" },
+  ui: { label: "Compare Scenarios", icon: "git-compare-arrows" },
   input: {
     baseRunId: RunId,
     candidateRunId: RunId,
@@ -295,6 +340,7 @@ export const resultsExport = defineCommand({
   description:
     "Exports a run or experiment as csv (per-replication table), json (manifest + summary + replications) or html (report with inputs, run configuration, uncertainty, limitations and provenance). Returns the content; with path, also writes the file.",
   scope: "export",
+  effects: { destructive: true, idempotent: true, openWorld: true },
   ui: { label: "Export", icon: "download", toolbar: { group: "file", order: 4 }, key: "Mod+E" },
   input: { ...Target, format: z.enum(["csv", "json", "html"]), path: z.string().min(1).optional() },
   output: z

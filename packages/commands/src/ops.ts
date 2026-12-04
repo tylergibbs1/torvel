@@ -10,21 +10,25 @@ import {
   Project,
   RunSettings,
   resolveObjectKind,
-  UnbuiltError,
+  TorvelError,
   type ValidationIssue,
-} from "@unbuilt/contracts";
-import type { ProjectFiles } from "@unbuilt/persistence";
+} from "@torvel/contracts";
+import type { ProjectFiles } from "@torvel/persistence";
 import { z } from "zod";
+import { unknownKindMessage } from "./suggest.ts";
 
-/** Accepts AnyLogic-style aliases for `kind` ("Service", "SelectOutput", "MoveTo", ...). */
-const resolveKindAlias = (raw: unknown): unknown => {
+/** Accepts display labels and aliases for `kind` ("Service", "Select Output", "Move To", ...). */
+export const ObjectInput = z.preprocess((raw, ctx) => {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return raw;
   const kind = (raw as { kind?: unknown }).kind;
   if (typeof kind !== "string") return raw;
-  return { ...raw, kind: resolveObjectKind(kind) ?? kind };
-};
-
-export const ObjectInput = z.preprocess(resolveKindAlias, ModelObject);
+  const resolved = resolveObjectKind(kind);
+  if (resolved === null) {
+    ctx.addIssue({ code: "custom", message: unknownKindMessage(kind), path: ["kind"] });
+    return raw;
+  }
+  return { ...raw, kind: resolved };
+}, ModelObject);
 
 const FieldPath = z.array(z.string().min(1)).min(1).max(16);
 
@@ -250,7 +254,7 @@ export function applyEdits(files: ProjectFiles, ops: readonly EditOp[]): Project
     }
   }
   if (issues.length > 0) {
-    throw new UnbuiltError("invalid_input", `${issues.length} edit(s) could not apply`, issues);
+    throw new TorvelError("invalid_input", `${issues.length} edit(s) could not apply`, issues);
   }
   const project = Project.safeParse(draft.project);
   const layout = Layout.safeParse(draft.layout);
@@ -261,7 +265,7 @@ export function applyEdits(files: ProjectFiles, ops: readonly EditOp[]): Project
         ? []
         : layout.error.issues.map((x) => ({ ...x, path: ["layout", ...x.path] }))),
     ];
-    throw new UnbuiltError(
+    throw new TorvelError(
       "invalid_input",
       `The edits would produce an invalid project: ${schema[0]?.path.join(".")}: ${schema[0]?.message}`,
       schema.map((x) => ({

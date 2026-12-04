@@ -1,0 +1,3 @@
+{
+  "bottleneck-evidence": "Batch metrics have no blocked or starved shares per station yet (docs/audits/tool-design.md, remaining work 2)."
+}

@@ -1,0 +1,37 @@
+{
+  "name": "bottleneck-evidence",
+  "about": "Batch results give each station the share of time it was blocked and starved, so an agent can name the bottleneck from one run.",
+  "from": "tools/agent-evals task bottleneck-capacity",
+  "sample": "production-line",
+  "grant": ["run"],
+  "steps": [
+    {
+      "command": "simulation.start",
+      "input": {
+        "replications": 2,
+        "wait": true
+      },
+      "save": "run"
+    },
+    {
+      "command": "results.get",
+      "input": {
+        "runId": "$run.runId"
+      },
+      "expect": {
+        "output": {
+          "summary": {
+            "metrics": {
+              "object.proc_cutting.blockedShare": {
+                "$exists": true
+              },
+              "object.proc_cutting.starvedShare": {
+                "$exists": true
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

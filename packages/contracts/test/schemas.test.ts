@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import {
   Capacity,
   canonicalJson,
@@ -7,11 +8,13 @@ import {
   ModelObject,
   OBJECT_KIND_LABELS,
   OBJECT_KINDS,
+  type ObjectKindLabel,
   Project,
   RunSettings,
   resolveObjectKind,
   ScenarioId,
   ScenarioRef,
+  unjustifiedLabels,
 } from "../src/index.ts";
 
 describe("distributions", () => {
@@ -27,12 +30,57 @@ describe("distributions", () => {
     expect(Distribution.safeParse(input).success).toBe(false);
   });
 
+  it.each([
+    [{ kind: "lognormal", mean: 1, sd: 0, unit: "s" }, "sd", "Too small"],
+    [{ kind: "lognormal", mean: 0, sd: 1, unit: "s" }, "mean", "Too small"],
+    [{ kind: "lognormal", mean: 1, unit: "s" }, "sd", "either mean and sd, or mu and sigma"],
+    [{ kind: "lognormal", mu: 0, sigma: 0, unit: "s" }, "sigma", "Too small"],
+    [{ kind: "lognormal", mean: 1, sd: 1, mu: 0, sigma: 1, unit: "s" }, "mu", "either"],
+    [{ kind: "lognormal", mu: 800, sigma: 1, unit: "s" }, "mu", "too large"],
+    [{ kind: "erlang", k: 0, mean: 1, unit: "s" }, "k", "Too small"],
+    [{ kind: "erlang", k: 2.5, mean: 1, unit: "s" }, "k", "expected int"],
+    [{ kind: "erlang", k: 1001, mean: 1, unit: "s" }, "k", "Too big"],
+    [{ kind: "erlang", k: 2, mean: 0, unit: "s" }, "mean", "Too small"],
+  ])("rejects %j at %s", (input, path, message) => {
+    const r = Distribution.safeParse(input);
+    expect(r.success).toBe(false);
+    const issue = r.error?.issues[0];
+    expect(issue?.path).toEqual([path]);
+    expect(issue?.message).toContain(message);
+  });
+
+  it("normalises a log-space lognormal to its mean and sd", () => {
+    const mu = 1;
+    const sigma = 0.5;
+    const d = Distribution.parse({ kind: "lognormal", mu, sigma, unit: "min" });
+    const mean = Math.exp(mu + (sigma * sigma) / 2);
+    expect(Object.keys(d).sort()).toEqual(["kind", "mean", "sd", "unit"]);
+    if (d.kind !== "lognormal") throw new Error("expected lognormal");
+    expect(d.mean).toBeCloseTo(mean, 12);
+    expect(d.sd).toBeCloseTo(mean * Math.sqrt(Math.exp(sigma * sigma) - 1), 12);
+    expect(canonicalJson(d)).not.toContain("mu");
+    expect(Distribution.parse(d)).toEqual(d);
+  });
+
+  it("publishes both lognormal input forms and only mean/sd as output", () => {
+    const text = JSON.stringify(generateJsonSchemas().project);
+    expect(text).toContain('"lognormal"');
+    expect(text).toContain('"sigma"');
+    expect(text).toContain('"erlang"');
+    const output = JSON.stringify(z.toJSONSchema(Distribution, { io: "output" }));
+    expect(output).toContain('"lognormal"');
+    expect(output).not.toContain('"sigma"');
+  });
+
   it("accepts each supported kind", () => {
     for (const d of [
       { kind: "constant", value: 0, unit: "ms" },
       { kind: "uniform", min: 1, max: 2, unit: "min" },
       { kind: "triangular", min: 1, mode: 1, max: 2, unit: "h" },
       { kind: "exponential", mean: 3, unit: "s" },
+      { kind: "lognormal", mean: 3, sd: 1.5, unit: "s" },
+      { kind: "erlang", k: 1, mean: 3, unit: "s" },
+      { kind: "erlang", k: 1000, mean: 3, unit: "h" },
       { kind: "empirical", values: [1, 2, 3], weights: [1, 2, 1], unit: "s" },
     ]) {
       expect(Distribution.parse(d)).toEqual(d);
@@ -119,13 +167,30 @@ describe("JSON Schema export", () => {
   });
 });
 
-describe("AnyLogic-familiar labels", () => {
+describe("object kind labels", () => {
   it("covers every kind and resolves labels and aliases", () => {
     expect(Object.keys(OBJECT_KIND_LABELS).sort()).toEqual([...OBJECT_KINDS].sort());
     expect(resolveObjectKind("Service")).toBe("processor");
     expect(resolveObjectKind("selectoutput")).toBe("router");
     expect(resolveObjectKind("MoveTo")).toBe("transportLink");
+    expect(resolveObjectKind("Select Output")).toBe("router");
+    expect(resolveObjectKind("Move To")).toBe("transportLink");
     expect(resolveObjectKind("unbatch")).toBe("split");
     expect(resolveObjectKind("conveyor belt")).toBeNull();
+  });
+
+  // docs/CLEAN-ROOM.md "Vocabulary": every label names a precedent or a maintainer decision.
+  it("justifies every label, and flags one that is not", () => {
+    expect(unjustifiedLabels(OBJECT_KIND_LABELS)).toEqual([]);
+    expect(
+      unjustifiedLabels({
+        probe: { label: "Probe" },
+        empty: { label: "Empty", basis: { kind: "maintainer", reason: " " } },
+        cited: { label: "Cited", basis: { kind: "precedent", source: "GPSS" } },
+      }),
+    ).toEqual(["Probe", "Empty"]);
+    // @ts-expect-error a label without a basis does not type-check
+    const unlisted: ObjectKindLabel = { label: "Probe", aliases: [] };
+    expect(unjustifiedLabels({ unlisted })).toEqual(["Probe"]);
   });
 });

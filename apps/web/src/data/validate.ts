@@ -77,7 +77,8 @@ export function validateDocument(doc: ModelDocument): Problem[] {
         }
       }
     }
-    for (const [field, status] of Object.entries(b.assumptions)) {
+    for (const [field, assumption] of Object.entries(b.assumptions)) {
+      const status = assumption?.status;
       if (status === "unknown") {
         problems.push({
           id: `${b.id}:${field}:unknown`,

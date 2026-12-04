@@ -1,5 +1,5 @@
 {
-  "name": "@unbuilt/mcp",
+  "name": "@torvel/mcp",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -9,12 +9,12 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@unbuilt/commands": "workspace:*",
-    "@unbuilt/contracts": "workspace:*",
+    "@torvel/commands": "workspace:*",
+    "@torvel/contracts": "workspace:*",
     "zod": "^4.6.7",
-    "@unbuilt/experiments": "workspace:*"
+    "@torvel/experiments": "workspace:*"
   },
   "devDependencies": {
-    "@unbuilt/server": "workspace:*"
+    "@torvel/server": "workspace:*"
   }
 }

@@ -1,4 +1,4 @@
-import { SimSnapshot } from "@unbuilt/contracts";
+import { RunHistory, SimSnapshot } from "@torvel/contracts";
 import { z } from "zod";
 import { PendingApproval } from "./approvals.ts";
 import { AuditEntry } from "./audit.ts";
@@ -28,7 +28,29 @@ export const SessionEvent = z.discriminatedUnion("type", [
     .strict(),
   z.object({ type: z.literal("job.progress"), job: JobStatus }).strict(),
   z.object({ type: z.literal("job.finished"), job: JobStatus }).strict(),
-  z.object({ type: z.literal("run.snapshot"), jobId: z.string(), snapshot: SimSnapshot }).strict(),
+  z
+    .object({
+      type: z.literal("run.snapshot"),
+      jobId: z.string(),
+      snapshot: SimSnapshot,
+      /** Backward seeks so far; a higher epoch may be earlier in time. */
+      epoch: z.number().int().nonnegative(),
+    })
+    .strict(),
+  /**
+   * New history of a playback since the connection's last chunk, pushed by the
+   * server with snapshots. Each lane starts at a segment the client may already
+   * hold (possibly grown or merged since): replace that lane's segments from
+   * its first `t` on.
+   */
+  z
+    .object({
+      type: z.literal("run.history"),
+      jobId: z.string(),
+      epoch: z.number().int().nonnegative(),
+      history: RunHistory,
+    })
+    .strict(),
 ]);
 export type SessionEvent = z.infer<typeof SessionEvent>;
 

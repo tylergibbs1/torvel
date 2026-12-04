@@ -1,87 +1,134 @@
-import { IconButton, NumberInput, Pressable, SegmentedControl, Select, Switch } from "@unbuilt/ui";
-import { Minus, Plus } from "lucide-react";
+import { numberBounds, PathId } from "@torvel/contracts";
+import {
+  BoundedInput,
+  IconButton,
+  NumberInput,
+  Pressable,
+  SegmentedControl,
+  Select,
+  Tooltip,
+} from "@torvel/ui";
+import { Plus, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
-import type { Distribution } from "../../data/distribution.ts";
+import { type Distribution, formatDistribution } from "../../data/distribution.ts";
 import type {
   BlockOfKind,
   Capacity,
   Duration,
   ModelDocument,
+  ObjectId,
   ResourceNeed,
 } from "../../data/types.ts";
-import { t } from "../../locales/t.ts";
+import { trimmed } from "../../lib/format.ts";
+import { type PlainMessageId, t } from "../../locales/t.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { BlockIcon } from "../BlockIcon.tsx";
-import { CapacityField, DistributionField, DurationField } from "./fields.tsx";
+import { DistributionField, DurationField } from "./fields.tsx";
+
+/**
+ * A unit is a catalogue entry under `unit.`, so a field can only name a real unit ("true",
+ * "parallel" or "×" cannot be written here; the locale test checks the catalogue side).
+ */
+export type FieldUnit = Extract<PlainMessageId, `unit.${string}`>;
 
 export interface ControlProps<V> {
   value: V;
-  /** Absent for read-only fields (no toCommand). */
-  onChange: ((v: V) => void) | undefined;
+  onChange: (v: V) => void;
   label: string;
   handle: string;
   doc: ModelDocument;
 }
 
-/** A property editor for values of type V. Forms pair it with fromModel/toCommand. */
+/**
+ * A property editor for values of type V. `render` is the editable control; `display` is the
+ * same value as plain text for a read-only row. Forms pair it with fromModel/toCommand.
+ */
 export interface Control<V> {
   render(props: ControlProps<V>): ReactNode;
+  display(value: V, doc: ModelDocument): ReactNode;
 }
-
-const noop = () => undefined;
 
 export const distribution = (): Control<Distribution> => ({
   render: ({ value, onChange, label, handle }) => (
     <div data-handle={handle}>
-      <DistributionField label={label} value={value} onChange={onChange ?? noop} />
+      <DistributionField label={label} value={value} onChange={onChange} />
     </div>
   ),
+  display: (value) => formatDistribution(value),
 });
 
 export const duration = (): Control<Duration> => ({
   render: ({ value, onChange, label, handle }) => (
     <div data-handle={handle}>
-      <DurationField label={label} value={value} onChange={onChange ?? noop} />
+      <DurationField label={label} value={value} onChange={onChange} />
     </div>
   ),
+  display: (value) => `${trimmed(value.value)} ${value.unit}`,
 });
 
-export const capacity = (unit?: () => string): Control<Capacity> => ({
-  render: ({ value, onChange, label, handle }) => (
-    <div data-handle={handle}>
-      <CapacityField
-        label={label}
-        value={value}
-        onChange={onChange ?? noop}
-        {...(unit ? { unit: unit() } : {})}
-      />
-    </div>
-  ),
-});
-
-export interface NumberOptions {
+export interface BoundedOptions {
+  unit?: FieldUnit;
+  /** Smallest limit. Queue capacity allows 0: no waiting room. */
   min?: number;
-  max?: number;
-  step?: number;
-  integer?: boolean;
-  unit?: () => string;
 }
 
-export const number = (o: NumberOptions = {}): Control<number> => ({
+export const bounded = (o: BoundedOptions = {}): Control<Capacity> => ({
+  render: ({ value, onChange, label, handle }) => (
+    <BoundedInput
+      aria-label={label}
+      data-handle={handle}
+      value={value}
+      onChange={onChange}
+      min={o.min ?? 1}
+      labels={{ unlimited: t("bounded.unlimited"), limit: t("bounded.limit") }}
+      {...(o.unit ? { unit: t(o.unit) } : {})}
+    />
+  ),
+  display: (value) =>
+    value.kind === "unbounded"
+      ? t("bounded.unlimited")
+      : `${value.value}${o.unit ? ` ${t(o.unit)}` : ""}`,
+});
+
+/** What a number field accepts. Fields stored in the model take it from the contract. */
+export interface NumberRange {
+  readonly integer: boolean;
+  readonly min: number | null;
+  readonly max: number | null;
+}
+
+/** The contract's bounds for a model number; an exclusive bound has no inclusive form, so it is refused. */
+export function contractRange(schema: Parameters<typeof numberBounds>[0]): NumberRange {
+  const b = numberBounds(schema);
+  if (b.above !== null)
+    throw new Error("exclusive bound: give the field an explicit range inside it");
+  return { integer: b.integer, min: b.min, max: b.max };
+}
+
+export interface NumberOptions {
+  step?: number;
+  unit?: FieldUnit;
+}
+
+export const number = (
+  range: NumberRange,
+  o: NumberOptions = {},
+): Control<number> & { range: NumberRange } => ({
+  range,
   render: ({ value, onChange, label, handle }) => (
     <NumberInput
       aria-label={label}
       data-handle={handle}
       value={value}
-      {...(o.min !== undefined ? { min: o.min } : {})}
-      {...(o.max !== undefined ? { max: o.max } : {})}
+      {...(range.min !== null ? { min: range.min } : {})}
+      {...(range.max !== null ? { max: range.max } : {})}
       {...(o.step !== undefined ? { step: o.step } : {})}
-      {...(o.integer ? { integer: true } : {})}
-      {...(o.unit ? { unit: o.unit() } : {})}
-      disabled={!onChange}
-      onChange={onChange ?? noop}
+      {...(range.integer ? { integer: true } : {})}
+      {...(o.unit ? { unit: t(o.unit) } : {})}
+      onChange={onChange}
     />
   ),
+  display: (value) => `${trimmed(value)}${o.unit ? ` ${t(o.unit)}` : ""}`,
 });
 
 export interface ChoiceOption<T extends string> {
@@ -92,15 +139,18 @@ export interface ChoiceOption<T extends string> {
 export const choice = <const T extends string>(
   options: readonly ChoiceOption<T>[],
   style: "select" | "segmented" = "select",
-): Control<T> => ({
+): Control<T> & { options: readonly ChoiceOption<T>[]; style: "select" | "segmented" } => ({
+  options,
+  style,
   render: ({ value, onChange, label, handle }) => {
     const items = options.map((o) => ({ value: o.value, label: o.label() }));
     return style === "segmented" ? (
       <SegmentedControl<T>
         aria-label={label}
         data-handle={handle}
+        fill
         value={value}
-        onValueChange={onChange ?? noop}
+        onValueChange={onChange}
         options={items}
       />
     ) : (
@@ -108,111 +158,140 @@ export const choice = <const T extends string>(
         aria-label={label}
         data-handle={handle}
         value={value}
-        onValueChange={onChange ?? noop}
+        onValueChange={onChange}
         items={items}
       />
     );
   },
+  display: (value) => options.find((o) => o.value === value)?.label() ?? value,
 });
 
-export const toggle = (): Control<boolean> => ({
-  render: ({ value, onChange, label, handle }) => (
-    <div className="flex h-7 items-center justify-end">
-      <Switch
+/**
+ * A floor path to follow, or none. Only paths whose id the model accepts as a path id are
+ * offered, so a choice made here always compiles.
+ */
+export const floorPath = (none: () => string): Control<string | null> => {
+  const NONE = "";
+  const offered = (doc: ModelDocument) =>
+    doc.layout.paths.filter((p) => PathId.safeParse(p.id).success);
+  return {
+    render: ({ value, onChange, label, handle, doc }) => (
+      <Select<string>
         aria-label={label}
         data-handle={handle}
-        checked={value}
-        onCheckedChange={onChange ?? noop}
+        value={value ?? NONE}
+        onValueChange={(v) => onChange(v === NONE ? null : v)}
+        items={[
+          { value: NONE, label: none() },
+          ...offered(doc).map((p) => ({ value: p.id, label: p.name || p.id })),
+        ]}
       />
-    </div>
-  ),
-});
+    ),
+    display: (value, doc) =>
+      value === null ? none() : (doc.layout.paths.find((p) => p.id === value)?.name ?? value),
+  };
+};
 
-/** Read-only text, e.g. a derived description. */
-export const text = (): Control<string> => ({
-  render: ({ value, handle }) => (
-    <div className="flex min-h-7 items-center text-12 text-muted-foreground" data-handle={handle}>
-      {value}
-    </div>
-  ),
-});
-
-/** Read-only list of blocks that link to this one; each chip selects its block. */
-export const blockLinks = (empty: () => string): Control<readonly BlockOfKind<"processor">[]> => ({
-  render: ({ value, handle }) => (
-    <div className="flex min-h-7 flex-wrap items-center gap-1" data-handle={handle}>
-      {value.length === 0 && <span className="text-12 text-faint">{empty()}</span>}
-      {value.map((u) => (
-        <Pressable
-          key={u.id}
-          variant="chip"
-          onClick={() => useUi.getState().select([u.id])}
-          data-handle={`${handle}:${u.id}`}
-        >
-          {u.name}
-        </Pressable>
-      ))}
-    </div>
-  ),
-});
+/** Blocks that link to this one, each selecting its block. Read-only by nature. */
+export const blockLinks = (empty: () => string): Control<readonly BlockOfKind<"processor">[]> => {
+  const links = (value: readonly BlockOfKind<"processor">[], handle?: string) =>
+    value.length === 0 ? (
+      <span className="text-faint">{empty()}</span>
+    ) : (
+      <span className="flex flex-wrap items-center gap-1" data-handle={handle}>
+        {value.map((u) => (
+          <Pressable
+            key={u.id}
+            variant="chip"
+            onClick={() => useUi.getState().select([u.id])}
+            {...(handle ? { "data-handle": `${handle}:${u.id}` } : {})}
+          >
+            {u.name}
+          </Pressable>
+        ))}
+      </span>
+    );
+  return {
+    render: ({ value, handle }) => links(value, handle),
+    display: (value) => links(value),
+  };
+};
 
 /** Seize/release list for a Service: one row per pool with a quantity. */
 export const resources = (): Control<readonly ResourceNeed[]> => ({
   render: ({ value, onChange, handle, doc }) => {
-    const set = onChange ?? noop;
     const pools = doc.order
       .map((id) => doc.blocks[id])
       .filter((b): b is BlockOfKind<"resourcePool"> => b?.kind === "resourcePool");
     const unused = pools.filter((p) => !value.some((r) => r.pool === p.id));
+    const add = (
+      <Select<string>
+        aria-label={t("props.addResource")}
+        value=""
+        placeholder={t("props.addResource")}
+        disabled={unused.length === 0}
+        onValueChange={(id) => {
+          const pool = unused.find((p) => p.id === id);
+          if (pool) onChange([...value, { pool: pool.id, quantity: 1 }]);
+        }}
+        items={unused.map((p) => ({ value: p.id, label: p.name }))}
+        leading={<Plus className="size-3.5 text-faint" />}
+        data-handle={`${handle}:add`}
+      />
+    );
     return (
-      <div className="flex flex-col gap-2" data-handle={handle}>
-        {value.length === 0 && <p className="text-12 text-faint">{t("props.noResources")}</p>}
+      <div className="flex flex-col gap-1" data-handle={handle}>
         {value.map((r, i) => {
           const pool = doc.blocks[r.pool];
+          const name = pool?.name ?? t("props.missingPool");
           return (
-            <div key={r.pool} className="flex items-center gap-2">
-              <span className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-control bg-surface-2 px-2 text-13 edge">
-                <BlockIcon kind="resourcePool" className="size-3.5 text-faint" />
-                <span className="truncate">
-                  {pool?.name ?? <span className="text-danger">{t("props.missingPool")}</span>}
+            <div key={r.pool} className="flex items-center gap-1">
+              {pool ? (
+                <div className="min-w-0 flex-1">
+                  <Select<ObjectId>
+                    aria-label={t("props.resourcePool", { name })}
+                    value={r.pool}
+                    onValueChange={(id) =>
+                      onChange(value.map((x, j) => (j === i ? { ...x, pool: id } : x)))
+                    }
+                    items={[pool, ...unused].map((p) => ({ value: p.id, label: p.name }))}
+                    leading={<BlockIcon kind="resourcePool" className="size-3.5 text-faint" />}
+                    data-handle={`${handle}:${r.pool}:pool`}
+                  />
+                </div>
+              ) : (
+                <span className="flex h-7 min-w-0 flex-1 items-center gap-2 text-13">
+                  <BlockIcon kind="resourcePool" className="size-3.5 shrink-0 text-faint" />
+                  <span className="truncate text-danger">{name}</span>
                 </span>
-              </span>
+              )}
               <NumberInput
-                aria-label={t("props.resourceQty", { name: pool?.name ?? r.pool })}
-                className="w-20"
+                aria-label={t("props.resourceQty", { name })}
+                className="w-16"
                 value={r.quantity}
                 min={1}
                 integer
-                unit={t("props.times")}
                 onChange={(quantity) =>
-                  set(value.map((x, j) => (j === i ? { ...x, quantity } : x)))
+                  onChange(value.map((x, j) => (j === i ? { ...x, quantity } : x)))
                 }
               />
-              <IconButton
-                size="sm"
-                label={t("props.removeResource")}
-                icon={<Minus />}
-                onClick={() => set(value.filter((_, j) => j !== i))}
-              />
+              <Tooltip content={t("props.removeResource", { name })}>
+                <IconButton
+                  size="sm"
+                  label={t("props.removeResource", { name })}
+                  icon={<Trash2 />}
+                  onClick={() => onChange(value.filter((_, j) => j !== i))}
+                />
+              </Tooltip>
             </div>
           );
         })}
-        {unused.length > 0 && (
-          <Select<string>
-            aria-label={t("props.addResource")}
-            appearance="ghost"
-            value=""
-            placeholder={t("props.addResource")}
-            onValueChange={(id) => {
-              const pool = unused.find((p) => p.id === id);
-              if (pool) set([...value, { pool: pool.id, quantity: 1 }]);
-            }}
-            items={unused.map((p) => ({ value: p.id, label: p.name }))}
-            leading={<Plus className="size-3.5 text-faint" />}
-            className="self-start text-12 text-muted-foreground"
-          />
-        )}
+        {(pools.length === 0 || unused.length > 0) && add}
       </div>
     );
   },
+  display: (value, doc) =>
+    value.length === 0
+      ? t("props.noResources")
+      : value.map((r) => `${doc.blocks[r.pool]?.name ?? r.pool} ${r.quantity}`).join(", "),
 });
