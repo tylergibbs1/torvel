@@ -1,4 +1,4 @@
-import type { DatasetSeries, ObjectId, StatisticResult } from "@torvel/contracts";
+import type { DatasetSeries, HistoryDataset, ObjectId, StatisticResult } from "@torvel/contracts";
 import type { Entity } from "./entity.ts";
 import {
   type EngineExpr,
@@ -158,6 +158,31 @@ class DatasetRecorder {
       this.series.offer(this.nextSample, this.current);
       this.nextSample += every;
     }
+  }
+
+  /**
+   * Points with time in [from, to] as they would be kept if the run ended at `now`, without
+   * changing what is recorded: a run read mid-way records exactly what it would unread.
+   */
+  pointsIn(from: number, to: number, now: number): { t: number[]; v: number[] } {
+    const t: number[] = [];
+    const v: number[] = [];
+    const keep = (at: number, value: number) => {
+      if (at < from || at > to) return;
+      t.push(at);
+      v.push(value);
+    };
+    this.series.times.forEach((at, i) => {
+      keep(at, this.series.values[i] as number);
+    });
+    const every = this.spec.everyTicks;
+    if (every === null) {
+      const p = this.pending;
+      if (p !== null && p.v !== this.lastOffered) keep(p.t, p.v);
+    } else {
+      for (let at = this.nextSample; at < now; at += every) keep(at, this.current);
+    }
+    return { t, v };
   }
 
   flush(): void {
@@ -321,6 +346,19 @@ export class ObserverRecorder {
       if (x.spec.kind === "tally") (x.acc as TallyRecorder).reset();
       else (x.acc as LevelRecorder).reset(t);
     }
+  }
+
+  /** Each dataset's points over [from, to] so far, in ms; reading changes nothing. */
+  historyDatasets(from: number, to: number, now: number): Record<string, HistoryDataset> {
+    const out: Record<string, HistoryDataset> = {};
+    for (const d of this.datasets) {
+      out[d.spec.id] = {
+        sampling: d.spec.everyTicks === null ? "change" : "interval",
+        unit: d.spec.unit,
+        ...d.pointsIn(from, to, now),
+      };
+    }
+    return out;
   }
 
   datasetResults(now: number): Record<string, DatasetSeries> {

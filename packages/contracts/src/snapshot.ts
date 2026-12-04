@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { StatisticId, StatisticResult } from "./analysis.ts";
 import { EntityTypeId, ObjectId } from "./ids.ts";
 import type { StationState } from "./metrics.ts";
 
@@ -60,6 +61,11 @@ export const SimSnapshot = z
         })
         .strict(),
     ),
+    /**
+     * Each user statistic so far, over [warm-up, now]; absent during the warm-up and when the
+     * model defines none.
+     */
+    statistics: z.record(StatisticId, StatisticResult).optional(),
   })
   .strict();
 export type SimSnapshot = z.infer<typeof SimSnapshot>;

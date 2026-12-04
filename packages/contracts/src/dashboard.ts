@@ -14,6 +14,8 @@ const slug = (what: string) =>
       `${what} must be a lowercase slug: a letter, then letters, digits or "_" (max 64 chars)`,
     );
 
+export const DashboardItemId = slug("Dashboard item id");
+
 export const DashboardId = slug("Dashboard id").brand<"DashboardId">();
 export type DashboardId = z.infer<typeof DashboardId>;
 
@@ -22,7 +24,8 @@ const MAX_DASHBOARD_ITEMS = 24;
 
 /**
  * What one tile draws: a KPI (a metric's mean and interval), a time plot of up to six datasets,
- * a histogram of one dataset's values, or bars of up to twelve metrics.
+ * a histogram of one dataset's values, bars of up to twelve metrics, two to six datasets stacked
+ * over time, or one dataset against another at the same instants.
  */
 const DashboardChart = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("kpi"), metric: MetricRef }).strict(),
@@ -35,17 +38,42 @@ const DashboardChart = z.discriminatedUnion("kind", [
     })
     .strict(),
   z.object({ kind: z.literal("bar"), metrics: z.array(MetricRef).min(1).max(12) }).strict(),
+  z.object({ kind: z.literal("stacked"), datasets: z.array(DatasetId).min(2).max(6) }).strict(),
+  z
+    .object({ kind: z.literal("scatter"), x: DatasetId, y: DatasetId })
+    .strict()
+    .refine((c) => c.x !== c.y, "x and y must be different datasets"),
 ]);
 
-/** A tile: its chart and how many of the dashboard's three columns it spans. Order is reading order. */
-const DashboardItem = z
+/** Axis titles and a fixed value range; unset parts follow the data. */
+const DashboardAxes = z
   .object({
-    id: slug("Dashboard item id"),
+    xTitle: z.string().trim().min(1).max(60).optional(),
+    yTitle: z.string().trim().min(1).max(60).optional(),
+    yMin: z.number().finite().optional(),
+    yMax: z.number().finite().optional(),
+  })
+  .strict()
+  .refine((a) => a.yMin === undefined || a.yMax === undefined || a.yMin < a.yMax, {
+    message: "yMin must be below yMax",
+    path: ["yMax"],
+  });
+
+/** A tile: its chart and how many of the dashboard's three columns it spans. Order is reading order. */
+export const DashboardItem = z
+  .object({
+    id: DashboardItemId,
     title: z.string().trim().min(1).max(120).optional(),
     width: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(1),
     chart: DashboardChart,
+    axes: DashboardAxes.optional(),
   })
-  .strict();
+  .strict()
+  .refine((i) => i.axes === undefined || (i.chart.kind !== "kpi" && i.chart.kind !== "bar"), {
+    message: "Only charts drawn on axes (time plots, histograms, stacked and scatter) take axes",
+    path: ["axes"],
+  });
+export type DashboardItemInput = z.input<typeof DashboardItem>;
 
 export const Dashboard = z
   .object({

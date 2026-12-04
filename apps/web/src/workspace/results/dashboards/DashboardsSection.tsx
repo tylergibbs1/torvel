@@ -15,9 +15,17 @@ import { source } from "../../../data/source.ts";
 import { t } from "../../../locales/t.ts";
 import { useModelStore } from "../../../state/model-store.ts";
 import { Bone } from "../../skeletons.tsx";
-import { AddChartDialog } from "./AddChartDialog.tsx";
+import { ChartDialog } from "./ChartDialog.tsx";
 import { DashboardTile, tileTitle } from "./DashboardTile.tsx";
-import { moved, newDashboard, withChart, withoutChart, withWidth } from "./edits.ts";
+import {
+  type Item,
+  moved,
+  newDashboard,
+  withChart,
+  withEdited,
+  withoutChart,
+  withWidth,
+} from "./edits.ts";
 import {
   chooseDashboard,
   chooseRun,
@@ -121,7 +129,8 @@ function Ready({
   const run = useDashboards((s) => s.run);
   const running = useDashboards((s) => s.running);
   const runFailed = useDashboards((s) => s.runFailed);
-  const [adding, setAdding] = useState(false);
+  // The chart dialog: adding one, or editing the item it holds.
+  const [dialog, setDialog] = useState<{ readonly item?: Item } | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const dashboard = project.dashboards.find((d) => d.id === chosen) ?? project.dashboards[0];
 
@@ -181,7 +190,7 @@ function Ready({
             <Button
               size="md"
               variant="secondary"
-              onClick={() => setAdding(true)}
+              onClick={() => setDialog({})}
               data-handle="dashboards:add"
             >
               <Icon name="plus" />
@@ -246,17 +255,24 @@ function Ready({
           run={run}
           hasRuns={runs.length > 0}
           save={save}
+          onEdit={(item) => setDialog({ item })}
         />
       )}
-      {adding && dashboard !== undefined && (
-        <AddChartDialog
+      {dialog !== null && dashboard !== undefined && (
+        <ChartDialog
           model={project.model}
-          onClose={() => setAdding(false)}
-          onAdd={(chart, title) =>
-            save(
-              withChart(dashboard, chart, title),
-              t("dashboards.step.add", { name: dashboard.name }),
-            )
+          {...(dialog.item === undefined ? {} : { initial: dialog.item })}
+          onClose={() => setDialog(null)}
+          onSave={(draft) =>
+            dialog.item === undefined
+              ? save(
+                  withChart(dashboard, draft),
+                  t("dashboards.step.add", { name: dashboard.name }),
+                )
+              : save(
+                  withEdited(dashboard, dialog.item.id, draft),
+                  t("dashboards.step.editChart", { name: tileTitle(dialog.item, project.model) }),
+                )
           }
         />
       )}
@@ -290,12 +306,14 @@ function Tiles({
   run,
   hasRuns,
   save,
+  onEdit,
 }: {
   dashboard: Dashboard;
   model: Model;
   run: Load<RunAnalysis> | null;
   hasRuns: boolean;
   save: (next: DashboardInput, label: string) => Promise<string | null>;
+  onEdit: (item: Item) => void;
 }) {
   if (dashboard.items.length === 0) return <Empty text={t("dashboards.emptyItems")} />;
   if (!hasRuns || run === null) return <Empty text={t("dashboards.noRuns")} />;
@@ -329,6 +347,7 @@ function Tiles({
             model={model}
             run={run.value}
             actions={{
+              edit: () => onEdit(item),
               setWidth: (w) => void save(withWidth(dashboard, item.id, w), label),
               move: (by) => void save(moved(dashboard, item.id, by), label),
               remove: () =>

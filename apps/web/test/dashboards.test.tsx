@@ -15,8 +15,14 @@ import { source } from "../src/data/source.ts";
 import { FIELD_MESSAGES } from "../src/locales/field-messages.ts";
 import { t } from "../src/locales/t.ts";
 import { createModelStore, ModelStoreProvider } from "../src/state/model-store.ts";
+import { ChartDialog } from "../src/workspace/results/dashboards/ChartDialog.tsx";
 import { DashboardsSection } from "../src/workspace/results/dashboards/DashboardsSection.tsx";
-import { moved, withChart, withWidth } from "../src/workspace/results/dashboards/edits.ts";
+import {
+  moved,
+  withChart,
+  withEdited,
+  withWidth,
+} from "../src/workspace/results/dashboards/edits.ts";
 import { dashboardsStore } from "../src/workspace/results/dashboards/store.ts";
 import { undoStep } from "../src/workspace/server-undo.ts";
 
@@ -225,13 +231,85 @@ describe("dashboard edits", () => {
   });
 
   it("adds a chart under a free id, wide when it plots over time", () => {
-    const next = withChart(d, { kind: "timePlot", datasets: [DatasetId.parse("wip")] });
-    expect(next.items.at(-1)).toMatchObject({ id: "chart_3", width: 3 });
+    const next = withChart(d, {
+      chart: { kind: "timePlot", datasets: [DatasetId.parse("wip")] },
+      title: " ",
+      axes: undefined,
+    });
+    expect(next.items.at(-1)).toEqual({
+      id: "chart_3",
+      width: 3,
+      chart: { kind: "timePlot", datasets: ["wip"] },
+    });
+  });
+
+  it("edits a chart in place: its drawing, title and axes, keeping its width", () => {
+    const wide = Dashboard.parse(withWidth(d, "chart_1", 2));
+    const next = withEdited(wide, "chart_1", {
+      chart: { kind: "histogram", dataset: DatasetId.parse("wip"), bins: 10 },
+      title: "WIP spread",
+      axes: { yMax: 50 },
+    });
+    expect(next.items.map((i) => i.id)).toEqual(["chart_1", "chart_2"]);
+    expect(next.items[0]).toEqual({
+      id: "chart_1",
+      width: 2,
+      title: "WIP spread",
+      chart: { kind: "histogram", dataset: "wip", bins: 10 },
+      axes: { yMax: 50 },
+    });
   });
 
   it("moves within the ends and changes one width", () => {
     expect(moved(d, "chart_2", -1).items.map((i) => i.id)).toEqual(["chart_2", "chart_1"]);
     expect(moved(d, "chart_1", -1).items.map((i) => i.id)).toEqual(["chart_1", "chart_2"]);
     expect(withWidth(d, "chart_1", 2).items.map((i) => i.width)).toEqual([2, 1]);
+  });
+});
+
+describe("the chart dialog editing a chart", () => {
+  afterEach(cleanup);
+
+  it("starts from the chart and saves its new title and axes with the same drawing", async () => {
+    const onSave = vi.fn(async () => null);
+    const store = createModelStore({
+      project: sampleProject,
+      document: sampleDocument(),
+      access: { kind: "edit" },
+    });
+    render(
+      <ModelStoreProvider store={store}>
+        <TooltipProvider>
+          <ChartDialog
+            model={model}
+            initial={{
+              id: "wip",
+              width: 3,
+              title: "WIP",
+              chart: { kind: "timePlot", datasets: [DatasetId.parse("wip")] },
+              axes: { yMax: 10 },
+            }}
+            onSave={onSave}
+            onClose={() => {}}
+          />
+        </TooltipProvider>
+      </ModelStoreProvider>,
+    );
+    const title = byHandle("dashboards:add:title") as HTMLInputElement;
+    expect(title.value).toBe("WIP");
+    expect((byHandle("dashboards:axes:yMax") as HTMLInputElement).value).toBe("10");
+    fireEvent.change(title, { target: { value: "Work in process" } });
+    fireEvent.change(byHandle("dashboards:axes:yMin") as HTMLElement, { target: { value: "12" } });
+    expect(await screen.findByText(t("dashboards.axes.order"))).toBeTruthy();
+    expect((byHandle("dashboards:add:submit") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(byHandle("dashboards:axes:yMin") as HTMLElement, { target: { value: "0" } });
+    await act(async () => {
+      fireEvent.click(byHandle("dashboards:add:submit") as HTMLElement);
+    });
+    expect(onSave).toHaveBeenCalledWith({
+      chart: { kind: "timePlot", datasets: ["wip"] },
+      title: "Work in process",
+      axes: { yMin: 0, yMax: 10 },
+    });
   });
 });

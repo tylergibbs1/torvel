@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DatasetId } from "./analysis.ts";
 import { ObjectId } from "./ids.ts";
 import { OBJECT_KINDS } from "./model.ts";
 import { ObjectState } from "./snapshot.ts";
@@ -103,6 +104,21 @@ export type SystemLane = z.infer<typeof SystemLane>;
  * earlier than asked. `resolutionMs` is the shortest span below which
  * segments may have been merged (0: every change is kept).
  */
+/**
+ * A dataset's points over the window (`t` ms, `v` its value), as recorded so far: a reader
+ * replaces its points from the window's start on with these, like a lane's segments.
+ */
+const HistoryDataset = z
+  .object({
+    sampling: z.enum(["change", "interval"]),
+    unit: z.enum(["number", "s"]),
+    t: z.array(z.number().nonnegative()),
+    v: z.array(z.number()),
+  })
+  .strict()
+  .refine((d) => d.t.length === d.v.length, "t and v must align");
+export type HistoryDataset = z.infer<typeof HistoryDataset>;
+
 export const RunHistory = z
   .object({
     fromMs: Ms,
@@ -114,6 +130,8 @@ export const RunHistory = z
     states: z.array(ObjectState),
     objects: z.record(ObjectId, ObjectLane),
     system: SystemLane,
+    /** The model's datasets over [fromMs, toMs]; absent when it defines none. */
+    datasets: z.record(DatasetId, HistoryDataset).optional(),
   })
   .strict()
   .refine((h) => h.fromMs <= h.toMs && h.toMs <= h.nowMs, {

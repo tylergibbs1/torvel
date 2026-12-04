@@ -1,4 +1,6 @@
-import type { ProjectInput, ReplicationResult, Trace } from "@torvel/contracts";
+import { Project, type ProjectInput, type ReplicationResult, type Trace } from "@torvel/contracts";
+import { createSimulation } from "@torvel/engine";
+import { planRun } from "@torvel/model";
 import { describe, expect, it } from "vitest";
 import { seconds } from "../src/dsl.ts";
 import { mm1 } from "../src/reference/mm1.ts";
@@ -138,5 +140,52 @@ describe("observing changes nothing", () => {
         expect(trace).toEqual(plain[i]?.trace);
       });
     }
+  });
+});
+
+describe("observers read mid-run", () => {
+  const project = withObservers(base, OBSERVERS, { warmup: seconds(300) });
+  const planned = planRun(Project.parse(project));
+  if (!planned.ok) throw new Error(JSON.stringify(planned.issues));
+  const { horizon, warmup } = planned.plan.settings;
+  const start = () =>
+    createSimulation(planned.plan.engineModel, {
+      seed: 11,
+      horizon,
+      warmup,
+      history: { capacity: 4096 },
+    });
+
+  it("record the same run whether or not anyone reads them as it goes", () => {
+    const quiet = start();
+    while (quiet.step());
+    const watched = start();
+    let reads = 0;
+    while (watched.step()) {
+      if (watched.now % 7 === 0 || reads % 50 === 0) {
+        watched.history({ fromMs: 0 });
+        watched.snapshot();
+      }
+      reads++;
+    }
+    expect(watched.results()).toEqual(quiet.results());
+  });
+
+  it("give the points the finished run keeps, and statistics only after the warm-up", () => {
+    const sim = start();
+    const early = sim.snapshot();
+    expect(early.statistics).toBeUndefined();
+    while (sim.step());
+    const history = sim.history({ fromMs: 0 });
+    const result = sim.results();
+    for (const id of ["done", "wip_every"]) {
+      const kept = result.datasets?.[id as never];
+      const read = history.datasets?.[id as never];
+      expect(read?.t).toEqual(kept?.timesSeconds.map((s) => Math.round(s * 1000)));
+      expect(read?.v).toEqual(kept?.values);
+    }
+    expect(sim.snapshot().statistics?.["wip" as never]).toEqual(
+      result.statistics?.["wip" as never],
+    );
   });
 });

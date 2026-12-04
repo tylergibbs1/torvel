@@ -1,8 +1,10 @@
 import {
   type AttributeValue,
   byKind,
+  type DatasetId,
   type EntityTypeId,
   type EntityTypeMetrics,
+  type HistoryDataset,
   MAX_SERIES_BUCKETS,
   type MotionLog,
   type ObjectId,
@@ -12,6 +14,8 @@ import {
   type RunHistory,
   type SimSnapshot,
   type Sketch,
+  type StatisticId,
+  type StatisticResult,
   type Tallies,
   TorvelError,
   type Trace,
@@ -772,6 +776,14 @@ class SimulationImpl
       finished: this.finished,
       objects,
       entities,
+      ...(this.observers === null || this.now < this.warmup
+        ? {}
+        : {
+            statistics: this.observers.statisticResults(this.now) as Record<
+              StatisticId,
+              StatisticResult
+            >,
+          }),
     };
   }
 
@@ -906,7 +918,15 @@ class SimulationImpl
     if (this.recorder === null) {
       throw new TorvelError("internal", "history() on a simulation created without history");
     }
-    return this.recorder.read(request, this.now);
+    const read = this.recorder.read(request, this.now);
+    if (this.observers === null) return read;
+    return {
+      ...read,
+      datasets: this.observers.historyDatasets(read.fromMs, read.toMs, this.now) as Record<
+        DatasetId,
+        HistoryDataset
+      >,
+    };
   }
 
   motion(request: MotionRequest): MotionLog {
