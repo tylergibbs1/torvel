@@ -63,6 +63,10 @@ export function planRun(
         tickMs: 1,
         modelHash: compiled.modelHash,
         scenario,
+        patches:
+          scenario === "baseline"
+            ? []
+            : [...(project.scenarios.find((s) => s.id === scenario)?.patches ?? [])],
         settings: runSettings,
         seeds: [...resolved.settings.seeds],
         status: "queued",

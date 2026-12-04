@@ -1,5 +1,7 @@
+export * from "./analysis.ts";
 export * from "./canonical-json.ts";
 export * from "./capacity.ts";
+export * from "./dashboard.ts";
 export * from "./data/index.ts";
 export * as DetMath from "./det-math.ts";
 export * from "./distribution.ts";

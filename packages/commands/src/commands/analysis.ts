@@ -1,4 +1,6 @@
 import {
+  DatasetId,
+  type DatasetSeries,
   EntityTypeId,
   Estimate,
   ObjectId,
@@ -19,6 +21,7 @@ import {
 import { RunId } from "@torvel/persistence";
 import { z } from "zod";
 import { defineCommand } from "../command.ts";
+import type { RunRecord } from "../results.ts";
 
 const RunTarget = RunId.describe(
   "Run id of a batch run started with observe (simulation.start), from job.status or results.list.",
@@ -46,6 +49,7 @@ const SteadyState = z
 const SeriesWhich = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("wip") }).strict(),
   z.object({ kind: z.literal("occupancy"), objectId: ObjectId }).strict(),
+  z.object({ kind: z.literal("dataset"), datasetId: DatasetId }).strict(),
 ]);
 
 function steady(b: BatchMeansResult | null): z.infer<typeof SteadyState> | null {
@@ -84,22 +88,24 @@ function observed<T>(
 export const resultsSeries = defineCommand({
   name: "results.series",
   title: "Time series",
-  use: "Use to plot WIP or an object's occupancy over time, find a warm-up period, or get a steady-state interval from one long run.",
+  use: "Use to plot WIP, an object's occupancy or a dataset over time, find a warm-up period, or get a steady-state interval from one long run.",
   description:
-    'Time-weighted (time-persistent) series of a batch run recorded with simulation.start observe.buckets: per equal time bucket, the mean across replications with a 95% Student-t band. Adds an MSER-5 warm-up suggestion (White 1997) on the replication-averaged series, flagged unreliable when it falls in the second half (run longer), and for one replication the non-overlapping batch-means 95% interval of the long-run mean over the whole window (Schmeiser 1982; Law ch. 9), with a correlation verdict; truncate: "mser" adds one after a reliable MSER cut. format csv adds the table as text.',
+    'Time-weighted (time-persistent) series of a batch run recorded with simulation.start observe.buckets: per equal time bucket, the mean across replications with a 95% Student-t band. Adds an MSER-5 warm-up suggestion (White 1997) on the replication-averaged series, flagged unreliable when it falls in the second half (run longer), and for one replication the non-overlapping batch-means 95% interval of the long-run mean over the whole window (Schmeiser 1982; Law ch. 9), with a correlation verdict; truncate: "mser" adds one after a reliable MSER cut. format csv adds the table as text. {kind: "dataset", datasetId} reads a dataset the model records (results.dataset_set): sampled on an interval it is treated like the buckets (mean and band across replications at each sample); sampled on change it returns one replication\'s points (replication), with no band, warm-up or interval.',
   scope: "read",
   ui: { label: "Time Series", icon: "timeline" },
   input: {
     runId: RunTarget,
     series: SeriesWhich.default({ kind: "wip" }).describe(
-      'Which series: {kind: "wip"} or {kind: "occupancy", objectId}.',
+      'Which series: {kind: "wip"}, {kind: "occupancy", objectId} or {kind: "dataset", datasetId}.',
     ),
     replication: z
       .number()
       .int()
       .nonnegative()
       .default(0)
-      .describe("Replication index used for the batch-means steady-state interval."),
+      .describe(
+        "Replication index used for the batch-means steady-state interval, and whose points a change-sampled dataset returns.",
+      ),
     truncate: z
       .enum(["none", "mser"])
       .default("none")
@@ -114,7 +120,10 @@ export const resultsSeries = defineCommand({
       label: z.string(),
       method: z.literal("time-weighted"),
       startSeconds: z.number(),
-      bucketSeconds: z.number(),
+      bucketSeconds: z
+        .number()
+        .nullable()
+        .describe("Time between points; null for a dataset sampled on change."),
       replications: z.number().int(),
       points: z.array(
         z
@@ -147,12 +156,30 @@ export const resultsSeries = defineCommand({
           ),
         })
         .strict(),
+      dataset: z
+        .object({
+          name: z.string(),
+          unit: z.enum(["number", "s"]),
+          sampling: z.enum(["change", "interval"]),
+          stride: z.number().int().describe("Every stride-th sample was kept (thinning)."),
+          samples: z.number().int().describe("Samples taken before thinning, in that replication."),
+          final: z.number().describe("Mean across replications of the value at the end."),
+        })
+        .strict()
+        .nullable(),
       notes: z.array(z.string()),
       csv: z.string().nullable(),
     })
     .strict(),
   examples: [
     { title: "WIP over time", input: { runId: "run_20261202120000000_a1b2c3" } },
+    {
+      title: "A recorded dataset",
+      input: {
+        runId: "run_20261202120000000_a1b2c3",
+        series: { kind: "dataset", datasetId: "raw_queue" },
+      },
+    },
     {
       title: "Packer queue as CSV",
       input: {
@@ -165,6 +192,12 @@ export const resultsSeries = defineCommand({
   handler: async (input, { session }) => {
     const run = await session.getRun(input.runId);
     const which = input.series;
+    if (which.kind === "dataset") {
+      const name =
+        session.document?.files.project.model.datasets?.find((d) => d.id === which.datasetId)
+          ?.name ?? which.datasetId;
+      return datasetSeries(run.runId, name, datasetsOf(run, which.datasetId), input);
+    }
     const series = observed(run.runId, run.replications, (r) => r.series, "time series");
     const rows = series.map((s) => (which.kind === "wip" ? s.wip : s.objects[which.objectId]));
     if (rows.some((r) => r === undefined)) {
@@ -210,15 +243,7 @@ export const resultsSeries = defineCommand({
     if (buckets < 10)
       notes.push("Fewer than 10 buckets: no batch-means interval; observe more buckets.");
     const label = which.kind === "wip" ? "Work in process" : `Occupancy of ${which.objectId}`;
-    const csv =
-      input.format === "csv"
-        ? [
-            "time_seconds,mean,ci95_lower,ci95_upper",
-            ...points.map(
-              (p) => `${p.timeSeconds},${p.mean},${p.ci95?.lower ?? ""},${p.ci95?.upper ?? ""}`,
-            ),
-          ].join("\r\n")
-        : null;
+    const csv = input.format === "csv" ? pointsCsv(points) : null;
     return {
       runId: run.runId,
       label,
@@ -244,11 +269,151 @@ export const resultsSeries = defineCommand({
             ? steady(batchMeans(one.slice(cut.truncate)))
             : null,
       },
+      dataset: null,
       notes,
       csv,
     };
   },
 });
+
+/** Each replication's recording of dataset `id`; none is an error naming those there are. */
+function datasetsOf(run: RunRecord, id: DatasetId): DatasetSeries[] {
+  const found = run.replications.flatMap((r) => {
+    const s = r.datasets?.[id];
+    return s === undefined ? [] : [s];
+  });
+  if (found.length === 0) {
+    const have = Object.keys(run.replications[0]?.datasets ?? {}).join(", ") || "none";
+    throw new TorvelError(
+      "not_found",
+      `Run ${run.runId} has no dataset "${id}" (it has: ${have}). Add it with results.dataset_set and run again.`,
+    );
+  }
+  return found;
+}
+
+const pointsCsv = (
+  points: readonly {
+    timeSeconds: number;
+    mean: number;
+    ci95: { lower: number; upper: number } | null;
+  }[],
+) =>
+  [
+    "time_seconds,mean,ci95_lower,ci95_upper",
+    ...points.map(
+      (p) => `${p.timeSeconds},${p.mean},${p.ci95?.lower ?? ""},${p.ci95?.upper ?? ""}`,
+    ),
+  ].join("\r\n");
+
+/**
+ * A dataset as a series. Interval samples line up across replications (same horizon, same
+ * times), so they get a band, MSER and batch means like the buckets; change samples do not line
+ * up, so one replication's points come back as recorded.
+ */
+function datasetSeries(
+  runId: string,
+  name: string,
+  all: readonly DatasetSeries[],
+  input: { replication: number; truncate: "none" | "mser"; format: "json" | "csv" },
+) {
+  const one = all[input.replication];
+  if (one === undefined) {
+    throw new TorvelError(
+      "invalid_input",
+      `Run ${runId} recorded this dataset in ${all.length} replication(s); replication must be below that.`,
+    );
+  }
+  const finals = estimate(all.map((s) => s.final));
+  const dataset = {
+    name,
+    unit: one.unit,
+    sampling: one.sampling,
+    stride: one.stride,
+    samples: one.samples,
+    final: finals.kind === "empty" ? 0 : finals.mean,
+  };
+  const notes = [
+    one.unit === "s"
+      ? "Values are durations in seconds."
+      : "Values as the expression gives them; a condition is 1 while it holds.",
+  ];
+  if (one.stride > 1)
+    notes.push(`Thinned: every ${one.stride}th of ${one.samples} samples is kept (maxPoints).`);
+  if (one.sampling === "change") {
+    const points = one.timesSeconds.map((timeSeconds, i) => ({
+      timeSeconds,
+      mean: one.values[i] as number,
+      ci95: null,
+    }));
+    notes.push(
+      "Sampled on change: points are one replication's, as recorded, so there is no band.",
+    );
+    return {
+      runId,
+      label: name,
+      method: "time-weighted" as const,
+      startSeconds: one.timesSeconds[0] ?? 0,
+      bucketSeconds: null,
+      replications: all.length,
+      points,
+      warmup: null,
+      steadyState: {
+        replication: input.replication,
+        fullWindow: null,
+        truncation: "none" as const,
+        afterWarmup: null,
+      },
+      dataset,
+      notes,
+      csv: input.format === "csv" ? pointsCsv(points) : null,
+    };
+  }
+  const length = Math.min(...all.map((s) => s.values.length));
+  const bands = Array.from({ length }, (_, i) => estimate(all.map((s) => s.values[i] as number)));
+  const means = bands.map((e) => (e.kind === "empty" ? 0 : e.mean));
+  const points = bands.map((e, i) => ({
+    timeSeconds: one.timesSeconds[i] as number,
+    mean: means[i] as number,
+    ci95: e.kind === "interval" ? { lower: e.ci.lower, upper: e.ci.upper } : null,
+  }));
+  const step = length > 1 ? (one.timesSeconds[1] as number) - (one.timesSeconds[0] as number) : 0;
+  const cut = mser(means, length >= 40 ? 5 : 1);
+  const truncation =
+    input.truncate === "none"
+      ? ("none" as const)
+      : cut?.reliable
+        ? ("mser" as const)
+        : ("mser-unreliable" as const);
+  const mine = one.values.slice(0, length);
+  return {
+    runId,
+    label: name,
+    method: "time-weighted" as const,
+    startSeconds: one.timesSeconds[0] ?? 0,
+    bucketSeconds: step,
+    replications: all.length,
+    points,
+    warmup:
+      cut === null
+        ? null
+        : {
+            method: "MSER-5" as const,
+            suggestedSeconds: (one.timesSeconds[cut.truncate] as number) ?? 0,
+            reliable: cut.reliable,
+          },
+    steadyState: {
+      replication: input.replication,
+      fullWindow: steady(batchMeans(mine)),
+      truncation,
+      afterWarmup:
+        truncation === "mser" && cut !== null ? steady(batchMeans(mine.slice(cut.truncate))) : null,
+    },
+    dataset,
+    notes,
+    csv: input.format === "csv" ? pointsCsv(points) : null,
+  };
+}
 
 const TallyWhich = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("cycleTime"), entityTypeId: EntityTypeId }).strict(),

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ScenarioRef } from "./ids.ts";
+import { ParameterPatch } from "./scenario.ts";
 import { Duration, PositiveDuration } from "./units.ts";
 
 export const RNG_ALGORITHM = "pcg32-v1";
@@ -75,6 +76,12 @@ export const RunManifest = z
     tickMs: z.literal(1),
     modelHash: z.string().regex(/^[0-9a-f]{64}$/),
     scenario: ScenarioRef,
+    /**
+     * The scenario's patches in force when it ran (empty for the baseline), so the run database
+     * keeps its inputs after the scenario changes. Missing in manifests written before Wave 4;
+     * results.query then reads the scenario's current patches and says so.
+     */
+    patches: z.array(ParameterPatch).optional(),
     settings: RunSettings,
     seeds: z.array(Seed).min(1),
     status: RunStatus,

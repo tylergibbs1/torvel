@@ -15,6 +15,7 @@ import { useUi } from "../../state/ui-store.ts";
 import { ExperimentProgressCard } from "../experiments/ExperimentProgress.tsx";
 import { useExperimentProgress } from "../experiments/progress-store.ts";
 import { ResultsBodySkeleton } from "../skeletons.tsx";
+import { DashboardsSection } from "./dashboards/DashboardsSection.tsx";
 import { KpiCard } from "./KpiCard.tsx";
 import { ResultsDetails } from "./ResultsDetails.tsx";
 import { answerOf, methodNote } from "./reading.ts";
@@ -75,6 +76,7 @@ export function ResultsPending({ progress }: { progress: ExperimentProgress }) {
           <ResultsBodySkeleton arms={progress.arms.length} />
         </>
       )}
+      <DashboardsSection />
     </div>
   );
 }
@@ -197,6 +199,7 @@ function ResultsBody({ results }: { results: ExperimentResults }) {
       </p>
 
       <ResultsDetails results={results} focus={answer.scenario} />
+      <DashboardsSection />
     </div>
   );
 }

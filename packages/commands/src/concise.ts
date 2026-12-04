@@ -46,8 +46,7 @@ const UNITS: Readonly<Record<string, string>> = {
   utilizationScheduledAvailable: "fraction",
 };
 
-function value(e: Estimate | undefined, metric: string): Value {
-  const unit = UNITS[metric] ?? "";
+function value(e: Estimate | undefined, metric: string, unit = UNITS[metric] ?? ""): Value {
   if (e === undefined || e.kind === "empty") return { mean: null, ci95: null, unit };
   if (e.kind === "insufficient") return { mean: sig4(e.mean), ci95: null, unit };
   return { mean: sig4(e.mean), ci95: sig4(e.ci.halfWidth), unit };
@@ -74,6 +73,8 @@ export const ConciseRun = z
         })
         .strict(),
     ),
+    /** User statistics by id, then metric (count, sum, mean, min, max, final); only when the model has some. */
+    statistics: z.record(z.string(), z.record(z.string(), Value)).optional(),
     warnings: z.array(z.string()),
     note: z.string(),
   })
@@ -84,6 +85,13 @@ export type ConciseRun = z.infer<typeof ConciseRun>;
 export function conciseRun(run: RunRecord, objects: readonly ModelObject[]): ConciseRun {
   const system: Record<string, Value> = {};
   const byObject = new Map<string, Record<string, Value>>();
+  const statistics: Record<string, Record<string, Value>> = {};
+  const units = new Map<string, string>();
+  for (const r of run.replications) {
+    for (const [id, st] of Object.entries(r.statistics ?? {}))
+      units.set(id, st.unit === "s" ? "s" : "");
+  }
+  const statisticUnit = (id: string) => units.get(id) ?? "";
   for (const [key, estimate] of Object.entries(run.summary.metrics)) {
     const [scope, ...rest] = key.split(".");
     const metric = rest.at(-1) ?? key;
@@ -93,6 +101,9 @@ export function conciseRun(run: RunRecord, objects: readonly ModelObject[]): Con
       const metrics = byObject.get(id) ?? {};
       metrics[metric] = value(estimate, metric);
       byObject.set(id, metrics);
+    } else if (scope === "statistic" && rest.length === 2) {
+      const id = rest[0] as string;
+      statistics[id] = { ...statistics[id], [metric]: value(estimate, metric, statisticUnit(id)) };
     }
   }
   const order = new Map(objects.map((o, i) => [o.id as string, i]));
@@ -113,6 +124,7 @@ export function conciseRun(run: RunRecord, objects: readonly ModelObject[]): Con
     replications: run.summary.replications,
     system,
     objects: rows,
+    ...(Object.keys(statistics).length > 0 ? { statistics } : {}),
     warnings: run.summary.warnings.slice(0, 10).map((w) => w.message),
     note: `Means over ${run.summary.replications} replications; ci95 is the 95% confidence half-width (null below 2 replications). utilizationCalendar counts off-shift time as idle. responseFormat "detailed" adds the manifest (seeds, model hash, metric definitions) and full estimates.`,
   };

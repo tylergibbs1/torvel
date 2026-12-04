@@ -1,6 +1,6 @@
 ---
 name: torvel-reporting
-description: Turn a suspected Torvel bug into a small, reproducible, privacy-safe report, and file it only with the user's approval. Read this when a tool fails unexpectedly or a result looks wrong.
+description: Turn a suspected Torvel bug into a small, reproducible, privacy-safe report, and file it only with the user's approval; record datasets, statistics and dashboards and export an HTML report. Read this when a tool fails unexpectedly, a result looks wrong, or the user wants results to read or share.
 ---
 
 # Reporting a problem with Torvel
@@ -23,3 +23,7 @@ A useful report is one a maintainer can run in a minute. Most of the work is mak
 - A `conflict` error after the user edited the model: that is the revision check working.
 - `permission_denied`: the agent lacks a scope; ask the user for it.
 - An experiment verdict of `no-difference`: that is a finding about the model.
+
+## Results to read or share
+
+Datasets, user statistics, dashboards, the HTML report and the run database each have a short guide and a worked example in `reference.md` ("Recording more, and handing results to a person").

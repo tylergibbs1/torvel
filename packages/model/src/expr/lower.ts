@@ -5,9 +5,16 @@ import {
   type Table,
   type TimeUnit,
 } from "@torvel/contracts";
-import { DRAW_FNS, type DrawFn, type EngineExpr, MATH_FNS, type MathFn } from "@torvel/engine";
+import {
+  DRAW_FNS,
+  type DrawFn,
+  type EngineExpr,
+  MATH_FNS,
+  type MathFn,
+  type ProbeTarget,
+} from "@torvel/engine";
 import type { Expr } from "./ast.ts";
-import { type ExprScope, lookupTarget } from "./check.ts";
+import { type ExprScope, isStateFunction, lookupTarget, stateTarget } from "./check.ts";
 
 // Lowers a checked expression to the engine's form: attribute names become indices per entity
 // type, durations milliseconds, and lookups maps built once at compile time.
@@ -16,6 +23,8 @@ export interface Lowering {
   readonly scope: ExprScope;
   /** Index of attribute `name` in each entity type (by type index); null where a type lacks it. */
   attrIndexByType(name: string): readonly (number | null)[];
+  /** Where a state function's object is, in observer fields (absent elsewhere). */
+  probeTarget?(id: string): ProbeTarget;
 }
 
 const isMath = (fn: string): fn is MathFn => (MATH_FNS as readonly string[]).includes(fn);
@@ -95,6 +104,19 @@ export function lowerExpression(e: Expr, cx: Lowering): EngineExpr {
       };
     case "call": {
       if (e.fn === "now") return { op: "now" };
+      if (isStateFunction(e.fn)) {
+        const target = stateTarget(e, cx.scope);
+        if (target === null) return { op: "probe", probe: { kind: e.fn as "wip" } };
+        if (cx.probeTarget === undefined)
+          throw new Error(`lowerExpression: ${e.fn} outside an observer field`);
+        return {
+          op: "probe",
+          probe: {
+            kind: e.fn as "contents",
+            target: cx.probeTarget(target.id),
+          },
+        };
+      }
       if (e.fn === "lookup") {
         const { table, key, value } = lookupTarget(e, cx.scope);
         const fallback = e.args[4];

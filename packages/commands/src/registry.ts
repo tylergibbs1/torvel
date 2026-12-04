@@ -37,6 +37,14 @@ import {
 } from "./commands/model.ts";
 import { sampleModel } from "./commands/model-samples.ts";
 import { movementRun } from "./commands/movement.ts";
+import {
+  resultsDashboardRemove,
+  resultsDashboardSet,
+  resultsDatasetRemove,
+  resultsDatasetSet,
+  resultsStatisticRemove,
+  resultsStatisticSet,
+} from "./commands/observe.ts";
 import { pedestrianFundamentalDiagram, pedestrianRun } from "./commands/pedestrian.ts";
 import {
   projectGet,
@@ -153,6 +161,12 @@ export const COMMANDS: readonly Command[] = [
   envStep,
   resultsDistribution,
   resultsQuery,
+  resultsDatasetSet,
+  resultsDatasetRemove,
+  resultsStatisticSet,
+  resultsStatisticRemove,
+  resultsDashboardSet,
+  resultsDashboardRemove,
   dataImportCsv,
   dataImportTable,
   dataExportTable,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DatasetId, DatasetSeries, StatisticId, StatisticResult } from "./analysis.ts";
 import { EntityTypeId, ObjectId } from "./ids.ts";
 import { OBJECT_KINDS } from "./model.ts";
 import { Seed } from "./run.ts";
@@ -191,6 +192,10 @@ export const ReplicationResult = z
     series: ObservedSeries.optional(),
     /** Present when the run was asked to observe tallies. */
     tallies: Tallies.optional(),
+    /** Present when the model defines datasets. */
+    datasets: z.record(DatasetId, DatasetSeries).optional(),
+    /** Present when the model defines user statistics. */
+    statistics: z.record(StatisticId, StatisticResult).optional(),
   })
   .strict();
 export type ReplicationResult = z.infer<typeof ReplicationResult>;

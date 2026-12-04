@@ -14,7 +14,11 @@ import {
   RunStatus,
   ScenarioRef,
   Seed,
+  STATISTIC_METRICS,
+  StatisticId,
+  type StatisticResult,
   SYSTEM_METRICS,
+  statisticHas,
   ValidationIssue,
 } from "@torvel/contracts";
 import { estimate, readMetric } from "@torvel/experiments";
@@ -94,10 +98,20 @@ function objectKinds(replications: readonly ReplicationResult[]) {
   return new Map([...kinds].sort(([a], [b]) => a.localeCompare(b)));
 }
 
+/** Each user statistic a replication recorded, by id in id order, with its kind. */
+function statisticKinds(replications: readonly ReplicationResult[]) {
+  const kinds = new Map<StatisticId, StatisticResult["kind"]>();
+  for (const r of replications) {
+    for (const [id, s] of Object.entries(r.statistics ?? {}))
+      kinds.set(StatisticId.parse(id), s.kind);
+  }
+  return [...kinds].sort(([a], [b]) => a.localeCompare(b));
+}
+
 /**
- * Metrics summarized for every run: all system metrics plus the key per-object
+ * Metrics summarized for every run: all system metrics, the key per-object
  * metrics that apply to each object's kind (no utilization for a queue, no
- * occupancy for a sink).
+ * occupancy for a sink) and every metric of each user statistic.
  */
 export function summaryMetrics(replications: readonly ReplicationResult[]): MetricRef[] {
   return [
@@ -106,6 +120,13 @@ export function summaryMetrics(replications: readonly ReplicationResult[]): Metr
       OBJECT_SUMMARY_METRICS.filter((metric) => objectMetricApplies(kind, metric)).map(
         (metric) => ({ scope: "object" as const, objectId, metric }),
       ),
+    ),
+    ...statisticKinds(replications).flatMap(([statisticId, kind]) =>
+      STATISTIC_METRICS.filter((metric) => statisticHas(kind, metric)).map((metric) => ({
+        scope: "statistic" as const,
+        statisticId,
+        metric,
+      })),
     ),
   ];
 }

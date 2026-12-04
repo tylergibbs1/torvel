@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Dashboard, MAX_DASHBOARDS } from "./dashboard.ts";
 import { Model } from "./model.ts";
 import { RunSettings } from "./run.ts";
 import { Scenario } from "./scenario.ts";
@@ -17,6 +18,8 @@ export const Project = z
     runSettings: RunSettings,
     /** Fields a viewer (the project opened read-only) may change; absent: none. */
     viewerParameters: z.array(ViewerParameter).optional(),
+    /** Charts of datasets and metrics for Results and HTML reports; absent: none. */
+    dashboards: z.array(Dashboard).max(MAX_DASHBOARDS).optional(),
   })
   .strict();
 export type Project = z.infer<typeof Project>;

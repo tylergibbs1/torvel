@@ -108,6 +108,27 @@ const tableSize: Contents = (record) =>
       ]
     : [];
 
+/** An expression with each quoted object id read as the object's name: `contents("Raw queue")`. */
+const named = (expr: string, names: ModelNames) =>
+  expr.replace(/"([a-z][a-z0-9_]*)"/g, (whole, id: string) =>
+    names.name(id) === undefined ? whole : `"${objectName(id, names)}"`,
+  );
+
+/** A dataset or statistic: its fields, with object ids in its expressions read as names. */
+const observer: Contents = (record, names, id) =>
+  fields()(
+    isRecord(record)
+      ? Object.fromEntries(
+          Object.entries(record).map(([k, v]) => [
+            k,
+            typeof v === "string" && k !== "at" ? named(v, names) : v,
+          ]),
+        )
+      : record,
+    names,
+    id,
+  );
+
 export const CONTENTS: Readonly<Record<DiffCollection, Contents>> = {
   project: fields(),
   entityTypes: fields(),
@@ -116,6 +137,9 @@ export const CONTENTS: Readonly<Record<DiffCollection, Contents>> = {
   schedules: fields(),
   assumptions: fields(),
   tables: tableSize,
+  datasets: observer,
+  statistics: observer,
+  dashboards: fields(),
   scenarios: scenario,
   viewerParameters: fields(),
   layout: fields(),
