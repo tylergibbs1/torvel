@@ -3,6 +3,18 @@ import { open, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { TorvelError } from "@torvel/contracts";
 
+/** `.<name>.<12 hex>.tmp`: the sibling a write of `name` goes through before its rename. */
+const TEMP_NAME = /^\.(.+)\.[0-9a-f]{12}\.tmp$/;
+
+function tempNameFor(name: string): string {
+  return `.${name}.${randomBytes(6).toString("hex")}.tmp`;
+}
+
+/** The file a temp left by `writeFilesAtomic` was going to replace, or null for any other name. */
+export function tempTarget(fileName: string): string | null {
+  return TEMP_NAME.exec(fileName)?.[1] ?? null;
+}
+
 export interface FileContent {
   /** File name inside the target directory (no separators). */
   readonly name: string;
@@ -19,7 +31,7 @@ export interface FileContent {
 export async function writeFilesAtomic(dir: string, files: readonly FileContent[]): Promise<void> {
   const temps = files.map((f) => ({
     ...f,
-    temp: join(dir, `.${f.name}.${randomBytes(6).toString("hex")}.tmp`),
+    temp: join(dir, tempNameFor(f.name)),
   }));
   try {
     await Promise.all(

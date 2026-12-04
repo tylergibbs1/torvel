@@ -55,6 +55,7 @@ export {
   type Recovery,
   type RecoverySnapshot,
   RecoveryStore,
+  STALE_TEMP_MS,
 } from "./recovery.ts";
 export {
   DEFAULT_RESULT_RETENTION,

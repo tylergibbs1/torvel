@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
-import { mkdir, rm, stat } from "node:fs/promises";
+import { mkdir, readdir, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { TorvelError } from "@torvel/contracts";
 import { z } from "zod";
-import { writeFileAtomic } from "./atomic-write.ts";
+import { tempTarget, writeFileAtomic } from "./atomic-write.ts";
 import { serializeDocument } from "./document.ts";
 import { isNotFound, readJsonFile } from "./json-file.ts";
 import { PROJECT_FILE, type ProjectFiles, parseProjectFiles } from "./project-dir.ts";
@@ -22,6 +22,15 @@ const RecoveryEnvelope = z
     dynamics: z.unknown().optional(),
   })
   .strict();
+
+/** A copy's file name: the SHA-256 of its project folder. */
+const COPY_NAME = /^[0-9a-f]{64}\.json$/;
+
+/**
+ * A temp file younger than this may belong to a write still running in another process (the
+ * server and an MCP host share the store); a write takes seconds at worst, never this long.
+ */
+export const STALE_TEMP_MS = 10 * 60 * 1000;
 
 export interface RecoverySnapshot extends ProjectFiles {
   readonly revision: number;
@@ -145,6 +154,31 @@ export class RecoveryStore {
   async clear(projectDir: string): Promise<void> {
     await rm(this.fileFor(projectDir), { force: true });
   }
+
+  /**
+   * Removes temp files that writes killed mid-way left behind: only temps of recovery copies,
+   * only ones older than `STALE_TEMP_MS` before `now`. Finished copies are never touched.
+   */
+  async removeStaleTemps(now: number = Date.now()): Promise<void> {
+    const names = await readdir(this.dir).catch((err: unknown) => {
+      if (isNotFound(err)) return [];
+      throw err;
+    });
+    for (const name of names) {
+      const target = tempTarget(name);
+      if (target === null || !COPY_NAME.test(target)) continue;
+      const file = join(this.dir, name);
+      const modified = await stat(file).then(
+        (s) => s.mtimeMs,
+        // Another process finished or removed it meanwhile.
+        (err: unknown) => {
+          if (isNotFound(err)) return null;
+          throw err;
+        },
+      );
+      if (modified !== null && modified < now - STALE_TEMP_MS) await rm(file, { force: true });
+    }
+  }
 }
 
 /**
@@ -196,10 +230,13 @@ export class Autosaver<T> {
     write: (s: T) => Promise<void>;
     delayMs: number;
     onError: (err: unknown) => void;
+    /** Runs once before any write, e.g. tidying what an earlier, killed process left. */
+    prepare?: () => Promise<void>;
   }) {
     this.write = options.write;
     this.delayMs = options.delayMs;
     this.onError = options.onError;
+    if (options.prepare) this.enqueue(options.prepare);
   }
 
   schedule(snapshot: T): void {
