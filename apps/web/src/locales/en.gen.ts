@@ -1174,6 +1174,8 @@ export const en = {
   "notice.runFinished": "Simulation run finished",
   "notice.showRun": "Show run",
   "notice.took": "took {elapsed}",
+  "openLoop.body": "{loop} was blocked from {from} to the end of the run. It was not stopped as a deadlock because the dynamics can resize {objects}; give the loop an exit or more room, or let the dynamics resize it in time.",
+  "openLoop.title": "A loop stayed blocked to the end",
   "palette.add": "Add {kind}",
   "palette.conveyor": "Conveyors",
   "palette.data": "Data",

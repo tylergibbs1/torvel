@@ -76,12 +76,14 @@ class Vehicle implements WaitsFor {
 
   readonly number: number;
   readonly label: string;
+  readonly object: string;
   private readonly zones: Zones<Vehicle>;
 
   constructor(fleet: string, number: number, level: number, zones: Zones<Vehicle>) {
     this.number = number;
     this.level = level;
     this.label = `vehicle ${number} of "${fleet}"`;
+    this.object = fleet;
     this.zones = zones;
   }
 

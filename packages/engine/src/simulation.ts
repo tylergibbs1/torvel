@@ -63,7 +63,7 @@ import { ObserverRecorder, SimProbes } from "./stats-observers.ts";
 import { SystemStats } from "./system-stats.ts";
 import { TraceRecorder } from "./trace-recorder.ts";
 import { WaitList } from "./wait-list.ts";
-import { WaitGraph, type WaitsFor } from "./waits-for.ts";
+import { openLoopWarning, type Verdict, WaitGraph, type WaitsFor } from "./waits-for.ts";
 
 export const DEFAULT_MAX_EVENTS_PER_INSTANT = 100_000;
 
@@ -466,7 +466,7 @@ class SimulationImpl
       const ev = this.heap.peek();
       if (ev === undefined || ev.time >= limit) return false;
       // The instant ends while the next event is still pending, so the graph sees it.
-      if (ev.time > this.now) this.waits.settle();
+      if (ev.time > this.now) this.waits.settle(this.now);
       this.heap.pop();
       if (ev.cancelled) continue;
       this.moveClock(ev.time);
@@ -502,7 +502,7 @@ class SimulationImpl
   private moveClock(t: number): void {
     // Every event of the instant has run: whatever is stuck now stays stuck unless it waits
     // for something that can still move (a no-op when processNext settled already).
-    if (t > this.now) this.waits.settle();
+    if (t > this.now) this.waits.settle(this.now);
     if (t > this.now) this.recorder?.observe(this.now);
     this.wipSeries?.add(this.now, t, this.system.wip.current);
     const observed = this.observed;
@@ -530,21 +530,25 @@ class SimulationImpl
   /**
    * Whether a pending event, or the partner of a hybrid run, may still change any of `stuck`:
    * a loop is a deadlock only when nothing can. The partner may resize the Services and pools
-   * it declared (`Coupling.resized`) at any time.
+   * it declared (`Coupling.resized`) at any time; a loop it alone keeps open is warned of if it
+   * is still blocked at the horizon (`results().warnings`).
    */
-  private stillMoves(stuck: ReadonlySet<WaitsFor>): boolean {
+  private stillMoves(stuck: ReadonlySet<WaitsFor>): Verdict {
     const resized = new Set<string>(this.coupling?.resized ?? []);
-    if (resized.size > 0) {
-      for (const w of stuck) {
-        if (w instanceof ProcessorNode && resized.has(w.id)) return true;
-        const units = w.waitsFor() ?? [];
-        if (units.some((x) => x.kind === "units" && resized.has(x.pool))) return true;
+    const objects = new Set<string>();
+    for (const w of stuck) {
+      if (w instanceof ProcessorNode && resized.has(w.id)) objects.add(w.id);
+      for (const x of w.waitsFor() ?? []) {
+        if (x.kind === "units" && resized.has(x.pool)) objects.add(x.pool);
       }
     }
-    return this.heap.some((ev) => {
+    const [first, ...rest] = [...objects];
+    if (first !== undefined) return { kind: "resizable", objects: [first, ...rest] };
+    const pending = this.heap.some((ev) => {
       const moves = ev.owner.waiters();
       return moves === null || moves.some((w) => stuck.has(w));
     });
+    return pending ? { kind: "moves" } : { kind: "dead" };
   }
 
   private livelock(): never {
@@ -838,7 +842,15 @@ class SimulationImpl
             datasets: this.observers.datasetResults(now),
             statistics: this.observers.statisticResults(now),
           }),
+      ...this.warnings(),
     };
+  }
+
+  /** Loops the coupled model kept open that the run ended still blocked in. */
+  private warnings(): Pick<ReplicationResult, "warnings"> {
+    if (!this.finished) return {};
+    const [first, ...rest] = this.waits.openLoops().map(openLoopWarning);
+    return first === undefined ? {} : { warnings: [first, ...rest] };
   }
 
   private observedSeries(o: { wip: BucketSeries; nodes: BucketSeries[] }): ObservedSeries {

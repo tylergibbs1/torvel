@@ -67,6 +67,10 @@ export abstract class FlowNode implements Dispatchable, Observed, Resident {
     return `"${this.id}"`;
   }
 
+  get object(): string {
+    return this.id;
+  }
+
   private readonly self: readonly FlowNode[] = [this];
 
   /** Its own events move only itself. */

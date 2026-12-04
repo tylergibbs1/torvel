@@ -1,4 +1,10 @@
-import { byKind, type KindTable, TorvelError } from "@torvel/contracts";
+import {
+  byKind,
+  type KindTable,
+  type ObjectId,
+  type OpenLoopWarning,
+  TorvelError,
+} from "@torvel/contracts";
 
 /**
  * One thing a stuck waiter waits for: `on` moving would free it. Each kind of blocking is a
@@ -31,6 +37,8 @@ export type Waits = readonly [Wait, ...Wait[]] | null;
 export interface WaitsFor {
   /** How a deadlock message names it: `"q"`, `vehicle 2 of "fleet"`. */
   readonly label: string;
+  /** The flow object it is or belongs to (a vehicle's fleet), for a warning to point at. */
+  readonly object: string;
   waitsFor(): Waits;
 }
 
@@ -73,8 +81,26 @@ export interface Mover {
   waiters(): readonly WaitsFor[] | null;
 }
 
-/** Whether something not yet known to the graph may still move any of `stuck`. */
-export type StillMoves = (stuck: ReadonlySet<WaitsFor>) => boolean;
+/**
+ * What may still change a stuck loop: a pending event (`moves`), only the coupled model, which
+ * may resize the named objects at any time (`resizable`), or nothing (`dead`).
+ */
+export type Verdict =
+  | { readonly kind: "moves" }
+  | { readonly kind: "resizable"; readonly objects: readonly [string, ...string[]] }
+  | { readonly kind: "dead" };
+
+/** What may still move any of `stuck`, a loop and everything it waits for. */
+export type StillMoves = (stuck: ReadonlySet<WaitsFor>) => Verdict;
+
+/** A loop left running because the coupled model may resize part of it. */
+export interface OpenLoop {
+  /** Each waiter round the loop, from where it was first found. */
+  readonly loop: readonly WaitsFor[];
+  /** When it was first found blocked. */
+  readonly since: number;
+  readonly resizable: readonly [string, ...string[]];
+}
 
 /**
  * The run's wait-for graph. Reporting is structural: after every event, whatever its owner may
@@ -89,6 +115,8 @@ export class WaitGraph {
   /** Every waiter ever reported: what an event that may move anyone sends back for a check. */
   private readonly known = new Set<WaitsFor>();
   private everyone = false;
+  /** Loops left running only for the coupled model, by their members; dropped once one moves. */
+  private readonly open = new Map<string, OpenLoop>();
 
   private readonly stillMoves: StillMoves;
 
@@ -108,8 +136,8 @@ export class WaitGraph {
     else for (const w of waiters) this.stall(w);
   }
 
-  /** Called when the clock is about to leave an instant; throws on a deadlock. */
-  settle(): void {
+  /** Called when the clock is about to leave instant `now`; throws on a deadlock. */
+  settle(now: number): void {
     if (this.stalled.size === 0 && !this.everyone) return;
     const check = this.everyone ? this.known : this.stalled;
     const waits = new Map<WaitsFor, Waits>();
@@ -120,12 +148,32 @@ export class WaitGraph {
     try {
       for (const w of check) {
         const found = deadlocked(w, of);
-        if (found !== null && !this.stillMoves(found.stuck)) throw deadlock(found.loop);
+        if (found === null) {
+          for (const [key, o] of this.open) if (o.loop.includes(w)) this.open.delete(key);
+          continue;
+        }
+        const verdict = this.stillMoves(found.stuck);
+        if (verdict.kind === "dead") throw deadlock(found.loop);
+        const loop = found.loop.map(([at]) => at);
+        const key = loop
+          .map((at) => at.label)
+          .sort()
+          .join("\n");
+        if (verdict.kind === "resizable" && !this.open.has(key))
+          this.open.set(key, { loop, since: now, resizable: verdict.objects });
       }
     } finally {
       this.stalled.clear();
       this.everyone = false;
     }
+  }
+
+  /** The loops left running for the coupled model that are blocked still. */
+  openLoops(): readonly OpenLoop[] {
+    return [...this.open.values()].filter((o) => {
+      const [first] = o.loop;
+      return first !== undefined && deadlocked(first, (w) => w.waitsFor()) !== null;
+    });
   }
 }
 
@@ -194,4 +242,26 @@ function deadlock(loop: readonly Step[]): TorvelError {
     `Deadlock: ${steps.join("; ")}. Each waits for the next round the loop, so none can move ` +
       `again. ${[...remedies].join(" ")}`,
   );
+}
+
+/** A loop the run ended blocked in, as the warning results carry. */
+export function openLoopWarning(o: OpenLoop): OpenLoopWarning {
+  const round = [...o.loop, ...o.loop.slice(0, 1)].map((w) => w.label).join(" → ");
+  const resizable = o.resizable.map((id) => `"${id}"`).join(", ");
+  return {
+    kind: "openLoop",
+    loop: o.loop.map((w) => w.object as ObjectId),
+    blockedFromSeconds: o.since / 1000,
+    resizable: o.resizable.map((id) => id as ObjectId),
+    message:
+      `Loop ${round} was blocked from ${clock(o.since)} to the end of the run; it was not ` +
+      `stopped as a deadlock because the coupled model can resize ${resizable}.`,
+  };
+}
+
+/** A run time in the largest unit it fills: `40 s`, `4 min`, `2.5 h`. */
+function clock(ms: number): string {
+  const s = ms / 1000;
+  const [value, unit] = s >= 3600 ? [s / 3600, "h"] : s >= 60 ? [s / 60, "min"] : [s, "s"];
+  return `${Number(value.toFixed(2))} ${unit}`;
 }

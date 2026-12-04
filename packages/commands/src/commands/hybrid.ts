@@ -1,5 +1,5 @@
 import { AbmLivelockError } from "@torvel/abm";
-import { ScenarioRef, TorvelError, TrackLog } from "@torvel/contracts";
+import { RunWarning, ScenarioRef, TorvelError, TrackLog } from "@torvel/contracts";
 import {
   HybridIssue,
   HybridModel,
@@ -117,7 +117,7 @@ export const hybridRun = defineCommand({
   title: "Run hybrid model",
   use: "Use to run the open project together with a system dynamics or agent-based model that drives it or reads it.",
   description:
-    "Runs the open project's scenario with the sd and abm parts (default: the project's own dynamics) and the walkers and vehicles its movement couplings link, on one clock (docs/hybrid-time.md), once per replication (seeds seed, seed + 1, ...; default the project's first seed). Each run reports the process KPIs, the entities the couplings created per driven source, the sd final values, the agents' final states and, when walkers or vehicles are linked, what crossed each link and how many walked or drove. first holds the first run's sd series and agent counts over time; track: true adds first.abm.track, every agent's position and state at each sample (positions in environment units, lanes indexing states) for playback on a floor. Fails with validation_failed when hybrid.validate would list issues, and livelock when parts keep waking each other at one instant.",
+    "Runs the open project's scenario with the sd and abm parts (default: the project's own dynamics) and the walkers and vehicles its movement couplings link, on one clock (docs/hybrid-time.md), once per replication (seeds seed, seed + 1, ...; default the project's first seed). Each run reports the process KPIs, warnings (a loop left blocked to the end because the coupled model could resize part of it), the entities the couplings created per driven source, the sd final values, the agents' final states and, when walkers or vehicles are linked, what crossed each link and how many walked or drove. first holds the first run's sd series and agent counts over time; track: true adds first.abm.track, every agent's position and state at each sample (positions in environment units, lanes indexing states) for playback on a floor. Fails with validation_failed when hybrid.validate would list issues, and livelock when parts keep waking each other at one instant.",
   scope: "run",
   enabled: needsProject,
   effects: { destructive: false, idempotent: true, openWorld: false },
@@ -149,6 +149,11 @@ export const hybridRun = defineCommand({
             sd: z.record(z.string(), z.number()).nullable(),
             abm: ByState.nullable(),
             movement: Linked.nullable(),
+            warnings: z
+              .array(RunWarning)
+              .describe(
+                "What the numbers alone do not show. openLoop: a loop of waits still blocked at the end, not stopped as a deadlock only because the coupled model could resize part of it; message says which loop, since when and what.",
+              ),
           })
           .strict(),
       ),
@@ -212,6 +217,7 @@ export const hybridRun = defineCommand({
           meanWip: r.process.system.wip.mean,
         },
         driven: r.driven,
+        warnings: r.process.warnings ?? [],
         sd: r.sd?.final ?? null,
         abm: r.abm?.final ?? null,
         movement: r.movement

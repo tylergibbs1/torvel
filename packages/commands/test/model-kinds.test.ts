@@ -174,6 +174,62 @@ describe("hybrid commands", () => {
     expect(e.message).toContain("couplings.0.source");
   });
 
+  it("warn of a loop left blocked to the end because SD could have resized it", async () => {
+    const s = session({ agentPolicy: policy(["run", "write"], []) });
+    open.push(s);
+    await ok(s, "project.new", { name: "loop" });
+    const minutes = (value: number) => ({ kind: "constant", value, unit: "min" });
+    const objects = [
+      {
+        kind: "source",
+        id: "src",
+        name: "Orders",
+        entityType: "part",
+        interarrival: minutes(1),
+        maxArrivals: 6,
+      },
+      { kind: "queue", id: "q", name: "Queue", capacity: { kind: "finite", value: 3 } },
+      { kind: "processor", id: "srv", name: "Station", processTime: minutes(4) },
+      {
+        kind: "router",
+        id: "again",
+        name: "Again",
+        rule: { kind: "roundRobin", to: ["q", "out"] },
+      },
+      { kind: "sink", id: "out", name: "Done" },
+    ];
+    const links = [
+      ["src", "q"],
+      ["q", "srv"],
+      ["srv", "again"],
+      ["again", "q"],
+      ["again", "out"],
+    ];
+    await ok(s, "model.apply", {
+      ops: [
+        { op: "add_entity_type", entityType: { id: "part", name: "Part" } },
+        ...objects.map((object) => ({ op: "add_object", object })),
+        ...links.map(([from, to]) => ({ op: "connect", from, to })),
+        { op: "set_run_settings", runSettings: { horizon: { value: 2, unit: "h" } } },
+      ],
+      expectedRevision: s.revision,
+    });
+    const model = {
+      sd: {
+        time: { start: 0, stop: 120, dt: 1, units: "minute" },
+        auxes: [{ name: "staff", equation: "1" }],
+      },
+      couplings: [{ kind: "capacity", object: "srv", units: "staff" }],
+    };
+    type Run = { runs: { process: { completions: number }; warnings: { message: string }[] }[] };
+    const [run] = (await ok<Run>(s, "hybrid.run", { model }, AGENT)).runs;
+    expect(run?.process.completions).toBe(0);
+    expect(run?.warnings.map((w) => w.message)).toEqual([
+      'Loop "srv" → "q" → "srv" was blocked from 4 min to the end of the run; it was not ' +
+        'stopped as a deadlock because the coupled model can resize "srv".',
+    ]);
+  });
+
   it("serve the bundled models, ready to run", async () => {
     const s = session({ agentPolicy: policy(["run", "write"], []) });
     open.push(s);

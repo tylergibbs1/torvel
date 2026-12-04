@@ -21,6 +21,7 @@ import {
   MotionLog,
   Project,
   RunHistory,
+  RunWarning,
   SimSnapshot,
   TrackLog,
   ValidationIssue,
@@ -107,9 +108,10 @@ const ResultsCompare = z
   })
   .strict();
 
-/** The slice of hybrid.run the Dynamics plots read: the first run's series. */
+/** The slice of hybrid.run the Dynamics plots read: the first run's series and warnings. */
 const HybridRunView = z
   .object({
+    runs: z.array(z.object({ warnings: z.array(RunWarning) }).loose()),
     first: z
       .object({
         sd: z

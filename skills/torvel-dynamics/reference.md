@@ -208,6 +208,10 @@ The sample production line's raw parts normally arrive on their own schedule. He
 }
 ```
 
+## Warnings
+
+Read each run's `warnings`. An `openLoop` means part of the process stayed blocked in a loop until the end: it was not stopped as a deadlock only because a `capacity` coupling could have resized it, and never did. Its `message` names the loop, when it was first blocked and what could have resized it; give the loop an exit or more room, or let the coupled variable grow in time.
+
 ## The project's own dynamics
 
 A project keeps its SD and agent parts in `dynamics.json`, next to `project.json`. `dynamics_get` reads them with their couplings, diagram positions and issues; `dynamics_apply` changes them as one undo step (`set_sd`, `set_abm`, `{op: "sd", edit}` and `{op: "abm", edit}` for one variable, lookup, agent type or population, `set_couplings`, `move_node`). The Dynamics tab edits the same document, so the user sees every change at once. `hybrid_validate` and `hybrid_run` without a `model` use the stored one. The demand-line sample ships with one: ordering demand that falls as the backlog queue grows.

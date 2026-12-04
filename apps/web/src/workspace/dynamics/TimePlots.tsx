@@ -4,6 +4,7 @@ import type { DynamicsDocument, HybridRunView } from "../../data/dynamics.ts";
 import { t } from "../../locales/t.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { EChart } from "../results/EChart.tsx";
+import { OpenLoops } from "./OpenLoops.tsx";
 import { MAX_LINES, type PlotLine, timePlotOption } from "./plots.ts";
 import { runDynamics, useDynamics } from "./store.ts";
 
@@ -53,6 +54,7 @@ function Plots({ doc, view }: { doc: DynamicsDocument; view: HybridRunView }) {
   const units = doc.model.sd?.time.units ?? "";
   return (
     <>
+      <OpenLoops warnings={view.runs[0]?.warnings ?? []} />
       {sd !== null && (
         <Section title={t("dynamics.plotSd")} data-handle="dynamics:plot-sd">
           <EChart
