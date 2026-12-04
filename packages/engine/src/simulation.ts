@@ -1,5 +1,6 @@
 import {
   type AttributeValue,
+  byKind,
   type EntityTypeId,
   type EntityTypeMetrics,
   MAX_SERIES_BUCKETS,
@@ -15,7 +16,6 @@ import {
   TorvelError,
   type Trace,
   type TraceKind,
-  unreachable,
 } from "@torvel/contracts";
 import {
   type Dispatchable,
@@ -29,7 +29,7 @@ import {
 } from "./context.ts";
 import type { CoupledOptions, CoupledSimulation, Coupling } from "./coupling.ts";
 import { DecisionQueue } from "./decisions.ts";
-import type { EngineModel, EngineNode } from "./engine-model.ts";
+import type { EngineModel } from "./engine-model.ts";
 import type { Entity } from "./entity.ts";
 import { EventHeap } from "./heap.ts";
 import {
@@ -44,26 +44,18 @@ import {
   HistoryRecorder,
   type HistoryRequest,
 } from "./history/recorder.ts";
-import { AssembleNode } from "./nodes/assemble.ts";
-import { BatchNode } from "./nodes/batch.ts";
 import { type FlowNode, MS_TO_S } from "./nodes/flow-node.ts";
-import { GateNode } from "./nodes/gate.ts";
 import { HoldingLedger } from "./nodes/holdings.ts";
-import { AssignNode, MeasureEndNode, MeasureStartNode } from "./nodes/marks.ts";
-import { MatchNode } from "./nodes/match.ts";
+import { BUILD_NODE } from "./nodes/index.ts";
 import { PoolRuntime } from "./nodes/pool.ts";
-import { ProcessorNode } from "./nodes/processor.ts";
-import { QueueNode } from "./nodes/queue.ts";
-import { ReleaseNode } from "./nodes/release.ts";
+import { GateNode } from "./nodes/process/gate.ts";
+import { ProcessorNode } from "./nodes/process/processor.ts";
+import { QueueNode } from "./nodes/process/queue.ts";
+import { RouterNode } from "./nodes/process/router.ts";
+import { SourceNode } from "./nodes/process/source.ts";
 import type { Resident } from "./nodes/resident.ts";
 import { ResourceArbiter } from "./nodes/resource-arbiter.ts";
-import { RouterNode } from "./nodes/router.ts";
 import { ScheduleRuntime } from "./nodes/schedule.ts";
-import { SeizeNode } from "./nodes/seize.ts";
-import { SinkNode } from "./nodes/sink.ts";
-import { SourceNode } from "./nodes/source.ts";
-import { SplitNode, UnbatchNode } from "./nodes/split.ts";
-import { TimedBufferNode } from "./nodes/timed-buffer.ts";
 import { MAX_UNITS } from "./nodes/unit-capacity.ts";
 import { type Pcg32, substream } from "./rng.ts";
 import { BucketSeries } from "./stats.ts";
@@ -276,7 +268,15 @@ class SimulationImpl
     this.arbiter = new ResourceArbiter(this);
     this.holdings = new HoldingLedger(this, this.arbiter);
     this.pools = model.pools.map((p) => new PoolRuntime(this, p, this.arbiter));
-    this.nodes = model.nodes.map((n, i) => this.buildNode(n, i));
+    this.nodes = model.nodes.map((n, index) =>
+      byKind(BUILD_NODE, n, {
+        ctx: this,
+        index,
+        pools: this.pools,
+        arbiter: this.arbiter,
+        drivenSources: coupling?.drivenSources ?? [],
+      }),
+    );
     this.driven = drivenSources(this.nodes, coupling);
     this.wire();
     this.startObserving(options.observe);
@@ -301,51 +301,6 @@ class SimulationImpl
           );
     for (const s of this.schedules) s.start();
     for (const n of this.nodes) n.start();
-  }
-
-  private buildNode(n: EngineNode, index: number): FlowNode {
-    switch (n.kind) {
-      case "source":
-        return new SourceNode(this, n, this.coupling?.drivenSources.includes(n.id) ?? false);
-      case "sink":
-        return new SinkNode(this, n);
-      case "queue":
-        return new QueueNode(this, n);
-      case "processor":
-        return new ProcessorNode(this, n, this.pools, this.arbiter);
-      case "router":
-        return new RouterNode(this, index, n);
-      case "batch":
-        return new BatchNode(this, n);
-      case "split":
-        return new SplitNode(this, n);
-      case "delay":
-        return new TimedBufferNode(this, n.id, "delay", n.duration, n.capacity);
-      case "transportLink":
-        return new TimedBufferNode(this, n.id, "transportLink", n.travel, n.capacity);
-      case "storage":
-        return new TimedBufferNode(this, n.id, "storage", n.dwell, n.capacity);
-      case "seize":
-        return new SeizeNode(this, n, this.pools, this.arbiter);
-      case "release":
-        return new ReleaseNode(this, n, this.pools);
-      case "gate":
-        return new GateNode(this, n);
-      case "match":
-        return new MatchNode(this, n);
-      case "assemble":
-        return new AssembleNode(this, n);
-      case "unbatch":
-        return new UnbatchNode(this, n);
-      case "assign":
-        return new AssignNode(this, n);
-      case "measureStart":
-        return new MeasureStartNode(this, index, n);
-      case "measureEnd":
-        return new MeasureEndNode(this, n);
-      default:
-        return unreachable(n);
-    }
   }
 
   private wire(): void {

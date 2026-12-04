@@ -1,13 +1,13 @@
 import type { ObjectState, PreemptionPolicy } from "@torvel/contracts";
-import type { EntityView, SimContext, SimEvent } from "../context.ts";
-import { Deque } from "../deque.ts";
-import type { EngineNodeOfKind } from "../engine-model.ts";
-import type { Entity } from "../entity.ts";
-import { rankOf } from "../priority.ts";
-import { FlowNode, finiteOrNull } from "./flow-node.ts";
-import { EntityRequest, type SeizeOrigin } from "./holdings.ts";
-import type { PoolRuntime } from "./pool.ts";
-import type { Need, ResourceArbiter } from "./resource-arbiter.ts";
+import type { EntityView, SimContext, SimEvent } from "../../context.ts";
+import { Deque } from "../../deque.ts";
+import type { EngineNodeOfKind } from "../../engine-model.ts";
+import type { Entity } from "../../entity.ts";
+import { rankOf } from "../../priority.ts";
+import { FlowNode, finiteOrNull } from "../flow-node.ts";
+import { EntityRequest, type SeizeOrigin } from "../holdings.ts";
+import type { PoolRuntime } from "../pool.ts";
+import type { Need, ResourceArbiter } from "../resource-arbiter.ts";
 
 /**
  * Entities wait here, each with its own request, until one of the Seize's

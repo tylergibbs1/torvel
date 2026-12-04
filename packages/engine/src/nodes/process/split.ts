@@ -1,9 +1,9 @@
 import type { ObjectState } from "@torvel/contracts";
-import type { EntityView, SimContext } from "../context.ts";
-import { Deque } from "../deque.ts";
-import type { EngineNodeOfKind } from "../engine-model.ts";
-import type { Entity } from "../entity.ts";
-import { FlowNode } from "./flow-node.ts";
+import type { EntityView, SimContext } from "../../context.ts";
+import { Deque } from "../../deque.ts";
+import type { EngineNodeOfKind } from "../../engine-model.ts";
+import type { Entity } from "../../entity.ts";
+import { FlowNode } from "../flow-node.ts";
 
 /**
  * Turns each incoming entity into pieces that leave in order, and accepts the

@@ -1,11 +1,11 @@
 import type { AttributeValue, ObjectState } from "@torvel/contracts";
-import { type EntityView, Phase, type SimContext } from "../context.ts";
-import { Deque } from "../deque.ts";
-import type { EngineNodeOfKind } from "../engine-model.ts";
-import type { Entity } from "../entity.ts";
-import type { Pcg32 } from "../rng.ts";
-import { pickIndex, sampleTicks } from "../sampling.ts";
-import { FlowNode } from "./flow-node.ts";
+import { type EntityView, Phase, type SimContext } from "../../context.ts";
+import { Deque } from "../../deque.ts";
+import type { EngineNodeOfKind } from "../../engine-model.ts";
+import type { Entity } from "../../entity.ts";
+import type { Pcg32 } from "../../rng.ts";
+import { pickIndex, sampleTicks } from "../../sampling.ts";
+import { FlowNode } from "../flow-node.ts";
 
 /**
  * Creates entities. Entities the downstream object refuses wait inside the

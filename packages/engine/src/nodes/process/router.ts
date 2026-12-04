@@ -1,11 +1,11 @@
 import type { ObjectState } from "@torvel/contracts";
-import type { Dispatchable, SimContext } from "../context.ts";
-import type { Decider, DecisionRequest } from "../decisions.ts";
-import type { EngineNodeOfKind, EngineRouterRule } from "../engine-model.ts";
-import type { Entity } from "../entity.ts";
-import type { Pcg32 } from "../rng.ts";
-import { pickIndex } from "../sampling.ts";
-import { FlowNode, holdsNothing } from "./flow-node.ts";
+import type { Dispatchable, SimContext } from "../../context.ts";
+import type { Decider, DecisionRequest } from "../../decisions.ts";
+import type { EngineNodeOfKind, EngineRouterRule } from "../../engine-model.ts";
+import type { Entity } from "../../entity.ts";
+import type { Pcg32 } from "../../rng.ts";
+import { pickIndex } from "../../sampling.ts";
+import { FlowNode, holdsNothing } from "../flow-node.ts";
 
 type ConditionCase = Extract<EngineRouterRule, { kind: "condition" }>["cases"][number];
 

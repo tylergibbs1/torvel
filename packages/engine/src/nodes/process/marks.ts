@@ -1,12 +1,12 @@
 import type { AttributeValue, ObjectMetrics } from "@torvel/contracts";
-import type { SimContext } from "../context.ts";
-import type { EngineNodeOfKind } from "../engine-model.ts";
-import type { Entity } from "../entity.ts";
-import type { Pcg32 } from "../rng.ts";
-import { pickIndex } from "../sampling.ts";
-import { SampleAccumulator } from "../stats.ts";
-import { MS_TO_S } from "./flow-node.ts";
-import { PassThroughNode } from "./pass-through.ts";
+import type { SimContext } from "../../context.ts";
+import type { EngineNodeOfKind } from "../../engine-model.ts";
+import type { Entity } from "../../entity.ts";
+import type { Pcg32 } from "../../rng.ts";
+import { pickIndex } from "../../sampling.ts";
+import { SampleAccumulator } from "../../stats.ts";
+import { MS_TO_S } from "../flow-node.ts";
+import { PassThroughNode } from "../pass-through.ts";
 
 /** Sets attributes when an entity first reaches it on a visit, so the next object sees them. */
 export class AssignNode extends PassThroughNode {

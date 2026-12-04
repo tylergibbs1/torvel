@@ -1,8 +1,8 @@
 import type { ObjectState } from "@torvel/contracts";
-import type { EntityView, SimContext } from "../context.ts";
-import type { EngineNodeOfKind } from "../engine-model.ts";
-import type { Entity } from "../entity.ts";
-import { FlowNode } from "./flow-node.ts";
+import type { EntityView, SimContext } from "../../context.ts";
+import type { EngineNodeOfKind } from "../../engine-model.ts";
+import type { Entity } from "../../entity.ts";
+import { FlowNode } from "../flow-node.ts";
 
 /**
  * Collects the bill of materials, each part type in its own line and place,

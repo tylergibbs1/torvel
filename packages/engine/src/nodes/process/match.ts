@@ -1,9 +1,9 @@
 import type { ObjectState } from "@torvel/contracts";
-import type { EntityView, SimContext } from "../context.ts";
-import { Deque } from "../deque.ts";
-import type { EngineNodeOfKind } from "../engine-model.ts";
-import type { Entity } from "../entity.ts";
-import { FlowNode, finiteOrNull } from "./flow-node.ts";
+import type { EntityView, SimContext } from "../../context.ts";
+import { Deque } from "../../deque.ts";
+import type { EngineNodeOfKind } from "../../engine-model.ts";
+import type { Entity } from "../../entity.ts";
+import { FlowNode, finiteOrNull } from "../flow-node.ts";
 
 type Side = 0 | 1;
 /** Line for entities of neither type: they wait there for good, holding up neither side. */

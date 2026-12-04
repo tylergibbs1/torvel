@@ -1,10 +1,10 @@
 import type { ObjectState } from "@torvel/contracts";
-import type { Dispatchable, SimContext } from "../context.ts";
-import type { EngineNodeOfKind } from "../engine-model.ts";
-import type { Entity } from "../entity.ts";
-import { FlowNode, holdsNothing } from "./flow-node.ts";
-import type { Holding } from "./holdings.ts";
-import type { PoolRuntime } from "./pool.ts";
+import type { Dispatchable, SimContext } from "../../context.ts";
+import type { EngineNodeOfKind } from "../../engine-model.ts";
+import type { Entity } from "../../entity.ts";
+import { FlowNode, holdsNothing } from "../flow-node.ts";
+import type { Holding } from "../holdings.ts";
+import type { PoolRuntime } from "../pool.ts";
 
 /**
  * Zero-time pass-through that gives back units an entity took at Seize
