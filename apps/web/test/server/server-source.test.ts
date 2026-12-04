@@ -1,5 +1,3 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createSession, policy, RecentProjects, RecoveryStore } from "@torvel/commands";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -17,15 +15,18 @@ import type {
   RunFrame,
 } from "../../src/data/types.ts";
 import { experimentNotice } from "../../src/workspace/task-notices.ts";
-import { connect, startTestServer, type TestServer } from "./harness.ts";
+import { connect, scratchFolders, startTestServer, type TestServer } from "./harness.ts";
 
 let server: TestServer | null = null;
 let client: ServerClient | null = null;
+const scratch = scratchFolders();
 afterEach(async () => {
   client?.close();
   await server?.stop();
   server = null;
   client = null;
+  // Only once the server's session has settled: it may still be writing into them.
+  await scratch.removeAll();
 });
 
 /** Animation frames driven by the test: `tick(ms)` runs the frame callbacks scheduled so far. */
@@ -136,70 +137,58 @@ describe("ServerWorkspaceSource against a real server", () => {
     const edited = withAssemblyServers(loaded.document, 3);
     const synced = await source.save(edited, loaded.project.revision);
     expect(synced.savedTo).toBeNull();
-    const dir = await mkdtemp(join(tmpdir(), "torvel-save-"));
-    try {
-      const saved = await source.save(edited, synced.revision, { dir });
-      expect(saved.savedTo).toBe(dir);
-      expect(source.location()).toBe(dir);
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
+    const dir = await scratch.make("torvel-save-");
+    const saved = await source.save(edited, synced.revision, { dir });
+    expect(saved.savedTo).toBe(dir);
+    expect(source.location()).toBe(dir);
   });
 
   it("opens another project, a blank one or a sample on the server, and lists recent folders", async () => {
-    const root = await mkdtemp(join(tmpdir(), "torvel-switch-"));
-    try {
-      const recent = new RecentProjects(join(root, "recent.json"));
-      server = await startTestServer({ session: createSession({ recent }) });
-      client = connect(server.endpoint);
-      const source = new ServerWorkspaceSource(client, { scheduleFrame: manualFrames().schedule });
-      const loaded = await source.loadProject();
-      const projects = source.projects;
-      const dir = join(root, "line");
-      await source.save(loaded.document, loaded.project.revision, { dir });
-      // Unsaved edits on the server are discarded: the GUI asked the user before switching.
-      await source.keepRecoveryCopy(withAssemblyServers(loaded.document, 5));
-      await projects.open({ kind: "new", name: "Line 2" });
-      expect(server.session.requireDoc().files.project.name).toBe("Line 2");
-      await projects.open({ kind: "sample", name: "warehouse" });
-      expect(server.session.requireDoc().dir).toBeNull();
-      const opened = await projects.open({ kind: "folder", path: dir });
-      expect(opened.dir).toBe(dir);
-      expect(source.location()).toBe(dir);
-      expect((await projects.recent()).map((p) => [p.path, p.exists])).toEqual([[dir, true]]);
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
+    const root = await scratch.make("torvel-switch-");
+    const recent = new RecentProjects(join(root, "recent.json"));
+    server = await startTestServer({ session: createSession({ recent }) });
+    client = connect(server.endpoint);
+    const source = new ServerWorkspaceSource(client, { scheduleFrame: manualFrames().schedule });
+    const loaded = await source.loadProject();
+    const projects = source.projects;
+    const dir = join(root, "line");
+    await source.save(loaded.document, loaded.project.revision, { dir });
+    // Unsaved edits on the server are discarded: the GUI asked the user before switching.
+    await source.keepRecoveryCopy(withAssemblyServers(loaded.document, 5));
+    await projects.open({ kind: "new", name: "Line 2" });
+    expect(server.session.requireDoc().files.project.name).toBe("Line 2");
+    await projects.open({ kind: "sample", name: "warehouse" });
+    expect(server.session.requireDoc().dir).toBeNull();
+    const opened = await projects.open({ kind: "folder", path: dir });
+    expect(opened.dir).toBe(dir);
+    expect(source.location()).toBe(dir);
+    expect((await projects.recent()).map((p) => [p.path, p.exists])).toEqual([[dir, true]]);
   });
 
   it("keeps a recovery copy of edits the user chose not to save", async () => {
-    const root = await mkdtemp(join(tmpdir(), "torvel-recovery-"));
-    try {
-      const store = new RecoveryStore(join(root, "recovery"));
-      server = await startTestServer({
-        session: createSession({ recovery: { store, autosaveDelayMs: 0 } }),
-      });
-      client = connect(server.endpoint);
-      const source = new ServerWorkspaceSource(client, { scheduleFrame: manualFrames().schedule });
-      const loaded = await source.loadProject();
-      const dir = join(root, "project");
-      const saved = await source.save(loaded.document, loaded.project.revision, { dir });
-      await source.keepRecoveryCopy(withAssemblyServers(loaded.document, 4));
-      await server.session.flushAutosave();
-      const recovery = await store.read(dir);
-      const assembly = recovery?.project.model.objects.find((o) => o.id === "proc_assembly");
-      expect(assembly).toMatchObject({ capacity: 4 });
-      expect(recovery?.revision).toBeGreaterThan(saved.revision);
-      // Opening the recovery copy shows it as unsaved: it is not what the folder holds.
-      expect(loaded.unsaved).toBe(false);
-      await source.projects.open({ kind: "folder", path: dir, recover: true });
-      const reloaded = await new ServerWorkspaceSource(client, {
-        scheduleFrame: manualFrames().schedule,
-      }).loadProject();
-      expect(reloaded.unsaved).toBe(true);
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
+    const root = await scratch.make("torvel-recovery-");
+    const store = new RecoveryStore(join(root, "recovery"));
+    server = await startTestServer({
+      session: createSession({ recovery: { store, autosaveDelayMs: 0 } }),
+    });
+    client = connect(server.endpoint);
+    const source = new ServerWorkspaceSource(client, { scheduleFrame: manualFrames().schedule });
+    const loaded = await source.loadProject();
+    const dir = join(root, "project");
+    const saved = await source.save(loaded.document, loaded.project.revision, { dir });
+    await source.keepRecoveryCopy(withAssemblyServers(loaded.document, 4));
+    await server.session.flushAutosave();
+    const recovery = await store.read(dir);
+    const assembly = recovery?.project.model.objects.find((o) => o.id === "proc_assembly");
+    expect(assembly).toMatchObject({ capacity: 4 });
+    expect(recovery?.revision).toBeGreaterThan(saved.revision);
+    // Opening the recovery copy shows it as unsaved: it is not what the folder holds.
+    expect(loaded.unsaved).toBe(false);
+    await source.projects.open({ kind: "folder", path: dir, recover: true });
+    const reloaded = await new ServerWorkspaceSource(client, {
+      scheduleFrame: manualFrames().schedule,
+    }).loadProject();
+    expect(reloaded.unsaved).toBe(true);
   });
 
   it("refuses to save over a change another actor made", async () => {

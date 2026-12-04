@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createSession, type Session } from "@torvel/commands";
 import { type RunningServer, startServer } from "@torvel/server";
 import { type ConnectionState, ServerClient } from "../../src/data/server/client.ts";
@@ -24,7 +27,12 @@ export async function startTestServer(
     server,
     session,
     endpoint: { url: server.url, token: server.token },
-    stop: () => server.close(),
+    // The session too, as apps/server's main does: its recovery copies and jobs settle before
+    // a test removes the folders they write to.
+    stop: async () => {
+      await server.close();
+      await session.dispose();
+    },
   };
 }
 
@@ -42,4 +50,22 @@ export function nextState(client: ServerClient, state: ConnectionState): Promise
       }
     });
   });
+}
+
+/**
+ * Scratch folders for a test file. Remove them in `afterEach` after stopping the server, never
+ * inside the test: a session still writing a recovery copy into one made `rm` fail (ENOTEMPTY).
+ */
+export function scratchFolders() {
+  const made: string[] = [];
+  return {
+    async make(prefix: string): Promise<string> {
+      const dir = await mkdtemp(join(tmpdir(), prefix));
+      made.push(dir);
+      return dir;
+    },
+    async removeAll(): Promise<void> {
+      for (const dir of made.splice(0)) await rm(dir, { recursive: true, force: true });
+    },
+  };
 }
