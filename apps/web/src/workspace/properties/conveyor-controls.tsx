@@ -1,5 +1,6 @@
 import {
   Button,
+  Field,
   Icon,
   IconButton,
   Input,
@@ -69,11 +70,14 @@ export const stationList = (): Control<StationsValue> => ({
                   />
                 </Tooltip>
               </div>
-              <TimingField
-                label={t("props.stationTime", { name })}
-                value={s.time}
-                onChange={(time) => patch(i, { time })}
-              />
+              {/* Its own row, so the mean it reports shows under it, not under the whole list. */}
+              <Field label={t("props.stationTime", { name })} labelHidden>
+                <TimingField
+                  label={t("props.stationTime", { name })}
+                  value={s.time}
+                  onChange={(time) => patch(i, { time })}
+                />
+              </Field>
               {value.accumulating && (
                 <SegmentedControl<ConveyorStation["stop"]>
                   aria-label={t("props.stationStop", { name })}
@@ -288,21 +292,36 @@ export const divertRule = (): Control<DivertValue> => ({
           <>
             {divert.cases.map((c, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: cases are tried in order
-              <div key={i} data-reveal-scope className="flex items-center gap-1">
-                <WhenCell
-                  label={t("props.divertWhen", { n: i + 1 })}
-                  value={c.when}
-                  handle={`${handle}:${i}:when`}
-                  onCommit={(when) =>
-                    set({
-                      ...divert,
-                      cases: divert.cases.map((x, j) => (j === i ? { ...x, when } : x)),
-                    })
-                  }
-                />
+              <div key={i} data-reveal-scope className="flex flex-col gap-1">
+                <div className="flex items-center gap-1">
+                  <WhenCell
+                    label={t("props.divertWhen", { n: i + 1 })}
+                    value={c.when}
+                    handle={`${handle}:${i}:when`}
+                    onCommit={(when) =>
+                      set({
+                        ...divert,
+                        cases: divert.cases.map((x, j) => (j === i ? { ...x, when } : x)),
+                      })
+                    }
+                  />
+                  <Tooltip content={t("props.divertRemove", { n: i + 1 })}>
+                    <IconButton
+                      size="sm"
+                      data-reveal
+                      disabled={divert.cases.length === 1}
+                      label={t("props.divertRemove", { n: i + 1 })}
+                      icon={<Icon name="trash" />}
+                      onClick={() =>
+                        set({ ...divert, cases: divert.cases.filter((_, j) => j !== i) })
+                      }
+                    />
+                  </Tooltip>
+                </div>
                 <Select<string>
                   aria-label={t("props.divertTo", { n: i + 1 })}
                   value={c.to}
+                  leading={<span className="text-faint">{t("props.divertGoesTo")}</span>}
                   onValueChange={(to) =>
                     set({
                       ...divert,
@@ -313,18 +332,6 @@ export const divertRule = (): Control<DivertValue> => ({
                   }
                   items={outs}
                 />
-                <Tooltip content={t("props.divertRemove", { n: i + 1 })}>
-                  <IconButton
-                    size="sm"
-                    data-reveal
-                    disabled={divert.cases.length === 1}
-                    label={t("props.divertRemove", { n: i + 1 })}
-                    icon={<Icon name="trash" />}
-                    onClick={() =>
-                      set({ ...divert, cases: divert.cases.filter((_, j) => j !== i) })
-                    }
-                  />
-                </Tooltip>
               </div>
             ))}
             <Button
