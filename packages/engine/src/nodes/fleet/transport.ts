@@ -5,6 +5,7 @@ import type { EngineNodeOfKind } from "../../engine-model.ts";
 import type { Entity } from "../../entity.ts";
 import type { Pcg32 } from "../../rng.ts";
 import { sampleTicks } from "../../sampling.ts";
+import { either, type Waits } from "../../waits-for.ts";
 import { FlowNode, finiteOrNull } from "../flow-node.ts";
 import { FleetNode, type Hauler } from "./fleet.ts";
 
@@ -106,6 +107,12 @@ export class FleetTransportNode extends FlowNode implements Hauler {
     this.riding.delete(e);
     if (this.ready.remove(e)) this.fleet.delivered(e);
     else if (!this.fleet.withdraw(e)) this.gone.add(e);
+  }
+
+  /** Room frees when a vehicle unloads and the next object takes its entity: it waits for them. */
+  waitsFor(): Waits {
+    if (this.gone.size > 0) return null;
+    return either(this.fleet.carrying(this, [...this.riding.keys(), ...this.ready]));
   }
 
   state(): ObjectState {

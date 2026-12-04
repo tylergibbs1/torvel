@@ -2,6 +2,7 @@ import type { ObjectState } from "@torvel/contracts";
 import type { EntityView, SimContext } from "../../context.ts";
 import type { EngineNodeOfKind } from "../../engine-model.ts";
 import type { Entity } from "../../entity.ts";
+import { either, type Waits } from "../../waits-for.ts";
 import { FlowNode } from "../flow-node.ts";
 
 /**
@@ -91,5 +92,10 @@ export class AssembleNode extends FlowNode {
 
   capacity(): number | null {
     return this.spec.parts.reduce((n, p) => n + p.quantity, 0);
+  }
+
+  /** A finished assembly waits for room; parts waiting for the rest are not stuck on anything here. */
+  waitsFor(): Waits {
+    return either(this.roomFor(this.formed ?? undefined));
   }
 }

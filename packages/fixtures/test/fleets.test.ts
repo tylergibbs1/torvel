@@ -46,8 +46,9 @@ describe("fleet deadlock", () => {
     // Vehicle 2 stopped at the edge of n3 first (holding n2); vehicle 1, holding n3, then stops
     // at the edge of n2, which closes the cycle at 50.1 s.
     expect(outcome.error.message).toBe(
-      'Fleet "fleet" is deadlocked: vehicle 1 waits for zone n2, held by vehicle 2; ' +
-        "vehicle 2 waits for zone n3, held by vehicle 1. " +
+      'Deadlock: vehicle 1 of "fleet" waits for zone n2, held by vehicle 2 of "fleet"; ' +
+        'vehicle 2 of "fleet" waits for zone n3, held by vehicle 1 of "fleet". ' +
+        "Each waits for the next round the loop, so none can move again. " +
         "Make a segment one-way, add a passing place, or turn off zoneControl.",
     );
   });

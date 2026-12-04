@@ -1,6 +1,7 @@
 import type { ObjectId, ObjectState } from "@torvel/contracts";
 import { type EntityView, Phase, type SimContext, type SimEvent } from "../../context.ts";
 import type { Entity } from "../../entity.ts";
+import { either, type Waits } from "../../waits-for.ts";
 import type { FlowNode } from "../flow-node.ts";
 import { type EngineDivert, type EngineMerge, JunctionNode } from "./junction.ts";
 
@@ -68,18 +69,15 @@ export class TransferNode extends JunctionNode {
     this.holding = { kind: "moving", entity: e, target, turned, start: this.ctx.now, event };
   }
 
-  /** Holding a finished item its output refused: it waits on nothing else. */
-  stuckOn(): FlowNode | null {
-    return this.holding.kind === "waiting" ? this.holding.target : null;
+  /** Holding a finished item its output refused: it waits for nothing else. */
+  waitsFor(): Waits {
+    return this.holding.kind === "waiting" ? either(this.roomFor(this.holding.entity)) : null;
   }
 
   override dispatch(): void {
     const h = this.holding;
     if (h.kind !== "waiting") return;
-    if (!this.forward(h.entity, h.target)) {
-      this.checkGridlock();
-      return;
-    }
+    if (!this.forward(h.entity, h.target)) return;
     if (this.spec.turntable && h.turned) {
       const event = this.ctx.schedule(this.spec.turnTime, Phase.Departure, this, () => this.free());
       this.holding = { kind: "returning", event };

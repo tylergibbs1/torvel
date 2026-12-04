@@ -3,6 +3,7 @@ import type { EntityView, SimContext } from "../../context.ts";
 import { Deque } from "../../deque.ts";
 import type { EngineNodeOfKind } from "../../engine-model.ts";
 import type { Entity } from "../../entity.ts";
+import { either, type Waits } from "../../waits-for.ts";
 import { FlowNode, finiteOrNull } from "../flow-node.ts";
 
 type Side = 0 | 1;
@@ -103,5 +104,10 @@ export class MatchNode extends FlowNode {
 
   capacity(): number | null {
     return finiteOrNull(this.spec.capacity * 2);
+  }
+
+  /** A matched pair waits for room; entities waiting for a partner are not stuck on anything here. */
+  waitsFor(): Waits {
+    return either(this.roomFor(this.leaving.peekFront()));
   }
 }

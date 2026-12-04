@@ -3,6 +3,7 @@ import type { EntityView, SimContext } from "../../context.ts";
 import { Deque } from "../../deque.ts";
 import type { EngineNodeOfKind } from "../../engine-model.ts";
 import type { Entity } from "../../entity.ts";
+import { either, type Waits } from "../../waits-for.ts";
 import { FlowNode } from "../flow-node.ts";
 
 /**
@@ -66,6 +67,11 @@ abstract class PiecesNode extends FlowNode {
 
   capacity(): number | null {
     return null;
+  }
+
+  /** The first piece waits for room. */
+  waitsFor(): Waits {
+    return either(this.roomFor(this.pieces.peekFront()));
   }
 }
 

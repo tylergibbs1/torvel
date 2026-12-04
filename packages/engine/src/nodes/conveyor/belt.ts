@@ -3,6 +3,7 @@ import { type EntityView, Phase, type SimContext, type SimEvent } from "../../co
 import type { Entity } from "../../entity.ts";
 import { type EngineTiming, sampleTiming } from "../../expr/index.ts";
 import type { Pcg32 } from "../../rng.ts";
+import { either, type Waits } from "../../waits-for.ts";
 import type { FlowNode } from "../flow-node.ts";
 import { type EngineDivert, type EngineMerge, JunctionNode } from "./junction.ts";
 
@@ -107,7 +108,6 @@ export abstract class BeltNode extends JunctionNode {
     this.entryClear = false;
     if (!t.moving || !this.running) {
       this.cancelEntry();
-      this.checkGridlock();
       return;
     }
     const at = this.ctx.now + (this.belt.pitch - t.position);
@@ -130,12 +130,12 @@ export abstract class BeltNode extends JunctionNode {
   /** The front item when it waits at the end for an output that refused it. */
   protected abstract waitingAtEnd(): BeltItem | null;
 
-  /** Waits only on its front item's output: full, no item moving, no station working. */
-  stuckOn(): FlowNode | null {
+  /** Waits only for room for its front item: full, no item moving, no station working. */
+  waitsFor(): Waits {
     const front = this.waitingAtEnd();
-    if (front === null || front.target === null || this.canAccept()) return null;
+    if (front === null || this.canAccept()) return null;
     if (this.stationsBusy > 0 || this.tail()?.moving === true) return null;
-    return front.target;
+    return either(this.roomFor(front.entity));
   }
 
   private cancelEntry(): void {

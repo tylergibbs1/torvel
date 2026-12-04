@@ -6,7 +6,10 @@ export const ErrorCode = z.enum([
   "validation_failed",
   "unknown_scenario",
   "livelock",
-  /** Vehicles wait for each other's zones in a cycle; the message names the cycle. */
+  /**
+   * Objects, vehicles or units wait for each other round a loop, so nothing in it can move
+   * again; the message names each wait of the loop.
+   */
   "deadlock",
   /** An expression failed during a run (a negative duration, a value the entity lacks). */
   "expression_failed",
@@ -39,8 +42,6 @@ export const ErrorCode = z.enum([
   "no_view",
   /** The project is open read-only (viewer mode); edits and saves are refused. */
   "read_only",
-  /** Full conveyors wait on each other in a loop, so no item can move again; the message names the loop. */
-  "gridlock",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

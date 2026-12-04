@@ -95,6 +95,10 @@ export function runHybridModel(prepared: PreparedHybrid, options: HybridRunOptio
     ...(options.warmup === undefined ? {} : { warmup: options.warmup }),
     coupling: {
       drivenSources: prepared.drivenSources,
+      resized: [
+        ...model.couplings.flatMap((c) => (c.kind === "capacity" ? [c.object] : [])),
+        ...prepared.movement.staff.values(),
+      ],
       onLeave(sink, disposition, entities) {
         if (disposition === "complete") completions++;
         movement?.left(sink, entities);

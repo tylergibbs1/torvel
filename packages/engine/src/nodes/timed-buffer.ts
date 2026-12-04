@@ -4,6 +4,7 @@ import { Deque } from "../deque.ts";
 import type { Entity } from "../entity.ts";
 import { type EngineTiming, sampleTiming } from "../expr/index.ts";
 import type { Pcg32 } from "../rng.ts";
+import { either, type Waits } from "../waits-for.ts";
 import { FlowNode, finiteOrNull } from "./flow-node.ts";
 
 /** An entity's timed stay: running toward `end`, or paused with `remaining` ticks to go. */
@@ -153,5 +154,10 @@ export class TimedBufferNode extends FlowNode {
 
   capacity(): number | null {
     return finiteOrNull(this.cap);
+  }
+
+  /** The first ready entity waits for room; one still timed (or paused) can move by itself. */
+  waitsFor(): Waits {
+    return this.active.size > 0 ? null : either(this.roomFor(this.ready.peekFront()));
   }
 }

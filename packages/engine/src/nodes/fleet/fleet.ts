@@ -12,6 +12,8 @@ import { evaluate, MISSING } from "../../expr/index.ts";
 import { rankOf } from "../../priority.ts";
 import type { Pcg32 } from "../../rng.ts";
 import { TimeWeighted } from "../../stats.ts";
+import { WaitList } from "../../wait-list.ts";
+import { either, type Wait, type Waits, type WaitsFor } from "../../waits-for.ts";
 import { FlowNode, holdsNothing, MS_TO_S } from "../flow-node.ts";
 import { chargeSeconds } from "./battery.ts";
 import { Profile, secondsToTicks } from "./kinematics.ts";
@@ -61,7 +63,8 @@ interface Drive {
   readonly then: () => void;
 }
 
-class Vehicle {
+/** A vehicle of a fleet; stopped for a zone or blocked at a drop-off, it waits in the graph. */
+class Vehicle implements WaitsFor {
   activity: Activity = "free";
   site = 0;
   freeSince = 0;
@@ -72,10 +75,26 @@ class Vehicle {
   level: number;
 
   readonly number: number;
+  readonly label: string;
+  private readonly zones: Zones<Vehicle>;
 
-  constructor(number: number, level: number) {
+  constructor(fleet: string, number: number, level: number, zones: Zones<Vehicle>) {
     this.number = number;
     this.level = level;
+    this.label = `vehicle ${number} of "${fleet}"`;
+    this.zones = zones;
+  }
+
+  /** The vehicle holding the zone it stopped for; room for its load while blocked; else moving. */
+  waitsFor(): Waits {
+    if (this.waitingFor !== null) {
+      const holder = this.zones.holder(this.waitingFor);
+      const zone = this.zones.name(this.waitingFor);
+      return holder === null ? null : [{ kind: "zone", on: holder, zone }];
+    }
+    return this.activity === "blocked" && this.job !== null
+      ? either(WaitList.roomFor(this.job.entity))
+      : null;
   }
 }
 
@@ -90,6 +109,7 @@ type Spec = EngineNodeOfKind<"fleet">;
 export class FleetNode extends FlowNode implements Decider {
   readonly options: Decider["options"];
   private readonly vehicles: Vehicle[];
+  private readonly movers: readonly WaitsFor[];
   private readonly pending: Job[] = [];
   private seq = 0;
   /** Empty drive ticks between sites: `emptyTicks[from][to]`. */
@@ -110,12 +130,16 @@ export class FleetNode extends FlowNode implements Decider {
     super(ctx, spec.id, "fleet", false);
     this.spec = spec;
     const level = spec.battery?.initial ?? 100;
-    this.vehicles = Array.from({ length: spec.vehicles }, (_, i) => new Vehicle(i + 1, level));
+    this.zones = new Zones(spec.zones);
+    this.vehicles = Array.from(
+      { length: spec.vehicles },
+      (_, i) => new Vehicle(spec.id, i + 1, level, this.zones),
+    );
     this.emptyTicks = spec.routes.map((row) =>
       row.map((r) => secondsToTicks(new Profile(r.metres, spec.kinematics).seconds)),
     );
-    this.zones = new Zones(spec.id, spec.zones);
     this.rng = ctx.stream(spec.id, "dispatch");
+    this.movers = [this, ...this.vehicles];
     this.options = this.vehicles.map((v) => ({
       id: spec.id,
       vehicle: v.number,
@@ -186,6 +210,17 @@ export class FleetNode extends FlowNode implements Decider {
       job.reservedFor = v;
     }
     this.ctx.requestDispatch(this);
+  }
+
+  /** What `hauler`'s entities wait for: the vehicle carrying each, or any vehicle for one not sent yet. */
+  carrying(hauler: Hauler, entities: Iterable<Entity>): readonly Wait[] {
+    const out: Wait[] = [];
+    for (const e of entities) {
+      const v = this.vehicles.find((x) => x.job?.hauler === hauler && x.job.entity === e);
+      if (v !== undefined) out.push({ kind: "vehicle", on: v });
+      else for (const any of this.vehicles) out.push({ kind: "vehicle", on: any });
+    }
+    return out;
   }
 
   /** The waiting entity `e` was taken by the next object: its vehicle's job is done. */
@@ -455,5 +490,15 @@ export class FleetNode extends FlowNode implements Decider {
         travel: unitMs > 0 ? this.driving.integral(now) / unitMs : null,
       },
     };
+  }
+
+  /** Entities ride in Fleet Transports, never here (vehicles wait for themselves). */
+  waitsFor(): Waits {
+    return null;
+  }
+
+  /** Its events drive, load and park the vehicles: they move every vehicle and itself. */
+  override waiters(): readonly WaitsFor[] {
+    return this.movers;
   }
 }

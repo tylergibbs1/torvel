@@ -10,6 +10,11 @@ export interface Coupling {
   /** Sources that never schedule their own arrivals; `inject` creates their entities. */
   readonly drivenSources: readonly ObjectId[];
   /**
+   * Services and pools whose capacity the caller may change (`setCapacity` refuses any other).
+   * A loop through one is never a deadlock: the caller may give it room at any time.
+   */
+  readonly resized: readonly ObjectId[];
+  /**
    * An entity left through `sink`. `entities` is its id and the ids of every entity
    * batched into it. Observing only: it must not change the simulation.
    */

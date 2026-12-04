@@ -29,6 +29,12 @@ const guards = [
     source:
       'export function f(k: "processor" | "sink"): number {\n  switch (k) {\n    case "processor":\n      return 1;\n    default:\n      return 0;\n  }\n}\n',
   },
+  // Stops reach the wait-for graph structurally, never by a node's own report.
+  {
+    rule: "plugin",
+    message: "Stall reported by hand",
+    source: "export const report = (ctx: { stalled(w: object): void }): void => ctx.stalled({});\n",
+  },
   // A status set is named once as an exhaustive table (docs/audits/implicit-state.md).
   {
     rule: "plugin",

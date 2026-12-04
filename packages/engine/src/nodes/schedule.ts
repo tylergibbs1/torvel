@@ -1,7 +1,8 @@
 import { type EventOwner, NOT_RECORDED, Phase, type SimContext } from "../context.ts";
 import type { EngineInterval, EngineSchedule } from "../engine-model.ts";
+import type { Mover, WaitsFor } from "../waits-for.ts";
 
-export interface ShiftListener {
+export interface ShiftListener extends Mover {
   /** `capacity`: pool units on duty while on (null: all of them). */
   setShift(on: boolean, capacity: number | null): void;
 }
@@ -58,6 +59,17 @@ export class ScheduleRuntime implements EventOwner {
 
   subscribe(listener: ShiftListener): void {
     this.listeners.push(listener);
+  }
+
+  /** A shift change moves whatever its listeners' events would. */
+  waiters(): readonly WaitsFor[] | null {
+    const out: WaitsFor[] = [];
+    for (const l of this.listeners) {
+      const w = l.waiters();
+      if (w === null) return null;
+      out.push(...w);
+    }
+    return out;
   }
 
   start(): void {

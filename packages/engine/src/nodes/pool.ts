@@ -2,9 +2,10 @@ import type { ObjectMetrics, ObjectState } from "@torvel/contracts";
 import { NOT_RECORDED, type Observed, Phase, type SimContext } from "../context.ts";
 import type { EnginePool } from "../engine-model.ts";
 import { TimeWeighted } from "../stats.ts";
+import type { Wait, WaitsFor } from "../waits-for.ts";
 import { MS_TO_S } from "./flow-node.ts";
 import type { Holding } from "./holdings.ts";
-import type { ResourceArbiter } from "./resource-arbiter.ts";
+import type { Claimant, ResourceArbiter } from "./resource-arbiter.ts";
 import type { ShiftListener } from "./schedule.ts";
 import { UnitCapacity } from "./unit-capacity.ts";
 import { Walks } from "./walks.ts";
@@ -25,6 +26,10 @@ export class PoolRuntime implements ShiftListener, Observed {
   private onDuty: number;
   /** Holdings taken at a Seize that allows preemption, which a higher-ranked request may take. */
   readonly preemptible = new Set<Holding>();
+  /** Every holding of this pool's units taken at a Seize, wherever its entity is now. */
+  readonly holdings = new Set<Holding>();
+  /** Units stations hold for the entity they work on, by station. */
+  private readonly leases = new Map<Claimant, number>();
   private acquisitions = 0;
   private releases = 0;
   private readonly busy = new TimeWeighted(0);
@@ -118,6 +123,38 @@ export class PoolRuntime implements ShiftListener, Observed {
     this.acquisitions++;
     this.busy.set(this.ctx.now, this.inUse);
     this.ctx.changed(this);
+  }
+
+  /** Units coming back or a new count move whoever waits for them. */
+  waiters(): readonly WaitsFor[] {
+    return this.arbiter.waitingFor(this);
+  }
+
+  /** `quantity` units go to `station` for the entity it works on, until `takeBack`. */
+  lend(station: Claimant, quantity: number): void {
+    this.leases.set(station, (this.leases.get(station) ?? 0) + quantity);
+  }
+
+  takeBack(station: Claimant, quantity: number): void {
+    const left = (this.leases.get(station) ?? 0) - quantity;
+    if (left > 0) this.leases.set(station, left);
+    else this.leases.delete(station);
+  }
+
+  /**
+   * Whoever holds units now, any one of whom may give some back by moving on; null when units
+   * may come free without any holder moving (some walk home, or a shift changes how many).
+   */
+  holders(): readonly Wait[] | null {
+    if (this.spec.schedule !== null || (this.walks?.walking.current ?? 0) > 0) return null;
+    const out: Wait[] = [];
+    for (const station of this.leases.keys())
+      out.push({ kind: "units", on: station, pool: this.id });
+    for (const h of this.holdings) {
+      const at = h.owner.location;
+      if (at !== null) out.push({ kind: "units", on: at, pool: this.id });
+    }
+    return out;
   }
 
   /** Sends `quantity` units just acquired for `at` there; the ticks until the last arrives. */

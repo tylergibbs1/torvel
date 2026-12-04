@@ -8,10 +8,17 @@ import { rankOf } from "../../priority.ts";
 import type { Pcg32 } from "../../rng.ts";
 import { sampleTicks } from "../../sampling.ts";
 import { StateClock, TimeWeighted } from "../../stats.ts";
+import { either, type Waits } from "../../waits-for.ts";
 import { type FailureHost, FailureProcess, type StopCause } from "../downtime.ts";
 import { FlowNode, MS_TO_S } from "../flow-node.ts";
 import type { PoolRuntime } from "../pool.ts";
-import type { Claimant, Lease, ResourceArbiter, ResourceClaim } from "../resource-arbiter.ts";
+import {
+  type Claimant,
+  type Lease,
+  type ResourceArbiter,
+  type ResourceClaim,
+  shortOf,
+} from "../resource-arbiter.ts";
 import type { ShiftListener } from "../schedule.ts";
 import { UnitCapacity } from "../unit-capacity.ts";
 
@@ -239,6 +246,27 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
       this.vacate(index);
     }
     this.settle();
+  }
+
+  /**
+   * Stuck when every slot holding an entity is blocked and it is up and on shift: it waits for
+   * room for its first blocked entity, and, with a free slot, for the units it lacks.
+   */
+  waitsFor(): Waits {
+    if (this.down || !this.onShift) return null;
+    // A slot holding an entity that is not blocked is working or paused: it moves by itself.
+    if (this.occupied > this.blockedSlots.length) return null;
+    const parts = [];
+    const first = this.blockedSlots.peekFront();
+    if (first !== undefined) parts.push(this.roomFor(this.entityIn(first)));
+    if (this.occupied < this.units.current && this.claim.waiting)
+      parts.push(shortOf(this.claim.needs));
+    return either(...parts);
+  }
+
+  private entityIn(index: number): Entity | undefined {
+    const slot = this.slots[index];
+    return slot === undefined || slot.status === "idle" ? undefined : slot.entity;
   }
 
   // ---------------------------------------------------------------- failures (FailureHost)
