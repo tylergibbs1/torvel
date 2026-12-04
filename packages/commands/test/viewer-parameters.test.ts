@@ -101,6 +101,48 @@ describe("viewer parameters", () => {
     expect(await modelOfRun(s)).toBe(before);
   });
 
+  it("says which value the latest run of the scenario started with, and keeps it while the next changes", async () => {
+    const { s } = await viewer();
+    const first = (
+      await ok<State & { parameters: { lastRun: number | null }[] }>(
+        s,
+        "viewer.parameters",
+        {},
+        AGENT,
+      )
+    ).parameters[0];
+    expect(first).toMatchObject({ value: 2, lastRun: null });
+    await ok(s, "viewer.set", { values: { operators: 3 } }, AGENT);
+    await modelOfRun(s);
+    await ok(s, "viewer.set", { values: { operators: 5 } }, AGENT);
+    const after = await ok<{ parameters: { value: number; lastRun: number | null }[] }>(
+      s,
+      "viewer.parameters",
+      {},
+      AGENT,
+    );
+    expect(after.parameters[0]).toMatchObject({ value: 5, lastRun: 3 });
+    // A run of another scenario says nothing about this one's.
+    await modelOfRun(s, "faster_repair");
+    const other = await ok<{ parameters: { lastRun: number | null }[] }>(
+      s,
+      "viewer.parameters",
+      {},
+      AGENT,
+    );
+    expect(other.parameters[0]?.lastRun).toBeNull();
+    // Resetting the what-if leaves the record of what ran.
+    await modelOfRun(s);
+    await ok(s, "viewer.reset", {}, AGENT);
+    const reset = await ok<{ parameters: { value: number; lastRun: number | null }[] }>(
+      s,
+      "viewer.parameters",
+      {},
+      AGENT,
+    );
+    expect(reset.parameters[0]).toMatchObject({ value: 2, lastRun: 5 });
+  });
+
   it("keeps a change to one scenario out of the others", async () => {
     const { s } = await viewer();
     const repair = await modelOfRun(s, "faster_repair");

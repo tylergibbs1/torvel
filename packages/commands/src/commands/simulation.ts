@@ -153,6 +153,7 @@ export const simulationStart = defineCommand({
         "observe applies to batch runs; interactive runs record history (simulation.history) instead.",
       );
     }
+    session.viewer.runStarts(input.scenario);
     if (input.mode === "interactive") {
       const seed = planned.plan.settings.seeds[0] ?? 1;
       const job = startPlaybackJob(session, planned.plan, input.scenario, seed);

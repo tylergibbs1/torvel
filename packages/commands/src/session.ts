@@ -563,7 +563,7 @@ export class Session {
     // Write, never drop, the replaced project's pending copy: discarding unsaved work (switching
     // projects after "Don't save") keeps it recoverable until that project is next opened.
     void this.autosaver?.flush();
-    this.viewer.clear();
+    this.viewer.forget();
     this.doc = doc;
     this.savedFiles = saved ? doc.files : null;
     return this.bump(meta.command, meta.actor, null);

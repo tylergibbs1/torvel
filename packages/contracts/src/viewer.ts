@@ -75,6 +75,12 @@ export const ViewerParameterState = z
     saved: z.number().nullable().describe("The value in the saved project, in this scenario."),
     value: z.number().nullable().describe("The value runs use now: the viewer's, else saved."),
     changed: z.boolean(),
+    lastRun: z
+      .number()
+      .nullable()
+      .describe(
+        "The value the latest run started with when that run was of this scenario; null when the latest run was of another scenario or none has started since the project opened.",
+      ),
   })
   .strict();
 export type ViewerParameterState = z.infer<typeof ViewerParameterState>;

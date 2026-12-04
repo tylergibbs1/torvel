@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import { source } from "../../data/source.ts";
+import type { RunPhase } from "../run-phase.ts";
 
 /** What the panel knows of the open scenario's viewer parameters. */
 export type ViewerLoad =
@@ -35,7 +36,9 @@ async function track(scenario: string, call: () => Promise<ViewerState>): Promis
 function loadViewer(scenario: string): Promise<void> {
   const viewer = source.viewer;
   if (viewer === null) return Promise.resolve();
-  viewerStore.setState({ scenario, load: LOADING });
+  // A re-read of the shown scenario keeps its rows while it runs; another scenario starts blank.
+  if (viewerStore.getState().scenario !== scenario)
+    viewerStore.setState({ scenario, load: LOADING });
   return track(scenario, () => viewer.parameters(scenario));
 }
 
@@ -65,10 +68,14 @@ export async function resetViewer(scenario: string): Promise<void> {
   await loadViewer(scenario);
 }
 
-/** The open scenario's viewer parameters, read again whenever the scenario changes. */
-export function useViewer(scenario: string): ViewerLoad {
+/**
+ * The open scenario's viewer parameters, read again when the scenario changes and when a run
+ * starts or ends (what it started with is part of the state).
+ */
+export function useViewer(scenario: string, phase: RunPhase): ViewerLoad {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a run starting or ending changes what the server reports (lastRun).
   useEffect(() => {
     void loadViewer(scenario);
-  }, [scenario]);
+  }, [scenario, phase]);
   return useStore(viewerStore, (s) => (s.scenario === scenario ? s.load : LOADING));
 }

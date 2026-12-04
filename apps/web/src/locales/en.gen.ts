@@ -1580,6 +1580,7 @@ export const en = {
   "viewer.fieldReason": "Read-only project",
   "viewer.params.export": "Export as Scenario…",
   "viewer.params.failed": "Could not read the parameters: {reason}",
+  "viewer.params.lastRun": "The last run used {ran}; the next uses {next}",
   "viewer.params.loading": "Reading what you can change…",
   "viewer.params.none": "This project lets a viewer change nothing in this scenario.",
   "viewer.params.nothingChanged": "Nothing changed yet",
@@ -1590,6 +1591,7 @@ export const en = {
   "viewer.params.resetOne": "Reset",
   "viewer.params.retry": "Try Again",
   "viewer.params.saved": "Saved value {value}; runs use yours",
+  "viewer.params.thisRun": "This run uses {ran}; the next uses {next}",
   "viewer.params.title": "What-if parameters",
   "viewer.windowTitle": "{project} (read-only)",
 } as const;

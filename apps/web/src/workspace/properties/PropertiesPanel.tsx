@@ -40,6 +40,7 @@ import { markupKind, markupName, SpaceProperties } from "../layout/space/SpacePr
 import { parseRef } from "../movement/edit.ts";
 import { MovementProperties } from "../movement/MovementProperties.tsx";
 import { ReadOnlyScope } from "../ReadOnlyScope.tsx";
+import { phaseCopy, runPhase } from "../run-phase.ts";
 import { ViewerParameters } from "../viewer/ViewerParameters.tsx";
 import { AssumptionControl } from "./fields.tsx";
 import {
@@ -230,8 +231,10 @@ const RUN_WORD: Readonly<Record<Exclude<RunStatus, "ready">, () => string>> = {
  */
 function LiveLine({ block }: { block: Block | null }) {
   const status = useRunStatus();
+  const access = useModel((s) => s.access.kind);
   if (status === null || status === "ready") return null;
   const live = isLiveStatus(status);
+  const note = phaseCopy(runPhase(status)).runNote(access);
   return (
     <div
       className="-mt-1 flex flex-col px-3 pb-1.5 text-12 text-muted-foreground tnum"
@@ -257,7 +260,7 @@ function LiveLine({ block }: { block: Block | null }) {
           <span>{RUN_WORD[status]()}</span>
         )}
       </div>
-      {live && <span className="-mt-1 block text-faint">{t("props.live.nextRun")}</span>}
+      {note !== null && <span className="-mt-1 block text-faint">{note}</span>}
     </div>
   );
 }
