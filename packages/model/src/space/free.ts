@@ -1,50 +1,46 @@
 import { GROUND_LEVEL, type Point, type SpaceMarkup } from "@torvel/contracts";
-import { crosses, inPolygon, intersects } from "./geometry.ts";
 import { type Edge, gap, micrometres, type RouteGraph, type Spot, type Vertex } from "./graph.ts";
+import { blocks, noGoArea, type Obstacle, wallPiece, within } from "./obstacles.ts";
 import { type Route, shortestRoute, straightRoute } from "./route.ts";
 
-/** How far a free-space walk keeps from an obstacle's corner, beyond a wall's half thickness. */
+/** How far a free-space walk keeps from a wall's face or a no-go area's edge. */
 const CLEARANCE_M = 0.25;
 
 const MOVER = { kind: "mover" } as const;
 
 /**
- * Walls and no-go areas of one level, as free-space walks see them: lines they may not cross,
- * and the corners they may turn at, `CLEARANCE_M` clear of each obstacle corner on the
- * diagonals. The corners and the straight lines between them that are clear make a graph that
- * walks route on with the same rules, and the same tie-breaking, as networks.
+ * Walls and no-go areas of one level, as free-space walks see them. Each is grown by the
+ * clearance (a wall piece by half its thickness more), square to its sides, into a polygon the
+ * walk may run along but not enter. The shortest walk round polygons bends only at their
+ * corners, so the corners outside every other polygon, joined wherever the straight line
+ * between them is clear, make a graph on which the shortest route is the exact shortest walk.
+ * Walks route on it with the same rules, and the same tie-breaking, as networks.
  */
 export class FreeSpace implements RouteGraph {
   readonly vertices: Vertex[] = [];
   readonly out: Edge[][] = [];
   readonly into: Edge[][] = [];
   readonly rank: number[] = [];
-  private readonly lines: [Point, Point][] = [];
-  private readonly closed: (readonly Point[])[] = [];
+  private readonly obstacles: Obstacle[] = [];
 
   private readonly level: string;
 
   constructor(markup: Pick<SpaceMarkup, "walls" | "areas">, level: string) {
     this.level = level;
     const here = (l: string | undefined) => (l ?? GROUND_LEVEL) === level;
-    const corners: Point[] = [];
-    const around = (c: Point, o: number) =>
-      [-1, 1].flatMap((sx) => [-1, 1].map((sy) => ({ x: c.x + sx * o, y: c.y + sy * o })));
     for (const w of markup.walls) {
       if (!here(w.level)) continue;
-      w.points.forEach((p, i) => {
-        const next = w.points[i + 1];
-        if (next) this.lines.push([p, next]);
-        corners.push(...around(p, w.thickness / 2 + CLEARANCE_M));
-      });
+      for (let i = 1; i < w.points.length; i++)
+        this.obstacles.push(
+          wallPiece(w.points[i - 1] as Point, w.points[i] as Point, w.thickness / 2 + CLEARANCE_M),
+        );
     }
-    for (const a of markup.areas) {
-      if (!here(a.level) || a.rule.kind !== "noGo") continue;
-      this.closed.push(a.polygon);
-      for (const p of a.polygon) corners.push(...around(p, CLEARANCE_M));
-    }
-    const open = corners
-      .filter((c) => !this.closed.some((poly) => inPolygon(c, poly)))
+    for (const a of markup.areas)
+      if (here(a.level) && a.rule.kind === "noGo")
+        this.obstacles.push(noGoArea(a.polygon, CLEARANCE_M));
+    const open = this.obstacles
+      .flatMap((o) => o.outline)
+      .filter((c) => !this.obstacles.some((o) => within(c, o)))
       .sort((p, q) => p.x - q.x || p.y - q.y)
       .filter((c, i, all) => i === 0 || c.x !== all[i - 1]?.x || c.y !== all[i - 1]?.y);
     for (const c of open) {
@@ -70,14 +66,11 @@ export class FreeSpace implements RouteGraph {
   }
 
   get empty(): boolean {
-    return this.lines.length === 0 && this.closed.length === 0;
+    return this.obstacles.length === 0;
   }
 
   blocked(p: Point, q: Point): boolean {
-    return (
-      this.lines.some(([c, d]) => intersects(p, q, c, d)) ||
-      this.closed.some((poly) => crosses(p, q, poly))
-    );
+    return this.obstacles.some((o) => blocks(o, p, q));
   }
 
   /** Corners `at` can walk to in a straight line. */
@@ -88,8 +81,8 @@ export class FreeSpace implements RouteGraph {
   }
 
   /**
-   * The shortest walk from `a` to `b` on this floor that crosses no wall and enters no no-go
-   * area: the straight line when nothing is in the way, or when there is no way round.
+   * The shortest walk from `a` to `b` on this floor that enters no grown wall or no-go area:
+   * the straight line when nothing is in the way, or when there is no way round.
    */
   route(a: Spot, b: Spot): Route {
     if (a.level !== this.level || this.empty || !this.blocked(a, b)) return straightRoute(a, b);
