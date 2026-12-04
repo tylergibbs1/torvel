@@ -1,5 +1,7 @@
 import type { CatalogEntry } from "@torvel/commands";
 import type { AgentIdentity } from "./backend.ts";
+import { coreInputSchema } from "./core-schema.ts";
+import type { Toolset } from "./instructions.ts";
 
 /** MCP tool name for a command: dots become underscores (`model.apply` → `model_apply`). */
 export const toolName = (command: string) => command.replaceAll(".", "_");
@@ -138,11 +140,13 @@ export function elideDeepSchemas(schema: unknown, command: string, budget = NEST
 /**
  * The command's input schema as agents see it: agent defaults replace the
  * schema defaults (MCP fills them in when omitted), deep schemas over budget
- * are summarised and descriptions name tools.
+ * are summarised and descriptions name tools. In the core listing, registry
+ * name lists and many-variant unions point at the catalog instead.
  */
 export function toolInputSchema(
   entry: CatalogEntry,
   rename: (text: string) => string = (t) => t,
+  toolset: Toolset = "all",
 ): ToolSchema {
   const { $schema: _draft, ...schema } = entry.inputSchema;
   const properties = { ...((schema.properties as Record<string, Record<string, unknown>>) ?? {}) };
@@ -150,7 +154,8 @@ export function toolInputSchema(
     if (properties[field]) properties[field] = { ...properties[field], default: value };
   }
   const compact = elideDeepSchemas({ ...schema, properties, type: "object" }, entry.name);
-  return renameDescriptions(compact, rename) as ToolSchema;
+  const listed = toolset === "core" ? coreInputSchema(compact as ToolSchema, entry.name) : compact;
+  return renameDescriptions(listed, rename) as ToolSchema;
 }
 
 /** The call's arguments with agent defaults filled in for omitted fields. */
