@@ -6,13 +6,16 @@ import { t } from "../../../locales/t.ts";
 import type { ModelState } from "../../../state/model-store.ts";
 import { useUi } from "../../../state/ui-store.ts";
 import { snap } from "../../movement/draw.ts";
+import { drawBelt, snapToBeltEnd } from "./belt-draw.ts";
 import { type Drawing, finish, move, press, release, type SpaceStep, undoCorner } from "./draw.ts";
 import { spaceRefId } from "./edit.ts";
-import { hitSpace } from "./hit.ts";
+import { hitBelt, hitSpace } from "./hit.ts";
 import { useSpace } from "./space-store.ts";
 
 /** Pick tolerance on the plan, screen pixels. */
 const PICK_PX = 6;
+/** How close a belt corner snaps to another belt's end, screen pixels. */
+const BELT_SNAP_PX = 12;
 
 /**
  * The plan's pointer handling for space markup: with a space tool, presses, drags and
@@ -36,6 +39,17 @@ export function useSpaceDrawing(store: StoreApi<ModelState>, pxPerMetre: number)
     const ui = useSpace.getState();
     ui.setDraft(step.draft);
     if (step.measured) ui.setMeasured(step.measured);
+    if (step.belt) {
+      const doc = store.getState().history.present;
+      const drawn = drawBelt(doc, drawing().level, step.belt);
+      if (!drawn.ok) {
+        toast({ title: t(`space.problem.${drawn.problem}`) });
+        return;
+      }
+      store.getState().replaceDocument(drawn.doc, t("cmd.space.draw.belt"));
+      useUi.getState().select([drawn.id]);
+      return;
+    }
     const edit = step.edit;
     if (!edit) return;
     if (!edit.ok) {
@@ -62,7 +76,15 @@ export function useSpaceDrawing(store: StoreApi<ModelState>, pxPerMetre: number)
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const pt = (at: XY, free: boolean) => snap([at.x, at.y], free);
+  // A belt corner snaps to a belt end in reach (spurs and merges), else to the grid.
+  const pt = (at: XY, free: boolean): [number, number] => {
+    if (useSpace.getState().tool === "belt") {
+      const d = drawing();
+      const end = snapToBeltEnd(d.space, d.level, [at.x, at.y], BELT_SNAP_PX / pxPerMetre);
+      if (end) return [end.at[0], end.at[1]];
+    }
+    return snap([at.x, at.y], free);
+  };
 
   return {
     down(at: XY, free: boolean): boolean {
@@ -75,6 +97,10 @@ export function useSpaceDrawing(store: StoreApi<ModelState>, pxPerMetre: number)
       const ui = useSpace.getState();
       if (!ui.tool) return false;
       if (ui.draft.kind !== "none") ui.setDraft(move(ui.draft, pt(at, free)));
+      // Before its first corner, a belt still follows the pointer, so a belt end under it shows
+      // that the belt will start there.
+      else if (ui.tool === "belt")
+        ui.setDraft({ kind: "polyline", points: [], cursor: pt(at, free) });
       return true;
     },
     up(): boolean {
@@ -89,13 +115,13 @@ export function useSpaceDrawing(store: StoreApi<ModelState>, pxPerMetre: number)
       apply(finish(ui.tool, ui.draft, drawing()));
       return true;
     },
-    /** Selects the markup drawn under `at`; false when there is none. */
+    /** Selects the belt (its conveyor) or markup drawn under `at`; false when there is none. */
     select(at: XY, additive: boolean): boolean {
       const d = drawing();
       const ref = hitSpace(d.space, d.level, [at.x, at.y], slop);
-      if (!ref) return false;
+      const id = hitBelt(d.space, d.level, [at.x, at.y], slop) ?? (ref && spaceRefId(ref));
+      if (!id) return false;
       const ui = useUi.getState();
-      const id = spaceRefId(ref);
       ui.select(additive ? [...new Set([...ui.selection, id])] : [id]);
       return true;
     },

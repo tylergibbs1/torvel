@@ -5,7 +5,7 @@ import { type Draft, useMovement } from "../../movement/movement-store.ts";
 
 /**
  * Layout's space markup tools. Each has one gesture:
- * - `polyline`: click each corner, double-click or Enter to finish (aisles, walls);
+ * - `polyline`: click each corner, double-click or Enter to finish (aisles, walls, belts);
  * - `box`: drag a rectangle (areas);
  * - `point`: click once (a lift up to the next level);
  * - `measure`: click two points on the floor plan, then type their real distance.
@@ -19,6 +19,7 @@ export const SPACE_TOOLS = [
   "speedLimit",
   "service",
   "parking",
+  "belt",
   "scale",
 ] as const;
 export type SpaceTool = (typeof SPACE_TOOLS)[number];
@@ -34,6 +35,7 @@ export const SPACE_TOOL: Readonly<Record<SpaceTool, { gesture: Gesture; icon: Ic
   speedLimit: { gesture: "box", icon: "gauge" },
   service: { gesture: "box", icon: "move-service" },
   parking: { gesture: "box", icon: "move-area" },
+  belt: { gesture: "polyline", icon: "block-conveyor" },
   scale: { gesture: "measure", icon: "fit" },
 };
 

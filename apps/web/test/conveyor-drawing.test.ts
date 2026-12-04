@@ -58,13 +58,10 @@ const placedAndDrawn: ServerFiles = applyEdits(
   ].map((op) => EditOpSchema.parse(op)),
 );
 
-/** Objects that more than one renderer would draw: as a machine on a footprint, and by markup. */
+/** Objects that more than one renderer would draw: as a machine on a footprint, and by a belt. */
 function drawnTwice(doc: ModelDocument): string[] {
-  const machines = new Set(pickBoxes(doc).map((b) => b.id as string));
   const footprints = new Set(Object.keys(doc.layout.footprints));
-  return doc.space.belts
-    .map((b) => b.id as string)
-    .filter((id) => machines.has(id) || footprints.has(id));
+  return doc.space.belts.map((b) => b.id as string).filter((id) => footprints.has(id));
 }
 
 describe("one object, one drawing", () => {
@@ -72,7 +69,8 @@ describe("one object, one drawing", () => {
     const doc = filesToDocument(placedAndDrawn);
     expect(doc.blocks.belt?.kind).toBe("conveyor");
     expect(drawnTwice(doc)).toEqual([]);
-    expect(pickBoxes(doc).map((b) => b.id)).toEqual(["src"]);
+    // Picked in 3D along its belt, not as a machine on a footprint.
+    expect(new Set(pickBoxes(doc).map((b) => b.id))).toEqual(new Set(["belt", "src"]));
   });
 
   it("saving keeps the placement the editor does not show", () => {

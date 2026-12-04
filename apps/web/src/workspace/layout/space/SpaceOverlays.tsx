@@ -25,7 +25,7 @@ import { useShownLevel } from "./levels.ts";
 import { type Measured, SPACE_TOOL, SPACE_TOOLS, type SpaceTool, useSpace } from "./space-store.ts";
 
 /** Tools after which the menu draws a separator: aisles, walls, areas, the floor plan. */
-const GROUP_ENDS: ReadonlySet<SpaceTool> = new Set(["lift", "wall", "parking"]);
+const GROUP_ENDS: ReadonlySet<SpaceTool> = new Set(["lift", "wall", "parking", "belt"]);
 
 /** The dock's floor markup button: a menu of the space tools; it shows the tool in hand. */
 export function SpaceMenu({ commands }: { commands: readonly CommandSpec[] }) {

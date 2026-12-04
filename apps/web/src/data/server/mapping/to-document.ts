@@ -13,9 +13,11 @@ import {
   type Assumption,
   type Block,
   type Connection,
+  type Divert,
   type FloorLayout,
   type FloorPath,
   type Footprint,
+  type Merge,
   type ModelDocument,
   type ObjectId,
   objectId,
@@ -275,7 +277,14 @@ const TO_BLOCK: KindTable<C.ModelObject, Block, [base: BaseFields, ctx: BlockCon
     accumulating: o.belt.kind === "accumulating",
     itemLength: round12(o.itemLength.value * METRES_PER_LENGTH_UNIT[o.itemLength.unit]),
     gap: round12(o.gap.value * METRES_PER_LENGTH_UNIT[o.gap.unit]),
-    divert: o.divert?.kind ?? null,
+    stations: o.belt.stations.map((s) => ({
+      ...(s.name === undefined ? {} : { name: s.name }),
+      position: round12(s.position.value * METRES_PER_LENGTH_UNIT[s.position.unit]),
+      time: s.time,
+      stop: "stop" in s ? s.stop : "item",
+    })),
+    merge: mergeOf(o.merge),
+    divert: o.divert === undefined ? null : divertOf(o.divert),
   }),
   transfer: (o, base) => ({
     ...base,
@@ -283,6 +292,8 @@ const TO_BLOCK: KindTable<C.ModelObject, Block, [base: BaseFields, ctx: BlockCon
     device: o.device,
     passTime: o.passTime,
     turnTime: o.turnTime,
+    merge: mergeOf(o.merge),
+    divert: o.divert === undefined ? null : divertOf(o.divert),
   }),
   tableSource: (o, base) => ({ ...base, kind: "tableSource", arrivals: o.arrivals }),
   seize: (o, base) => ({
@@ -557,4 +568,28 @@ function movementExtent(
     (acc, [x, y]) => ({ w: Math.max(acc.w, x + 2), d: Math.max(acc.d, y + 2) }),
     { w: 10, d: 10 },
   );
+}
+
+function mergeOf(m: C.MergeRule): Merge {
+  return m.kind === "firstCome" ? m : { kind: "priority", order: m.order.map(objectId) };
+}
+
+function divertOf(d: C.DivertRule): Divert {
+  switch (d.kind) {
+    case "roundRobin":
+      return { kind: d.kind, to: d.to.map(objectId) };
+    case "condition":
+      return {
+        kind: d.kind,
+        cases: d.cases.map((c) => ({ when: c.when, to: objectId(c.to) })),
+        default: objectId(d.default),
+      };
+    case "destination":
+      return {
+        kind: d.kind,
+        attribute: d.attribute,
+        to: d.to.map(objectId),
+        default: objectId(d.default),
+      };
+  }
 }

@@ -1,7 +1,9 @@
+import { beltPolyline } from "../../data/belt-geometry.ts";
 import { elevationOf } from "../../data/space.ts";
 import type { ModelDocument } from "../../data/types.ts";
 import { floorToWorld, type Vec3 } from "./framing.ts";
 import { lightPole, lightPosition, machineParts } from "./machine-parts.ts";
+import { SURFACE } from "./motion/place.ts";
 
 /**
  * 3D picking as plain maths: each machine is an oriented box standing on the floor, kept in a
@@ -46,9 +48,33 @@ export interface PickIndex {
 const LIGHT_SIZE = 0.22;
 const DEFAULT_CELL = 4;
 
-/** One pick box per machine the 3D view draws (blocks on a floor path are drawn by the path). */
+/** Pick boxes along drawn belts, about this long each, metres. */
+const BELT_PIECE = 0.5;
+
+/**
+ * One pick box per machine the 3D view draws (blocks on a floor path are drawn by the path),
+ * and a run of boxes along each drawn belt, from its floor to the surface items ride on.
+ */
 export function pickBoxes(doc: ModelDocument): PickBox[] {
   const out: PickBox[] = [];
+  for (const belt of doc.space.belts) {
+    if (!doc.blocks[belt.id]) continue;
+    const bottom = elevationOf(doc.space.levels, belt.level);
+    const line = beltPolyline(belt, BELT_PIECE);
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1] as (typeof line)[number];
+      const b = line[i] as (typeof line)[number];
+      const [x, , z] = floorToWorld(doc.layout, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+      out.push({
+        id: belt.id,
+        centre: [x, z],
+        half: [Math.hypot(b.x - a.x, b.y - a.y) / 2, belt.width / 2],
+        bottom,
+        top: bottom + SURFACE.conveyor,
+        turn: Math.atan2(b.y - a.y, b.x - a.x),
+      });
+    }
+  }
   for (const id of doc.order) {
     const block = doc.blocks[id];
     const fp = doc.layout.footprints[id];

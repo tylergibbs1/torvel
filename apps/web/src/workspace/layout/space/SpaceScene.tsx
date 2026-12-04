@@ -9,6 +9,7 @@ import type { FloorLayout } from "../../../data/types.ts";
 import { polygonGeometry, ribbonGeometry, segments, type ToWorld } from "../../movement/mesh.ts";
 import { floorToWorld } from "../../three/framing.ts";
 import { SURFACE } from "../../three/motion/place.ts";
+import { setOutlineTargets } from "../../three/PostFx.tsx";
 import { spaceRefId } from "./edit.ts";
 import { AISLE_HALF, segmentsOn } from "./hit.ts";
 import { usePlanPicture } from "./plan-image.ts";
@@ -34,6 +35,7 @@ export function SpaceScene({
   flat = false,
   shown = null,
   selection,
+  hovered = null,
 }: {
   space: SpaceMarkup;
   layout: Pick<FloorLayout, "width" | "depth" | "footprints">;
@@ -41,6 +43,8 @@ export function SpaceScene({
   flat?: boolean;
   shown?: LevelId | null;
   selection: readonly string[];
+  /** The object under the pointer in 3D; its belt is outlined like a hovered machine. */
+  hovered?: string | null;
 }) {
   const world: ToWorld = useMemo(
     () => (p) => {
@@ -81,6 +85,7 @@ export function SpaceScene({
             world={world}
             theme={theme}
             selected={selected}
+            hovered={hovered}
             flat={flat}
           />
           <Walls
@@ -101,14 +106,16 @@ function Flat({
   geometry,
   color,
   opacity,
+  ref,
 }: {
   geometry: THREE.BufferGeometry;
   color: string;
   opacity: number;
+  ref?: (mesh: THREE.Mesh | null) => void;
 }) {
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
-    <mesh geometry={geometry} receiveShadow renderOrder={1}>
+    <mesh {...(ref ? { ref } : {})} geometry={geometry} receiveShadow renderOrder={1}>
       <meshBasicMaterial
         color={color}
         transparent={opacity < 1}
@@ -486,7 +493,8 @@ function Shafts({
 /**
  * Conveyor belts drawn in Layout: the frame, then the running surface on it. Items ride the
  * same centre line (three/motion/place.ts), so what moves follows what is drawn; in 3D the belt
- * runs at the height items ride at.
+ * runs at the height items ride at, and a selected or hovered belt is outlined (seen through
+ * whatever stands in front) the way a machine is.
  */
 function Belts({
   space,
@@ -494,6 +502,7 @@ function Belts({
   world,
   theme,
   selected,
+  hovered,
   flat,
 }: {
   space: SpaceMarkup;
@@ -501,8 +510,11 @@ function Belts({
   world: ToWorld;
   theme: SceneTheme;
   selected: ReadonlySet<string>;
+  hovered: string | null;
   flat: boolean;
 }) {
+  const meshes = useRef(new Map<string, THREE.Mesh>());
+  const invalidate = useThree((s) => s.invalidate);
   const y = flat ? Y.belt : SURFACE.conveyor - 0.01;
   const shapes = useMemo(
     () =>
@@ -527,11 +539,31 @@ function Belts({
         }),
     [space, level, world, y],
   );
+  const key = `belts:${level ?? "ground"}`;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new shapes mount new meshes, read from the ref map.
+  useEffect(() => {
+    if (flat) return;
+    const of = (id: string) => {
+      const m = meshes.current.get(id);
+      return m ? [m] : [];
+    };
+    setOutlineTargets(key, {
+      selected: [...selected].flatMap(of),
+      hovered: hovered && !selected.has(hovered) ? of(hovered) : [],
+    });
+    invalidate();
+  }, [key, flat, selected, hovered, shapes, invalidate]);
+  useEffect(() => () => setOutlineTargets(key, null), [key]);
   return (
     <>
       {shapes.map((s) => (
         <Flat
           key={s.key}
+          // The running surface's key is its belt's id: that mesh is the one outlined.
+          ref={(m) => {
+            if (m) meshes.current.set(s.key, m);
+            else meshes.current.delete(s.key);
+          }}
           geometry={s.g}
           color={
             selected.has(s.id) && s.frame
