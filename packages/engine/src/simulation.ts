@@ -634,13 +634,10 @@ class SimulationImpl
     if (at < this.now)
       throw new TorvelError("invalid_input", `cannot change capacity at ${at}, before ${this.now}`);
     const target =
-      this.pools.find((p) => p.id === object && p.resizable) ??
+      this.pools.find((p) => p.id === object) ??
       this.nodes.find((n): n is ProcessorNode => n.id === object && n instanceof ProcessorNode);
     if (target === undefined)
-      throw new TorvelError(
-        "invalid_input",
-        `${object} is not a processor or a resource pool whose units stay put`,
-      );
+      throw new TorvelError("invalid_input", `${object} is not a processor or resource pool`);
     this.schedule(at - this.now, Phase.Failure, target, () => target.setCapacity(units));
   }
 

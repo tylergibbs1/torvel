@@ -31,8 +31,7 @@ export function prepareHybrid(
   const objects = new Set([...engine.nodes.map((n) => n.id), ...engine.pools.map((p) => p.id)]);
   const sized = new Set([
     ...engine.nodes.filter((n) => n.kind === "processor").map((n) => n.id),
-    // Walking units have fixed homes, so a pool with movement keeps its count.
-    ...engine.pools.filter((p) => p.movement === null).map((p) => p.id),
+    ...engine.pools.map((p) => p.id),
   ]);
   const resized: ObjectId[] = [];
 
@@ -107,7 +106,7 @@ export function prepareHybrid(
           issue(
             "coupling",
             `${path}.object`,
-            `${c.object} is not a processor or a resource pool without movement`,
+            `${c.object} is not a processor or resource pool of the process model`,
           );
         else if (resized.includes(c.object))
           issue("coupling", `${path}.object`, `${c.object} already has its capacity set`);
