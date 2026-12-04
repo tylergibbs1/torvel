@@ -18,6 +18,9 @@ export interface Sample {
   readonly layout: Layout;
 }
 
+/** The folder holding every bundled sample; nothing may save into it (tests read it). */
+export const SAMPLES_DIR = new URL("../samples/", import.meta.url);
+
 /** Parses a bundled sample project (the files under `samples/<name>/`). */
 export function loadSample(name: SampleName): Sample {
   const raw = RAW[name];

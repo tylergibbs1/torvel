@@ -1,5 +1,8 @@
+import { realpathSync } from "node:fs";
+import { resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Layout, Project, TorvelError } from "@torvel/contracts";
-import { loadSample, SAMPLE_NAMES } from "@torvel/fixtures";
+import { loadSample, SAMPLE_NAMES, SAMPLES_DIR } from "@torvel/fixtures";
 import { hashModel } from "@torvel/model";
 import { emptyLayout, readProjectDir, writeProjectDir } from "@torvel/persistence";
 import { z } from "zod";
@@ -190,15 +193,17 @@ export const projectOpen = defineCommand({
       };
     }
     const loaded = await readProjectDir(dir);
+    // A bundled sample opens as an unsaved copy, so no edit or autosave lands in it.
+    const saveTo = inBundledSamples(dir) ? null : dir;
     const revision = session.replaceDocument(
-      { files: { project: loaded.project, layout: loaded.layout }, dir },
+      { files: { project: loaded.project, layout: loaded.layout }, dir: saveTo },
       { command: "project.open", actor },
       loaded.migratedFrom === null,
     );
     return {
       revision,
       name: loaded.project.name,
-      dir,
+      dir: saveTo,
       migratedFrom: loaded.migratedFrom,
       recovered: false,
       recoveryAvailable: recovery
@@ -230,11 +235,33 @@ export const projectSave = defineCommand({
     if (dir === null) {
       throw new TorvelError("invalid_input", "This project has never been saved; pass a path.");
     }
+    if (inBundledSamples(dir)) {
+      throw new TorvelError(
+        "unsafe_path",
+        `${dir} holds the bundled samples, which tests read; save a copy elsewhere.`,
+      );
+    }
     await writeProjectDir(dir, doc.files);
     await session.markSaved(dir, doc.files);
     return { dir, revision: session.revision, savedBy: actorLabel(actor) };
   },
 });
+
+const SAMPLES = fileURLToPath(SAMPLES_DIR);
+
+/** True for the bundled samples folder or anything inside it, symlinks resolved. */
+function inBundledSamples(dir: string): boolean {
+  const real = (p: string) => {
+    try {
+      return realpathSync(p);
+    } catch {
+      return resolve(p);
+    }
+  };
+  const root = real(SAMPLES);
+  const target = real(dir);
+  return target === root || `${target}${sep}`.startsWith(`${root}${sep}`);
+}
 
 export const sampleList = defineCommand({
   name: "sample.list",
