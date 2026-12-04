@@ -114,6 +114,86 @@ describe("mcp server", () => {
     });
   });
 
+  it("draws space markup with model_apply and routes a Move To along it", async () => {
+    const session = createSession({ agentPolicy: policy(["write"]) });
+    const client = await connect(localBackend(session));
+    await client.callTool({ name: "project_new", arguments: { name: "Mezzanine" } });
+    const revision = session.revision;
+    const box = { width: 2, depth: 2, height: 1 };
+    const r = await client.callTool({
+      name: "model_apply",
+      arguments: {
+        expectedRevision: revision,
+        ops: [
+          { op: "add_entity_type", entityType: { id: "part", name: "Part" } },
+          {
+            op: "add_object",
+            object: {
+              kind: "Source",
+              id: "src",
+              name: "In",
+              entityType: "part",
+              interarrival: { kind: "constant", value: 60, unit: "s" },
+            },
+            placement: { x: 0, y: 0, size: box },
+          },
+          {
+            op: "add_object",
+            object: {
+              kind: "Move To",
+              id: "carry",
+              name: "Carry",
+              travel: { kind: "network", speed: { value: 1, unit: "m/s" } },
+              capacity: { kind: "unbounded" },
+            },
+          },
+          {
+            op: "add_object",
+            object: { kind: "Sink", id: "out", name: "Out" },
+            placement: { x: 10, y: 6, level: "mezz", size: box },
+          },
+          { op: "connect", from: "src", to: "carry" },
+          { op: "connect", from: "carry", to: "out" },
+          {
+            op: "set_markup",
+            item: { kind: "level", level: { id: "mezz", name: "Mezzanine", elevation: 4 } },
+          },
+          {
+            op: "set_markup",
+            item: {
+              kind: "network",
+              network: {
+                id: "floors",
+                name: "Floors",
+                nodes: [
+                  { id: "a", x: 0, y: 0 },
+                  { id: "l0", x: 10, y: 0 },
+                  { id: "l1", x: 10, y: 0, level: "mezz" },
+                  { id: "s", x: 10, y: 6, level: "mezz" },
+                ],
+                segments: [
+                  { id: "aisle", kind: "path", from: "a", to: "l0" },
+                  {
+                    id: "lift",
+                    kind: "lift",
+                    from: "l0",
+                    to: "l1",
+                    speed: { value: 0.5, unit: "m/s" },
+                  },
+                  { id: "mezz_aisle", kind: "path", from: "l1", to: "s" },
+                ],
+              },
+            },
+          },
+        ],
+      },
+    });
+    expect(r.isError).toBeFalsy();
+    const out = r.structuredContent as { validation: { errors: number } };
+    expect(out.validation.errors).toBe(0);
+    expect(session.requireDoc().files.layout.networks[0]?.segments).toHaveLength(3);
+  });
+
   it("pages audit_list for agents: 20 newest by default, then older pages by cursor", async () => {
     const session = createSession();
     for (let i = 0; i < 25; i++) await session.dispatch("project.info", {}, { kind: "cli" });

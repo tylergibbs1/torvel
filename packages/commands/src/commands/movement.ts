@@ -1,7 +1,7 @@
 import { PositiveDuration } from "@torvel/contracts";
 import { z } from "zod";
 import { defineCommand, needsProject } from "../command.ts";
-import { runDrawnMovement } from "../movement-run.ts";
+import { drawnMovement, runDrawnMovement } from "../movement-run.ts";
 import { MovementRunResult } from "./movement-results.ts";
 import { TrackRequest } from "./movement-shared.ts";
 import { currentFiles } from "./shared.ts";
@@ -29,5 +29,6 @@ export const movementRun = defineCommand({
       input: { duration: { value: 5, unit: "min" }, track: { sampleMs: 500 } },
     },
   ],
-  handler: (input, { session }) => runDrawnMovement(currentFiles(session).layout.movement, input),
+  handler: (input, { session }) =>
+    runDrawnMovement(drawnMovement(currentFiles(session).layout), input),
 });

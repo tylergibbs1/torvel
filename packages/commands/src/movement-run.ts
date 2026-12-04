@@ -1,4 +1,4 @@
-import { type Movement, type PositiveDuration, TorvelError } from "@torvel/contracts";
+import { type Layout, type Movement, type PositiveDuration, TorvelError } from "@torvel/contracts";
 import { PedScenario, PedSimulation } from "@torvel/pedestrian";
 import { TrafficScenario, TrafficSimulation } from "@torvel/traffic";
 import type { z } from "zod";
@@ -13,6 +13,18 @@ import type { TrackRequest } from "./commands/movement-shared.ts";
  * Runs movement scenarios to their end: the command handlers' work, and the offline
  * workspace's (it imports this module directly). Browser-safe: no Node APIs.
  */
+
+/**
+ * The movement a project draws, with the ground floor's layout walls added to the walls walkers
+ * cannot cross (walls on other levels stand where no walker goes).
+ */
+export function drawnMovement(layout: Pick<Layout, "movement" | "walls">): Movement | undefined {
+  const ped = layout.movement?.pedestrians;
+  const walls = layout.walls.filter((w) => w.level === undefined);
+  if (!ped || walls.length === 0) return layout.movement;
+  const lines = walls.map((w) => w.points.map((p): [number, number] => [p.x, p.y]));
+  return { ...layout.movement, pedestrians: { ...ped, walls: [...ped.walls, ...lines] } };
+}
 
 /** Runs a pedestrian scenario to its end; the density grid and track log only when asked. */
 export function runPedestrians(
