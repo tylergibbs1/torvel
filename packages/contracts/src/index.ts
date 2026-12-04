@@ -5,6 +5,7 @@ export * from "./distribution.ts";
 export * from "./errors.ts";
 export * from "./experiment.ts";
 export * from "./history.ts";
+export { ICON_NAMES, type IconName } from "./icon-names.ts";
 export * from "./ids.ts";
 export * from "./json-schema.ts";
 export * from "./layout.ts";

@@ -1,3 +1,4 @@
+import { ICON_NAMES } from "@torvel/contracts";
 import { z } from "zod";
 import type { Command } from "./command.ts";
 
@@ -20,7 +21,7 @@ export const CatalogEntry = z
     description: z.string(),
     scope: z.enum(["read", "write", "run", "export"]),
     label: z.string(),
-    icon: z.string(),
+    icon: z.enum(ICON_NAMES),
     toolbar: z.object({ group: z.string(), order: z.number() }).strict().nullable(),
     key: z.string().nullable(),
     undoable: z.boolean(),

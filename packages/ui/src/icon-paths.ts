@@ -8,6 +8,8 @@
  * dots and media shapes are filled, everything else is a 1-unit stroke.
  */
 
+import { ICON_NAMES, type IconName } from "@torvel/contracts";
+
 /** One drawing: a stroked path, a filled path and an optional dashed stroke, all optional. */
 export interface Glyph {
   readonly stroke?: string;
@@ -223,8 +225,7 @@ export const ICONS = {
     fill: dot(3, 12.5, 1.5),
   },
   "block-storage": { stroke: "M2.5 1.5v13M13.5 1.5v13M2.5 5.5h11M2.5 9.5h11M2.5 13.5h11" },
-} as const satisfies Record<string, IconDef>;
+} as const satisfies Record<IconName, IconDef>;
 
-export type IconName = keyof typeof ICONS;
-export const ICON_NAMES = Object.keys(ICONS) as IconName[];
+export { ICON_NAMES, type IconName };
 export const isIconName = (s: string): s is IconName => Object.hasOwn(ICONS, s);

@@ -1,3 +1,4 @@
+import type { IconName } from "@torvel/contracts";
 import type { ProjectFiles } from "@torvel/persistence";
 import { z } from "zod";
 import type { Actor, ActorKind } from "./actor.ts";
@@ -53,8 +54,8 @@ export interface ToolbarPlacement {
 export interface CommandUi {
   /** Title Case label, e.g. "Undo". */
   readonly label: string;
-  /** An icon name from packages/ui/src/icon-paths.ts, e.g. "undo" (checked by command-icons.test.ts). */
-  readonly icon: string;
+  /** An icon the kit draws, e.g. "undo". */
+  readonly icon: IconName;
   readonly toolbar?: ToolbarPlacement;
   /** Default shortcut, e.g. "Mod+Z". */
   readonly key?: string;

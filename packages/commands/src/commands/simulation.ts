@@ -287,7 +287,7 @@ export const simulationMotion = defineCommand({
   description:
     "Entity stays of an interactive playback overlapping [fromMs, toMs]: for each, the entity, the object it was in, when it entered, when its timed activity there finished (-1: not yet or none) and when it left (-1: still there). Exact at event instants, so positions at any time follow deterministically. Stay ids let a reader merge windows. Covers everything simulated so far, also past the playhead after a seek back.",
   scope: "read",
-  ui: { label: "Entity Motion", icon: "route" },
+  ui: { label: "Entity Motion", icon: "block-transport-link" },
   input: { jobId: JobId, ...MotionWindowShape },
   output: MotionLog,
   examples: [
