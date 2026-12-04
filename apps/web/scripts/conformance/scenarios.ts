@@ -43,6 +43,7 @@ export const SURFACES = [
   "Dynamics: stock and flow",
   "Dynamics: statecharts",
   "Dialogs",
+  "Table editor",
   "Empty project",
   "Boot / connecting / offline",
 ] as const;
@@ -126,6 +127,7 @@ export const h = (handle: string) => `[data-handle="${handle}"]`;
 export const KIT_FIXTURES_SCANNED = [
   "button",
   "iconButton",
+  "fileButton",
   "pressable",
   "input",
   "numberInput",
@@ -274,6 +276,13 @@ const KIT_STATES: readonly Scenario[] = [
     { do: "hover", target: h("kit:secondary") },
     { do: "wait", ms: 700 },
   ]),
+];
+
+/** Opens the Data group in the project tree and makes a new, empty table in the editor. */
+const NEW_TABLE: readonly Step[] = [
+  { do: "click", target: h("tree:group:data") },
+  { do: "click", target: h("tree:data:new") },
+  { do: "waitFor", target: h("table:addRow") },
 ];
 
 const app = (
@@ -524,6 +533,40 @@ const APP_STATES: readonly Scenario[] = [
   }),
   app("settings", "Dialogs", "open", {
     steps: [{ do: "key", key: ",", mods: ["Mod"] }],
+    layout: true,
+    checks: fits(),
+  }),
+  app("table-empty", "Table editor", "empty", {
+    steps: NEW_TABLE,
+    layout: true,
+    checks: fits(),
+  }),
+  app("table-rows", "Table editor", "idle", {
+    steps: [
+      ...NEW_TABLE,
+      { do: "click", target: h("table:addRow") },
+      { do: "click", target: h("table:addRow") },
+      { do: "click", target: h("table:cell:1:0") },
+      { do: "type", text: "42" },
+      { do: "key", key: "Enter" },
+    ],
+    layout: true,
+    checks: fits(),
+  }),
+  app("table-refused", "Table editor", "error", {
+    steps: [
+      ...NEW_TABLE,
+      { do: "click", target: h("table:addRow") },
+      { do: "click", target: h("table:cell:0:0") },
+      { do: "type", text: "soon" },
+      { do: "key", key: "Enter" },
+    ],
+  }),
+  app("table-column", "Table editor", "open", {
+    steps: [...NEW_TABLE, { do: "click", target: h("table:column:value") }],
+  }),
+  app("table-import", "Table editor", "focus", {
+    steps: [...NEW_TABLE, { do: "click", target: h("table:import") }],
     layout: true,
     checks: fits(),
   }),

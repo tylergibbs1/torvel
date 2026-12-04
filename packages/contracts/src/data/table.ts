@@ -17,7 +17,7 @@ export const ColumnName = z
   .regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/, "Column names are identifiers (letters, digits, _)");
 export type ColumnName = z.infer<typeof ColumnName>;
 
-/** Most rows one table holds: rows live in model.json and are hashed with it. */
+/** Most rows one table holds: rows are part of the model and hashed with it. */
 export const MAX_TABLE_ROWS = 100_000;
 export const MAX_TABLE_COLUMNS = 64;
 

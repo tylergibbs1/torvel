@@ -15,7 +15,7 @@ const assumptionsAbout = (files: ServerFiles, id: string) =>
  * The `model.apply` ops that turn `before` into `after`, in an order the
  * server accepts: connections go before the objects they name are removed,
  * objects exist before they are connected or placed. Empty when nothing changed.
- * Schedules are added or replaced before any object names them and removed last. Other
+ * Schedules and tables are added or replaced before any object names them and removed last. Other
  * project-level fields (scenarios, settings) are never touched.
  */
 export function diffToOps(before: ServerFiles, after: ServerFiles): EditOpInput[] {
@@ -35,6 +35,15 @@ export function diffToOps(before: ServerFiles, after: ServerFiles): EditOpInput[
       )
     )
       ops.push({ op: "set_schedule", schedule: s });
+  }
+  for (const t of a.tables ?? []) {
+    if (
+      !same(
+        b.tables?.find((x) => x.id === t.id),
+        t,
+      )
+    )
+      ops.push({ op: "set_table", table: t });
   }
   for (const t of a.entityTypes) {
     if (!b.entityTypes.some((x) => x.id === t.id))
@@ -100,6 +109,9 @@ export function diffToOps(before: ServerFiles, after: ServerFiles): EditOpInput[
   }
   for (const s of b.schedules) {
     if (!a.schedules.some((x) => x.id === s.id)) ops.push({ op: "remove_schedule", id: s.id });
+  }
+  for (const t of b.tables ?? []) {
+    if (!a.tables?.some((x) => x.id === t.id)) ops.push({ op: "remove_table", id: t.id });
   }
   return ops;
 }

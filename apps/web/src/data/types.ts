@@ -10,6 +10,7 @@ import {
   type ObjectKind,
   type SpaceMarkup,
   type StudyRecord,
+  type Table,
   type TableArrivals,
   type Timing,
   type Vehicle,
@@ -363,6 +364,8 @@ export interface ModelDocument {
   /** Levels, networks, walls, semantic areas and floor-plan underlays (layout markup). */
   space: SpaceMarkup;
   schedules: readonly WorkSchedule[];
+  /** Model tables (the contract's own type: typed columns and rows), edited in the Data section. */
+  tables: readonly Table[];
   /** Entity types, read-only here: the axes of a changeover table. */
   entityTypes: readonly EntityTypeRef[];
 }

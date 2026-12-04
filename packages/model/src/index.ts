@@ -1,4 +1,5 @@
 export { type CompileResult, compile } from "./compile.ts";
+export { CSV_LIMITS, type CsvCell, formatCsv, parseCsv } from "./csv.ts";
 export * from "./expr/index.ts";
 export {
   type ExprIssue,
@@ -45,6 +46,12 @@ export {
 } from "./scenario.ts";
 export { sha256Hex } from "./sha256.ts";
 export { type Route, type RoutePoint, Router, type Spot, spotOf } from "./space/index.ts";
+export {
+  ColumnMapping,
+  importTableGrid,
+  type TableImport,
+  type TableTarget,
+} from "./table-import.ts";
 export { distributionTicks, durationTicks, travelTicks } from "./ticks.ts";
 export { validateModel } from "./validate-model.ts";
 export { type ValidationReport, validateProject } from "./validate-project.ts";

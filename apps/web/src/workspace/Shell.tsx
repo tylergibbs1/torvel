@@ -8,6 +8,7 @@ import { ConflictBar } from "./agent/ConflictBar.tsx";
 import { Center } from "./Center.tsx";
 import { CommandPalette } from "./CommandPalette.tsx";
 import { propertiesShown, useCommands } from "./commands.tsx";
+import { TableEditor } from "./data/TableEditor.tsx";
 import { Dock } from "./dock/Dock.tsx";
 import { LeftRail } from "./LeftRail.tsx";
 import { PanelBoundary } from "./PanelBoundary.tsx";
@@ -132,6 +133,7 @@ export function Shell() {
       <ProjectPrompts />
       <ExportScenarioDialog />
       <SettingsDialog />
+      <TableEditor />
       <RunAnnouncer />
     </div>
   );

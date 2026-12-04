@@ -32,6 +32,7 @@
     "postprocessing": "^6.39.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "read-excel-file": "9.3.20",
     "three": "^0.187.0",
     "three-mesh-bvh": "^0.8.3",
     "zod": "^4.6.7",

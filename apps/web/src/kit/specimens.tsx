@@ -40,6 +40,7 @@ import {
   FieldPair,
   FieldScope,
   FieldValue,
+  FileButton,
   FloatingCard,
   FloatingDock,
   FloatingPill,
@@ -601,6 +602,12 @@ function TaskNoticeSpecimen() {
 /** One live specimen per docs.json entry. The record type makes a missing specimen a type error. */
 export const SPECIMENS: Record<SpecimenId, () => ReactNode> = {
   button: ButtonSpecimen,
+  fileButton: () => (
+    <FileButton variant="secondary" accept=".csv" onFile={() => undefined}>
+      <Icon name="file" />
+      {demo.chooseFile}
+    </FileButton>
+  ),
   iconButton: () => (
     <div className="flex items-center gap-1">
       <Tooltip content={demo.settings}>

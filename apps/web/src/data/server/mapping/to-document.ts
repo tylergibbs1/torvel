@@ -91,6 +91,7 @@ export function filesToDocument(files: ServerFiles): ModelDocument {
       belts: files.layout.belts,
     },
     schedules: model.schedules.map(scheduleOf),
+    tables: model.tables ?? [],
     entityTypes: model.entityTypes.map((t) => ({
       id: t.id,
       name: t.name,

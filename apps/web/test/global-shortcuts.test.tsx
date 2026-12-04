@@ -66,13 +66,19 @@ describe("global shortcuts", () => {
 
 describe("modal dialogs", () => {
   it("hold at most one dialog: open replaces, close only closes its own, close-any closes any", () => {
-    const kinds: readonly ModalKind[] = ["command", "shortcuts", "settings", "agent"];
+    const kinds: readonly Exclude<ModalKind, "table">[] = [
+      "command",
+      "shortcuts",
+      "settings",
+      "agent",
+    ];
     const states = {
       none: { kind: "none" },
       command: { kind: "command" },
       shortcuts: { kind: "shortcuts" },
       settings: { kind: "settings" },
       agent: { kind: "agent" },
+      table: { kind: "table", table: "rates", importing: false },
     } as const;
     // Sampled with each kind as the event's own: once matching the open dialog, once not.
     for (const kind of kinds) {
@@ -83,6 +89,7 @@ describe("modal dialogs", () => {
           open: { type: "open", kind },
           close: { type: "close", kind },
           "close-any": { type: "close-any" },
+          "open-table": { type: "open-table", table: "rates", importing: false },
         },
         expected: (from, type) => {
           switch (type) {
@@ -92,6 +99,8 @@ describe("modal dialogs", () => {
               return from === kind ? "none" : "same";
             case "close-any":
               return from === "none" ? "same" : "none";
+            case "open-table":
+              return "table";
           }
         },
       });

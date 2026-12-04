@@ -10,9 +10,8 @@ import {
   TorvelError,
   ValidationIssue,
 } from "@torvel/contracts";
-import { empiricalOf, FIT_FAMILIES, fitDistributions } from "@torvel/model";
+import { ColumnMapping, empiricalOf, FIT_FAMILIES, fitDistributions } from "@torvel/model";
 import {
-  ColumnMapping,
   exportTableCsv,
   importTableCsv,
   importTableXlsx,

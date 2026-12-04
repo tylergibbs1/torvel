@@ -86,6 +86,8 @@ const GROUPS = {
     "edit.paste",
     "|",
     "edit.insert",
+    "data.newTable",
+    "data.importTable",
     "edit.duplicate",
     "edit.rename",
     "edit.delete",

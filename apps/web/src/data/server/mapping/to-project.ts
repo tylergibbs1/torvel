@@ -206,6 +206,8 @@ export function documentToFiles(doc: ModelDocument, base: ServerFiles): ToFilesR
       connections,
       assumptions,
       schedules: doc.schedules.map(scheduleFile),
+      // Absent, not [], when there are none: a model without tables keeps its hash.
+      tables: doc.tables.length > 0 ? doc.tables : undefined,
     },
   });
   const { movement: _drawn, ...baseLayout } = base.layout;

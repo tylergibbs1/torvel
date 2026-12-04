@@ -1,4 +1,4 @@
-import { isArrival, isUnitHolder, type Movement, TableId } from "@torvel/contracts";
+import { isArrival, isUnitHolder, type Movement, type Table, TableId } from "@torvel/contracts";
 import { halfExtents } from "../data/geometry.ts";
 import type {
   Block,
@@ -400,6 +400,19 @@ export function setSchedules(
     blocks[id] = stale ? { ...b, schedule: null } : b;
   }
   return { ...doc, blocks, schedules };
+}
+
+/** Adds `table`, or replaces the table with its id. The same table object changes nothing. */
+export function setTable(doc: ModelDocument, table: Table): ModelDocument {
+  const i = doc.tables.findIndex((x) => x.id === table.id);
+  if (doc.tables[i] === table) return doc;
+  const tables = i < 0 ? [...doc.tables, table] : doc.tables.map((x, j) => (j === i ? table : x));
+  return { ...doc, tables };
+}
+
+export function removeTable(doc: ModelDocument, id: string): ModelDocument {
+  const tables = doc.tables.filter((x) => x.id !== id);
+  return tables.length === doc.tables.length ? doc : { ...doc, tables };
 }
 
 export function renameBlock(doc: ModelDocument, id: string, name: string): ModelDocument {

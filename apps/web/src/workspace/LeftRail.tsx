@@ -23,6 +23,7 @@ import { useBlockLive } from "../state/run-store.ts";
 import { useUi } from "../state/ui-store.ts";
 import { BlockIcon } from "./BlockIcon.tsx";
 import { BLOCK_PALETTE, paletteGroupLabel } from "./block-palette.ts";
+import { addTable } from "./data/add-table.ts";
 import { insertBlock } from "./insert.ts";
 import {
   CollapsedPanelBar,
@@ -154,6 +155,7 @@ function ProjectTree() {
   const project = useModel((s) => s.project);
   const selection = useUi((s) => s.selection);
   const scenario = useUi((s) => s.scenario);
+  const modelStore = useModelStore();
 
   const nodes = useMemo((): TreeNode[] => {
     const blocks = doc.order.map((id) => doc.blocks[id]).filter((b) => b !== undefined);
@@ -182,6 +184,20 @@ function ProjectTree() {
             label: t("rail.resources"),
             selectable: false,
             children: blocks.filter(isUnitHolder).map(toNode),
+          },
+          {
+            id: "group:data",
+            label: t("rail.data"),
+            selectable: false,
+            children: [
+              ...doc.tables.map((table) => ({
+                id: `table:${table.id}`,
+                label: table.name,
+                icon: <Icon name="table" />,
+                hint: t("table.rowCount", { count: table.rows.length }),
+              })),
+              { id: "data:new", label: t("cmd.data.newTable"), icon: <Icon name="plus" /> },
+            ],
           },
           {
             id: "group:space",
@@ -235,6 +251,8 @@ function ProjectTree() {
       onSelect={(id, { additive }) => {
         const ui = useUi.getState();
         if (id.startsWith("scenario:")) ui.setScenario(id.slice("scenario:".length));
+        else if (id.startsWith("table:")) ui.openTable(id.slice("table:".length));
+        else if (id === "data:new") addTable(modelStore, false);
         else if (id.startsWith("exp:"))
           ui.setTab(EXPERIMENTS.find((e) => e.id === id)?.tab ?? "experiments");
         else if (additive) ui.toggleSelected(id);

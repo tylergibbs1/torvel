@@ -8,12 +8,15 @@ export type Modal =
   | { readonly kind: "command" }
   | { readonly kind: "shortcuts" }
   | { readonly kind: "settings" }
-  | { readonly kind: "agent" };
+  | { readonly kind: "agent" }
+  /** The table editor on one model table; `importing` opens it on the import step. */
+  | { readonly kind: "table"; readonly table: string; readonly importing: boolean };
 
 export type ModalKind = Exclude<Modal["kind"], "none">;
 
 export type ModalEvent =
-  | { readonly type: "open"; readonly kind: ModalKind }
+  | { readonly type: "open"; readonly kind: Exclude<ModalKind, "table"> }
+  | { readonly type: "open-table"; readonly table: string; readonly importing: boolean }
   /** A dialog asks to close; a close from a dialog that is no longer open changes nothing. */
   | { readonly type: "close"; readonly kind: ModalKind }
   | { readonly type: "close-any" };
@@ -24,6 +27,8 @@ export function nextModal(modal: Modal, event: ModalEvent): Modal {
   switch (event.type) {
     case "open":
       return modal.kind === event.kind ? modal : { kind: event.kind };
+    case "open-table":
+      return { kind: "table", table: event.table, importing: event.importing };
     case "close":
       return modal.kind === event.kind ? NO_MODAL : modal;
     case "close-any":

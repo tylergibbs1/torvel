@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { type Cell, Column, type Project, TorvelError } from "@torvel/contracts";
+import { parseCsv } from "@torvel/model";
 import { z } from "zod";
 import { writeFilesAtomic } from "./atomic-write.ts";
-import { parseCsv } from "./csv.ts";
 import { readTextFile } from "./json-file.ts";
 
 // Model tables on disk: each table's rows live in tables/<id>.csv next to project.json, which

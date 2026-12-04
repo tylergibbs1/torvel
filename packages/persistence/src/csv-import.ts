@@ -6,7 +6,7 @@ import {
   TorvelError,
   type ValidationIssue,
 } from "@torvel/contracts";
-import { type CsvCell, formatCsv, parseCsv } from "./csv.ts";
+import { type CsvCell, formatCsv, parseCsv } from "@torvel/model";
 
 interface Table {
   readonly header: readonly string[];

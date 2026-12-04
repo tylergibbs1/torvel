@@ -1,5 +1,5 @@
 import { applyEdits, EditOpSchema } from "@torvel/commands";
-import { boundPaths, EntityType, Layout, Project } from "@torvel/contracts";
+import { boundPaths, EntityType, Layout, Project, Table } from "@torvel/contracts";
 import { loadSample, SAMPLE_NAMES } from "@torvel/fixtures";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { sampleDocument } from "../../src/data/mock/sample-line.ts";
@@ -230,6 +230,35 @@ describe("editor document ⇄ project files", () => {
     const servedDoc = filesToDocument(served);
     const removed = toFiles({ ...servedDoc, schedules: doc.schedules }, served);
     expect(diffToOps(served, removed)).toContainEqual({ op: "remove_schedule", id: "day" });
+  });
+
+  it("a table edited in the editor reaches the server, and removing it removes it", () => {
+    const base = loadSample("production-line");
+    expect(base.project.model.tables).toBeUndefined();
+    const doc = filesToDocument(base);
+    expect(doc.tables).toEqual([]);
+    // No tables in, no tables field out: the model hash of an untouched project is unchanged.
+    expect(toFiles(doc, base).project.model.tables).toBeUndefined();
+    const rates = Table.parse({
+      id: "rates",
+      name: "Rates",
+      columns: [
+        { name: "from", type: "duration", unit: "h" },
+        { name: "rate", type: "number" },
+      ],
+      rows: [
+        [0, 60],
+        [0.5, 240],
+      ],
+    });
+    const next = toFiles({ ...doc, tables: [rates] }, base);
+    const ops = diffToOps(base, next).filter((o) => o.op !== "set_editor_layout");
+    expect(ops).toEqual([{ op: "set_table", table: rates }]);
+    const served = apply(base, next);
+    expect(served.project.model.tables).toEqual([rates]);
+    expect(filesToDocument(served).tables).toEqual([rates]);
+    const removed = toFiles({ ...filesToDocument(served), tables: [] }, served);
+    expect(diffToOps(served, removed)).toContainEqual({ op: "remove_table", id: "rates" });
   });
 
   it("changeovers round-trip, keeping each modelled time whose mean is unchanged", () => {
