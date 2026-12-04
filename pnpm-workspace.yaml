@@ -14,3 +14,6 @@ allowBuilds:
   electron: true
   electron-winstaller: false
   esbuild: true
+ignoredOptionalDependencies:
+  # pdf.js renders in the browser; its Node canvas (native, per platform) is never used.
+  - "@napi-rs/canvas"

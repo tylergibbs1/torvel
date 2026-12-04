@@ -1,5 +1,6 @@
 import type * as C from "@torvel/contracts";
 import {
+  boundPaths,
   Distribution as DistributionSchema,
   METRES_PER_LENGTH_UNIT,
   METRES_PER_SECOND_PER_SPEED_UNIT,
@@ -81,6 +82,13 @@ export function filesToDocument(files: ServerFiles): ModelDocument {
     diagram: diagramOf({ order, blocks, connections }, editor?.diagram ?? {}),
     layout: floorOf(files, visible, connections),
     movement: files.layout.movement ?? {},
+    space: {
+      levels: files.layout.levels,
+      networks: files.layout.networks,
+      walls: files.layout.walls,
+      areas: files.layout.areas,
+      underlays: files.layout.underlays,
+    },
     schedules: model.schedules.map(scheduleOf),
     entityTypes: model.entityTypes.map((t) => ({
       id: t.id,
@@ -384,7 +392,8 @@ function diagramOf(
 }
 
 export function footprintOf(p: C.Placement): Footprint {
-  return { x: p.x, y: p.y, w: p.size.width, d: p.size.depth, rotation: p.rotation };
+  const fp = { x: p.x, y: p.y, w: p.size.width, d: p.size.depth, rotation: p.rotation };
+  return p.level === undefined ? fp : { ...fp, level: p.level };
 }
 
 function floorOf(
@@ -403,7 +412,7 @@ function floorOf(
       w: Math.max(acc.w, f.x + Math.max(f.w, f.d) / 2 + 2),
       d: Math.max(acc.d, f.y + Math.max(f.w, f.d) / 2 + 2),
     }),
-    movementExtent(files.layout.movement),
+    movementExtent(files.layout.movement, files.layout),
   );
   const paths: FloorPath[] = editor
     ? editor.routes.map((r) => ({
@@ -435,7 +444,7 @@ function floorOf(
 function drawnLinkPaths(files: ServerFiles, connections: readonly Connection[]): FloorPath[] {
   const objects = objectsById(files.project);
   const out: FloorPath[] = [];
-  for (const p of files.layout.paths) {
+  for (const p of boundPaths(files.layout)) {
     const link = objects.get(p.transportLink);
     const from = connections.find((c) => c.to === (p.transportLink as string))?.from;
     const to = connections.find((c) => c.from === (p.transportLink as string))?.to;
@@ -492,8 +501,19 @@ function show(value: unknown): string {
 }
 
 /** The floor reaches past everything drawn for people and vehicles, 2 m clear. */
-function movementExtent(movement: C.Movement | undefined): { w: number; d: number } {
+function movementExtent(
+  movement: C.Movement | undefined,
+  space: C.SpaceMarkup,
+): { w: number; d: number } {
   const points = [
+    ...space.networks.flatMap((n) => [
+      ...n.nodes.map((p) => [p.x, p.y] as const),
+      ...n.segments.flatMap((s) =>
+        s.kind === "path" ? s.via.map((p) => [p.x, p.y] as const) : [],
+      ),
+    ]),
+    ...space.walls.flatMap((w) => w.points.map((p) => [p.x, p.y] as const)),
+    ...space.areas.flatMap((a) => a.polygon.map((p) => [p.x, p.y] as const)),
     ...(movement?.pedestrians?.walls.flat() ?? []),
     ...(movement?.pedestrians?.areas.flatMap((a) => a.polygon) ?? []),
     ...(movement?.traffic?.roads.flatMap((r) => r.points) ?? []),

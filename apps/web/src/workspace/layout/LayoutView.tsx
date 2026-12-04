@@ -92,6 +92,12 @@ import { type FloorLabelPlan, planFloorLabels } from "./floor-labels.ts";
 import { LABEL_FONT } from "./labels.ts";
 import { PlanCamera, PlanScene } from "./PlanScene.tsx";
 import { rulerTicks } from "./rulers.ts";
+import { onLevel, useShownLevel } from "./space/levels.ts";
+import { SpaceMarks } from "./space/SpaceMarks.tsx";
+import { LevelSwitcher, ScaleDialog, SpaceHint, SpaceMenu } from "./space/SpaceOverlays.tsx";
+import { SpaceScene } from "./space/SpaceScene.tsx";
+import { useSpace } from "./space/space-store.ts";
+import { useSpaceDrawing } from "./space/useSpaceDrawing.ts";
 import { beginTransform, type TransformGrip } from "./transform-gesture.ts";
 
 /** Travel-time preview for every path-bound connection touching `id`. */
@@ -142,7 +148,10 @@ const LAYOUT_TIMINGS = ["projectOpen"] as const;
  * ⌘/Ctrl + wheel zooms (canvas/wheel.ts).
  */
 export function LayoutView() {
-  const committed = useDoc();
+  const whole = useDoc();
+  const level = useShownLevel();
+  // Layout shows one level at a time: what stands on the others is out of reach.
+  const committed = useMemo(() => onLevel(whole, level), [whole, level]);
   const store = useModelStore();
   const overrides = useSpatial((s) => s.overrides);
   const [live, setLive] = useState<LiveFootprint | null>(null);
@@ -280,6 +289,8 @@ export function LayoutView() {
 
   const v = view ?? { s: 20, tx: 0, ty: 0 };
   const drawing = useDrawing(store, v.s);
+  const spaceDrawing = useSpaceDrawing(store, v.s);
+  const spaceTool = useSpace((s) => s.tool);
   const playing = usePlaying();
   const tool = useMovement((s) => s.tool);
   // Read-only: no resize or rotate grips; the properties panel says why.
@@ -315,7 +326,7 @@ export function LayoutView() {
       return;
     }
     if (e.button !== 0) return;
-    if (drawing.down(at, e.altKey)) {
+    if (drawing.down(at, e.altKey) || spaceDrawing.down(at, e.altKey)) {
       e.currentTarget.setPointerCapture(e.pointerId);
       return;
     }
@@ -337,6 +348,7 @@ export function LayoutView() {
       return;
     }
     if (drawing.select(at, e.shiftKey || e.metaKey || e.ctrlKey)) return;
+    if (spaceDrawing.select(at, e.shiftKey || e.metaKey || e.ctrlKey)) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     if (!e.shiftKey) useUi.getState().select([]);
     dispatch("plan", { type: "press-empty", at });
@@ -350,7 +362,7 @@ export function LayoutView() {
     }
     const at = toFloor(e.clientX, e.clientY);
     grid.setCursor(at.x - layout.width / 2, at.y - layout.depth / 2);
-    if (drawing.move(at, e.altKey)) return;
+    if (drawing.move(at, e.altKey) || spaceDrawing.move(at, e.altKey)) return;
     const s = useSpatial.getState().interaction.plan;
     if (s.kind === "box-select") dispatch("plan", { type: "drag", at, ids: [] });
     else if (s.kind === "idle" || s.kind === "hovering")
@@ -366,7 +378,7 @@ export function LayoutView() {
       dispatch("plan", { type: "camera-end" });
       return;
     }
-    if (drawing.up()) return;
+    if (drawing.up() || spaceDrawing.up()) return;
     const s = useSpatial.getState().interaction.plan;
     if (s.kind === "box-select") {
       const ids = footprintsIn(committed.layout.footprints, committed.order, s.from, s.to);
@@ -439,7 +451,7 @@ export function LayoutView() {
     endPlace();
     if (!kind || !editable) return;
     e.preventDefault();
-    useUi.getState().select([store.getState().placeBlock(kind, at)]);
+    useUi.getState().select([store.getState().placeBlock(kind, at, level ?? undefined)]);
   };
 
   const selected = new Set(selection);
@@ -491,6 +503,14 @@ export function LayoutView() {
           <PlanCamera view={v} size={size} layout={layout} grid={grid} />
           <PlanScene doc={doc} theme={theme} grid={grid} />
           <Entities doc={doc} theme={theme} flat />
+          <SpaceScene
+            space={doc.space}
+            layout={layout}
+            theme={theme}
+            flat
+            shown={level}
+            selection={selection}
+          />
           <MovementScene movement={doc.movement} layout={layout} theme={theme} flat />
           <AgentsLayer layout={layout} theme={theme} flat />
         </Canvas>
@@ -507,12 +527,13 @@ export function LayoutView() {
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
-          onDoubleClick={() => drawing.doubleClick()}
+          onDoubleClick={() => drawing.doubleClick() || spaceDrawing.doubleClick()}
           onPointerLeave={() => dispatch("plan", { type: "hover", id: null })}
           onContextMenu={(e) => e.preventDefault()}
           className="absolute inset-0 block touch-none"
-          style={{ cursor: spaceHeld ? "grab" : tool ? "crosshair" : policy.cursor }}
+          style={{ cursor: spaceHeld ? "grab" : tool || spaceTool ? "crosshair" : policy.cursor }}
         >
+          <SpaceMarks space={doc.space} v={v} labels={labelsOn} selection={selection} />
           <MovementMarks movement={doc.movement} v={v} selection={selection} labels={labelsOn} />
           {doc.order.map((id) => {
             const fp = layout.footprints[id];
@@ -635,6 +656,9 @@ export function LayoutView() {
             )}
             <ToolHint canvas="plan" />
             <DrawHint />
+            <SpaceHint />
+            <LevelSwitcher commands={commands} />
+            <ScaleDialog />
             <PlaybackCard commands={commands} />
             <AgentPlaybackCard theme={theme} />
             <ShortcutHud canvas="plan" />
@@ -684,6 +708,7 @@ export function LayoutView() {
                   <DockCommand commands={commands} id="camera.frameSelection" />
                   <DockSeparator />
                   <DrawMenu commands={commands} />
+                  <SpaceMenu commands={commands} />
                   <DockCommand commands={commands} id="movement.run" />
                   <DockSeparator />
                   <ColourByMenu canvas="plan" />

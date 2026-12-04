@@ -1,4 +1,4 @@
-import { canonicalJson, type Model } from "@torvel/contracts";
+import { canonicalJson, type Model, markupEntries } from "@torvel/contracts";
 import type { ProjectFiles } from "@torvel/persistence";
 import { z } from "zod";
 
@@ -89,7 +89,7 @@ export function diffProjects(before: ProjectFiles, after: ProjectFiles): Semanti
   const layoutItems = (f: ProjectFiles) =>
     new Map<string, unknown>([
       ...Object.entries(f.layout.objects).map(([id, p]) => [id, p] as const),
-      ...f.layout.paths.map((p) => [`path:${p.id}`, p] as const),
+      ...markupEntries(f.layout),
       ...(f.layout.editor === undefined ? [] : [["editor", f.layout.editor] as const]),
       ...(f.layout.movement?.pedestrians === undefined
         ? []

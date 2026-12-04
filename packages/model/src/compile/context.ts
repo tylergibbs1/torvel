@@ -18,7 +18,7 @@ import type {
   TickDistribution,
 } from "@torvel/engine";
 import type { FlowGraph } from "../graph.ts";
-import type { PathLengths } from "../paths.ts";
+import type { Travels } from "../space/index.ts";
 import type { distributionTicks } from "../ticks.ts";
 
 /** Invariant guaranteed by validation; reaching the throw is a compiler bug. */
@@ -31,7 +31,7 @@ export function must<T>(value: T | null | undefined, what: string): T {
 export interface CompileContext {
   readonly model: Model;
   readonly graph: FlowGraph;
-  readonly lengths: PathLengths;
+  readonly travels: Travels;
   readonly entityTypes: readonly EngineEntityType[];
   /** Index of the attribute `name` in entity type `type`, or null when the type lacks it. */
   attrIndex(type: number, name: string): number | null;

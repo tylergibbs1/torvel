@@ -168,7 +168,7 @@ export const modelValidate = defineCommand({
 });
 
 const OPS_DESCRIPTION =
-  'Ops (fields in the schema): add_object (kind takes aliases like "Service"; placement optional), update_object (null removes an optional field), remove_object (with its connections and placement), connect, disconnect (id or from+to), set_parameter, set_layout (null placement removes it), add_entity_type, set_assumptions (replaces that object\'s), set_editor_layout, set_run_settings, set_schedule (adds, or replaces by id), remove_schedule, set_table (adds, or replaces by id; CSV files go through data.import_table), remove_table, set_pedestrian_space, set_road_network.';
+  'Ops (fields in the schema): add_object (kind takes aliases like "Service"; placement optional), update_object (null removes an optional field), remove_object (with its connections and placement), connect, disconnect (id or from+to), set_parameter, set_layout (null placement removes it), add_entity_type, set_assumptions (replaces that object\'s), set_editor_layout, set_run_settings, set_schedule (adds, or replaces by id), remove_schedule, set_table (adds, or replaces by id; CSV files go through data.import_table), remove_table, set_pedestrian_space, set_road_network, set_markup (a level, network, wall, area or floor-plan underlay; replaces by id), remove_markup (kind and id).';
 
 const EXAMPLE_OPS = [
   {
@@ -215,6 +215,45 @@ export const modelApply = defineEdit({
           { op: "disconnect", from: "proc_assembly", to: "proc_inspection" },
           { op: "connect", from: "proc_assembly", to: "q_new" },
           { op: "connect", from: "q_new", to: "proc_inspection" },
+        ],
+      },
+    },
+    {
+      title: "Draw an aisle network with a lift to a mezzanine",
+      input: {
+        expectedRevision: 1,
+        ops: [
+          {
+            op: "set_markup",
+            item: { kind: "level", level: { id: "mezzanine", name: "Mezzanine", elevation: 4 } },
+          },
+          {
+            op: "set_markup",
+            item: {
+              kind: "network",
+              network: {
+                id: "aisles",
+                name: "Aisles",
+                nodes: [
+                  { id: "dock", x: 0, y: 0 },
+                  { id: "lift_low", x: 20, y: 0 },
+                  { id: "lift_high", x: 20, y: 0, level: "mezzanine" },
+                  { id: "pack", x: 20, y: 12, level: "mezzanine" },
+                ],
+                segments: [
+                  { id: "main_aisle", kind: "path", from: "dock", to: "lift_low" },
+                  {
+                    id: "lift",
+                    kind: "lift",
+                    from: "lift_low",
+                    to: "lift_high",
+                    speed: { value: 0.5, unit: "m/s" },
+                  },
+                  { id: "mezz_aisle", kind: "path", from: "lift_high", to: "pack" },
+                ],
+              },
+            },
+          },
         ],
       },
     },

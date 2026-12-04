@@ -60,10 +60,24 @@ export interface SceneTheme {
     readonly vehicle: string;
     readonly signal: { readonly green: string; readonly amber: string; readonly red: string };
   };
+  /**
+   * Space markup: aisles and lifts of a network, the slab of an upper level, and each kind of
+   * semantic area in its own muted hue (drawn translucent).
+   */
+  readonly space: {
+    readonly aisle: string;
+    readonly aisleEdge: string;
+    readonly lift: string;
+    readonly slab: string;
+    readonly area: Readonly<Record<SpaceAreaRole, string>>;
+  };
 }
 
 /** Pedestrian area kinds and walker sources, each tinted apart on the floor. */
 export type MovementAreaRole = "goal" | "exit" | "wait" | "service" | "source";
+
+/** Semantic area rules, each tinted apart on the floor. */
+export type SpaceAreaRole = "noGo" | "speedLimit" | "service" | "parking";
 
 /** `a` moved `t` (0–1) of the way toward `b`, both `#rrggbb`. */
 function mixHex(a: string, b: string, t: number): string {
@@ -122,6 +136,13 @@ export const SCENE_THEMES: Readonly<Record<ThemeName, SceneTheme>> = {
         red: colors.dark["state-down"],
       },
     },
+    space: {
+      aisle: "#55555d",
+      aisleEdge: "#7a7a83",
+      lift: "#8a8f99",
+      slab: "#45454d",
+      area: { noGo: "#a04a44", speedLimit: "#b08d3c", service: "#4f86b8", parking: "#7d8a96" },
+    },
   },
   light: {
     appearance: "light",
@@ -165,6 +186,13 @@ export const SCENE_THEMES: Readonly<Record<ThemeName, SceneTheme>> = {
         amber: colors.light["state-blocked"],
         red: colors.light["state-down"],
       },
+    },
+    space: {
+      aisle: "#9a9aa0",
+      aisleEdge: "#6c6c73",
+      lift: "#5f6670",
+      slab: "#d8d6d1",
+      area: { noGo: "#a8463f", speedLimit: "#9c7a2a", service: "#3b72a6", parking: "#66727e" },
     },
   },
 };

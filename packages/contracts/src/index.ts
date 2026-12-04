@@ -10,7 +10,7 @@ export { ICON_NAMES, type IconName } from "./icon-names.ts";
 export * from "./ids.ts";
 export * from "./json-schema.ts";
 export * from "./kind-table.ts";
-export * from "./layout.ts";
+export * from "./layout/index.ts";
 export * from "./metric-info.ts";
 export * from "./metrics.ts";
 export * from "./model.ts";

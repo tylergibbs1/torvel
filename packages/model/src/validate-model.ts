@@ -8,16 +8,15 @@ import {
   type ValidationIssue,
 } from "@torvel/contracts";
 import { expressionIssues, tableIssues } from "./expr/validate.ts";
-import { floorBox } from "./floor.ts";
 import { cycles, type FlowGraph, flowGraph, reachableFrom } from "./graph.ts";
 import { error, warning } from "./issues.ts";
-import { type PathLengths, pathLengths } from "./paths.ts";
+import { floorBox, resolveTravels, type Travels } from "./space/index.ts";
 import { durationTicks, maxTicks } from "./ticks.ts";
 import { FAMILY_CHECKS, nodeDurations } from "./validate/index.ts";
 import { routerIssues, timeoutIssues } from "./validate/process.ts";
 import { movementIssues } from "./validate/resources.ts";
 import { label } from "./validate/shared.ts";
-import { pathIssues } from "./validate/space.ts";
+import { travelIssues } from "./validate/space.ts";
 
 /**
  * Semantic checks on a schema-valid model. Errors make the model unrunnable;
@@ -25,7 +24,7 @@ import { pathIssues } from "./validate/space.ts";
  */
 export function validateModel(model: Model, layout?: Layout): ValidationIssue[] {
   const graph = flowGraph(model);
-  const lengths = pathLengths(layout);
+  const travels = resolveTravels(model, layout, graph);
   return [
     ...duplicateIds(model),
     ...connectionIssues(model),
@@ -35,10 +34,10 @@ export function validateModel(model: Model, layout?: Layout): ValidationIssue[] 
     ...timeoutIssues(model, graph),
     ...attributeIssues(model),
     ...entityTypeFlowIssues(model, graph),
-    ...pathIssues(model, layout),
+    ...travelIssues(model, travels),
     ...movementIssues(model, layout),
-    ...durationIssues(model, lengths),
-    ...zeroDurationCycles(graph, lengths),
+    ...durationIssues(model, travels),
+    ...zeroDurationCycles(graph, travels),
     ...scheduleIssues(model),
     ...tableIssues(model),
     ...expressionIssues(model),
@@ -500,7 +499,7 @@ function entityTypeFlowIssues(model: Model, graph: FlowGraph): ValidationIssue[]
   return issues;
 }
 
-function durationIssues(model: Model, lengths: PathLengths): ValidationIssue[] {
+function durationIssues(model: Model, travels: Travels): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   for (const o of model.objects) {
     if (o.kind === "source" && durationTicks(o.startAt) === null) {
@@ -512,7 +511,7 @@ function durationIssues(model: Model, lengths: PathLengths): ValidationIssue[] {
         ),
       );
     }
-    for (const { field, ticks } of nodeDurations(o, lengths)) {
+    for (const { field, ticks } of nodeDurations(o, travels)) {
       if (ticks === null) {
         issues.push(
           error(
@@ -541,9 +540,9 @@ function durationIssues(model: Model, lengths: PathLengths): ValidationIssue[] {
 }
 
 /** A cycle in which every object always takes zero time would loop forever at one instant. */
-function zeroDurationCycles(graph: FlowGraph, lengths: PathLengths): ValidationIssue[] {
+function zeroDurationCycles(graph: FlowGraph, travels: Travels): ValidationIssue[] {
   const alwaysZero = (o: ModelObject) =>
-    nodeDurations(o, lengths)
+    nodeDurations(o, travels)
       // Failures and timeouts do not hold up the entities that pass through.
       .filter((d) => !d.field.startsWith("downtime") && d.field !== "timeout.after")
       .every((d) => d.ticks !== null && d.ticks !== "computed" && maxTicks(d.ticks) === 0);

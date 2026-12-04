@@ -17,6 +17,9 @@ import { showsShortcutHud, spatialCommands } from "./canvas/spatial-commands.ts"
 import { useSpatial } from "./canvas/spatial-store.ts";
 import { redoStep, undoStep } from "./dynamics/undo.ts";
 import { type CommandId, KEYMAPS } from "./keymap.ts";
+import { spaceCommands } from "./layout/space/commands.ts";
+import { useShownLevel } from "./layout/space/levels.ts";
+import { useSpace } from "./layout/space/space-store.ts";
 import { movementCommands } from "./movement/commands.ts";
 import { useMovement } from "./movement/movement-store.ts";
 import { hasDrawnMovement } from "./movement/run.ts";
@@ -112,6 +115,11 @@ export function useCommands(): readonly CommandSpec[] {
   const density = useMovement((s) => s.density);
   const movementRun = useMovement((s) => s.playback.kind);
   const access = useModel((s) => s.access);
+  const spaceTool = useSpace((s) => s.tool);
+  const level = useShownLevel();
+  const hasPlan = useModel((s) =>
+    s.history.present.space.underlays.some((u) => (u.level ?? null) === level),
+  );
 
   return useMemo(() => {
     const ui = () => useUi.getState();
@@ -519,6 +527,7 @@ export function useCommands(): readonly CommandSpec[] {
         density,
         hasRun: movementRun === "ready",
       }),
+      ...spaceCommands({ store, tab, tool: spaceTool, level, hasPlan, toast }),
     ];
     const edits = editing(access);
     return list.map((c) => ({
@@ -552,6 +561,9 @@ export function useCommands(): readonly CommandSpec[] {
     density,
     movementRun,
     access,
+    spaceTool,
+    level,
+    hasPlan,
   ]);
 }
 

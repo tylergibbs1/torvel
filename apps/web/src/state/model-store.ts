@@ -1,4 +1,4 @@
-import type { Movement } from "@torvel/contracts";
+import type { Movement, SpaceMarkup } from "@torvel/contracts";
 import { createContext, createElement, type ReactNode, useContext } from "react";
 import { createStore, type StoreApi, useStore } from "zustand";
 import { EDIT_ACCESS, type ProjectAccess } from "../data/source.ts";
@@ -61,7 +61,8 @@ export interface ModelState {
   /** Moves footprints to final floor positions in one undo step (end of a drag). */
   moveFootprints(moves: Readonly<Record<string, XY>>, label: string): void;
   /** Adds a block and puts its footprint at `floorAt`, in one undo step. */
-  placeBlock(kind: BlockKind, floorAt: XY): ObjectId;
+  /** Adds a block at `floorAt`, on `level` (left out: the ground floor). */
+  placeBlock(kind: BlockKind, floorAt: XY, level?: string): ObjectId;
   /** Sets one footprint's position, size and rotation in one undo step (end of a handle drag). */
   setFootprint(id: string, footprint: Footprint, label: string): void;
   /** Sets several footprints at once in one undo step (a quarter turn of a selection). */
@@ -70,6 +71,8 @@ export interface ModelState {
   replaceDocument(document: ModelDocument, label: string): void;
   /** What the project draws for people and vehicles, replaced in one undo step. */
   setMovement(movement: Movement, label: string): void;
+  /** The levels, networks, walls, areas and floor plans, replaced in one undo step. */
+  setSpace(space: SpaceMarkup, label: string): void;
   /**
    * Records a step the server made outside the document (a dynamics edit) in the same undo
    * history: a copy of the document that names the step. Returns that copy, which undo and
@@ -166,14 +169,25 @@ export function createModelStore(init: {
           Object.entries(moves).reduce((acc, [id, at]) => ops.moveFootprint(acc, id, at), d),
         );
       },
-      placeBlock(kind, floorAt) {
+      placeBlock(kind, floorAt, level) {
         const before = get().history.present;
         const diagramAt = {
           x: Math.max(0, ...Object.values(before.diagram).map((p) => p.x)) + 224,
           y: Math.min(...Object.values(before.diagram).map((p) => p.y), 160),
         };
         const added = ops.addBlock(before, kind, diagramAt);
-        const doc = ops.moveFootprint(added.doc, added.id, floorAt);
+        const moved = ops.moveFootprint(added.doc, added.id, floorAt);
+        const fp = moved.layout.footprints[added.id];
+        const doc =
+          level === undefined || !fp
+            ? moved
+            : {
+                ...moved,
+                layout: {
+                  ...moved.layout,
+                  footprints: { ...moved.layout.footprints, [added.id]: { ...fp, level } },
+                },
+              };
         set({ history: commit(get().history, doc, `Add ${kind}`) });
         return added.id;
       },
@@ -190,6 +204,9 @@ export function createModelStore(init: {
       },
       setMovement(movement, label) {
         apply(label, (d) => ({ ...d, movement }));
+      },
+      setSpace(space, label) {
+        apply(label, (d) => ({ ...d, space }));
       },
       markServerStep(label) {
         const marker = { ...get().history.present };

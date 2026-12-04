@@ -1,4 +1,4 @@
-import { resolveTravel } from "../paths.ts";
+import { resolveTravel } from "../space/index.ts";
 import { travelTicks } from "../ticks.ts";
 import { type FamilyFlowObject, must, type NodeCompilers } from "./context.ts";
 
@@ -10,7 +10,7 @@ export const SPACE_COMPILERS: NodeCompilers<FamilyFlowObject<"space">> = {
     id: o.id,
     next: cx.next(o),
     travel: must(
-      travelTicks(must(resolveTravel(o.travel, cx.lengths), `${o.id}.travel.path`)),
+      travelTicks(must(resolveTravel(o, cx.travels), `${o.id}.travel.path`)),
       `${o.id}.travel`,
     ),
     capacity: cx.cap(o.capacity),

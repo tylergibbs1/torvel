@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { Project, type ProjectInput } from "@torvel/contracts";
+import { Layout, Project, type ProjectInput } from "@torvel/contracts";
 import { executeRun, planRun } from "@torvel/model";
 import { describe, expect, it } from "vitest";
+import { exponential } from "../src/dsl.ts";
 import { loadSample, REFERENCE_FIXTURES, type SampleName } from "../src/index.ts";
 
 // Same seed ⇒ same bits, on Node (V8) and Bun (JavaScriptCore) alike. CI runs
@@ -22,9 +23,10 @@ const GOLDEN: Record<SampleName, string> = {
   "demand-line": "92c4c4c90439a53a2013bc61b2cc6afe562a72a6e9560d1b06f101d5ba4116b1",
 };
 
-function goldenHash(project: Project): string {
+function goldenHash(project: Project, layout?: Layout): string {
   const planned = planRun(project, {
     scenario: "baseline",
+    ...(layout ? { layout } : {}),
     settings: {
       ...project.runSettings,
       replications: 5,
@@ -127,4 +129,29 @@ it.each([
   const project = Project.parse(input);
   const horizon = { value: 24, unit: "h" } as const;
   expect(goldenHash({ ...project, runSettings: { ...project.runSettings, horizon } })).toBe(golden);
+});
+
+// Walkers on a two-level network (an aisle, a lift, a mezzanine aisle) with random arrivals and
+// work: the route and the lift's own speed feed every walk, so a router that differs between
+// runtimes changes this hash.
+it("a network run on two levels reproduces its golden", () => {
+  const fixture = REFERENCE_FIXTURES.find((f) => f.id === "lift-to-mezzanine");
+  if (!fixture?.layout) throw new Error("the lift-to-mezzanine fixture is missing");
+  const base = Project.parse(fixture.project);
+  const project: Project = {
+    ...base,
+    model: {
+      ...base.model,
+      objects: base.model.objects.map((o) => {
+        if (o.kind === "source") return { ...o, interarrival: exponential(300) };
+        if (o.kind === "processor") return { ...o, processTime: exponential(120) };
+        if (o.kind === "resourcePool") return { ...o, capacity: 2 };
+        return o;
+      }),
+    },
+    runSettings: { ...base.runSettings, horizon: { value: 8, unit: "h" } },
+  };
+  expect(goldenHash(project, Layout.parse(fixture.layout))).toBe(
+    "1b5fb22d018cd81a8b7b6159c7700029a6d84a8a991befc23472f07c15ddb2ac",
+  );
 });

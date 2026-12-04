@@ -1,7 +1,7 @@
 import type { Layout, Model, ValidationIssue } from "@torvel/contracts";
 import { error } from "../issues.ts";
+import { takersOf, walkDistances } from "../space/index.ts";
 import { travelTicks } from "../ticks.ts";
-import { takersOf, walkDistances } from "../walks.ts";
 import type { FamilyDurations } from "./shared.ts";
 
 // Checks of the resources family (packages/contracts/src/objects/resources.ts).
@@ -41,7 +41,16 @@ export function movementIssues(model: Model, layout: Layout | undefined): Valida
           path: ["movement"],
         }),
       );
-    const longest = Math.max(0, ...(walks.get(pool.id)?.metres.flat() ?? []));
+    const apart = walks.unjoined.get(pool.id);
+    if (apart)
+      issues.push(
+        error(
+          "no_route",
+          `${name} cannot walk between "${apart[0]}" and "${apart[1]}": they stand on different levels and no network joins them; draw a lift or ramp between the levels`,
+          { objectId: pool.id, path: ["movement"] },
+        ),
+      );
+    const longest = Math.max(0, ...(walks.byPool.get(pool.id)?.metres.flat() ?? []));
     if (travelTicks({ kind: "distance", distance: { value: longest, unit: "m" }, speed }) === null)
       issues.push(
         error(

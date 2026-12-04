@@ -1,4 +1,12 @@
-import { canonicalJson, Layout, Project, TorvelError } from "@torvel/contracts";
+import {
+  canonicalJson,
+  Layout,
+  markupEntries,
+  markupEntryId,
+  Project,
+  TorvelError,
+  withMarkup,
+} from "@torvel/contracts";
 import { DynamicsDocument } from "@torvel/hybrid";
 import type { ProjectFiles } from "@torvel/persistence";
 import type { DiffEntry, SemanticDiff } from "./diff.ts";
@@ -40,7 +48,7 @@ function current(files: ProjectFiles, e: DiffEntry): unknown {
       return find(p.scenarios);
     case "layout":
       if (e.id === "editor") return files.layout.editor;
-      if (e.id.startsWith("path:")) return files.layout.paths.find((x) => `path:${x.id}` === e.id);
+      if (markupEntryId(e.id)) return new Map(markupEntries(files.layout)).get(e.id);
       return (files.layout.objects as Record<string, unknown>)[e.id];
     case "dynamics": {
       const d = files.dynamics;
@@ -92,14 +100,8 @@ function setEntry(files: ProjectFiles, e: DiffEntry, value: unknown): ProjectFil
           layout: (value === undefined ? rest : { ...l, editor: value }) as Layout,
         };
       }
-      if (e.id.startsWith("path:")) {
-        const id = e.id.slice("path:".length);
-        const paths = l.paths.filter((x) => x.id !== id);
-        return {
-          ...files,
-          layout: { ...l, paths: value === undefined ? paths : put(l.paths, id, value) } as Layout,
-        };
-      }
+      const markup = markupEntryId(e.id);
+      if (markup) return { ...files, layout: withMarkup(l, markup.kind, markup.key, value) };
       const objects = { ...l.objects } as Record<string, unknown>;
       if (value === undefined) delete objects[e.id];
       else objects[e.id] = value;

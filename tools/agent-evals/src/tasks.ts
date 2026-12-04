@@ -909,6 +909,108 @@ export const TASKS: readonly Task[] = [
       return verdict(reasons);
     },
   },
+  {
+    id: "aisle-network",
+    policy: FULL,
+    prompt: () =>
+      "The operator in the open project cannot cut across the floor: from home at (0, 0) the aisle runs 30 m east to (30, 0), then 40 m north to the packing bench at (30, 40). Draw that aisle so the operator walks it, run 5 replications, and report the share of the operator's time spent walking.",
+    setup: async ({ session }) => {
+      await gui(session, "project.new", { name: "Aisle" });
+      const box = { width: 2, depth: 2, height: 1 };
+      const min = (value: number) => ({ kind: "constant", value, unit: "min" });
+      await gui(session, "model.apply", {
+        expectedRevision: session.revision,
+        ops: [
+          { op: "add_entity_type", entityType: { id: "order", name: "Order" } },
+          {
+            op: "add_object",
+            object: {
+              kind: "Source",
+              id: "src",
+              name: "Orders",
+              entityType: "order",
+              interarrival: min(10),
+            },
+          },
+          {
+            op: "add_object",
+            object: {
+              kind: "ResourcePool",
+              id: "op",
+              name: "Operator",
+              capacity: 1,
+              movement: { home: "op", speed: { value: 1, unit: "m/s" } },
+            },
+            placement: { x: 0, y: 0, size: box },
+          },
+          {
+            op: "add_object",
+            object: {
+              kind: "Service",
+              id: "bench",
+              name: "Packing bench",
+              processTime: min(2),
+              resources: [{ pool: "op", quantity: 1 }],
+            },
+            placement: { x: 30, y: 40, size: box },
+          },
+          { op: "add_object", object: { kind: "Sink", id: "out", name: "Shipped" } },
+          { op: "connect", from: "src", to: "bench" },
+          { op: "connect", from: "bench", to: "out" },
+        ],
+      });
+    },
+    solve: async (call) => {
+      const info = await call("model_inspect");
+      await call("model_apply", {
+        expectedRevision: info.revision,
+        ops: [
+          {
+            op: "set_markup",
+            item: {
+              kind: "network",
+              network: {
+                id: "aisle",
+                name: "Aisle",
+                nodes: [
+                  { id: "home", x: 0, y: 0 },
+                  { id: "corner", x: 30, y: 0 },
+                  { id: "bench", x: 30, y: 40 },
+                ],
+                segments: [
+                  { id: "east", kind: "path", from: "home", to: "corner" },
+                  { id: "north", kind: "path", from: "corner", to: "bench" },
+                ],
+              },
+            },
+          },
+        ],
+      });
+      const run = await call("simulation_start", { replications: 5, wait: true });
+      const r = await call("results_get", { runId: run.runId });
+      const op = r.objects.find((o: { id: string }) => o.id === "op");
+      return `The aisle is 70 m each way. The operator spends ${op.metrics.travelShare.mean} of its time walking.`;
+    },
+    verify: async ({ session }, answer) => {
+      const reasons: string[] = [];
+      const run = session.memoryRuns().at(-1);
+      const share = run?.summary.metrics["object.op.travelShare"] as { mean: number } | undefined;
+      // Along the aisle each job walks 70 m there and 70 back in 600 s: 140 / 600. Straight across
+      // the floor it would be 50 m each way (100 / 600).
+      check(
+        reasons,
+        share !== undefined && Math.abs(share.mean - 140 / 600) < 0.005,
+        `the operator does not walk the 70 m aisle (walking share ${share?.mean ?? "not run"})`,
+      );
+      if (share)
+        check(
+          reasons,
+          mentions(answer, share.mean, 0.02) || mentions(answer, share.mean * 100, 0.02),
+          `answer lacks the walking share ${share.mean.toFixed(3)}`,
+        );
+      return verdict(reasons);
+    },
+  },
 ];
 
 export function taskDir(): string {

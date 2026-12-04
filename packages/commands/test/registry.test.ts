@@ -47,6 +47,7 @@ const UNREVISIONED_WRITES = new Set([
   "permissions.set",
   "agent.create_token",
   "agent.revoke_token",
+  "layout.store_underlay",
 ]);
 
 describe("command registry", () => {

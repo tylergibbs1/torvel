@@ -593,7 +593,7 @@ To choose a branch by attribute, an `Assign` sets values (`"assign": [{"attribut
 
 ## An operator who walks to the work
 
-A pool's `movement` makes its units walk at `speed` from `home` to each Service or Seize that takes them, along the drawn layout paths (straight across the floor where no path joins the two); `return` says whether they walk back home after each job (`"home"`, the default) or wait where they worked (`"stay"`). Home and every taker need a placement. While a unit walks it counts as in use; the taker waits for it in the waiting-for-resources state. The pool's `travelShare` is the share of its unit time spent walking. A Seize may let walking units be preempted once they are there: they walk straight on to the preempting Seize.
+A pool's `movement` makes its units walk at `speed` from `home` to each Service or Seize that takes them, along the layout's networks (around walls, straight across the floor, where no network joins the two); `return` says whether they walk back home after each job (`"home"`, the default) or wait where they worked (`"stay"`). Home and every taker need a placement. While a unit walks it counts as in use; the taker waits for it in the waiting-for-resources state. The pool's `travelShare` is the share of its unit time spent walking. A Seize may let walking units be preempted once they are there: they walk straight on to the preempting Seize.
 
 Here the operator's home is 60 m from the station and walks 1 m/s. Parts arrive every 10 minutes and take 2 minutes.
 
@@ -799,3 +799,118 @@ Orders come at 30 an hour for the first 4 hours of each 8 h day and 90 an hour f
 ```
 
 To pick a distribution for measured times instead, put them in a table and call `data_fit_distribution {table, column}`: it fits exponential, lognormal, Erlang and uniform by maximum likelihood and ranks them by the Kolmogorov-Smirnov statistic (Law, ch. 6). Set the winner with `set_parameter`.
+
+## Up a lift to a mezzanine
+
+Floors, aisles, walls and areas are layout markup, set with `model_apply` op `set_markup` (`remove_markup {kind, id}` takes one away). A `level` is a floor at an `elevation`; leave `level` out for the ground floor. A `network` has nodes and segments: a `path` segment runs through its `via` corners (one way with `"direction": "forward"`, slower with `speedLimit`), a `lift` joins nodes on two levels at its own `speed`. Walking units and Move To with `travel: {"kind": "network", "speed"}` take the shortest route; equal routes go to the one turning to the smaller x, then y. Objects on two levels need a lift or a ramp between them (`no_route` otherwise).
+
+Here the operator's home is on the ground floor and the station on a mezzanine 4 m up: 10 m to the lift, 4 m up at 0.5 m/s, 6 m across.
+
+By hand: each way is 10 + 8 + 6 = 24 s. Per part the operator is in use 24 + 120 + 24 = 168 of every 600 s (utilization 0.28) and walks 48 (`travelShare` 0.08).
+
+```json
+{
+  "example": "lift-to-mezzanine",
+  "calls": [
+    { "tool": "project_new", "arguments": { "name": "Mezzanine" } },
+    {
+      "tool": "model_apply",
+      "arguments": {
+        "expectedRevision": "$revision",
+        "ops": [
+          {
+            "op": "set_markup",
+            "item": {
+              "kind": "level",
+              "level": { "id": "mezz", "name": "Mezzanine", "elevation": 4 }
+            }
+          },
+          {
+            "op": "set_markup",
+            "item": {
+              "kind": "network",
+              "network": {
+                "id": "floors",
+                "name": "Floors",
+                "nodes": [
+                  { "id": "home", "x": 0, "y": 0 },
+                  { "id": "lift_low", "x": 10, "y": 0 },
+                  { "id": "lift_high", "x": 10, "y": 0, "level": "mezz" },
+                  { "id": "bench", "x": 10, "y": 6, "level": "mezz" }
+                ],
+                "segments": [
+                  { "id": "aisle", "kind": "path", "from": "home", "to": "lift_low" },
+                  {
+                    "id": "lift",
+                    "kind": "lift",
+                    "from": "lift_low",
+                    "to": "lift_high",
+                    "speed": { "value": 0.5, "unit": "m/s" }
+                  },
+                  { "id": "gallery", "kind": "path", "from": "lift_high", "to": "bench" }
+                ]
+              }
+            }
+          },
+          { "op": "add_entity_type", "entityType": { "id": "part", "name": "Part" } },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "src",
+              "kind": "Source",
+              "name": "Arrivals",
+              "entityType": "part",
+              "interarrival": { "kind": "constant", "value": 10, "unit": "min" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "op",
+              "kind": "ResourcePool",
+              "name": "Operator",
+              "capacity": 1,
+              "movement": { "home": "op", "speed": { "value": 1, "unit": "m/s" } }
+            },
+            "placement": { "x": 0, "y": 0, "size": { "width": 1, "depth": 1, "height": 2 } }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "station",
+              "kind": "Service",
+              "name": "Packing",
+              "processTime": { "kind": "constant", "value": 2, "unit": "min" },
+              "resources": [{ "pool": "op", "quantity": 1 }]
+            },
+            "placement": {
+              "x": 10,
+              "y": 6,
+              "level": "mezz",
+              "size": { "width": 2, "depth": 2, "height": 1 }
+            }
+          },
+          { "op": "add_object", "object": { "id": "out", "kind": "Sink", "name": "Done" } },
+          { "op": "connect", "from": "src", "to": "station" },
+          { "op": "connect", "from": "station", "to": "out" }
+        ]
+      }
+    },
+    {
+      "tool": "simulation_start",
+      "arguments": {
+        "wait": true,
+        "replications": 2,
+        "seed": 1,
+        "horizon": { "value": 8, "unit": "h" },
+        "warmup": { "value": 1, "unit": "h" }
+      }
+    },
+    { "tool": "results_get", "arguments": { "runId": "$runId" } }
+  ],
+  "check": [
+    { "path": "objects.id=op.metrics.utilizationCalendar.mean", "min": 0.279, "max": 0.281 },
+    { "path": "objects.id=op.metrics.travelShare.mean", "min": 0.079, "max": 0.081 }
+  ]
+}
+```

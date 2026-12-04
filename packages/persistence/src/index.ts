@@ -7,6 +7,7 @@ export {
   parseAssetPath,
   readAsset,
   resolveAsset,
+  writeAsset,
 } from "./assets.ts";
 export { type FileContent, writeFileAtomic, writeFilesAtomic } from "./atomic-write.ts";
 export { CSV_LIMITS, type CsvCell, formatCsv, parseCsv } from "./csv.ts";

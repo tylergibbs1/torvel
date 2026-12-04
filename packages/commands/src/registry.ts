@@ -23,6 +23,12 @@ import { historyList, historyRedo, historyRevert, historyUndo } from "./commands
 import { hybridRun, hybridValidate } from "./commands/hybrid.ts";
 import { jobCancel, jobStatus } from "./commands/job.ts";
 import {
+  layoutImportUnderlay,
+  layoutScaleUnderlay,
+  layoutStoreUnderlay,
+  layoutUnderlayImage,
+} from "./commands/layout.ts";
+import {
   modelApply,
   modelDiff,
   modelGetObject,
@@ -137,6 +143,10 @@ export const COMMANDS: readonly Command[] = [
   dataImportTable,
   dataExportTable,
   dataFitDistribution,
+  layoutImportUnderlay,
+  layoutScaleUnderlay,
+  layoutStoreUnderlay,
+  layoutUnderlayImage,
   sdValidate,
   sdRun,
   sdConvert,

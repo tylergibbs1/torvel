@@ -13,6 +13,7 @@ const box = (id: string, x: number, z: number, w = 2, d = 2, top = 2, rotation =
   id,
   centre: [x, z],
   half: [w / 2, d / 2],
+  bottom: 0,
   top,
   turn: (rotation * Math.PI) / 180,
 });
@@ -35,6 +36,13 @@ describe("3D picking", () => {
     expect(pickBlock(index, ray([-10, 1.5, 0], [4, 1.5, 0]))).toBe("tall");
     expect(pickBlock(index, ray([-10, 5, 0], [10, 5, 0]))).toBeNull();
     expect(pickBlock(index, ray([0, 10, 10], [0, 0, 30]))).toBeNull();
+  });
+
+  it("lifts a box on an upper level: a ray under its floor passes beneath it", () => {
+    const upper: PickBox = { ...box("mezz", 0, 0, 2, 2, 6), bottom: 4 };
+    const index = buildPickIndex([upper]);
+    expect(pickBlock(index, ray([-10, 2, 0], [10, 2, 0]))).toBeNull();
+    expect(pickBlock(index, ray([-10, 5, 0], [10, 5, 0]))).toBe("mezz");
   });
 
   it("turns the box with the machine", () => {

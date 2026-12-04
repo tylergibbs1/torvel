@@ -9,6 +9,7 @@ import { hostPresence, type Presence } from "../presence.ts";
 import { RunFrameStream } from "../share-frame.ts";
 import type {
   Collaboration,
+  FloorPlans,
   LoadedProject,
   Projects,
   RemoteChange,
@@ -238,6 +239,18 @@ export class ServerWorkspaceSource implements WorkspaceSource {
         return out.revision;
       }),
     run: () => this.client.call("hybrid.run", { track: true }),
+  };
+
+  readonly floorPlans: FloorPlans = {
+    store: async (level, name, base64) =>
+      (
+        await this.client.call("layout.store_underlay", {
+          ...(level === null ? {} : { level }),
+          name,
+          base64,
+        })
+      ).asset,
+    image: (asset) => this.client.call("layout.underlay_image", { asset }),
   };
 
   private readonly frames = new RunFrameStream();

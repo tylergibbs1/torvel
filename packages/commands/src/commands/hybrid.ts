@@ -11,6 +11,7 @@ import {
 import { planRun } from "@torvel/model";
 import { z } from "zod";
 import { defineCommand, needsProject } from "../command.ts";
+import { drawnMovement } from "../movement-run.ts";
 import type { Session } from "../session.ts";
 import { currentFiles } from "./shared.ts";
 
@@ -49,7 +50,7 @@ function prepare(session: Session, given: HybridModel | undefined, scenario: Sce
   }
   const { horizon, warmup, seeds } = planned.plan.settings;
   return {
-    prepared: prepareHybrid(model, planned.plan.engineModel, horizon, layout.movement),
+    prepared: prepareHybrid(model, planned.plan.engineModel, horizon, drawnMovement(layout)),
     horizon,
     warmup,
     seed: seeds[0] ?? 1,

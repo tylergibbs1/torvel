@@ -1,6 +1,18 @@
 import { z } from "zod";
-import { ConnectionId, ObjectId, PathId } from "./ids.ts";
-import { Movement } from "./movement.ts";
+import { ConnectionId, ObjectId, PathId } from "../ids.ts";
+import { Movement } from "../movement.ts";
+import {
+  checkSpaceMarkup,
+  LevelId,
+  type NetworkId,
+  PATHS_NETWORK,
+  pathNetwork,
+  SPACE_MARKUP,
+} from "./space.ts";
+
+export * from "./items.ts";
+export * from "./space.ts";
+export * from "./underlay.ts";
 
 const metres = z.number().finite();
 const positiveMetres = z.number().finite().positive();
@@ -14,6 +26,8 @@ export const Placement = z
     x: metres,
     y: metres,
     rotation: z.number().finite().min(-360).max(360).default(0),
+    /** The level it stands on; absent for the ground floor. */
+    level: LevelId.optional(),
     size: z
       .object({ width: positiveMetres, depth: positiveMetres, height: positiveMetres })
       .strict(),
@@ -21,11 +35,10 @@ export const Placement = z
   .strict();
 export type Placement = z.infer<typeof Placement>;
 
-/** Polyline drawn for a transport link. Its length is compared with the link's distance. */
-export const LayoutPath = z
+/** Schema version 1 only: a polyline drawn for a Move To. Version 2 keeps it as a segment. */
+const LayoutPath = z
   .object({ id: PathId, transportLink: ObjectId, points: z.array(Point).min(2) })
   .strict();
-export type LayoutPath = z.infer<typeof LayoutPath>;
 
 const EditorId = z.string().min(1).max(64);
 
@@ -92,19 +105,66 @@ export const EditorLayout = z
   .strict();
 export type EditorLayout = z.infer<typeof EditorLayout>;
 
-export const Layout = z
+export const LAYOUT_SCHEMA_VERSION = 2 as const;
+
+const LayoutV2 = z
+  .object({
+    schemaVersion: z.literal(LAYOUT_SCHEMA_VERSION),
+    units: z.literal("m"),
+    objects: z.record(ObjectId, Placement).default({}),
+    ...SPACE_MARKUP,
+    editor: EditorLayout.optional(),
+    /** Pedestrian space and road network drawn on this floor (pedestrian.run, traffic.run). */
+    movement: Movement.optional(),
+  })
+  .strict()
+  .superRefine(checkSpaceMarkup);
+
+/**
+ * Schema version 1 kept Move To paths in `paths`; they become the segments of one network,
+ * `paths`, each from a node at its first corner to a node at its last, through the others.
+ * Routing builds the same graph from them, so old projects keep their results.
+ */
+const LayoutV1 = z
   .object({
     schemaVersion: z.literal(1),
     units: z.literal("m"),
     objects: z.record(ObjectId, Placement).default({}),
     paths: z.array(LayoutPath).default([]),
     editor: EditorLayout.optional(),
-    /** Pedestrian space and road network drawn on this floor (pedestrian.run, traffic.run). */
     movement: Movement.optional(),
   })
-  .strict();
-export type Layout = z.infer<typeof Layout>;
+  .strict()
+  .transform(
+    ({ paths, ...rest }): z.input<typeof LayoutV2> => ({
+      ...rest,
+      schemaVersion: LAYOUT_SCHEMA_VERSION,
+      networks:
+        paths.length === 0
+          ? []
+          : [{ id: PATHS_NETWORK as NetworkId, name: "Paths", ...pathNetwork(paths) }],
+    }),
+  )
+  .pipe(LayoutV2);
+
+/** `layout.json`. Version 1 files are read and upgraded; every layout parses to version 2. */
+export const Layout = z.discriminatedUnion("schemaVersion", [LayoutV2, LayoutV1]);
+export type Layout = z.output<typeof LayoutV2>;
 export type LayoutInput = z.input<typeof Layout>;
+
+/** An empty floor. */
+export function emptyLayout(): Layout {
+  return {
+    schemaVersion: LAYOUT_SCHEMA_VERSION,
+    units: "m",
+    objects: {},
+    levels: [],
+    networks: [],
+    walls: [],
+    areas: [],
+    underlays: [],
+  };
+}
 
 export function polylineLength(points: readonly Point[]): number {
   let total = 0;

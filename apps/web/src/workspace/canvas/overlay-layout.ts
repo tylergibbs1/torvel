@@ -23,7 +23,8 @@ export type OverlayId =
   | "credits"
   | "draw-hint"
   | "playback"
-  | "agents";
+  | "agents"
+  | "levels";
 
 export type OverlayCanvas = "process" | "plan" | "scene" | "split";
 
@@ -67,6 +68,7 @@ const RULES: Readonly<Record<OverlayId, SlotRule>> = {
   "draw-hint": { slot: "bottom-centre", priority: 1.5, pointer: "through" },
   playback: { slot: "top-right", priority: 5.5, pointer: "controls" },
   agents: { slot: "top-right", priority: 5.6, pointer: "controls" },
+  levels: { slot: "top-left", priority: 5.7, pointer: "controls" },
 };
 
 /** Whether an overlay takes the clicks over it instead of passing them to the canvas. */
