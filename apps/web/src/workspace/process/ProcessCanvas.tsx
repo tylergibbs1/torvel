@@ -163,6 +163,7 @@ function Canvas() {
   const selected = useMemo(() => new Set(selection), [selection]);
   const { wrapper, fitToView, view, bounds } = useDefaultViewport(doc);
   useColourPaint(wrapper, doc, theme);
+  useAdornmentScale(wrapper);
 
   const states = useLiveStates();
   const dragged = interaction.kind === "moving" ? interaction.ids : NONE;
@@ -505,19 +506,36 @@ function OverviewHint() {
 /**
  * Writes the screen-space adornment sizes for the current zoom onto the canvas wrapper, so the
  * selection ring and ports stay the same size on screen (see canvas/screen-space.ts). Writes CSS
- * variables directly: a zoom gesture re-renders nothing else.
+ * variables directly: a zoom gesture re-renders nothing but `AdornmentScale`.
+ *
+ * Two writers, because a child's layout effect runs before its parent's ref is attached: the
+ * component that renders the wrapper writes the first sizes (its ref is attached by then), and
+ * `AdornmentScale` inside React Flow writes every zoom after. With the child alone, a canvas
+ * that opened at exactly 100% never got sizes, and state glyphs grew over the block names.
  */
+function useAdornmentScale(wrapper: RefObject<HTMLDivElement | null>) {
+  const flow = useReactFlow();
+  useLayoutEffect(() => {
+    const el = wrapper.current;
+    if (!el) throw new Error("the flowchart wrapper is not mounted");
+    writeAdornments(el, flow.getViewport().zoom);
+  }, [wrapper, flow]);
+}
+
 function AdornmentScale({ wrapper }: { wrapper: RefObject<HTMLDivElement | null> }) {
   const { zoom } = useViewport();
   useLayoutEffect(() => {
-    const el = wrapper.current;
-    if (!el) return;
-    for (const [name, value] of Object.entries(adornmentVars(asZoom(zoom))))
-      el.style.setProperty(name, value);
-    // Cards drop their text below the 11px floor (geometry.ts `nodeDetail`), without re-rendering.
-    el.dataset.detail = nodeDetail(zoom);
+    // Unattached only on the first mount, which useAdornmentScale covers.
+    if (wrapper.current) writeAdornments(wrapper.current, zoom);
   }, [wrapper, zoom]);
   return null;
+}
+
+function writeAdornments(el: HTMLElement, zoom: number): void {
+  for (const [name, value] of Object.entries(adornmentVars(asZoom(zoom))))
+    el.style.setProperty(name, value);
+  // Cards drop their text below the 11px floor (geometry.ts `nodeDetail`), without re-rendering.
+  el.dataset.detail = nodeDetail(zoom);
 }
 
 /** How long the snapshot banner shows when a run starts or the model is edited during one. */
