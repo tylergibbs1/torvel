@@ -388,6 +388,9 @@ importers:
       '@torvel/experiments':
         specifier: workspace:*
         version: link:../../packages/experiments
+      '@torvel/hybrid':
+        specifier: workspace:*
+        version: link:../../packages/hybrid
       '@torvel/model':
         specifier: workspace:*
         version: link:../../packages/model
@@ -465,8 +468,26 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@1.8.0))(vite@8.4.1(@types/node@26.6.11)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.9.1))
 
+  packages/abm:
+    dependencies:
+      '@torvel/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@torvel/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@torvel/stepper':
+        specifier: workspace:*
+        version: link:../stepper
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/commands:
     dependencies:
+      '@torvel/abm':
+        specifier: workspace:*
+        version: link:../abm
       '@torvel/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -479,6 +500,9 @@ importers:
       '@torvel/fixtures':
         specifier: workspace:*
         version: link:../fixtures
+      '@torvel/hybrid':
+        specifier: workspace:*
+        version: link:../hybrid
       '@torvel/model':
         specifier: workspace:*
         version: link:../model
@@ -488,6 +512,9 @@ importers:
       '@torvel/persistence':
         specifier: workspace:*
         version: link:../persistence
+      '@torvel/sd':
+        specifier: workspace:*
+        version: link:../sd
       '@torvel/traffic':
         specifier: workspace:*
         version: link:../traffic
@@ -528,12 +555,46 @@ importers:
 
   packages/fixtures:
     dependencies:
+      '@torvel/abm':
+        specifier: workspace:*
+        version: link:../abm
       '@torvel/contracts':
         specifier: workspace:*
         version: link:../contracts
       '@torvel/engine':
         specifier: workspace:*
         version: link:../engine
+      '@torvel/hybrid':
+        specifier: workspace:*
+        version: link:../hybrid
+      '@torvel/model':
+        specifier: workspace:*
+        version: link:../model
+      '@torvel/sd':
+        specifier: workspace:*
+        version: link:../sd
+
+  packages/hybrid:
+    dependencies:
+      '@torvel/abm':
+        specifier: workspace:*
+        version: link:../abm
+      '@torvel/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@torvel/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@torvel/sd':
+        specifier: workspace:*
+        version: link:../sd
+      '@torvel/stepper':
+        specifier: workspace:*
+        version: link:../stepper
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
       '@torvel/model':
         specifier: workspace:*
         version: link:../model
@@ -570,6 +631,9 @@ importers:
       '@torvel/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@torvel/hybrid':
+        specifier: workspace:*
+        version: link:../hybrid
       '@torvel/model':
         specifier: workspace:*
         version: link:../model
@@ -580,6 +644,32 @@ importers:
       '@torvel/fixtures':
         specifier: workspace:*
         version: link:../fixtures
+
+  packages/sd:
+    dependencies:
+      '@torvel/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@torvel/stepper':
+        specifier: workspace:*
+        version: link:../stepper
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@torvel/engine':
+        specifier: workspace:*
+        version: link:../engine
+
+  packages/stepper:
+    dependencies:
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@torvel/engine':
+        specifier: workspace:*
+        version: link:../engine
 
   packages/traffic:
     dependencies:

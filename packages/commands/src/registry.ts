@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Command } from "./command.ts";
+import { abmRun, abmValidate } from "./commands/abm.ts";
 import {
   agentCreateToken,
   agentListTokens,
@@ -9,6 +10,7 @@ import {
 import { resultsDistribution, resultsSeries } from "./commands/analysis.ts";
 import { designGet } from "./commands/design.ts";
 import { systemDoctor } from "./commands/doctor.ts";
+import { dynamicsApply, dynamicsGet } from "./commands/dynamics.ts";
 import { envReset, envStep } from "./commands/env.ts";
 import {
   experimentCancel,
@@ -17,6 +19,7 @@ import {
   experimentStudy,
 } from "./commands/experiment.ts";
 import { historyList, historyRedo, historyRevert, historyUndo } from "./commands/history.ts";
+import { hybridRun, hybridValidate } from "./commands/hybrid.ts";
 import { jobCancel, jobStatus } from "./commands/job.ts";
 import {
   modelApply,
@@ -25,6 +28,7 @@ import {
   modelInspect,
   modelValidate,
 } from "./commands/model.ts";
+import { sampleModel } from "./commands/model-samples.ts";
 import { movementRun } from "./commands/movement.ts";
 import { pedestrianFundamentalDiagram, pedestrianRun } from "./commands/pedestrian.ts";
 import {
@@ -45,6 +49,7 @@ import {
   scenarioList,
   scenarioUpdate,
 } from "./commands/scenario.ts";
+import { sdConvert, sdRun, sdValidate } from "./commands/sd.ts";
 import {
   simulationAdvance,
   simulationCancel,
@@ -122,6 +127,16 @@ export const COMMANDS: readonly Command[] = [
   resultsDistribution,
   resultsQuery,
   dataImportCsv,
+  sdValidate,
+  sdRun,
+  sdConvert,
+  abmValidate,
+  abmRun,
+  hybridValidate,
+  hybridRun,
+  dynamicsGet,
+  dynamicsApply,
+  sampleModel,
   catalogList,
   designGet,
   auditList,

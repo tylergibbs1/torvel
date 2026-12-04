@@ -3,6 +3,7 @@ import { resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Layout, Project, TorvelError } from "@torvel/contracts";
 import { loadSample, SAMPLE_NAMES, SAMPLES_DIR } from "@torvel/fixtures";
+import { emptyDynamics } from "@torvel/hybrid";
 import { baseModelHash } from "@torvel/model";
 import { emptyLayout, readProjectDir, writeProjectDir } from "@torvel/persistence";
 import { z } from "zod";
@@ -82,7 +83,10 @@ export const projectGet = defineCommand({
   input: {},
   output: z.object({ revision: z.number().int(), project: Project, layout: Layout }).strict(),
   examples: [{ title: "Whole document", input: {} }],
-  handler: (_input, { session }) => ({ revision: session.revision, ...session.requireDoc().files }),
+  handler: (_input, { session }) => {
+    const { project, layout } = session.requireDoc().files;
+    return { revision: session.revision, project, layout };
+  },
 });
 
 const Opened = z
@@ -130,7 +134,7 @@ export const projectNew = defineCommand({
       runSettings: { horizon: { value: 8, unit: "h" } },
     });
     const revision = session.replaceDocument(
-      { files: { project, layout: emptyLayout() }, dir: null },
+      { files: { project, layout: emptyLayout(), dynamics: emptyDynamics() }, dir: null },
       { command: "project.new", actor },
       true,
     );
@@ -179,7 +183,14 @@ export const projectOpen = defineCommand({
     if (input.recover) {
       if (!recovery) throw new TorvelError("not_found", `No recovery copy for ${dir}`);
       const revision = session.replaceDocument(
-        { files: { project: recovery.project, layout: recovery.layout }, dir },
+        {
+          files: {
+            project: recovery.project,
+            layout: recovery.layout,
+            dynamics: recovery.dynamics,
+          },
+          dir,
+        },
         { command: "project.open", actor },
         false,
       );
@@ -197,7 +208,10 @@ export const projectOpen = defineCommand({
     // A bundled sample opens as an unsaved copy, so no edit or autosave lands in it.
     const saveTo = inBundledSamples(dir) ? null : dir;
     const revision = session.replaceDocument(
-      { files: { project: loaded.project, layout: loaded.layout }, dir: saveTo },
+      {
+        files: { project: loaded.project, layout: loaded.layout, dynamics: loaded.dynamics },
+        dir: saveTo,
+      },
       { command: "project.open", actor },
       loaded.migratedFrom === null,
     );
@@ -346,9 +360,9 @@ export const sampleOpen = defineCommand({
   examples: [{ title: "Production line", input: { name: "production-line" } }],
   handler: (input, { session, actor }) => {
     session.ensureDiscardable(input.discardUnsaved);
-    const { project, layout } = loadSample(input.name);
+    const { project, layout, dynamics } = loadSample(input.name);
     const revision = session.replaceDocument(
-      { files: { project, layout }, dir: null },
+      { files: { project, layout, dynamics }, dir: null },
       { command: "sample.open", actor },
       true,
     );

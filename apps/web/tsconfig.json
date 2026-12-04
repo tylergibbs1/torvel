@@ -22,6 +22,9 @@
       "path": "../../packages/experiments"
     },
     {
+      "path": "../../packages/hybrid"
+    },
+    {
       "path": "../../packages/fixtures"
     },
     {

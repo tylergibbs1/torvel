@@ -15,6 +15,7 @@ import { useViewLayout } from "../state/view-layout.ts";
 import { footprintCommands } from "./canvas/footprint-commands.ts";
 import { showsShortcutHud, spatialCommands } from "./canvas/spatial-commands.ts";
 import { useSpatial } from "./canvas/spatial-store.ts";
+import { redoStep, undoStep } from "./dynamics/undo.ts";
 import { type CommandId, KEYMAPS } from "./keymap.ts";
 import { movementCommands } from "./movement/commands.ts";
 import { useMovement } from "./movement/movement-store.ts";
@@ -57,6 +58,7 @@ const VIEW: readonly { id: CommandId; tab: WorkspaceTab; icon: IconName; label: 
   { id: "view.process", tab: "process", icon: "flowchart", label: () => t("cmd.view.process") },
   { id: "view.layout", tab: "layout", icon: "floor-plan", label: () => t("cmd.view.layout") },
   { id: "view.3d", tab: "3d", icon: "cube", label: () => t("cmd.view.3d") },
+  { id: "view.dynamics", tab: "dynamics", icon: "flowchart", label: () => t("cmd.view.dynamics") },
   {
     id: "view.experiments",
     tab: "experiments",
@@ -248,7 +250,7 @@ export function useCommands(): readonly CommandSpec[] {
         scope: "write",
         toolbar: { group: "edit", order: 0, help: t("help.edit.undo") },
         enabled: undoable ? OK : no(t("edit.nothingToUndo")),
-        run: () => model().undo(),
+        run: () => undoStep(store, toast),
       },
       {
         id: "edit.redo",
@@ -257,7 +259,7 @@ export function useCommands(): readonly CommandSpec[] {
         scope: "write",
         toolbar: { group: "edit", order: 1, help: t("help.edit.redo") },
         enabled: redoable ? OK : no(t("edit.nothingToRedo")),
-        run: () => model().redo(),
+        run: () => redoStep(store, toast),
       },
       {
         id: "edit.cut",

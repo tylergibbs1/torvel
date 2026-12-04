@@ -22,6 +22,7 @@
     "@torvel/commands": "workspace:*",
     "@torvel/contracts": "workspace:*",
     "@torvel/experiments": "workspace:*",
+    "@torvel/hybrid": "workspace:*",
     "@torvel/model": "workspace:*",
     "@torvel/ui": "workspace:*",
     "@xyflow/react": "^13.0.3",

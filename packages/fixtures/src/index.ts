@@ -1,4 +1,5 @@
 export * from "./dsl.ts";
+export * from "./dynamics-samples.ts";
 export * from "./machine.ts";
 export * from "./oracle/index.ts";
 export { REFERENCE_FIXTURES } from "./reference/index.ts";

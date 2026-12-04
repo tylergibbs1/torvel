@@ -10,7 +10,7 @@ import {
   serializeLayout,
 } from "./panels.ts";
 
-export type WorkspaceTab = "process" | "layout" | "3d" | "experiments" | "results";
+export type WorkspaceTab = "process" | "layout" | "3d" | "dynamics" | "experiments" | "results";
 export type DockTab = "run" | "timeline" | "problems" | "console" | "agent";
 export type Theme = "dark" | "light";
 /** What the user picked in Settings; "system" follows the OS appearance. */

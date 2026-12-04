@@ -85,6 +85,7 @@ const SUBJECTS: readonly DiffSubject[] = [
   "schedule",
   "assumption",
   "layout",
+  "dynamics",
   "project",
 ];
 
@@ -185,6 +186,7 @@ const NOUN: Readonly<Record<DiffSubject | Action, readonly [PlainMessageId, Plai
   schedule: ["activity.noun.schedule", "activity.noun.schedules"],
   assumption: ["activity.noun.assumption", "activity.noun.assumptions"],
   layout: ["activity.noun.layout", "activity.noun.layouts"],
+  dynamics: ["activity.noun.dynamics", "activity.noun.dynamicsPlural"],
   project: ["activity.noun.project", "activity.noun.projects"],
   experiment: ["activity.noun.experiment", "activity.noun.experiments"],
   simulation: ["activity.noun.simulation", "activity.noun.simulations"],

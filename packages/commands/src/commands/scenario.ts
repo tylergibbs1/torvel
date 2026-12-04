@@ -18,7 +18,7 @@ function withScenarios(files: ProjectFiles, scenarios: readonly unknown[]): Proj
       `Invalid scenario: ${parsed.error.issues[0]?.path.join(".")}: ${parsed.error.issues[0]?.message}`,
     );
   }
-  return { project: parsed.data, layout: files.layout };
+  return { ...files, project: parsed.data };
 }
 
 function indexOf(files: ProjectFiles, id: string): number {

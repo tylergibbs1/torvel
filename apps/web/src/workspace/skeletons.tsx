@@ -267,3 +267,24 @@ export function AgentFeedSkeleton() {
     </Busy>
   );
 }
+
+/**
+ * DynamicsView: the bar with the pane switch and Run, then the diagram with its side panel.
+ * The diagram itself arrives with the document.
+ */
+export function DynamicsSkeleton() {
+  return (
+    <Busy className="absolute inset-0 flex flex-col bg-bg">
+      <div className="flex h-10 shrink-0 items-center gap-3 bg-surface-1 px-3 hairline-b">
+        <Bone className="h-7 w-64" />
+        <span className="flex-1" />
+        <span className="w-28" />
+        <Bone className="h-7 w-16" />
+      </div>
+      <div className="flex min-h-0 flex-1">
+        <div className="flex-1" />
+        <div className="w-80 shrink-0 bg-surface-1 hairline-l" />
+      </div>
+    </Busy>
+  );
+}

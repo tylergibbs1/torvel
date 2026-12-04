@@ -1,0 +1,94 @@
+{
+  "agentTypes": [
+    {
+      "initial": "happy",
+      "name": "resident",
+      "states": [
+        "happy",
+        "unhappy"
+      ],
+      "transitions": [
+        {
+          "actions": [],
+          "from": "happy",
+          "to": "unhappy",
+          "trigger": {
+            "kind": "condition",
+            "when": [
+              {
+                "op": "<",
+                "quantity": {
+                  "kind": "similarNeighbors",
+                  "variable": "group"
+                },
+                "value": 0.3
+              }
+            ]
+          }
+        },
+        {
+          "actions": [],
+          "from": "unhappy",
+          "to": "happy",
+          "trigger": {
+            "kind": "condition",
+            "when": [
+              {
+                "op": ">=",
+                "quantity": {
+                  "kind": "similarNeighbors",
+                  "variable": "group"
+                },
+                "value": 0.3
+              }
+            ]
+          }
+        },
+        {
+          "actions": [
+            {
+              "kind": "move"
+            }
+          ],
+          "from": "unhappy",
+          "trigger": {
+            "after": 1,
+            "kind": "timeout"
+          }
+        }
+      ],
+      "variables": {
+        "group": 0
+      }
+    }
+  ],
+  "environment": {
+    "columns": 30,
+    "kind": "grid",
+    "neighborhood": "moore",
+    "rows": 30,
+    "wrap": true
+  },
+  "name": "Segregation",
+  "populations": [
+    {
+      "count": 405,
+      "type": "resident",
+      "variables": {
+        "group": 0
+      }
+    },
+    {
+      "count": 405,
+      "type": "resident",
+      "variables": {
+        "group": 1
+      }
+    }
+  ],
+  "time": {
+    "sampleEvery": 1,
+    "stop": 60,
+    "units": "day"
+  }
+}

@@ -15,6 +15,7 @@ const GOLDEN: Record<SampleName, string> = {
   warehouse: "23c0ccc110e7e0d515db1d1fe59ebb15d20ce14686f40af5da732933b953350f",
   "shift-change": "4b2c76b9bc88e9702d90c495530e3091c5bb90a7eff158dd8defc1f6201bf6b6",
   "site-entrance": "9d82bad4b7fcc256ef71da6a17d4530a019ded66459aee309ac1bc2fb87c6119",
+  "demand-line": "92c4c4c90439a53a2013bc61b2cc6afe562a72a6e9560d1b06f101d5ba4116b1",
 };
 
 describe.each(Object.keys(GOLDEN) as SampleName[])("sample %s", (name) => {

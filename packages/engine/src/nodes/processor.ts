@@ -12,6 +12,7 @@ import { FlowNode, MS_TO_S } from "./flow-node.ts";
 import type { PoolRuntime } from "./pool.ts";
 import type { Claimant, Lease, ResourceArbiter, ResourceClaim } from "./resource-arbiter.ts";
 import type { ShiftListener } from "./schedule.ts";
+import { UnitCapacity } from "./unit-capacity.ts";
 
 /** `setup`: changeover ticks to run once the units have arrived, before `total` of processing. */
 type Working = {
@@ -59,7 +60,9 @@ type Slot =
 export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, FailureHost {
   private readonly slots: Slot[];
   private readonly blockedSlots = new Deque<number>();
-  private freeSlots: number;
+  /** Slots holding an entity (processing, paused or blocked). */
+  private occupied = 0;
+  private readonly units: UnitCapacity;
   private processing = 0;
   private settingUp = 0;
   private travelling = 0;
@@ -86,7 +89,7 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
     super(ctx, spec.id, "processor", true);
     this.spec = spec;
     this.slots = Array.from({ length: spec.slots }, () => ({ status: "idle" }));
-    this.freeSlots = spec.slots;
+    this.units = new UnitCapacity(spec.slots);
     this.processRng = ctx.stream(spec.id, "process");
     this.setupRng = spec.setup === null ? null : ctx.stream(spec.id, "setup");
     this.claim = arbiter.claim(
@@ -115,7 +118,9 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
 
   /** Up, not about to stop, on shift and with a free slot: everything but resources. */
   private get open(): boolean {
-    return this.stops.every((s) => s.accepting) && this.onShift && this.freeSlots > 0;
+    return (
+      this.stops.every((s) => s.accepting) && this.onShift && this.occupied < this.units.current
+    );
   }
 
   canAccept(): boolean {
@@ -141,7 +146,7 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
     const lease = this.claim.acquire();
     const index = this.slots.findIndex((s) => s.status === "idle");
     this.markEnter(e);
-    this.freeSlots--;
+    this.occupied++;
     const total = sampleTicks(this.spec.processTime, this.processRng);
     const work = { entity: e, lease, total, setup: this.changeover(e.type) };
     if (lease.travel > 0) this.begin(index, work, lease.travel, "travel");
@@ -218,7 +223,7 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
   private vacate(index: number): void {
     const slot = this.slots[index];
     this.slots[index] = { status: "idle" };
-    this.freeSlots++;
+    this.occupied--;
     if (slot?.status === "blocked" && slot.releaseOn === "exit") this.claim.release(slot.lease);
     this.wakeUpstream();
   }
@@ -292,7 +297,7 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
     }
     if (slot.status === "blocked") this.blockedSlots.remove(index);
     this.slots[index] = { status: "idle" };
-    this.freeSlots++;
+    this.occupied--;
     if (slot.status !== "blocked" || slot.releaseOn === "exit") this.claim.release(slot.lease);
     this.settle();
   }
@@ -307,6 +312,20 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
       });
     this.ctx.record(cause === "failure" ? "repair" : "maintenanceEnd", this.id, null);
     this.wakeUpstream();
+    this.settle();
+  }
+
+  /**
+   * Changes the number of slots now. Growing wakes upstream at once. Shrinking never
+   * interrupts work: slots above the new count finish and empty, and no entity starts
+   * until fewer slots than the new count are occupied.
+   */
+  setCapacity(units: number): void {
+    const grew = units > this.units.current;
+    this.units.set(this.ctx.now, units);
+    while (this.slots.length < units) this.slots.push({ status: "idle" });
+    if (grew) this.wakeUpstream();
+    else if (!this.open) this.claim.withdraw();
     this.settle();
   }
 
@@ -341,7 +360,9 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
     this.recordState();
     const now = this.ctx.now;
     const up = !this.down;
-    this.available.set(now, up && (this.onShift || this.isBusy()) ? 1 : 0);
+    const available = up && (this.onShift || this.isBusy());
+    this.available.set(now, available ? 1 : 0);
+    this.units.available(now, available);
   }
 
   /** Time in each state follows `state()`; history hears of the change too. */
@@ -384,7 +405,7 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
   }
 
   capacity(): number | null {
-    return this.spec.slots;
+    return this.units.current;
   }
 
   override resetStats(t: number): void {
@@ -392,21 +413,22 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
     this.busyUnits.reset(t);
     this.available.reset(t);
     this.states.reset(t);
+    this.units.reset(t);
   }
 
   override metrics(now: number, windowMs: number): ObjectMetrics {
-    const cap = this.spec.slots;
     const busyMs = this.busyUnits.integral(now);
     const availableMs = this.available.integral(now);
     return {
       ...super.metrics(now, windowMs),
       states: this.states.read(now, MS_TO_S),
       utilization: {
-        capacity: cap,
+        capacity: this.units.reported(now),
         busyUnitSeconds: busyMs * MS_TO_S,
         availableSeconds: availableMs * MS_TO_S,
-        calendar: windowMs > 0 ? busyMs / (cap * windowMs) : null,
-        scheduledAvailable: availableMs > 0 ? busyMs / (cap * availableMs) : null,
+        calendar: windowMs > 0 ? busyMs / this.units.unitMs(now, windowMs) : null,
+        scheduledAvailable:
+          availableMs > 0 ? busyMs / this.units.scheduledMs(now, availableMs) : null,
       },
     };
   }

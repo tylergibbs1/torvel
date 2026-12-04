@@ -1,0 +1,70 @@
+{
+  "auxes": [],
+  "flows": [
+    {
+      "equation": "contact_rate * Susceptible * Infected / (N - 1)",
+      "name": "infection",
+      "units": "people/day"
+    },
+    {
+      "equation": "Infected / duration",
+      "name": "recovery",
+      "units": "people/day"
+    }
+  ],
+  "lookups": [],
+  "method": "rk4",
+  "name": "SIR epidemic",
+  "parameters": [
+    {
+      "name": "N",
+      "units": "people",
+      "value": 1000
+    },
+    {
+      "name": "contact_rate",
+      "units": "1/day",
+      "value": 0.3
+    },
+    {
+      "name": "duration",
+      "units": "day",
+      "value": 10
+    }
+  ],
+  "stocks": [
+    {
+      "initial": "N - 10",
+      "name": "Susceptible",
+      "outflows": [
+        "infection"
+      ],
+      "units": "people"
+    },
+    {
+      "inflows": [
+        "infection"
+      ],
+      "initial": 10,
+      "name": "Infected",
+      "outflows": [
+        "recovery"
+      ],
+      "units": "people"
+    },
+    {
+      "inflows": [
+        "recovery"
+      ],
+      "initial": 0,
+      "name": "Recovered",
+      "units": "people"
+    }
+  ],
+  "time": {
+    "dt": 0.0625,
+    "start": 0,
+    "stop": 160,
+    "units": "day"
+  }
+}

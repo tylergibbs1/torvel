@@ -160,7 +160,12 @@ describe("model words on screen, never ids", () => {
 
   it("every kind of item an agent can add or remove shows what it holds, not just its name", () => {
     const sample = loadSample("production-line");
-    const full = { project: sample.project, layout: sample.layout };
+    // demand-line carries every dynamics part; warehouse has none.
+    const full = {
+      project: sample.project,
+      layout: sample.layout,
+      dynamics: loadSample("demand-line").dynamics,
+    };
     const empty = {
       project: Project.parse({
         schemaVersion: 1,
@@ -169,6 +174,7 @@ describe("model words on screen, never ids", () => {
         runSettings: sample.project.runSettings,
       }),
       layout: Layout.parse({ schemaVersion: 1, units: "m" }),
+      dynamics: loadSample("warehouse").dynamics,
     };
     const names = modelNames(sample.project.model);
     for (const [diff, change] of [

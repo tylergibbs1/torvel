@@ -51,6 +51,7 @@
   "view.minimap": "M",
   "view.process": "Mod+1",
   "view.results": "Mod+5",
+  "view.dynamics": "Mod+6",
   "view.settings": "Mod+,",
   "view.shortcuts": "?",
   "view.split": "Mod+\\",

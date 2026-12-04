@@ -20,10 +20,13 @@ export class SourceNode extends FlowNode {
   private readonly assignRng: Pcg32;
 
   private readonly spec: EngineNodeOfKind<"source">;
+  /** A hybrid run creates this source's arrivals (`inject`); it schedules none itself. */
+  private readonly driven: boolean;
 
-  constructor(ctx: SimContext, spec: EngineNodeOfKind<"source">) {
+  constructor(ctx: SimContext, spec: EngineNodeOfKind<"source">, driven = false) {
     super(ctx, spec.id, "source", false);
     this.spec = spec;
+    this.driven = driven;
     this.arrivals = ctx.stream(spec.id, "interarrival");
     this.assignRng = ctx.stream(spec.id, "assign");
   }
@@ -35,10 +38,16 @@ export class SourceNode extends FlowNode {
   protected accept(): void {}
 
   override start(): void {
+    if (this.driven) return;
     this.ctx.schedule(this.spec.startAt, Phase.Arrival, this, () => this.arrive());
   }
 
-  private arrive(): void {
+  /** One arrival now, for a driven source; returns the entity's id. */
+  inject(): number {
+    return this.arrive();
+  }
+
+  private arrive(): number {
     const ctx = this.ctx;
     const e = ctx.createEntity(this.spec.entityType, ctx.now, this);
     for (const a of this.spec.assign) e.attrs[a.attribute] = this.assignValue(a.value);
@@ -49,6 +58,7 @@ export class SourceNode extends FlowNode {
     this.waiting.pushBack(e);
     this.release();
     if (this.spec.whenBlocked === "queueAtSource" || this.waiting.length === 0) this.scheduleNext();
+    return e.id;
   }
 
   /** Sends waiting entities downstream in order until one is refused. */
@@ -66,6 +76,7 @@ export class SourceNode extends FlowNode {
   }
 
   private scheduleNext(): void {
+    if (this.driven) return;
     if (this.spec.maxArrivals !== null && this.created >= this.spec.maxArrivals) return;
     const gap = sampleTicks(this.spec.interarrival, this.arrivals);
     this.ctx.schedule(gap, Phase.Arrival, this, () => this.arrive());

@@ -11,6 +11,7 @@ export const DIFF_COLLECTIONS = [
   "assumptions",
   "scenarios",
   "layout",
+  "dynamics",
 ] as const;
 export const DiffCollection = z.enum(DIFF_COLLECTIONS);
 export type DiffCollection = z.infer<typeof DiffCollection>;
@@ -58,7 +59,21 @@ function diffKeyed(
 const byId = <T extends { id: string }>(items: readonly T[]) =>
   new Map<string, unknown>(items.map((x) => [x.id, x]));
 
-/** Semantic diff between two project states (model, scenarios, settings and layout). */
+const isEmptyDiagram = (d: ProjectFiles["dynamics"]["diagram"]) =>
+  Object.keys(d.stockFlow).length === 0 && Object.keys(d.statechart).length === 0;
+
+/** The parts of dynamics.json a diff tracks, each one item: sd, abm, couplings, diagram. */
+const dynamicsItems = (f: ProjectFiles) => {
+  const { sd, abm, couplings } = f.dynamics.model;
+  return new Map<string, unknown>([
+    ...(sd === undefined ? [] : [["sd", sd] as const]),
+    ...(abm === undefined ? [] : [["abm", abm] as const]),
+    ...(couplings.length === 0 ? [] : [["couplings", couplings] as const]),
+    ...(isEmptyDiagram(f.dynamics.diagram) ? [] : [["diagram", f.dynamics.diagram] as const]),
+  ]);
+};
+
+/** Semantic diff between two project states (model, scenarios, settings, layout and dynamics). */
 export function diffProjects(before: ProjectFiles, after: ProjectFiles): SemanticDiff {
   const b = before.project;
   const a = after.project;
@@ -92,6 +107,7 @@ export function diffProjects(before: ProjectFiles, after: ProjectFiles): Semanti
       ...diffKeyed("assumptions", byId(b.model.assumptions), byId(a.model.assumptions)),
       ...diffKeyed("scenarios", byId(b.scenarios), byId(a.scenarios)),
       ...diffKeyed("layout", layoutItems(before), layoutItems(after)),
+      ...diffKeyed("dynamics", dynamicsItems(before), dynamicsItems(after)),
     ],
   };
 }
@@ -168,6 +184,7 @@ const CONTENTS: Readonly<Record<DiffCollection, (record: Json0, model?: DiffMode
     ...fieldsOf(["patches", "description"])(r),
   ],
   layout: fieldsOf([]),
+  dynamics: fieldsOf([]),
 };
 
 const SINGULAR: Readonly<Record<DiffCollection, string>> = {
@@ -179,6 +196,7 @@ const SINGULAR: Readonly<Record<DiffCollection, string>> = {
   assumptions: "assumption",
   scenarios: "scenario",
   layout: "layout",
+  dynamics: "dynamics part",
 };
 
 /**

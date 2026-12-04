@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "dist",
+    "types": []
+  },
+  "include": ["src", "test"],
+  "references": [
+    { "path": "../abm" },
+    { "path": "../contracts" },
+    { "path": "../engine" },
+    { "path": "../sd" },
+    { "path": "../stepper" },
+    { "path": "../model" }
+  ]
+}

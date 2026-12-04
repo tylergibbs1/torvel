@@ -2,7 +2,9 @@ import type { Distribution } from "@torvel/contracts";
 import { describe, expect, it } from "vitest";
 import {
   completeExpression,
+  formatCondition,
   formatDistribution,
+  parseConditionExpr,
   parseDistributionExpr,
   parseDurationExpr,
 } from "../src/index.ts";
@@ -88,5 +90,43 @@ describe("expressions", () => {
     expect(completeExpression("logn")).toEqual(["lognormal", "lognormal_log"]);
     expect(completeExpression("tri")).toEqual(["triangular"]);
     expect(completeExpression("uniform(1, 2) m")).toEqual(["ms", "min"]);
+  });
+});
+
+describe("condition expressions", () => {
+  it("reads every quantity and operator, and formats back to the same text", () => {
+    const text =
+      "infected > 0 and neighbors() >= 2 and neighbor_share(Sick) < 0.5 and similar(Group2) != -1 and age <= 3 and x = 1";
+    const r = parseConditionExpr(text);
+    expect(r.ok && r.value).toEqual([
+      { quantity: { kind: "variable", name: "infected" }, op: ">", value: 0 },
+      { quantity: { kind: "neighbors", measure: "count" }, op: ">=", value: 2 },
+      { quantity: { kind: "neighbors", state: "Sick", measure: "fraction" }, op: "<", value: 0.5 },
+      { quantity: { kind: "similarNeighbors", variable: "Group2" }, op: "!=", value: -1 },
+      { quantity: { kind: "variable", name: "age" }, op: "<=", value: 3 },
+      { quantity: { kind: "variable", name: "x" }, op: "=", value: 1 },
+    ]);
+    expect(r.ok && formatCondition(r.value)).toBe(text);
+  });
+
+  it("says what is wrong and where", () => {
+    const fail = (text: string) => {
+      const r = parseConditionExpr(text);
+      return r.ok ? null : { message: r.message, offset: r.offset };
+    };
+    expect(fail("")).toEqual({ message: "Enter a condition such as infected > 0", offset: 0 });
+    expect(fail("infected 3")).toEqual({
+      message: "Expected <, <=, >, >=, = or != after infected",
+      offset: 9,
+    });
+    expect(fail("neighbours(Sick) > 1")?.message).toBe(
+      'Unknown function "neighbours": did you mean neighbors?',
+    );
+    expect(fail("count(Sick) > 1")?.message).toBe(
+      'Unknown function "count". Use neighbors, neighbor_share or similar',
+    );
+    expect(fail("neighbors(Sick > 1")?.message).toBe('Missing closing ")"');
+    expect(fail("x > y")?.message).toBe('"y" is not a number');
+    expect(fail("x > 1 or y > 2")?.message).toBe("Unexpected text after x > 1");
   });
 });

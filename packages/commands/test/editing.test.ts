@@ -153,7 +153,8 @@ describe("transactions", () => {
 
   it("describes every kind of added or removed item by what it holds, not just its name", () => {
     const { project, layout } = loadSample("production-line");
-    const full = { project, layout };
+    // demand-line carries every dynamics part; warehouse has none.
+    const full = { project, layout, dynamics: loadSample("demand-line").dynamics };
     const empty = {
       project: Project.parse({
         schemaVersion: 1,
@@ -162,6 +163,7 @@ describe("transactions", () => {
         runSettings: project.runSettings,
       }),
       layout: Layout.parse({ schemaVersion: 1, units: "m" }),
+      dynamics: loadSample("warehouse").dynamics,
     };
     for (const diff of [diffProjects(empty, full), diffProjects(full, empty)]) {
       const lines = describeDiff(diff, project.model);

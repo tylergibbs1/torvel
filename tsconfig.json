@@ -11,6 +11,18 @@
       "path": "packages/model"
     },
     {
+      "path": "packages/stepper"
+    },
+    {
+      "path": "packages/sd"
+    },
+    {
+      "path": "packages/abm"
+    },
+    {
+      "path": "packages/hybrid"
+    },
+    {
       "path": "packages/fixtures"
     },
     {

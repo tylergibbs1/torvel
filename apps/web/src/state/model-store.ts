@@ -67,6 +67,12 @@ export interface ModelState {
   replaceDocument(document: ModelDocument, label: string): void;
   /** What the project draws for people and vehicles, replaced in one undo step. */
   setMovement(movement: Movement, label: string): void;
+  /**
+   * Records a step the server made outside the document (a dynamics edit) in the same undo
+   * history: a copy of the document that names the step. Returns that copy, which undo and
+   * redo recognise (workspace/dynamics/undo.ts).
+   */
+  markServerStep(label: string): ModelDocument;
   undo(): void;
   redo(): void;
   /** Starts a save of the document on screen and returns it: pass it to `endSave`. */
@@ -178,6 +184,11 @@ export function createModelStore(init: {
       },
       setMovement(movement, label) {
         apply(label, (d) => ({ ...d, movement }));
+      },
+      markServerStep(label) {
+        const marker = { ...get().history.present };
+        set({ history: commit(get().history, marker, label) });
+        return marker;
       },
       undo() {
         set({ history: undo(get().history) });

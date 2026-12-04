@@ -1,4 +1,5 @@
 import type { RunHistory, ValidationIssue } from "@torvel/contracts";
+import type { DynamicsAccess } from "../dynamics.ts";
 import { HistoryFeed, type HistoryView, type HistoryWindow } from "../history/history-feed.ts";
 import { issueText, type ModelNames, modelNames, NO_NAMES } from "../human-text.ts";
 import { mergeMotion, motionFeed, resetMotion } from "../motion-feed.ts";
@@ -209,6 +210,33 @@ export class ServerWorkspaceSource implements WorkspaceSource {
       return { dir: opened.dir, recoveryAvailable: opened.recoveryAvailable };
     },
     recent: async () => (await this.client.call("project.recent", {})).projects,
+  };
+
+  readonly dynamics: DynamicsAccess = {
+    get: async () => {
+      const out = await this.client.call("dynamics.get", {});
+      return { revision: out.revision, document: out.document, issues: out.issues };
+    },
+    apply: (ops) =>
+      this.write(async () => {
+        const out = await this.client.call("dynamics.apply", {
+          ops,
+          expectedRevision: this.serverRevision,
+        });
+        // Keeps the base revision current for the next edit, as model.apply does.
+        await this.refresh();
+        return { revision: out.revision, issues: out.issues };
+      }),
+    revert: (revision) =>
+      this.write(async () => {
+        const out = await this.client.call("history.revert", {
+          revision,
+          expectedRevision: this.serverRevision,
+        });
+        await this.refresh();
+        return out.revision;
+      }),
+    run: () => this.client.call("hybrid.run", {}),
   };
 
   private readonly frames = new RunFrameStream();

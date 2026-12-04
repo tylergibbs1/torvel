@@ -22,6 +22,7 @@ import {
   SimSnapshot,
   ValidationIssue,
 } from "@torvel/contracts";
+import { DynamicsDocument, type DynamicsOp, HybridIssue } from "@torvel/hybrid";
 import { z } from "zod";
 
 /**
@@ -100,6 +101,26 @@ const ResultsCompare = z
   })
   .strict();
 
+/** The slice of hybrid.run the Dynamics plots read: the first run's series. */
+const HybridRunView = z
+  .object({
+    first: z
+      .object({
+        sd: z
+          .object({ times: z.array(z.number()), series: z.record(z.string(), z.array(z.number())) })
+          .nullable(),
+        abm: z
+          .object({
+            times: z.array(z.number()),
+            counts: z.record(z.string(), z.record(z.string(), z.array(z.number()))),
+          })
+          .nullable(),
+      })
+      .loose(),
+  })
+  .loose();
+export type HybridRunView = z.infer<typeof HybridRunView>;
+
 export const OUTPUTS = {
   "project.info": ProjectInfo,
   "project.get": z.object({ revision: Revision, project: Project, layout: Layout }).strict(),
@@ -173,10 +194,22 @@ export const OUTPUTS = {
   "agent.revoke_token": z.object({ revoked: z.string() }).strict(),
   "workspace.publish": z.object({ updatedAt: z.string() }).strict(),
   "view.capture_reply": z.object({ requestId: z.string() }).strict(),
+  "dynamics.get": z
+    .object({ revision: Revision, document: DynamicsDocument, issues: z.array(HybridIssue) })
+    .strict(),
+  "dynamics.apply": z.object({ revision: Revision, issues: z.array(HybridIssue) }).strict(),
+  "hybrid.run": HybridRunView,
 } as const;
 
 type Empty = Record<string, never>;
-export type SampleName = "production-line" | "warehouse" | "shift-change" | "site-entrance";
+export type SampleName =
+  | "production-line"
+  | "warehouse"
+  | "shift-change"
+  | "site-entrance"
+  | "demand-line";
+/** What the server parses: plain strings where the parsed op has branded ids. */
+export type DynamicsOpInput = z.input<typeof DynamicsOp>;
 /** What the server parses: plain strings where the parsed op has branded ids. */
 export type EditOpInput = z.input<typeof EditOp>;
 type JobRef = { jobId: string };
@@ -232,6 +265,9 @@ export interface CommandInputs {
   "agent.revoke_token": { name: string };
   "workspace.publish": { workspace: WorkspaceState };
   "view.capture_reply": { requestId: string; result: ViewCaptureResult };
+  "dynamics.get": Empty;
+  "dynamics.apply": { ops: readonly DynamicsOpInput[]; expectedRevision: number };
+  "hybrid.run": { points?: number };
 }
 
 export type AgentScope = "read" | "write" | "run" | "export";

@@ -1,0 +1,54 @@
+{
+  "auxes": [],
+  "flows": [
+    {
+      "equation": "(innovation + imitation * Adopters / market) * Potential",
+      "name": "adoption",
+      "units": "households/year"
+    }
+  ],
+  "lookups": [],
+  "method": "rk4",
+  "name": "Bass adoption",
+  "parameters": [
+    {
+      "name": "market",
+      "units": "households",
+      "value": 10000
+    },
+    {
+      "name": "innovation",
+      "units": "1/year",
+      "value": 0.03
+    },
+    {
+      "name": "imitation",
+      "units": "1/year",
+      "value": 0.38
+    }
+  ],
+  "stocks": [
+    {
+      "initial": "market",
+      "name": "Potential",
+      "outflows": [
+        "adoption"
+      ],
+      "units": "households"
+    },
+    {
+      "inflows": [
+        "adoption"
+      ],
+      "initial": 0,
+      "name": "Adopters",
+      "units": "households"
+    }
+  ],
+  "time": {
+    "dt": 0.0625,
+    "start": 0,
+    "stop": 20,
+    "units": "year"
+  }
+}

@@ -49,6 +49,7 @@ const RADIO: ReadonlySet<CommandId> = new Set([
   "view.process",
   "view.layout",
   "view.3d",
+  "view.dynamics",
   "view.experiments",
   "view.results",
 ]);
@@ -102,6 +103,7 @@ const GROUPS = {
     "view.process",
     "view.layout",
     "view.3d",
+    "view.dynamics",
     "view.experiments",
     "view.results",
     "|",

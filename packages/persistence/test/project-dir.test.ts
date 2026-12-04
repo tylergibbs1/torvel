@@ -38,12 +38,16 @@ describe("project directory", () => {
   }, async () => {
     const dir = await tempDir();
     const sample = loadSample("production-line");
-    const original = canonicalJson({ project: sample.project, layout: sample.layout });
-    let files = { project: sample.project, layout: sample.layout };
+    const original = canonicalJson({
+      project: sample.project,
+      layout: sample.layout,
+      dynamics: sample.dynamics,
+    });
+    let files = { project: sample.project, layout: sample.layout, dynamics: sample.dynamics };
     for (let i = 0; i < 100; i++) {
       await writeProjectDir(dir, files);
       const loaded = await readProjectDir(dir);
-      files = { project: loaded.project, layout: loaded.layout };
+      files = { project: loaded.project, layout: loaded.layout, dynamics: loaded.dynamics };
     }
     expect(canonicalJson(files)).toBe(original);
     const text = await readFile(join(dir, "project.json"), "utf8");
@@ -206,5 +210,40 @@ describe("assets", () => {
     await writeProjectDir(dir, loadSample("warehouse"));
     await symlink(outside, join(dir, "assets", "linked"));
     await expectCode(resolveAsset(dir, parseAssetPath("linked/x.png")), "unsafe_path");
+  });
+});
+
+describe("dynamics.json", () => {
+  it("is written only when the project has SD or agent parts, and reads back equal", async () => {
+    const plain = await tempDir();
+    await writeProjectDir(plain, loadSample("warehouse"));
+    expect(await readdir(plain)).not.toContain("dynamics.json");
+    expect((await readProjectDir(plain)).dynamics.model.couplings).toEqual([]);
+
+    const mixed = await tempDir();
+    const sample = loadSample("demand-line");
+    await writeProjectDir(mixed, sample);
+    expect(await readdir(mixed)).toContain("dynamics.json");
+    expect((await readProjectDir(mixed)).dynamics).toEqual(sample.dynamics);
+  });
+
+  it("travels with recovery copies, and older copies without it read as empty", async () => {
+    const dir = await tempDir();
+    const store = new RecoveryStore(join(await tempDir(), "recovery"));
+    const sample = loadSample("demand-line");
+    await store.write(dir, { ...sample, revision: 3 });
+    expect((await store.read(dir))?.dynamics).toEqual(sample.dynamics);
+    const file = store.fileFor(dir);
+    const old = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
+    delete old.dynamics;
+    await writeFile(file, JSON.stringify(old));
+    expect((await store.read(dir))?.dynamics.model.sd).toBeUndefined();
+  });
+
+  it("refuses a dynamics file from a newer schema", async () => {
+    const dir = await tempDir();
+    await writeProjectDir(dir, loadSample("warehouse"));
+    await writeFile(join(dir, "dynamics.json"), JSON.stringify({ schemaVersion: 2 }));
+    await expectCode(readProjectDir(dir), "unsupported_schema");
   });
 });

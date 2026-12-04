@@ -40,6 +40,8 @@ export const SURFACES = [
   "Experiments: setup",
   "Experiments: progress",
   "Results",
+  "Dynamics: stock and flow",
+  "Dynamics: statecharts",
   "Dialogs",
   "Empty project",
   "Boot / connecting / offline",
@@ -537,6 +539,32 @@ const APP_STATES: readonly Scenario[] = [
     steps: [{ do: "click", target: h("toolbar:agent") }],
   }),
   app("offline-boot", "Boot / connecting / offline", "offline", { backend: "offline" }),
+  // Dynamics live on the server. The scan shares one server across renders and themes, so these
+  // only look: an edit here would change what every other render of the tab starts from.
+  app("dynamics-empty", "Dynamics: stock and flow", "empty", {
+    tab: "dynamics",
+    backend: "server",
+    steps: [{ do: "waitFor", target: h("dynamics:start") }],
+    layout: true,
+  }),
+  app("dynamics-statechart", "Dynamics: statecharts", "empty", {
+    tab: "dynamics",
+    backend: "server",
+    steps: [
+      { do: "waitFor", target: h("segment:statechart") },
+      { do: "click", target: h("segment:statechart") },
+      { do: "waitFor", target: h("dynamics:start") },
+    ],
+  }),
+  app("dynamics-plots", "Dynamics: stock and flow", "idle", {
+    tab: "dynamics",
+    backend: "server",
+    steps: [
+      { do: "waitFor", target: h("segment:plots") },
+      { do: "click", target: h("segment:plots") },
+      { do: "waitFor", target: h("dynamics:plots") },
+    ],
+  }),
 ];
 
 export const SCENARIOS: readonly Scenario[] = [...KIT_STATES, ...APP_STATES];

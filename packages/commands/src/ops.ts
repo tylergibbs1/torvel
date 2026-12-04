@@ -143,7 +143,10 @@ type DraftConnection = { id: string; from: string; to: string };
  * changes and the error lists each problem with its op index. Semantic model
  * issues (unconnected outputs, ...) do not block edits; validation reports them.
  */
-export function applyEdits(files: ProjectFiles, ops: readonly EditOp[]): ProjectFiles {
+export function applyEdits<F extends Pick<ProjectFiles, "project" | "layout">>(
+  files: F,
+  ops: readonly EditOp[],
+): F {
   const draft = JSON.parse(JSON.stringify(files)) as Draft;
   const model = draft.project.model;
   const objects = model.objects as DraftObject[];
@@ -323,7 +326,7 @@ export function applyEdits(files: ProjectFiles, ops: readonly EditOp[]): Project
       })),
     );
   }
-  return { project: project.data, layout: layout.data };
+  return { ...files, project: project.data, layout: layout.data };
 }
 
 class OpError extends Error {
