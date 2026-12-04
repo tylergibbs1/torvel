@@ -5,11 +5,14 @@ import { useUi, type WorkspaceTab } from "../state/ui-store.ts";
 import { SpatialStage } from "./canvas/SpatialStage.tsx";
 import { PanelBoundary } from "./PanelBoundary.tsx";
 import { ProcessCanvas } from "./process/ProcessCanvas.tsx";
-import { ExperimentsSkeleton, ResultsSkeleton } from "./skeletons.tsx";
+import { DynamicsSkeleton, ExperimentsSkeleton, ResultsSkeleton } from "./skeletons.tsx";
 import { CAPTURE_MARK } from "./view-capture/mark.ts";
 
 const ExperimentsView = lazy(() =>
   import("./experiments/ExperimentsView.tsx").then((m) => ({ default: m.ExperimentsView })),
+);
+const DynamicsView = lazy(() =>
+  import("./dynamics/DynamicsView.tsx").then((m) => ({ default: m.DynamicsView })),
 );
 const ResultsView = lazy(() =>
   import("./results/ResultsView.tsx").then((m) => ({ default: m.ResultsView })),
@@ -34,6 +37,12 @@ export const TABS: readonly {
     shortcut: "Mod+2",
   },
   { value: "3d", label: () => t("view.3d"), icon: <Icon name="cube" />, shortcut: "Mod+3" },
+  {
+    value: "dynamics",
+    label: () => t("view.dynamics"),
+    icon: <Icon name="flowchart" />,
+    shortcut: "Mod+6",
+  },
   {
     value: "experiments",
     label: () => t("view.experiments"),
@@ -86,6 +95,14 @@ export function Center() {
           <SpatialStage tab="3d" />
         </PanelBoundary>
         <CaptureMark view="3d" />
+      </TabPanel>
+      <TabPanel value="dynamics" className="relative">
+        <PanelBoundary name="dynamics">
+          <Suspense fallback={<DynamicsSkeleton />}>
+            <DynamicsView />
+          </Suspense>
+        </PanelBoundary>
+        <CaptureMark view="dynamics" />
       </TabPanel>
       <TabPanel value="experiments" className="overflow-y-auto">
         <PanelBoundary name="experiments">

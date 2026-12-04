@@ -35,6 +35,7 @@ export const COMMAND_IDS = [
   "view.process",
   "view.layout",
   "view.3d",
+  "view.dynamics",
   "view.experiments",
   "view.results",
   "view.toggleProjects",

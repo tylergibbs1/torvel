@@ -57,6 +57,7 @@ const VIEW: readonly { id: CommandId; tab: WorkspaceTab; icon: IconName; label: 
   { id: "view.process", tab: "process", icon: "flowchart", label: () => t("cmd.view.process") },
   { id: "view.layout", tab: "layout", icon: "floor-plan", label: () => t("cmd.view.layout") },
   { id: "view.3d", tab: "3d", icon: "cube", label: () => t("cmd.view.3d") },
+  { id: "view.dynamics", tab: "dynamics", icon: "flowchart", label: () => t("cmd.view.dynamics") },
   {
     id: "view.experiments",
     tab: "experiments",

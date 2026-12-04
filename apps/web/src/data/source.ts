@@ -1,6 +1,7 @@
 import type { ViewCaptureRequest, ViewCaptureResult } from "@torvel/commands/wire";
 import type { RunHistory } from "@torvel/contracts";
 import type { AgentClient } from "./agent-clients.ts";
+import type { DynamicsAccess } from "./dynamics.ts";
 import { FrameHistoryRecorder } from "./history/frame-recorder.ts";
 import { HistoryFeed, type HistoryView, type HistoryWindow } from "./history/history-feed.ts";
 import { MockSim, SPEED_FACTOR, VIRTUAL_SECONDS_PER_FRAME } from "./mock/mock-sim.ts";
@@ -162,6 +163,8 @@ export interface WorkspaceSource {
   readonly reports: Reports | null;
   /** Opening other projects and the recent list; null offline, with no server to open them. */
   readonly projects: Projects | null;
+  /** The project's system dynamics and agent parts; null offline, where only the process model exists. */
+  readonly dynamics: DynamicsAccess | null;
 }
 
 /** What replaces the open project: a blank one, a folder on the server's disk, or a sample copy. */
@@ -235,7 +238,7 @@ export interface Collaboration {
 
 /** What agents read with workspace.get (the wire schema in @torvel/commands/wire). */
 export interface PublishedWorkspace {
-  readonly view: "process" | "layout" | "3d" | "experiments" | "results";
+  readonly view: "process" | "layout" | "3d" | "dynamics" | "experiments" | "results";
   readonly selection: readonly string[];
   readonly panels: readonly string[];
   readonly scenario: string;
@@ -538,6 +541,7 @@ export function createMockSource(): WorkspaceSource {
     // Reports are rendered by the local server, which the offline sample does not run.
     reports: null,
     projects: null,
+    dynamics: null,
   };
 }
 

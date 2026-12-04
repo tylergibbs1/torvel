@@ -388,6 +388,9 @@ importers:
       '@torvel/experiments':
         specifier: workspace:*
         version: link:../../packages/experiments
+      '@torvel/hybrid':
+        specifier: workspace:*
+        version: link:../../packages/hybrid
       '@torvel/model':
         specifier: workspace:*
         version: link:../../packages/model

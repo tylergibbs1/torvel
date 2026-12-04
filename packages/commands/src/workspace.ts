@@ -4,7 +4,14 @@ import { z } from "zod";
  * What the user is looking at in the GUI, published by the GUI so agents can
  * resolve "this" or "the selected one" without scraping the window.
  */
-export const WorkspaceView = z.enum(["process", "layout", "3d", "experiments", "results"]);
+export const WorkspaceView = z.enum([
+  "process",
+  "layout",
+  "3d",
+  "dynamics",
+  "experiments",
+  "results",
+]);
 export const WorkspaceRunStatus = z.enum([
   "none",
   "starting",
