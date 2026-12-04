@@ -581,8 +581,16 @@ export class TrainNode extends FlowNode implements BlockWaiter {
       path: b.path.slice(this.lo).map((d) => dirName(this.yard, d)),
       vehicles: b.vehicles.map(vehiclePose),
       front: (r === null ? b.front : r.from) - shift,
+      // Phase times are ms after this pose, which may come after the run began.
       phases:
-        r === null ? [] : r.run.phases.map((p) => ({ at: p.at * 1000, x: p.x, v: p.v, a: p.a })),
+        r === null
+          ? []
+          : r.run.phases.map((p) => ({
+              at: p.at * 1000 - (this.ctx.now - r.t0),
+              x: p.x,
+              v: p.v,
+              a: p.a,
+            })),
       gone: false,
     });
   }

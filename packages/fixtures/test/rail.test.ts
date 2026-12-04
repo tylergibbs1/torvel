@@ -1,4 +1,10 @@
-import { ObjectId, Project, type ProjectInput, type RailPose } from "@torvel/contracts";
+import {
+  MotionStore,
+  ObjectId,
+  Project,
+  type ProjectInput,
+  type RailPose,
+} from "@torvel/contracts";
 import { createSimulation, DEFAULT_HISTORY, DEFAULT_MOTION } from "@torvel/engine";
 import { compile } from "@torvel/model";
 import { describe, expect, it } from "vitest";
@@ -112,5 +118,32 @@ describe("rail deadlock", () => {
     expect(sim.now).toBe(0);
     expect(sim.snapshot().objects[T1]?.state).toBe("blocked");
     expect(sim.snapshot().objects[T2]?.state).toBe("blocked");
+  });
+});
+
+describe("rail motion", () => {
+  it("merges windows into the same picture one read gives, and moves trains forward only", () => {
+    const sim = simulate(SHUTTLE, 600_000);
+    const windowed = new MotionStore();
+    for (let t = 30_000; t <= 600_000; t += 30_000) {
+      sim.advanceTo(t);
+      windowed.merge(sim.motion({ fromMs: t - 30_000 }));
+    }
+    const whole = new MotionStore();
+    whole.merge(sim.motion({ fromMs: 0 }));
+    let last = { path: "", front: Number.NEGATIVE_INFINITY };
+    let moved = 0;
+    for (let t = 0; t <= 600_000; t += 250) {
+      expect(windowed.rail.at(t), `at ${t}`).toEqual(whole.rail.at(t));
+      const train = whole.rail.at(t).find((b) => b.key === "t1");
+      if (!train) throw new Error(`no train at ${t}`);
+      const path = train.path.join(" ");
+      // Along one path the front never goes back; a reversal starts a new path.
+      if (path === last.path)
+        expect(train.front, `at ${t}`).toBeGreaterThanOrEqual(last.front - 1e-9);
+      if (train.moving) moved++;
+      last = { path, front: train.front };
+    }
+    expect(moved).toBeGreaterThan(100);
   });
 });

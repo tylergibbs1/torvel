@@ -19,6 +19,7 @@ export * from "./model.ts";
 export * from "./model-kinds.ts";
 export * from "./motion.ts";
 export * from "./motion-index.ts";
+export * from "./motion-rail.ts";
 export * from "./movement.ts";
 export * from "./number-bounds.ts";
 export * from "./object-labels.ts";
