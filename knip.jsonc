@@ -32,6 +32,8 @@
       // executor.ts starts this worker by URL (new Worker(new URL("./worker.ts", ...))).
       "entry": ["src/thread/worker.ts"]
     },
+    // Child processes the tests spawn by path.
+    "packages/persistence": { "entry": ["test/fixtures/*.ts"] },
     "apps/cli": { "entry": ["bin/*.js", "src/main.ts"] },
     "apps/server": { "entry": ["bin/*.js"] },
     "apps/mcp": { "entry": ["src/main.ts"] },
