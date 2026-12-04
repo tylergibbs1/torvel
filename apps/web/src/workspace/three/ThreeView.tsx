@@ -43,6 +43,7 @@ import { buildPickIndex, pickBlock, pickBoxes, type Ray } from "./pick.ts";
 import { Entities, FloorBase, Paths, PendingOutlines, SceneLights } from "./Scene.tsx";
 import { LabelProjector, SceneLabelLayer, useLabelRig } from "./SceneLabels.tsx";
 import { ShaderGrid, useGridMaterial } from "./ShaderGrid.tsx";
+import { WalkingUnits } from "./WalkingUnits.tsx";
 
 const SCENE_TIMINGS = ["projectOpen", "view3d"] as const;
 const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -237,6 +238,7 @@ export function ThreeView() {
         />
         <PendingOutlines layout={doc.layout} ids={pendingIds} theme={theme} />
         <Entities doc={doc} theme={theme} />
+        <WalkingUnits doc={doc} theme={theme} />
         <MovementScene movement={doc.movement} layout={doc.layout} theme={theme} />
         <FlowRibbons canvas="scene" doc={doc} theme={theme.appearance} />
         <LabelProjector

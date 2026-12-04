@@ -31,11 +31,11 @@ export class Walks {
 
   /**
    * Sends `quantity` idle units to `at`, each the nearest one left (ties go to
-   * the lower site). Returns the ticks each unit walks.
+   * the lower site). Returns where each unit walks from and for how long.
    */
-  send(quantity: number, at: string): number[] {
+  send(quantity: number, at: string): { from: string; ticks: number }[] {
     const to = this.site(at);
-    const walks: number[] = [];
+    const walks: { from: string; ticks: number }[] = [];
     for (let k = 0; k < quantity; k++) {
       let best = -1;
       for (let i = 0; i < this.idle.length; i++) {
@@ -44,7 +44,7 @@ export class Walks {
       }
       if (best < 0) throw new Error(`${this.spec.sites[0]}: no idle unit to send`);
       this.idle[best] = (this.idle[best] ?? 0) - 1;
-      walks.push(this.ticks(best, to));
+      walks.push({ from: this.spec.sites[best] as string, ticks: this.ticks(best, to) });
     }
     return walks;
   }
@@ -57,8 +57,12 @@ export class Walks {
     return back;
   }
 
+  get home(): string {
+    return this.spec.sites[0] as string;
+  }
+
   /** Units that walked home are idle there. */
-  home(quantity: number): void {
+  arrivedHome(quantity: number): void {
     this.idle[0] = (this.idle[0] ?? 0) + quantity;
   }
 }

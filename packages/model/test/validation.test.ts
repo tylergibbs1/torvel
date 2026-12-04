@@ -738,6 +738,7 @@ describe("Walking resources", () => {
           id: "grab",
           name: "Grab",
           resourceSets: [[{ pool: "op", quantity: 1 }]],
+          preemption: "wait",
         });
         p.model.connections = [
           { id: "c1", from: "src", to: "grab" },
@@ -766,8 +767,10 @@ describe("Walking resources", () => {
     );
   });
 
-  it("refuses walking units at a Seize", () => {
+  it("refuses preemption of walking units at a Seize, and needs the Seize placed", () => {
     const issues = issuesAfter(walking("op", true), placed(["op", "proc", "grab"]));
     expect(issues.find((i) => i.code === "moving_resource")).toMatchObject({ objectId: "grab" });
+    const unplaced = issuesAfter(walking("op", true), placed(["op", "proc"]));
+    expect(unplaced.filter((i) => i.code === "moving_resource")).toHaveLength(2);
   });
 });

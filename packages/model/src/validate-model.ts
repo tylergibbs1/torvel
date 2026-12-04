@@ -3,12 +3,12 @@ import {
   type Layout,
   type Model,
   type ModelObject,
-  type Placement,
   polylineLength,
   unreachable,
   type ValidationIssue,
 } from "@torvel/contracts";
 import type { TickDistribution } from "@torvel/engine";
+import { floorBox } from "./floor.ts";
 import { cycles, type FlowGraph, flowGraph, reachableFrom } from "./graph.ts";
 import { error, warning } from "./issues.ts";
 import { type PathLengths, pathLengths, resolveTravel } from "./paths.ts";
@@ -823,14 +823,6 @@ function layoutIssues(model: Model, layout: Layout): ValidationIssue[] {
 
 /** Overlaps thinner than this (1 mm) are contact, not a clash. */
 const CONTACT_M = 0.001;
-
-/** A placement's floor box; quarter turns swap width and depth, as the editor draws them. */
-function floorBox(p: Placement) {
-  const turned = Math.abs(Math.round(p.rotation / 90)) % 2 === 1;
-  const hw = (turned ? p.size.depth : p.size.width) / 2;
-  const hd = (turned ? p.size.width : p.size.depth) / 2;
-  return { minX: p.x - hw, maxX: p.x + hw, minY: p.y - hd, maxY: p.y + hd };
-}
 
 /**
  * Pairs of placed objects whose floor boxes overlap: two machines on one spot. A transport link

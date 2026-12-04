@@ -1,4 +1,4 @@
-import { type MotionLog, type ObjectId, TorvelError } from "@torvel/contracts";
+import { type MotionLog, type MotionWalks, type ObjectId, TorvelError } from "@torvel/contracts";
 
 export interface MotionOptions {
   /** Most stays kept; later ones are counted as dropped. About 40 bytes per stay. */
@@ -48,6 +48,16 @@ export class MotionRecorder {
   private outMs = new Float64Array(INITIAL);
   /** Entity id → its open stay. */
   private readonly open = new Map<number, number>();
+  /** Walks of resource units, in start order (few: one per unit per job). */
+  private readonly places: string[] = [];
+  private readonly placeIndex = new Map<string, number>();
+  private readonly walks: {
+    pool: number[];
+    from: number[];
+    to: number[];
+    startMs: number[];
+    endMs: number[];
+  } = { pool: [], from: [], to: [], startMs: [], endMs: [] };
 
   constructor(objects: readonly ObjectId[], options: MotionOptions) {
     checkMotionOptions(options);
@@ -79,6 +89,55 @@ export class MotionRecorder {
     if (s !== undefined) this.doneMs[s] = now;
   }
 
+  /** A unit of `pool` walks from `from` to `to` over `[start, end]`. */
+  walked(pool: string, from: string, to: string, start: number, end: number): void {
+    const w = this.walks;
+    if (w.startMs.length + this.length >= this.capacity) {
+      this.dropped++;
+      return;
+    }
+    w.pool.push(this.place(pool));
+    w.from.push(this.place(from));
+    w.to.push(this.place(to));
+    w.startMs.push(start);
+    w.endMs.push(end);
+  }
+
+  private place(id: string): number {
+    const known = this.placeIndex.get(id);
+    if (known !== undefined) return known;
+    this.places.push(id);
+    this.placeIndex.set(id, this.places.length - 1);
+    return this.places.length - 1;
+  }
+
+  /** Walks overlapping `[from, to]`. */
+  private walksIn(from: number, to: number): MotionWalks {
+    const w = this.walks;
+    const out: MotionWalks = {
+      places: [...this.places] as ObjectId[],
+      id: [],
+      pool: [],
+      from: [],
+      to: [],
+      startMs: [],
+      endMs: [],
+    };
+    for (let i = 0; i < w.startMs.length; i++) {
+      const start = w.startMs[i] as number;
+      const end = w.endMs[i] as number;
+      if (start > to) break;
+      if (end < from) continue;
+      out.id.push(i);
+      out.pool.push(w.pool[i] as number);
+      out.from.push(w.from[i] as number);
+      out.to.push(w.to[i] as number);
+      out.startMs.push(start);
+      out.endMs.push(end);
+    }
+    return out;
+  }
+
   /** `entity` left the system (sink, scrap, drop, consumed by a batch or split). */
   close(entity: number, now: number): void {
     const s = this.open.get(entity);
@@ -106,6 +165,7 @@ export class MotionRecorder {
       inMs: [],
       doneMs: [],
       outMs: [],
+      ...(this.places.length === 0 ? {} : { walks: this.walksIn(from, to) }),
     };
     const end = this.firstStartingAtOrAfter(to + 1);
     for (let s = 0; s < end; s++) {

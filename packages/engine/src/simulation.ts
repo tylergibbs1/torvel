@@ -432,6 +432,10 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
     this.motionRecorder?.entered(objectId, e.id, this.now);
   }
 
+  walked(pool: ObjectId, from: string, to: string, ticks: number): void {
+    this.motionRecorder?.walked(pool, from, to, this.now, this.now + ticks);
+  }
+
   changed(object: Observed): void {
     if (object.historySlot !== NOT_RECORDED) this.recorder?.flag(object.historySlot);
   }

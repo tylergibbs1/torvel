@@ -441,9 +441,10 @@ const MeasureEnd = z
   .strict();
 
 /**
- * Units that walk to the Service that takes them, straight across the floor plan
- * at `speed`, starting from `home`. Afterwards they walk back home (`return: "home"`)
- * or wait where they worked (`"stay"`).
+ * Units that walk to the Service or Seize that takes them at `speed`, along the
+ * drawn layout paths (straight where none joins), starting from `home`.
+ * Afterwards they walk back home (`return: "home"`) or wait where they worked
+ * (`"stay"`).
  */
 const Movement = z
   .object({

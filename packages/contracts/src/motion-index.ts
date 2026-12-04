@@ -1,4 +1,4 @@
-import type { MotionLog } from "./motion.ts";
+import type { MotionLog, MotionWalks } from "./motion.ts";
 
 /**
  * Every stay a reader has merged from motion windows, dense by stay id. A stay
@@ -16,11 +16,14 @@ export class MotionStore {
   outMs = new Float64Array(256);
   /** Bumped by every merge that changed something; readers rebuild their index on change. */
   version = 0;
+  /** Walks of resource units merged so far, by walk id (see `MotionWalks`). */
+  readonly walks = new WalkStore();
 
   merge(log: MotionLog): void {
     if (this.objects.length === 0) this.objects = log.objects;
     this.complete = this.complete && log.complete;
     this.nowMs = Math.max(this.nowMs, log.nowMs);
+    if (log.walks) this.walks.merge(log.walks);
     for (let i = 0; i < log.id.length; i++) {
       const s = log.id[i] as number;
       if (s >= this.entity.length) this.grow(s + 1);
@@ -52,6 +55,70 @@ export class MotionStore {
     const o = new Int32Array(size);
     o.set(this.object);
     this.object = o;
+  }
+}
+
+/** One unit on its way at some time: between which places, and how far along (0..1). */
+export interface WalkAt {
+  readonly pool: string;
+  readonly from: string;
+  readonly to: string;
+  readonly progress: number;
+}
+
+/** Walks of resource units, dense by walk id; walks start in time order. */
+class WalkStore {
+  places: readonly string[] = [];
+  readonly pool: number[] = [];
+  readonly from: number[] = [];
+  readonly to: number[] = [];
+  readonly startMs: number[] = [];
+  readonly endMs: number[] = [];
+  /** Longest walk merged: how far back a walk still under way at `t` can have started. */
+  private longest = 0;
+
+  merge(w: MotionWalks): void {
+    if (w.places.length > this.places.length) this.places = w.places;
+    for (let i = 0; i < w.id.length; i++) {
+      const id = w.id[i] as number;
+      // Ids a window left out (they ended before it) stay empty: never under way.
+      while (this.startMs.length < id) {
+        for (const c of [this.pool, this.from, this.to]) c.push(-1);
+        this.startMs.push(0);
+        this.endMs.push(0);
+      }
+      this.pool[id] = w.pool[i] as number;
+      this.from[id] = w.from[i] as number;
+      this.to[id] = w.to[i] as number;
+      this.startMs[id] = w.startMs[i] as number;
+      this.endMs[id] = w.endMs[i] as number;
+      this.longest = Math.max(this.longest, (w.endMs[i] as number) - (w.startMs[i] as number));
+    }
+  }
+
+  /** The walks under way at `t` (started before it, not yet arrived), in id order. */
+  at(t: number): WalkAt[] {
+    let hi = this.startMs.length;
+    let lo = 0;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((this.startMs[mid] as number) < t) lo = mid + 1;
+      else hi = mid;
+    }
+    const out: WalkAt[] = [];
+    for (let i = lo - 1; i >= 0; i--) {
+      const start = this.startMs[i] as number;
+      if (start < t - this.longest) break;
+      const end = this.endMs[i] as number;
+      if ((this.pool[i] as number) < 0 || end <= t) continue;
+      out.push({
+        pool: this.places[this.pool[i] as number] ?? "",
+        from: this.places[this.from[i] as number] ?? "",
+        to: this.places[this.to[i] as number] ?? "",
+        progress: (t - start) / (end - start),
+      });
+    }
+    return out.reverse();
   }
 }
 

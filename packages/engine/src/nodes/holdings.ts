@@ -115,7 +115,7 @@ export class HoldingLedger implements PreemptionHandler {
     for (const h of held) {
       if (which(h)) {
         h.pool.preemptible.delete(h);
-        h.pool.release(h.quantity);
+        h.pool.releaseFrom(h.quantity, h.origin.id);
       } else kept.push(h);
     }
     if (kept.length === held.length) return false;
