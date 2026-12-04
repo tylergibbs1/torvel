@@ -1,9 +1,17 @@
 import { readFile } from "node:fs/promises";
-import { type Actor, agentError, createSession, DesignSpec, type Session } from "@torvel/commands";
+import {
+  type Actor,
+  agentError,
+  createSession,
+  DesignSpec,
+  DoctorReport,
+  type Session,
+} from "@torvel/commands";
 import { type ErrorInfo, TorvelError } from "@torvel/contracts";
 import { createThreadExecutor } from "@torvel/experiments/thread-executor";
 import { parseDurationExpr } from "@torvel/model";
 import { parseArgs } from "./args.ts";
+import { formatDoctor } from "./doctor-format.ts";
 import { EXIT, EXIT_CODE_FOR } from "./exit-codes.ts";
 import { formatOutput } from "./format.ts";
 import { resolveRefs, Script, scriptSteps } from "./script.ts";
@@ -26,6 +34,8 @@ Usage:
   torvel <command> [--field value ...] [--input '<json>'] [--project <dir> | --sample <name>] [--save] [--json]
   torvel run <projectDir> [--scenario id] [--replications n] [--seed n] [--horizon "8 h"] [--warmup "1 h"] [--json]
   torvel catalog [--name <command>] every command with scope and use; --name gives its schemas
+  torvel doctor [--json]            check Node, the CLI, agent client configs, the app's server,
+                                     tokens (never shown), the project folder, mesh pack and ports
   torvel design [--json]            the design system (DESIGN.md; --json adds the tokens as JSON)
   torvel skill [<name> [file]]      agent skills (workflows, worked examples, known traps);
                                      no name lists them, file defaults to SKILL.md
@@ -169,6 +179,12 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
         json ? out : out.commands.map((c) => ({ command: c.name, scope: c.scope, title: c.title })),
       );
       return EXIT.ok;
+    }
+    if (name === "doctor") {
+      if (args.project) await call(session, "project.open", { path: args.project });
+      const report = DoctorReport.parse(await call(session, "system.doctor", {}));
+      io.out(json ? JSON.stringify(report, null, 2) : formatDoctor(report));
+      return report.ok ? EXIT.ok : EXIT.validation;
     }
     if (name === "design") {
       const out = DesignSpec.parse(await call(session, "design.get", {}));

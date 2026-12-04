@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { t } from "../locales/t.ts";
 import { type PanelId, panelCollapsed, panelSize } from "../state/panels.ts";
 import { useUi } from "../state/ui-store.ts";
-import { CollapsedPanelBar, PanelCard } from "../workspace/PanelSplit.tsx";
+import { CollapsedPanelBar, FOLDED_RAIL_PX, PanelCard } from "../workspace/PanelSplit.tsx";
 import { Bone } from "../workspace/skeletons.tsx";
 import { INSET_PADDING, useTitlebarInset } from "../workspace/titlebar.ts";
 import type { BootFailure, BootPhase } from "./boot-phase.ts";
@@ -49,12 +49,20 @@ export function BootScreen({
 function BootToolbar() {
   const inset = useTitlebarInset();
   return (
-    <div className={cx("flex h-11 shrink-0 items-center gap-2", INSET_PADDING[inset])} aria-hidden>
+    <div
+      className={cx(
+        "grid h-11 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2",
+        INSET_PADDING[inset],
+      )}
+      aria-hidden
+    >
       <Bone className="h-5 w-32" />
-      <div className="flex flex-1 justify-center">
+      {/* Run and the hidden slot of Step, Stop and speed beside it, centred as in Toolbar. */}
+      <div className="flex items-center gap-1">
         <Bone className="h-7 w-20" />
+        <div className="w-29" />
       </div>
-      <Bone className="h-7 w-56" />
+      <Bone className="h-7 w-56 justify-self-end" />
     </div>
   );
 }
@@ -69,66 +77,61 @@ function SkeletonShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-0 flex-1 px-0.75 pb-0.75" aria-busy>
       {!panelCollapsed(layout, "projects") && (
-        <>
-          <div className="flex shrink-0 flex-col" style={px("projects")} aria-hidden>
-            <div className="min-h-0 flex-1">
-              <PanelCard>
-                <Panel title={t("rail.projects")}>
-                  <div className="flex flex-col gap-2 p-3">
-                    {TREE_ROWS.map((w) => (
-                      <Bone key={w} className={cx("h-3.5", w)} />
-                    ))}
-                  </div>
-                </Panel>
-              </PanelCard>
-            </div>
-            {panelCollapsed(layout, "palette") ? (
-              <CollapsedPanelBar>
-                <Panel title={t("rail.palette")}>{null}</Panel>
-              </CollapsedPanelBar>
-            ) : (
-              <>
-                <Gutter />
-                <div className="shrink-0" style={px("palette")}>
-                  <PanelCard>
-                    <Panel title={t("rail.palette")}>{null}</Panel>
-                  </PanelCard>
+        <div className="flex shrink-0 flex-col" style={px("projects")} aria-hidden>
+          <div className="min-h-0 flex-1">
+            <PanelCard>
+              <Panel title={t("rail.projects")}>
+                <div className="flex flex-col gap-2 p-3">
+                  {TREE_ROWS.map((w) => (
+                    <Bone key={w} className={cx("h-3.5", w)} />
+                  ))}
                 </div>
-              </>
-            )}
+              </Panel>
+            </PanelCard>
           </div>
-          <Gutter />
-        </>
+          {panelCollapsed(layout, "palette") ? (
+            <CollapsedPanelBar>
+              <Panel title={t("rail.palette")}>{null}</Panel>
+            </CollapsedPanelBar>
+          ) : (
+            <>
+              <Gutter />
+              <div className="shrink-0" style={px("palette")}>
+                <PanelCard>
+                  <Panel title={t("rail.palette")}>{null}</Panel>
+                </PanelCard>
+              </div>
+            </>
+          )}
+        </div>
       )}
+      {/* A folded panel keeps its handle, as Shell lays it out. */}
+      <Gutter />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="min-h-0 flex-1">
           <PanelCard stage>
             <div className="flex h-full flex-col">{children}</div>
           </PanelCard>
         </div>
+        <Gutter />
         {panelCollapsed(layout, "dock") ? (
           <CollapsedPanelBar>{null}</CollapsedPanelBar>
         ) : (
-          <>
-            <Gutter />
-            <div className="shrink-0" style={px("dock")} aria-hidden>
-              <PanelCard>{null}</PanelCard>
-            </div>
-          </>
+          <div className="shrink-0" style={px("dock")} aria-hidden>
+            <PanelCard>{null}</PanelCard>
+          </div>
         )}
       </div>
       {/* Nothing is selected yet, so Properties shows only when the user left it open. */}
+      <Gutter />
       {panelCollapsed(layout, "properties") ? (
-        <div className="w-11 shrink-0" aria-hidden>
+        <div className="shrink-0" style={{ flexBasis: FOLDED_RAIL_PX }} aria-hidden>
           <PanelCard>{null}</PanelCard>
         </div>
       ) : (
-        <>
-          <Gutter />
-          <div className="shrink-0" style={px("properties")} aria-hidden>
-            <PanelCard>{null}</PanelCard>
-          </div>
-        </>
+        <div className="shrink-0" style={px("properties")} aria-hidden>
+          <PanelCard>{null}</PanelCard>
+        </div>
       )}
     </div>
   );

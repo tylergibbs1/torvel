@@ -1,4 +1,21 @@
-import type { Connection, EntityPlacement, FloorLayout, FloorPath, XY } from "./types.ts";
+import type {
+  Connection,
+  EntityPlacement,
+  FloorLayout,
+  FloorPath,
+  Footprint,
+  XY,
+} from "./types.ts";
+
+/**
+ * Half the footprint's extent along the floor's x and y, after its turn. Footprints turn in
+ * quarter steps on the plan, so an odd number of quarters swaps width and depth. Everything that
+ * keeps a footprint on the floor or measures its bounds reads this one rule.
+ */
+export function halfExtents(fp: Pick<Footprint, "w" | "d" | "rotation">): XY {
+  const turned = Math.abs(Math.round(fp.rotation / 90)) % 2 === 1;
+  return { x: (turned ? fp.d : fp.w) / 2, y: (turned ? fp.w : fp.d) / 2 };
+}
 
 export function pathPoints(layout: FloorLayout, path: FloorPath): XY[] {
   const a = layout.footprints[path.from];

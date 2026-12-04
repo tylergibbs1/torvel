@@ -7,6 +7,7 @@ import {
   type QueueDiscipline,
   type ScenarioRef,
   TorvelError,
+  unreachable,
   type ValidationIssue,
 } from "@torvel/contracts";
 import {
@@ -235,6 +236,8 @@ function toEngineModel(model: Model, lengths: PathLengths): EngineModel {
           dwell: o.dwell ? dist(o.dwell, `${o.id}.dwell`) : null,
           capacity: cap(o.capacity),
         };
+      default:
+        return unreachable(o);
     }
   };
   const nodes = flow.map(toNode);

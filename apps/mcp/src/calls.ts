@@ -4,6 +4,7 @@ import {
   type CatalogEntry,
   type CommandResult,
   type JobStatus,
+  ViewImage,
 } from "@torvel/commands";
 import type { ErrorInfo } from "@torvel/contracts";
 import type { AgentIdentity, CommandCaller } from "./backend.ts";
@@ -206,6 +207,23 @@ function resultLinks(output: unknown): CallToolResult["content"] {
   }));
 }
 
+/**
+ * A picture as an MCP image block, then the rest of the output as text and structured content
+ * with the image's size and type but not its pixels, so the caption costs a few hundred tokens.
+ */
+function imageResult(output: unknown): CallToolResult {
+  const { image, ...rest } = output as { image: unknown } & Record<string, unknown>;
+  const { data, ...meta } = ViewImage.parse(image);
+  const described = { ...rest, image: meta };
+  return {
+    content: [
+      { type: "image", data, mimeType: meta.mimeType },
+      { type: "text", text: JSON.stringify(described) },
+    ],
+    structuredContent: described,
+  };
+}
+
 export async function callTool(
   entry: CatalogEntry,
   args: Record<string, unknown>,
@@ -242,6 +260,7 @@ export async function callTool(
       structuredContent: result.output as Record<string, unknown>,
     };
   }
+  if (entry.media === "image") return imageResult(result.output);
   const text = JSON.stringify(result.output);
   // Only reads are refused for size: they changed nothing, so asking again for less is safe.
   if (entry.annotations.readOnly && text.length > MAX_RESULT_CHARS) {

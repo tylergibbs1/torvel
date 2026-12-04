@@ -7,6 +7,7 @@ import {
   NewIssue,
   PendingApproval,
   SemanticDiff,
+  type ViewCaptureResult,
   type WorkspaceState,
 } from "@torvel/commands/wire";
 import {
@@ -39,7 +40,14 @@ const ValidationSummary = z
   .strict();
 export type ValidationSummary = z.infer<typeof ValidationSummary>;
 
-const Opened = z.object({ revision: Revision, name: z.string() }).loose();
+const Opened = z
+  .object({
+    revision: Revision,
+    name: z.string(),
+    dir: z.string().nullable(),
+    recoveryAvailable: z.object({ savedAt: z.string(), revision: Revision }).loose().nullable(),
+  })
+  .loose();
 const Playback = z
   .object({ job: JobStatus, snapshot: SimSnapshot, epoch: z.number().int().nonnegative() })
   .strict();
@@ -96,6 +104,17 @@ export const OUTPUTS = {
   "project.get": z.object({ revision: Revision, project: Project, layout: Layout }).strict(),
   "project.save": z.object({ dir: z.string(), revision: Revision, savedBy: z.string() }).strict(),
   "sample.open": Opened,
+  "project.new": Opened,
+  "project.open": Opened,
+  "project.recent": z
+    .object({
+      projects: z.array(
+        z
+          .object({ path: z.string(), name: z.string(), at: z.string(), exists: z.boolean() })
+          .strict(),
+      ),
+    })
+    .strict(),
   "model.apply": z
     .object({
       revision: Revision,
@@ -151,9 +170,11 @@ export const OUTPUTS = {
   "agent.list_tokens": z.object({ agents: z.array(AgentTokenInfo) }).strict(),
   "agent.revoke_token": z.object({ revoked: z.string() }).strict(),
   "workspace.publish": z.object({ updatedAt: z.string() }).strict(),
+  "view.capture_reply": z.object({ requestId: z.string() }).strict(),
 } as const;
 
 type Empty = Record<string, never>;
+export type SampleName = "production-line" | "warehouse";
 /** What the server parses: plain strings where the parsed op has branded ids. */
 export type EditOpInput = z.input<typeof EditOp>;
 type JobRef = { jobId: string };
@@ -162,7 +183,10 @@ export interface CommandInputs {
   "project.info": Empty;
   "project.get": Empty;
   "project.save": { path?: string };
-  "sample.open": { name: "production-line" | "warehouse"; discardUnsaved?: boolean };
+  "sample.open": { name: SampleName; discardUnsaved?: boolean };
+  "project.new": { name: string; discardUnsaved?: boolean };
+  "project.open": { path: string; recover?: boolean; discardUnsaved?: boolean };
+  "project.recent": Empty;
   "model.apply": { ops: readonly EditOpInput[]; expectedRevision: number };
   "model.diff": { ops: readonly EditOpInput[] };
   "model.validate": Empty;
@@ -200,6 +224,7 @@ export interface CommandInputs {
   "agent.list_tokens": Empty;
   "agent.revoke_token": { name: string };
   "workspace.publish": { workspace: WorkspaceState };
+  "view.capture_reply": { requestId: string; result: ViewCaptureResult };
 }
 
 export type AgentScope = "read" | "write" | "run" | "export";

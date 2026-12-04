@@ -104,10 +104,13 @@ An analyst shares a project and a run manifest with a colleague. The colleague o
 6. Optional in-app, bring-your-own-model agent UI; project-scoped tool calls and editable plans. External MCP clients are the P0 integration; a proprietary AI subscription is not required.
 7. Trusted extensions via a documented, versioned plugin API; sandbox and capability model reviewed before supporting third-party executable plugins.
 
+### Staged goal: capability parity with AnyLogic
+
+Decided 2026-12-03, replacing the earlier P2 non-goal. Torvel aims for the full capability set of AnyLogic (process modeling, resources, material handling, space markup, pedestrian, rail, road traffic, fluid, system dynamics, agent-based modeling, GIS, data, analysis, experiments, extensibility and distribution) in staged waves, each with a behavioural contract, hand-calculated fixtures, CLI and MCP coverage and updated skills. Parity means capability built clean-room in Torvel's own terms, not imitation of AnyLogic's text, blocks, samples or file formats ([CLEAN-ROOM.md](CLEAN-ROOM.md)). The capability matrix and wave plan are in [PARITY.md](PARITY.md); its waves subsume P1 items 1–3, 5 and 7.
+
 ### P2 / non-goals for the initial release
 
-- Full AnyLogic feature parity: system dynamics and general agent-based simulation are separate future engine work.
-- Photorealistic rendering, robot kinematics, rigid-body physics, CFD, FEA or PLC/controller emulation.
+- Photorealistic rendering, robot kinematics, rigid-body physics, CFD, FEA or PLC/controller emulation. These stay non-goals under the parity goal.
 - Live control of machinery, safety-critical automation, real-time digital twin synchronization or claims of operational safety certification.
 - Enterprise collaboration, SaaS tenancy, mobile apps, extensive CAD conversion or import of proprietary FlexSim/AnyLogic models.
 - Autonomous real-world purchasing, facility changes or optimization actions. Torvel is decision support, not an operational controller.

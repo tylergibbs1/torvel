@@ -24,4 +24,10 @@ export {
   PresenceMethod,
 } from "./presence-wire.ts";
 export { Scope } from "./scope.ts";
+export {
+  VIEW_IMAGE_MAX_BYTES,
+  ViewCamera,
+  ViewCaptureRequest,
+  ViewCaptureResult,
+} from "./view.ts";
 export { WorkspaceSnapshot, WorkspaceState } from "./workspace.ts";

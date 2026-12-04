@@ -1,6 +1,8 @@
+import { halfExtents } from "../data/geometry.ts";
 import type {
   Block,
   BlockKind,
+  BlockOfKind,
   Connection,
   Footprint,
   ModelDocument,
@@ -64,56 +66,63 @@ export function uniqueName(doc: ModelDocument, base: string): string {
   for (let i = 2; ; i++) if (!names.has(`${base} ${i}`)) return `${base} ${i}`;
 }
 
-export function defaultBlock(kind: BlockKind, id: ObjectId, name: string): Block {
-  const base = { id, name, assumptions: {} };
-  switch (kind) {
-    case "source":
-      return {
-        ...base,
-        kind,
-        arrivals: { mode: "interarrival", time: { kind: "exponential", mean: 60, unit: "s" } },
-        limit: { kind: "unbounded" },
-      };
-    case "sink":
-      return { ...base, kind };
-    case "queue":
-      return {
-        ...base,
-        kind,
-        capacity: { kind: "finite", value: 10 },
-        discipline: "fifo",
-        whenFull: "block",
-      };
-    case "delay":
-      return {
-        ...base,
-        kind,
-        duration: { kind: "constant", value: 30, unit: "s" },
-        capacity: { kind: "unbounded" },
-      };
-    case "processor":
-      return {
-        ...base,
-        kind,
-        duration: { kind: "triangular", min: 20, mode: 30, max: 45, unit: "s" },
-        servers: 1,
-        queueCapacity: { kind: "finite", value: 0 },
-        resources: [],
-        downtime: null,
-      };
-    case "resourcePool":
-      return { ...base, kind, capacity: 1 };
-    case "router":
-      return { ...base, kind, probabilityTrue: 0.5 };
-    case "batch":
-      return { ...base, kind, size: 4 };
-    case "split":
-      return { ...base, kind, copies: 2 };
-    case "transportLink":
-      return { ...base, kind, speed: 1, capacity: { kind: "unbounded" }, path: null };
-    case "storage":
-      return { ...base, kind, capacity: { kind: "finite", value: 24 } };
-  }
+interface NewBlock {
+  readonly id: ObjectId;
+  readonly name: string;
+  readonly assumptions: Readonly<Record<string, never>>;
+}
+
+/** A new block of each kind, with what it starts with. */
+const DEFAULTS: { readonly [K in BlockKind]: (base: NewBlock) => BlockOfKind<K> } = {
+  source: (base) => ({
+    ...base,
+    kind: "source",
+    arrivals: { mode: "interarrival", time: { kind: "exponential", mean: 60, unit: "s" } },
+    limit: { kind: "unbounded" },
+  }),
+  sink: (base) => ({ ...base, kind: "sink" }),
+  queue: (base) => ({
+    ...base,
+    kind: "queue",
+    capacity: { kind: "finite", value: 10 },
+    discipline: "fifo",
+    whenFull: "block",
+  }),
+  delay: (base) => ({
+    ...base,
+    kind: "delay",
+    duration: { kind: "constant", value: 30, unit: "s" },
+    capacity: { kind: "unbounded" },
+  }),
+  processor: (base) => ({
+    ...base,
+    kind: "processor",
+    duration: { kind: "triangular", min: 20, mode: 30, max: 45, unit: "s" },
+    servers: 1,
+    queueCapacity: { kind: "finite", value: 0 },
+    resources: [],
+    downtime: null,
+  }),
+  resourcePool: (base) => ({ ...base, kind: "resourcePool", capacity: 1 }),
+  router: (base) => ({ ...base, kind: "router", probabilityTrue: 0.5 }),
+  batch: (base) => ({ ...base, kind: "batch", size: 4 }),
+  split: (base) => ({ ...base, kind: "split", copies: 2 }),
+  transportLink: (base) => ({
+    ...base,
+    kind: "transportLink",
+    speed: 1,
+    capacity: { kind: "unbounded" },
+    path: null,
+  }),
+  storage: (base) => ({ ...base, kind: "storage", capacity: { kind: "finite", value: 24 } }),
+};
+
+export function defaultBlock<K extends BlockKind>(
+  kind: K,
+  id: ObjectId,
+  name: string,
+): BlockOfKind<K> {
+  return DEFAULTS[kind]({ id, name, assumptions: {} });
 }
 
 export function addBlock(
@@ -301,8 +310,9 @@ export function moveDiagram(
 export function moveFootprint(doc: ModelDocument, id: string, at: XY): ModelDocument {
   const fp = doc.layout.footprints[id];
   if (!fp) return doc;
-  const x = round1(Math.max(fp.w / 2, Math.min(doc.layout.width - fp.w / 2, at.x)));
-  const y = round1(Math.max(fp.d / 2, Math.min(doc.layout.depth - fp.d / 2, at.y)));
+  const half = halfExtents(fp);
+  const x = round1(Math.max(half.x, Math.min(doc.layout.width - half.x, at.x)));
+  const y = round1(Math.max(half.y, Math.min(doc.layout.depth - half.y, at.y)));
   if (x === fp.x && y === fp.y) return doc;
   return {
     ...doc,

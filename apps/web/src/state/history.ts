@@ -23,14 +23,22 @@ export function createHistory<T>(present: T): History<T> {
   return { past: [], present, future: [], presentLabel: null, gestureBase: null };
 }
 
+/** Label of a gesture that something else closed before its own end could name it. */
+const INTERRUPTED_GESTURE = "Move";
+
+/** Closes an open gesture as its own undo step, so whatever happens next keeps where it began. */
+const settle = <T>(h: History<T>): History<T> =>
+  h.gestureBase === null ? h : endGesture(h, INTERRUPTED_GESTURE);
+
 export function commit<T>(h: History<T>, next: T, label: string): History<T> {
   if (next === h.present) return h;
-  const past = [...h.past, { state: h.present, label: h.presentLabel ?? "" }].slice(-HISTORY_LIMIT);
+  const s = settle(h);
+  const past = [...s.past, { state: s.present, label: s.presentLabel ?? "" }].slice(-HISTORY_LIMIT);
   return { past, present: next, future: [], presentLabel: label, gestureBase: null };
 }
 
 export function undo<T>(h: History<T>): History<T> {
-  const settled = h.gestureBase === null ? h : endGesture(h, "Move");
+  const settled = settle(h);
   const prev = settled.past[settled.past.length - 1];
   if (!prev) return settled;
   return {

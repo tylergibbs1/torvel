@@ -1,6 +1,6 @@
-import { Canvas, type RootState, type ThreeEvent, useThree } from "@react-three/fiber";
+import { Canvas, type RootState, useThree } from "@react-three/fiber";
 import { SCENE_THEMES } from "@torvel/ui";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { type MouseEvent, type PointerEvent, useCallback, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { XY } from "../../data/types.ts";
 import { useDoc, useModelStore } from "../../state/model-store.ts";
@@ -30,30 +30,43 @@ import { animateRevision, useAgentFx } from "./agent-fx.ts";
 import { CameraRig } from "./CameraRig.tsx";
 import { FlowRibbons } from "./FieldOverlays.tsx";
 import { FrameDriver } from "./FrameDriver.tsx";
+import { FrameTimings } from "./FrameTimings.tsx";
 import { detectTier, pixelRatio } from "./frame-policy.ts";
 import { worldToFloor } from "./framing.ts";
-import { type MachinePointer, Machines } from "./Machines.tsx";
+import { Machines } from "./Machines.tsx";
 import { MeshCredits } from "./MeshCredits.tsx";
 import { PostFx } from "./PostFx.tsx";
+import { buildPickIndex, pickBlock, pickBoxes, type Ray } from "./pick.ts";
 import { Entities, FloorBase, Paths, PendingOutlines, SceneLights } from "./Scene.tsx";
 import { LabelProjector, SceneLabelLayer, useLabelRig } from "./SceneLabels.tsx";
 import { ShaderGrid, useGridMaterial } from "./ShaderGrid.tsx";
 
+const SCENE_TIMINGS = ["projectOpen", "view3d"] as const;
 const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const ray = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 const hit = new THREE.Vector3();
 
-/** Floor point under a client position, through the scene camera; null above the horizon. */
-function floorAt(state: RootState, clientX: number, clientY: number): XY | null {
+/** The pointer ray through the scene camera at a client position. */
+function rayAt(state: RootState, clientX: number, clientY: number): Ray {
   const rect = state.gl.domElement.getBoundingClientRect();
   ndc.set(
     ((clientX - rect.left) / rect.width) * 2 - 1,
     -((clientY - rect.top) / rect.height) * 2 + 1,
   );
   ray.setFromCamera(ndc, state.camera);
+  const { origin: o, direction: d } = ray.ray;
+  return { origin: [o.x, o.y, o.z], dir: [d.x, d.y, d.z] };
+}
+
+/** Floor point under a client position, through the scene camera; null above the horizon. */
+function floorAt(state: RootState, clientX: number, clientY: number): XY | null {
+  rayAt(state, clientX, clientY);
   return ray.ray.intersectPlane(ground, hit) ? { x: hit.x, y: hit.z } : null;
 }
+
+/** A pointer travel under this many pixels between press and release is a click. */
+const CLICK_SLOP = 4;
 
 /**
  * The 3D view: the same objects as the plan and the flowchart (selection is shared by id),
@@ -109,47 +122,53 @@ export function ThreeView() {
     [store],
   );
 
-  const pointer: MachinePointer = useMemo(
-    () => ({
-      pickable: policy.pickable,
-      hover: (id) => useSpatial.getState().dispatch("scene", { type: "hover", id }),
-      press: (id, e: ThreeEvent<PointerEvent>) => {
-        const state = r3f.current;
-        if (!state) return;
-        const layout = store.getState().history.present.layout;
-        const toFloor = (cx: number, cy: number) => {
-          const w = floorAt(state, cx, cy);
-          return w ? worldToFloor(layout, w.x, w.y) : null;
-        };
-        const start = toFloor(e.nativeEvent.clientX, e.nativeEvent.clientY);
-        if (!start) return;
-        beginMove({
-          canvas: "scene",
-          store,
-          id,
-          client: { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY },
-          floor: start,
-          additive: e.shiftKey || e.metaKey || e.ctrlKey,
-          toFloor,
-        });
-      },
-    }),
-    [policy.pickable, store],
-  );
-
-  const onGround = useMemo(
-    () => ({
-      move: (e: { point: THREE.Vector3 }) => {
-        grid.setCursor(e.point.x, e.point.z);
-        useSpatial.getState().dispatch("scene", { type: "hover", id: null });
-        r3f.current?.invalidate();
-      },
-      click: (e: { delta: number }) => {
-        if (e.delta < 4) useUi.getState().select([]);
-      },
-    }),
-    [grid],
-  );
+  // Hover and press pick machines with the pure ray/box index (pick.ts), not a GPU or scene
+  // raycast: what hover outlines is exactly what a press selects.
+  const pickIndex = useMemo(() => buildPickIndex(pickBoxes(doc)), [doc]);
+  const pressAt = useRef<{ x: number; y: number; hit: boolean } | null>(null);
+  const onCanvas = (e: { target: EventTarget }) => {
+    const state = r3f.current;
+    return state !== null && e.target === state.gl.domElement ? state : null;
+  };
+  const onPointerMove = (e: PointerEvent) => {
+    const state = onCanvas(e);
+    if (!state) return;
+    const at = rayAt(state, e.clientX, e.clientY);
+    if (ray.ray.intersectPlane(ground, hit)) grid.setCursor(hit.x, hit.z);
+    const id = policy.pickable ? pickBlock(pickIndex, at) : null;
+    useSpatial.getState().dispatch("scene", { type: "hover", id });
+    state.invalidate();
+  };
+  const onPointerDown = (e: PointerEvent) => {
+    const state = onCanvas(e);
+    if (!state || e.button !== 0) return;
+    const id = policy.pickable ? pickBlock(pickIndex, rayAt(state, e.clientX, e.clientY)) : null;
+    pressAt.current = { x: e.clientX, y: e.clientY, hit: id !== null };
+    if (id === null) return;
+    const layout = store.getState().history.present.layout;
+    const toFloor = (cx: number, cy: number) => {
+      const w = floorAt(state, cx, cy);
+      return w ? worldToFloor(layout, w.x, w.y) : null;
+    };
+    const start = toFloor(e.clientX, e.clientY);
+    if (!start) return;
+    beginMove({
+      canvas: "scene",
+      store,
+      id,
+      client: { x: e.clientX, y: e.clientY },
+      floor: start,
+      additive: e.shiftKey || e.metaKey || e.ctrlKey,
+      toFloor,
+    });
+  };
+  const onClick = (e: MouseEvent) => {
+    const down = pressAt.current;
+    pressAt.current = null;
+    if (!onCanvas(e) || !down || down.hit) return;
+    if (Math.hypot(e.clientX - down.x, e.clientY - down.y) < CLICK_SLOP)
+      useUi.getState().select([]);
+  };
 
   const onCreated = useCallback((state: RootState) => {
     r3f.current = state;
@@ -170,13 +189,17 @@ export function ThreeView() {
   const remove = findCommand(commands, "edit.delete");
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: clears hover when the pointer leaves the canvas; not an interactive control
+    // biome-ignore lint/a11y/noStaticElementInteractions: pointer picking on the canvas surface; the object list and keymap are the keyboard path
+    // biome-ignore lint/a11y/useKeyWithClickEvents: a click on empty floor deselects; Escape (keymap) does it from the keyboard
     <div
       className="group/scene relative isolate h-full w-full overflow-hidden"
       data-handle="view:3d"
       data-labels={policy.labels}
       data-popover={policy.popover}
       style={{ cursor: policy.cursor === "default" ? undefined : policy.cursor }}
+      onPointerMove={onPointerMove}
+      onPointerDown={onPointerDown}
+      onClick={onClick}
       onPointerLeave={() => useSpatial.getState().dispatch("scene", { type: "hover", id: null })}
       onContextMenu={(e) => e.preventDefault()}
     >
@@ -193,11 +216,12 @@ export function ThreeView() {
           animating={hovered !== null || agentIds.length > 0}
           tier={tier}
         />
+        <FrameTimings ends={SCENE_TIMINGS} />
         <Exposure value={theme.exposure} />
         <color attach="background" args={[theme.background]} />
         <fog attach="fog" args={[theme.background, 90, 220]} />
         <SceneLights theme={theme} shadowMap={tier === "high" ? 2048 : 1024} />
-        <FloorBase layout={doc.layout} theme={theme} onGround={onGround} />
+        <FloorBase layout={doc.layout} theme={theme} />
         <ShaderGrid grid={grid} />
         <Paths doc={doc} theme={theme} />
         <Machines
@@ -206,7 +230,6 @@ export function ThreeView() {
           released={released}
           selected={selected}
           hovered={hovered}
-          pointer={pointer}
         />
         <PendingOutlines layout={doc.layout} ids={pendingIds} theme={theme} />
         <Entities doc={doc} theme={theme} />

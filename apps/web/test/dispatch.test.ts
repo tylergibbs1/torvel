@@ -29,6 +29,7 @@ describe("one dispatch for menu, shortcuts and palette", () => {
     let deliver: (id: string) => void = () => {};
     const bridge = desktopActions({
       torvel: {
+        openProjectDir: async () => null,
         saveProjectDir: async () => null,
         revealInFolder: async () => {},
         onCommand: (l: (id: string) => void) => {

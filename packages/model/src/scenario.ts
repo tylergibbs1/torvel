@@ -5,6 +5,18 @@ export type ScenarioResult =
   | { readonly ok: true; readonly model: Model }
   | { readonly ok: false; readonly issues: readonly ValidationIssue[] };
 
+/** What the base model is called wherever a scenario name is shown. */
+export const BASE_SCENARIO_NAME = "Baseline";
+
+/**
+ * The one name a scenario is shown by, everywhere: the toolbar, Experiments, Results, the CLI and
+ * MCP. The base model is {@link BASE_SCENARIO_NAME}; an unknown ref falls back to itself.
+ */
+export function scenarioName(project: Pick<Project, "scenarios">, ref: ScenarioRef): string {
+  if (ref === "baseline") return BASE_SCENARIO_NAME;
+  return project.scenarios.find((s) => s.id === ref)?.name ?? ref;
+}
+
 /**
  * The model a scenario describes: the baseline with the scenario's patches
  * applied to a copy and parsed again. The project itself is never mutated.

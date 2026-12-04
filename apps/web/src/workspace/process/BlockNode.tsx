@@ -7,9 +7,10 @@ import {
   Position,
   useReactFlow,
 } from "@xyflow/react";
-import { memo, type RefObject, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, type RefObject, useMemo, useRef, useState } from "react";
+import { byKind, type KindTable } from "../../data/block-kinds.ts";
 import { formatDistribution } from "../../data/distribution.ts";
-import { BLOCK_LABEL, type Block } from "../../data/types.ts";
+import { BLOCK_LABEL, type Block, type BlockOfKind } from "../../data/types.ts";
 import { t } from "../../locales/t.ts";
 import { useDoc, useModelStore } from "../../state/model-store.ts";
 import { useBlockLive } from "../../state/run-store.ts";
@@ -242,17 +243,23 @@ function BlockDetail({ block, live }: { block: Block; live: boolean }) {
 }
 
 /** Live counts for one block; each reads only the fields it shows. */
+const passed = (block: Block) => <PassedMetric id={block.id} />;
+const LIVE_METRICS: KindTable<Block, ReactNode> = {
+  processor: (block) => <ProcessorMetrics id={block.id} />,
+  queue: (block) => <QueueMetrics id={block.id} />,
+  resourcePool: (block) => <PoolMetrics id={block.id} />,
+  source: passed,
+  sink: passed,
+  delay: passed,
+  router: passed,
+  batch: passed,
+  split: passed,
+  transportLink: passed,
+  storage: passed,
+};
+
 function LiveMetrics({ block }: { block: Block }) {
-  switch (block.kind) {
-    case "processor":
-      return <ProcessorMetrics id={block.id} />;
-    case "queue":
-      return <QueueMetrics id={block.id} />;
-    case "resourcePool":
-      return <PoolMetrics id={block.id} />;
-    default:
-      return <PassedMetric id={block.id} />;
-  }
+  return byKind(LIVE_METRICS, block);
 }
 
 function ProcessorMetrics({ id }: { id: string }) {
@@ -313,42 +320,39 @@ function QueueBar({ value }: { value: number }) {
   );
 }
 
+const duration = (block: BlockOfKind<"processor" | "delay">) =>
+  t("node.dist", { dist: formatDistribution(block.duration), unit: block.duration.unit });
+const capacity = (block: BlockOfKind<"queue" | "storage">) =>
+  block.capacity.kind === "unbounded"
+    ? t("node.capacityInf")
+    : t("node.capacity", { n: block.capacity.value });
+
+const SUMMARY: KindTable<Block, string> = {
+  source: (block) =>
+    block.arrivals.mode === "rate"
+      ? t("node.perHour", { n: block.arrivals.perHour })
+      : t("node.every", {
+          dist: formatDistribution(block.arrivals.time),
+          unit: block.arrivals.time.unit,
+        }),
+  processor: duration,
+  delay: duration,
+  queue: capacity,
+  storage: capacity,
+  resourcePool: (block) => t("node.units", { count: block.capacity }),
+  router: (block) =>
+    t("node.router", {
+      t: Math.round(block.probabilityTrue * 100),
+      f: Math.round((1 - block.probabilityTrue) * 100),
+    }),
+  batch: (block) => t("node.batch", { n: block.size }),
+  split: (block) => t("node.split", { count: block.copies }),
+  transportLink: (block) => t("node.speed", { n: block.speed }),
+  sink: () => t("node.sink"),
+};
+
 export function summary(block: Block): string {
-  switch (block.kind) {
-    case "source":
-      return block.arrivals.mode === "rate"
-        ? t("node.perHour", { n: block.arrivals.perHour })
-        : t("node.every", {
-            dist: formatDistribution(block.arrivals.time),
-            unit: block.arrivals.time.unit,
-          });
-    case "processor":
-    case "delay":
-      return t("node.dist", {
-        dist: formatDistribution(block.duration),
-        unit: block.duration.unit,
-      });
-    case "queue":
-    case "storage":
-      return block.capacity.kind === "unbounded"
-        ? t("node.capacityInf")
-        : t("node.capacity", { n: block.capacity.value });
-    case "resourcePool":
-      return t("node.units", { count: block.capacity });
-    case "router":
-      return t("node.router", {
-        t: Math.round(block.probabilityTrue * 100),
-        f: Math.round((1 - block.probabilityTrue) * 100),
-      });
-    case "batch":
-      return t("node.batch", { n: block.size });
-    case "split":
-      return t("node.split", { count: block.copies });
-    case "transportLink":
-      return t("node.speed", { n: block.speed });
-    case "sink":
-      return t("node.sink");
-  }
+  return byKind(SUMMARY, block);
 }
 
 /**

@@ -1,4 +1,5 @@
 import {
+  cx,
   Icon,
   IconButton,
   Input,
@@ -124,18 +125,24 @@ const EXPERIMENTS = [
 
 /**
  * A tree row's live badge while a run is live: the contents when above 0 and the state when not
- * idle. Calm rows otherwise; the kind label shows on hover (the row's hint).
+ * idle. Calm rows otherwise; the kind label shows on hover (the row's hint). While a run has
+ * data both slots stay laid out (a fixed-width count, an invisible dot), so a count going from
+ * 0 to 1 or a block going idle never re-truncates the row's name.
  */
 function LiveTreeMeta({ id }: { id: string }) {
   const state = useBlockLive(id, (b) => b.state);
   const contents = useBlockLive(id, (b) => b.contents);
-  const count = contents !== undefined && contents > 0;
+  if (state === undefined && contents === undefined) return null;
   const busy = state !== undefined && state !== "idle";
-  if (!count && !busy) return null;
   return (
     <>
-      {count && <span>{contents}</span>}
-      {busy && <StatusDot state={state} />}
+      <span className="min-w-4 text-end tnum">
+        {contents !== undefined && contents > 0 ? contents : ""}
+      </span>
+      {/* Always a box: "display: contents" while busy would lay the dot out anew as it appears. */}
+      <span className={cx("flex", !busy && "invisible")}>
+        <StatusDot state={busy ? state : "idle"} />
+      </span>
     </>
   );
 }

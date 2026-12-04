@@ -1,0 +1,51 @@
+{
+  "results.answer.cuts": "{name} cuts {kpi} by {delta}",
+  "results.answer.infeasibleHint": "Scenarios that break a constraint are shown but never called best.",
+  "results.answer.lowers": "{name} lowers {kpi} by {delta}",
+  "results.answer.noCandidate": "No scenario could be compared on {kpi}",
+  "results.answer.noCandidateSupport": "Every candidate broke a constraint or failed, so none is compared with the baseline.",
+  "results.answer.noDifference": "No clear difference in {kpi}",
+  "results.answer.noDifferenceSupport": "Every scenario’s change from {baseline} is within noise: its interval includes zero. More replications narrow the intervals; if they are already narrow, these scenarios don’t move this KPI.",
+  "results.answer.noObjective": "No objective is set, so no scenario is called best. Pick one in Experiments.",
+  "results.answer.noneClear": "No clear difference from {baseline} on any KPI",
+  "results.answer.raises": "{name} raises {kpi} by {delta}",
+  "results.answer.single": "{kpi} averages {value} in {name}",
+  "results.answer.singleSupport": {
+    "one": "One scenario over {count} replication, so there is nothing to compare. Add a candidate in Experiments to see what a change does.",
+    "other": "One scenario over {count} replications, so there is nothing to compare. Add a candidate in Experiments to see what a change does."
+  },
+  "results.answer.support": {
+    "one": "{interval} against {baseline} ({level} interval), {count} replication per scenario.",
+    "other": "{interval} against {baseline} ({level} interval), {count} replications per scenario."
+  },
+  "results.answer.tie": "{names} improve {kpi} about equally",
+  "results.answer.tooFew": "Too few replications to compare {kpi}",
+  "results.answer.tooFewSupport": "One replication gives no interval against {baseline}. Run at least two, ten or more for usable intervals.",
+  "results.answer.unchanged": "No scenario changed {kpi}",
+  "results.answer.unchangedSupport": "Every paired difference from {baseline} is exactly zero. That happens when an input no scenario changes sets this KPI, for example throughput capped by the arrival rate.",
+  "results.answer.worse": "No scenario improved {kpi}",
+  "results.answer.worseSupport": "At least one scenario is clearly worse than {baseline}.",
+  "results.baselineTag": "Baseline",
+  "results.call.better": "Better",
+  "results.call.higher": "Higher",
+  "results.call.lower": "Lower",
+  "results.call.noClearDifference": "No clear difference",
+  "results.call.untested": "Too few replications",
+  "results.call.worse": "Worse",
+  "results.colChange": "Change",
+  "results.colMeanShort": "Mean",
+  "results.comparisonCount": {
+    "one": "{count} comparison",
+    "other": "{count} comparisons"
+  },
+  "results.goalNone": "no better side",
+  "results.infeasible": "Breaks a constraint",
+  "results.method": "Each scenario ran {replications} on seeds {from}–{to}, the same seeds in every scenario, so differences are paired. A change is called better or worse only when it holds after Holm’s adjustment for {comparisons} per KPI, which keeps the chance of any false call at or below 5%.",
+  "results.methodSingle": "The scenario ran {replications} on seeds {from}–{to}. Intervals are 95% Student t intervals over replications.",
+  "results.otherKpis": "Other KPIs",
+  "results.pendingFailedMessage": "The last experiment failed: {message}",
+  "results.pendingTitle": "No results yet",
+  "results.runningHint": "Results appear here when every scenario has finished its replications.",
+  "results.runningTitle": "Experiment running",
+  "results.utilTitleBare": "Utilization by state"
+}

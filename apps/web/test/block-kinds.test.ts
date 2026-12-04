@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { byKind, type KindTable } from "../src/data/block-kinds.ts";
+import { BLOCK_KINDS, type Block, objectId } from "../src/data/types.ts";
+import { defaultBlock } from "../src/state/document-ops.ts";
+import { summary } from "../src/workspace/process/BlockNode.tsx";
+import { machineHeight, machineParts } from "../src/workspace/three/machine-parts.ts";
+
+const blocks: readonly Block[] = BLOCK_KINDS.map((k) => defaultBlock(k, objectId(`b_${k}`), k));
+
+describe("block kind tables", () => {
+  it("runs the entry for the block's own kind, with the extra arguments", () => {
+    const table: KindTable<Block, string, [suffix: string]> = {
+      source: (b, s) => `source ${b.arrivals.mode}${s}`,
+      sink: (_b, s) => `sink${s}`,
+      queue: (b, s) => `queue ${b.discipline}${s}`,
+      delay: (_b, s) => `delay${s}`,
+      processor: (b, s) => `processor ${b.servers}${s}`,
+      resourcePool: (b, s) => `pool ${b.capacity}${s}`,
+      router: (_b, s) => `router${s}`,
+      batch: (b, s) => `batch ${b.size}${s}`,
+      split: (b, s) => `split ${b.copies}${s}`,
+      transportLink: (_b, s) => `move${s}`,
+      storage: (_b, s) => `storage${s}`,
+    };
+    expect(blocks.map((b) => byKind(table, b, "!"))).toEqual([
+      "source interarrival!",
+      "sink!",
+      "queue fifo!",
+      "delay!",
+      "processor 1!",
+      "pool 1!",
+      "router!",
+      "batch 4!",
+      "split 2!",
+      "move!",
+      "storage!",
+    ]);
+  });
+
+  it("refuses a table that leaves a kind out", () => {
+    // @ts-expect-error: no entry for storage, so adding a kind is a compile error at every table.
+    const partial: KindTable<Block, number> = {
+      source: () => 0,
+      sink: () => 0,
+      queue: () => 0,
+      delay: () => 0,
+      processor: () => 0,
+      resourcePool: () => 0,
+      router: () => 0,
+      batch: () => 0,
+      split: () => 0,
+      transportLink: () => 0,
+    };
+    expect(Object.keys(partial)).not.toContain("storage");
+  });
+
+  it.each(blocks)("$kind: has defaults, a summary, a machine and a height", (block) => {
+    expect(defaultBlock(block.kind, block.id, block.name).kind).toBe(block.kind);
+    expect(summary(block)).not.toBe("");
+    expect(machineParts(block, 3, 3).length).toBeGreaterThan(0);
+    expect(machineHeight(block)).toBeGreaterThan(0);
+  });
+});

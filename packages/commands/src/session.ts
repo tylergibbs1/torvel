@@ -20,6 +20,7 @@ import {
   isRunId,
   loadResult,
   type ProjectFiles,
+  type RecentProjects,
   type RecoverySnapshot,
   type RecoveryStore,
   type ResultId,
@@ -49,6 +50,7 @@ import {
 } from "./results.ts";
 import { FULL_ACCESS, type PermissionPolicy, READ_ONLY } from "./scope.ts";
 import { suggestingErrors, unknownCommandMessage } from "./suggest.ts";
+import { ViewCaptures } from "./view.ts";
 import type { WorkspaceSnapshot } from "./workspace.ts";
 
 export interface OpenDocument {
@@ -96,6 +98,8 @@ export interface SessionOptions {
    */
   readonly implicitRoots?: readonly string[];
   readonly approvalTimeoutMs?: number;
+  /** How long view.capture waits for a window to render. Default 15 s. */
+  readonly viewCaptureTimeoutMs?: number;
   /**
    * Checks human-presence proofs for privileged GUI commands. Set when the
    * desktop app spawned the server; null (plain browser, CLI, tests): approvals
@@ -113,6 +117,8 @@ export interface SessionOptions {
   } | null;
   /** How many results the project's runs/ folder keeps. Default 50. */
   readonly keepResults?: number;
+  /** Recently opened and saved projects (project.recent). Default null: none kept. */
+  readonly recent?: RecentProjects | null;
   /**
    * Who hosts the session: "local" (a CLI or MCP process of its own) or
    * "server" (the HTTP server behind the GUI, which agents connect to).
@@ -158,10 +164,13 @@ export class Session {
   readonly history = new History();
   readonly jobs: JobTable;
   readonly approvals: Approvals;
+  /** Windows that can render the view for view.capture, and requests waiting on them. */
+  readonly views: ViewCaptures;
   readonly executor: ReplicationExecutor;
   readonly fileRoots: readonly string[];
   readonly implicitRoots: readonly string[];
   readonly recoveryStore: RecoveryStore | null;
+  readonly recent: RecentProjects | null;
   readonly agentTokens = new AgentTokens();
   /** Policy for MCP actors without a token-bound policy (local stdio sessions). */
   agentPolicy: PermissionPolicy;
@@ -204,10 +213,14 @@ export class Session {
     this.approvals = new Approvals(options.approvalTimeoutMs ?? 10 * 60_000, (id, decision) =>
       this.events.emit({ type: "approval.resolved", id, decision }),
     );
+    this.views = new ViewCaptures(options.viewCaptureTimeoutMs ?? 15_000, (requestId, request) =>
+      this.events.emit({ type: "view.capture_requested", requestId, request }),
+    );
     this.retention = ResultRetention.parse({
       ...DEFAULT_RESULT_RETENTION,
       maxResults: options.keepResults ?? DEFAULT_RESULT_RETENTION.maxResults,
     });
+    this.recent = options.recent ?? null;
     const recovery = options.recovery ?? null;
     this.recoveryStore = recovery?.store ?? null;
     const store = this.recoveryStore;
@@ -501,7 +514,9 @@ export class Session {
   /** Replaces the whole document (open, new, sample). Clears history; bumps the revision. */
   replaceDocument(doc: OpenDocument, meta: EditMeta, saved: boolean): number {
     this.history.clear();
-    void this.autosaver?.cancel();
+    // Write, never drop, the replaced project's pending copy: discarding unsaved work (switching
+    // projects after "Don't save") keeps it recoverable until that project is next opened.
+    void this.autosaver?.flush();
     this.doc = doc;
     this.savedFiles = saved ? doc.files : null;
     return this.bump(meta.command, meta.actor, null);
@@ -644,6 +659,7 @@ export class Session {
   async dispose(): Promise<void> {
     this.jobs.cancelAll();
     this.approvals.expireAll();
+    this.views.expireAll();
     await this.autosaver?.flush();
     await this.executor.close();
   }

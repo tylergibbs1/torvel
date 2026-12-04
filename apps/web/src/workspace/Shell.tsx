@@ -1,6 +1,7 @@
 import { Icon, IconButton, ResizablePanel, ResizablePanelGroup, Tooltip } from "@torvel/ui";
 import { PerfProbe } from "../lib/perf-probe.tsx";
 import { t } from "../locales/t.ts";
+import { useModelStore } from "../state/model-store.ts";
 import { panelCollapsed } from "../state/panels.ts";
 import { useUi } from "../state/ui-store.ts";
 import { ConflictBar } from "./agent/ConflictBar.tsx";
@@ -12,16 +13,21 @@ import { LeftRail } from "./LeftRail.tsx";
 import { PanelBoundary } from "./PanelBoundary.tsx";
 import {
   CollapsedPanelBar,
+  FOLDED_BAR_PX,
+  FOLDED_RAIL_PX,
   PanelCard,
   PanelHandle,
   persistUserLayout,
   RegisteredPanel,
 } from "./PanelSplit.tsx";
+import { ProjectPrompts } from "./ProjectPrompts.tsx";
+import { useWireRecentProjects } from "./project-actions.ts";
 import { PropertiesPanel } from "./properties/PropertiesPanel.tsx";
 import { RunAnnouncer } from "./run-announcer.tsx";
 import { SettingsDialog } from "./SettingsDialog.tsx";
 import { ShortcutsDialog, useGlobalShortcuts, useMenuCommands } from "./shortcuts.tsx";
 import { Toolbar } from "./Toolbar.tsx";
+import { useUnsavedGuard } from "./unsaved-guard.ts";
 import { useWindowTitle } from "./window-title.ts";
 
 export function Shell() {
@@ -34,6 +40,8 @@ export function Shell() {
   useGlobalShortcuts(commands);
   useMenuCommands(commands);
   useWindowTitle();
+  useUnsavedGuard();
+  useWireRecentProjects(useModelStore());
 
   return (
     <div className="flex h-full flex-col bg-canvas">
@@ -47,18 +55,20 @@ export function Shell() {
           className="min-h-0 flex-1"
           onLayoutChanged={persistUserLayout}
         >
-          {!leftCollapsed && (
-            <>
-              <RegisteredPanel id="projects">
-                <PerfProbe id="leftRail">
-                  <PanelBoundary name="projects">
-                    <LeftRail />
-                  </PanelBoundary>
-                </PerfProbe>
-              </RegisteredPanel>
-              <PanelHandle panel="projects" label={t("panel.resizeProjects")} />
-            </>
-          )}
+          <RegisteredPanel id="projects" folded={{ collapsed: leftCollapsed, size: 0 }}>
+            {!leftCollapsed && (
+              <PerfProbe id="leftRail">
+                <PanelBoundary name="projects">
+                  <LeftRail />
+                </PanelBoundary>
+              </PerfProbe>
+            )}
+          </RegisteredPanel>
+          <PanelHandle
+            panel="projects"
+            label={t("panel.resizeProjects")}
+            disabled={leftCollapsed}
+          />
           <ResizablePanel id="main" minSize={360}>
             <main className="flex h-full min-w-0 flex-col">
               <ResizablePanelGroup
@@ -73,45 +83,52 @@ export function Shell() {
                     </PerfProbe>
                   </PanelCard>
                 </ResizablePanel>
-                {!dockCollapsed && (
-                  <>
-                    <PanelHandle panel="dock" label={t("panel.resizeDock")} />
-                    <RegisteredPanel id="dock">
-                      <PanelCard>
-                        <PerfProbe id="dock">
-                          <Dock />
-                        </PerfProbe>
-                      </PanelCard>
-                    </RegisteredPanel>
-                  </>
-                )}
+                <PanelHandle panel="dock" label={t("panel.resizeDock")} disabled={dockCollapsed} />
+                <RegisteredPanel
+                  id="dock"
+                  folded={{ collapsed: dockCollapsed, size: FOLDED_BAR_PX }}
+                >
+                  {dockCollapsed ? (
+                    <CollapsedPanelBar>
+                      <Dock />
+                    </CollapsedPanelBar>
+                  ) : (
+                    <PanelCard>
+                      <PerfProbe id="dock">
+                        <Dock />
+                      </PerfProbe>
+                    </PanelCard>
+                  )}
+                </RegisteredPanel>
               </ResizablePanelGroup>
-              {dockCollapsed && (
-                <CollapsedPanelBar>
-                  <Dock />
-                </CollapsedPanelBar>
-              )}
             </main>
           </ResizablePanel>
-          {showProperties && (
-            <>
-              <PanelHandle panel="properties" label={t("panel.resizeProperties")} />
-              <RegisteredPanel id="properties">
-                <PerfProbe id="properties">
-                  <PanelCard>
-                    <PanelBoundary name="properties">
-                      <PropertiesPanel />
-                    </PanelBoundary>
-                  </PanelCard>
-                </PerfProbe>
-              </RegisteredPanel>
-            </>
-          )}
+          <PanelHandle
+            panel="properties"
+            label={t("panel.resizeProperties")}
+            disabled={!showProperties}
+          />
+          <RegisteredPanel
+            id="properties"
+            folded={{ collapsed: !showProperties, size: FOLDED_RAIL_PX }}
+          >
+            <PerfProbe id="properties">
+              <PanelCard>
+                {showProperties ? (
+                  <PanelBoundary name="properties">
+                    <PropertiesPanel />
+                  </PanelBoundary>
+                ) : (
+                  <PropertiesRail />
+                )}
+              </PanelCard>
+            </PerfProbe>
+          </RegisteredPanel>
         </ResizablePanelGroup>
-        {!showProperties && <PropertiesRail />}
       </div>
       <CommandPalette commands={commands} />
       <ShortcutsDialog />
+      <ProjectPrompts />
       <SettingsDialog />
       <RunAnnouncer />
     </div>
@@ -122,24 +139,20 @@ export function Shell() {
 function PropertiesRail() {
   const label = t("props.open");
   return (
-    <div className="w-11 shrink-0">
-      <PanelCard>
-        <div className="flex justify-center pt-1">
-          <Tooltip content={label} shortcut="Alt+Enter" side="left">
-            <IconButton
-              size="sm"
-              label={label}
-              data-handle="properties:open"
-              icon={<Icon name="panel-right" />}
-              onClick={() =>
-                useUi
-                  .getState()
-                  .dispatchPanels({ type: "setCollapsed", id: "properties", collapsed: false })
-              }
-            />
-          </Tooltip>
-        </div>
-      </PanelCard>
+    <div className="flex justify-center pt-1">
+      <Tooltip content={label} shortcut="Alt+Enter" side="left">
+        <IconButton
+          size="sm"
+          label={label}
+          data-handle="properties:open"
+          icon={<Icon name="panel-right" />}
+          onClick={() =>
+            useUi
+              .getState()
+              .dispatchPanels({ type: "setCollapsed", id: "properties", collapsed: false })
+          }
+        />
+      </Tooltip>
     </div>
   );
 }

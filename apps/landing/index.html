@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Torvel: run it before you build it</title>
+    <meta
+      name="description"
+      content="Torvel is an open-source simulation workbench for factories and warehouses. Draw the line, run it, find the bottleneck, and let your own agent drive it over MCP and the CLI."
+    />
+    <link rel="canonical" href="https://torvellabs.com/" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f6f6f7" media="(prefers-color-scheme: light)" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="alternate" type="application/atom+xml" title="Torvel releases" href="/releases.xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Torvel" />
+    <meta property="og:url" content="https://torvellabs.com/" />
+    <meta property="og:title" content="Torvel: run it before you build it" />
+    <meta
+      property="og:description"
+      content="An open-source simulation workbench for factories and warehouses. Bring your own agent."
+    />
+    <meta property="og:image" content="https://torvellabs.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Torvel: run it before you build it. A production line in Torvel's flowchart with the assembly station lit as the bottleneck."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Torvel",
+        "url": "https://torvellabs.com/",
+        "description": "An open-source discrete-event simulation workbench for factories and warehouses.",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "macOS, Windows, Linux",
+        "license": "https://www.apache.org/licenses/LICENSE-2.0",
+        "isAccessibleForFree": true
+      }
+    </script>
+    <!-- The theme before any CSS, so a light-theme visitor never sees a dark flash. -->
+    <script>
+      try {
+        const t = localStorage.getItem("torvel.landing.theme");
+        if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+      } catch {}
+      if (location.hash === "#og") document.documentElement.dataset.og = "";
+    </script>
+    <style>
+      html { background: #09090b; }
+      html[data-theme="light"] { background: #f6f6f7; }
+    </style>
+  </head>
+  <body>
+    <div id="app"><!--app--></div>
+    <!-- Scale each demo to its column before first paint (src/demos/stage.ts keeps it fitted). -->
+    <script>
+      for (const s of document.querySelectorAll(".fx-stage")) {
+        const box = s.parentElement.clientWidth;
+        if (box) s.style.setProperty("--fx-scale", String(Math.min(1, box / Number(s.dataset.w))));
+      }
+    </script>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

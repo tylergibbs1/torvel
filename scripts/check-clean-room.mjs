@@ -92,6 +92,16 @@ const ALLOW = [
     reason: "code comment describing observed behaviour (nominative)",
   },
   {
+    path: "apps/landing/src/sections/Views.tsx",
+    lines: ["in AnyLogic, the blocks"],
+    reason: "landing page familiarity statement (nominative)",
+  },
+  {
+    path: "apps/landing/src/sections/Footer.tsx",
+    lines: ["AnyLogic is a trademark of its owner"],
+    reason: "landing page trademark notice",
+  },
+  {
     path: "apps/web/src/workspace/Toolbar.tsx",
     lines: ["AnyLogic shows run controls"],
     reason: "code comment describing observed behaviour (nominative)",

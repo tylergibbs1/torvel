@@ -1,0 +1,18 @@
+{
+  "console.timings": "Timings",
+  "timings.boot": "App start to first paint",
+  "timings.budget": "Budget",
+  "timings.empty": "Nothing timed yet. Open a view, run the model or scrub the timeline.",
+  "timings.experimentVerdict": "Experiment finished to verdict",
+  "timings.latest": "Latest",
+  "timings.ms": {
+    "one": "{count} ms",
+    "other": "{count} ms"
+  },
+  "timings.overBudget": "Over budget",
+  "timings.projectOpen": "Project open to canvas",
+  "timings.runResults": "Run finished to results",
+  "timings.scrub": "Scrub to frame",
+  "timings.view3d": "Switch to 3D to first frame",
+  "timings.what": "Timing"
+}

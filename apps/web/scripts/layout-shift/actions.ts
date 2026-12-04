@@ -10,6 +10,7 @@ export type Step =
   | UiStep
   /** An agent calls `model.apply` with an approval-gated token (an approval arrives). */
   | { readonly do: "agentChange" }
+  | { readonly do: "agentHistory" }
   /** Holds or releases server commands (a slow server). */
   | { readonly do: "hold"; readonly commands: readonly string[] }
   | { readonly do: "release"; readonly commands: readonly string[] }
@@ -32,6 +33,11 @@ export interface Action {
    * expected move that lands later than LATE_MS after the last input.
    */
   readonly moves?: readonly string[];
+  /**
+   * Layout-shift sources (regexes over the node descriptions) that are live data drawing itself:
+   * a chart's segments, a counter at the end of its line. They may change; nothing around them may.
+   */
+  readonly live?: readonly string[];
   /** How long to watch after the last step (default 1500 ms). */
   readonly settle?: number;
 }
@@ -53,6 +59,10 @@ const key = (k: string, mods?: readonly ("Mod" | "Shift" | "Alt")[]): Step =>
 const click = (target: string): Step => ({ do: "click", target });
 const wait = (ms: number): Step => ({ do: "wait", ms });
 const waitFor = (target: string): Step => ({ do: "waitFor", target });
+
+const DOCK_TABS = ["run", "timeline", "problems", "console", "agent"] as const;
+const dockTab = (tab: (typeof DOCK_TABS)[number]) =>
+  `#dock [data-slot="tabs-list"] [data-slot="tabs-trigger"]:nth-child(${DOCK_TABS.indexOf(tab) + 1})`;
 
 /** Panels and their neighbours move when the user opens, closes or resizes one. */
 const PANELS = ["^panel:", "^tab:", "^dock:", "^properties", "^palette"];
@@ -153,18 +163,20 @@ export const ACTIONS: readonly Action[] = [
   },
   { id: "view.timeline", act: [key("j", ["Mod", "Shift"])], moves: PANELS },
   // Dock tabs, expanded.
-  ...(["run", "timeline", "problems", "console", "agent"] as const).map(
+  ...DOCK_TABS.map(
     (tab): Action => ({
       id: `dock.tab.${tab}`,
       setup: [key("j", ["Mod"]), wait(300)],
-      act: [
-        click(
-          `[data-slot="tabs-list"] [data-slot="tabs-trigger"]:nth-child(${["run", "timeline", "problems", "console", "agent"].indexOf(tab) + 1})`,
-        ),
-      ],
+      act: [click(dockTab(tab))],
     }),
   ),
-  { id: "dock.run.kpis", setup: [key("j", ["Mod"]), wait(300)], act: [click(RUN)], settle: 2500 },
+  {
+    id: "dock.run.kpis",
+    setup: [key("j", ["Mod"]), wait(300)],
+    act: [click(RUN)],
+    settle: 2500,
+    live: ["\\[dock:state-bar\\]", "simulation events", "^#text$"],
+  },
   // Overlays: palette, shortcuts, settings, popovers.
   {
     id: "view.commandPalette",
@@ -206,16 +218,18 @@ export const ACTIONS: readonly Action[] = [
   {
     id: "approval.accept",
     backend: "server",
-    setup: [{ do: "agentChange" }, waitFor('[data-handle="agent:pending"], [data-slot="toast"]')],
-    act: [click('[data-slot="toast"] button')],
+    setup: [{ do: "agentChange" }, waitFor(h("approval:accept:layout-scan"))],
+    act: [click(h("approval:accept:layout-scan"))],
     settle: 2000,
   },
   {
     id: "approval.feed",
     backend: "server",
-    setup: [key("j", ["Mod"]), wait(300), click(h("dock:strip:agent"))],
+    setup: [key("j", ["Mod"]), wait(300), click(dockTab("agent"))],
     act: [{ do: "agentChange" }],
     settle: 2500,
+    // The feed is newest first: a new request lands on top (docs/audits/layout-stability.md).
+    live: ["^ol ", "^li in \\[agent:row:"],
   },
   {
     id: "server.reconnect",
@@ -235,7 +249,12 @@ export interface LoadingState {
   readonly backend?: Backend;
   readonly setup?: readonly Step[];
   /** URL substrings of lazy modules to hold, and server commands to hold. */
-  readonly hold: { readonly modules?: readonly string[]; readonly commands?: readonly string[] };
+  readonly hold: {
+    readonly modules?: readonly string[];
+    readonly commands?: readonly string[];
+  };
+  /** Live data that may move once loaded, as in Action. */
+  readonly live?: readonly string[];
   readonly trigger: readonly Step[];
   readonly skeleton: string;
   readonly loaded: string;
@@ -243,70 +262,72 @@ export interface LoadingState {
   readonly pairs?: Readonly<Record<string, readonly [string, string]>>;
 }
 
+const BOOT = '[data-handle="boot"]';
+const SHELL = `${BOOT} [aria-busy]`;
+const VIEW = '#center [data-slot="tabs-content"]:not([hidden]) > :first-child';
+const BUSY = '#center [role="status"][aria-busy="true"]';
+
 export const LOADING: readonly LoadingState[] = [
   {
     id: "boot",
     backend: "server",
     hold: { commands: ["project.get"] },
     trigger: [],
-    skeleton: h("boot"),
+    skeleton: BOOT,
     loaded: h("toolbar"),
     pairs: {
-      projects: ['[data-handle="boot"] [aria-busy] > :nth-child(1)', "#projects"],
-      stage: ['[data-handle="boot"] [data-slot="panel-card"][data-stage]', "#center"],
-      dock: ['[data-handle="boot"] [aria-busy] > :nth-last-child(2)', "main > :last-child"],
-      properties: [
-        '[data-handle="boot"] [aria-busy] > :last-child',
-        '[data-handle="properties:open"]',
-      ],
+      toolbar: [`${BOOT} > :first-child`, h("toolbar")],
+      run: [`${BOOT} > :first-child > :nth-child(2) > :first-child`, RUN],
+      projects: [`${SHELL} > :first-child`, "#projects"],
+      main: [`${SHELL} > :nth-last-child(3)`, "#main"],
+      dock: [`${SHELL} > :nth-last-child(3) > :last-child`, "#dock"],
+      properties: [`${SHELL} > :last-child`, "#properties"],
     },
   },
   {
     id: "experiments",
     hold: { modules: ["ExperimentsView.tsx"] },
     trigger: [click(h("tab:experiments"))],
-    skeleton: '#center [role="status"][aria-busy="true"]',
-    loaded: h("view:experiments"),
+    skeleton: BUSY,
+    loaded: VIEW,
   },
   {
     id: "results",
     hold: { modules: ["ResultsView.tsx"] },
     trigger: [click(h("tab:results"))],
-    skeleton: '#center [role="status"][aria-busy="true"]',
-    loaded: h("view:results"),
+    skeleton: BUSY,
+    loaded: VIEW,
   },
-  {
-    id: "layout",
-    hold: { modules: ["LayoutView.tsx"] },
-    trigger: [click(h("tab:layout"))],
-    skeleton: '#center [role="status"][aria-busy="true"]',
-    loaded: h("view:layout"),
-  },
-  {
-    id: "3d",
-    hold: { modules: ["ThreeView.tsx"] },
-    trigger: [click(h("tab:3d"))],
-    skeleton: '#center [role="status"][aria-busy="true"]',
-    loaded: h("view:3d"),
-  },
+  ...(["layout", "3d"] as const).map(
+    (view): LoadingState => ({
+      id: view,
+      hold: { modules: [view === "layout" ? "LayoutView.tsx" : "ThreeView.tsx"] },
+      trigger: [click(h(`tab:${view}`))],
+      skeleton: BUSY,
+      loaded: h(`view:${view}`),
+      pairs: {
+        stage: [BUSY, h(`view:${view}`)],
+        dock: [`${BUSY} [role="toolbar"]`, `${h(`view:${view}`)} [role="toolbar"]`],
+      },
+    }),
+  ),
   {
     id: "timeline",
-    setup: [key("m"), click(h("dock:toggle")), wait(300)],
-    hold: {},
-    trigger: [click(RUN), click(`[data-slot="tabs-list"] [data-slot="tabs-trigger"]:nth-child(2)`)],
+    backend: "server",
+    setup: [key("m"), click(h("dock:toggle")), wait(300), click(dockTab("timeline")), wait(300)],
+    hold: { commands: ["simulation.start"] },
+    trigger: [click(RUN)],
     skeleton: h("timeline:loading"),
     loaded: h("timeline"),
+    // The axis follows model time: its tick labels slide as the run goes on.
+    live: ["in \\[timeline:axis\\]"],
   },
   {
     id: "agent-feed",
     backend: "server",
-    setup: [],
+    setup: [{ do: "agentHistory" }],
     hold: { commands: ["audit.list", "approval.list"] },
-    trigger: [
-      key("j", ["Mod"]),
-      wait(300),
-      click(`[data-slot="tabs-list"] [data-slot="tabs-trigger"]:nth-child(5)`),
-    ],
+    trigger: [key("j", ["Mod"]), wait(300), click(dockTab("agent"))],
     skeleton: '#dock [role="status"][aria-busy="true"]',
     loaded: '#dock [data-slot="tabs-content"]:not([hidden]) > *',
   },

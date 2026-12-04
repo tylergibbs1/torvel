@@ -67,7 +67,10 @@ function KpiLabel({ kpi }: { kpi: KpiTrack }) {
   return (
     <span className="flex h-full items-center justify-between gap-2 px-2 text-12">
       <span className="truncate text-muted-foreground">{t(`timeline.track.${kpi}`)}</span>
-      <span className="shrink-0 font-mono text-fg tnum" data-handle={`timeline:kpi:${kpi}`}>
+      <span
+        className="min-w-10 shrink-0 text-end font-mono text-fg tnum"
+        data-handle={`timeline:kpi:${kpi}`}
+      >
         {shown}
       </span>
     </span>

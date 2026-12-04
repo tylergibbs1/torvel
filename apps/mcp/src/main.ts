@@ -11,6 +11,7 @@ import {
   type PermissionPolicy,
   parseScopeList,
   policy,
+  RecentProjects,
   RecoveryStore,
 } from "@torvel/commands";
 import { type CommandBackend, fetchIdentity, localBackend, remoteBackend } from "./backend.ts";
@@ -127,6 +128,7 @@ export async function runMcp(argv: readonly string[]): Promise<void> {
       implicitRoots: [mkdtempSync(join(tmpdir(), "torvel-mcp-"))],
       executor: createThreadExecutor(),
       recovery: { store: RecoveryStore.atDefaultLocation(), autosaveDelayMs: 2000 },
+      recent: RecentProjects.atDefaultLocation(),
     });
     if (config.project) {
       // Opening the start-up project is the user's choice, so it runs as the CLI actor.

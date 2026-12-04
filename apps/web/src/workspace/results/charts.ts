@@ -31,13 +31,13 @@ export interface ChartSeries {
  * The scenarios a chart can draw, each with its own colour and dash. Scenarios past the palette
  * are left out rather than given a colour that is already taken; `omitted` says how many.
  */
-export function chartSeries(
-  scenarios: readonly ScenarioResult[],
-  name: (id: string) => string,
-): { shown: readonly ChartSeries[]; omitted: number } {
+export function chartSeries(scenarios: readonly ScenarioResult[]): {
+  shown: readonly ChartSeries[];
+  omitted: number;
+} {
   const shown = scenarios.flatMap((scenario, i) => {
     const style = seriesStyle(i);
-    return style === null ? [] : [{ scenario, label: name(scenario.scenario), style }];
+    return style === null ? [] : [{ scenario, label: scenario.name, style }];
   });
   return { shown, omitted: scenarios.length - shown.length };
 }

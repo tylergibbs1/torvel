@@ -5,7 +5,7 @@ import type { TrackedMetric } from "./plan.ts";
 
 /** One replication of one arm. `model` is an immutable compiled snapshot. */
 export interface ReplicationTask {
-  /** Identifies `model`; executors may cache the model per arm. */
+  /** The arm this replication belongs to. Executors cache `model` by identity, never by arm. */
   readonly arm: ScenarioRef;
   readonly model: EngineModel;
   readonly replication: number;

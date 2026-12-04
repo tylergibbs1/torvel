@@ -71,31 +71,14 @@ export function SceneLights({ theme, shadowMap }: { theme: SceneTheme; shadowMap
 }
 
 /** Ground outside the floor, the floor slab, and dashed area outlines. */
-export function FloorBase({
-  layout,
-  theme,
-  onGround,
-}: {
-  layout: FloorLayout;
-  theme: SceneTheme;
-  onGround?: {
-    move(e: { point: THREE.Vector3 }): void;
-    click(e: { delta: number }): void;
-  };
-}) {
+export function FloorBase({ layout, theme }: { layout: FloorLayout; theme: SceneTheme }) {
   const groundMat = useMemo(
     () => new THREE.MeshStandardMaterial({ color: theme.ground, roughness: 1 }),
     [theme.ground],
   );
   return (
     <group>
-      <mesh
-        rotation-x={-Math.PI / 2}
-        position={[0, -0.02, 0]}
-        receiveShadow
-        material={groundMat}
-        {...(onGround ? { onPointerMove: onGround.move, onClick: onGround.click } : {})}
-      >
+      <mesh rotation-x={-Math.PI / 2} position={[0, -0.02, 0]} receiveShadow material={groundMat}>
         <planeGeometry args={[600, 600]} />
       </mesh>
       <mesh

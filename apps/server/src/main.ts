@@ -7,6 +7,7 @@ import {
   endProcess,
   PresenceGate,
   parsePresenceKey,
+  RecentProjects,
   RecoveryStore,
 } from "@torvel/commands";
 import type { ServerReady } from "@torvel/contracts";
@@ -71,6 +72,7 @@ export async function main(argv: readonly string[]): Promise<void> {
     presence,
     executor: createThreadExecutor(),
     recovery: { store: RecoveryStore.atDefaultLocation(), autosaveDelayMs: 2000 },
+    recent: RecentProjects.atDefaultLocation(),
     ...(values["keep-results"] === undefined
       ? {}
       : { keepResults: parseCount("--keep-results", values["keep-results"]) }),

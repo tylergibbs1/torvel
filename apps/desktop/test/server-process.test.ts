@@ -15,7 +15,7 @@ describe("spawnServer", () => {
     expect(server.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     expect(server.token.length).toBeGreaterThanOrEqual(32);
     const health = await fetch(`${server.url}/health`);
-    expect(await health.json()).toEqual({ ok: true });
+    expect(await health.json()).toMatchObject({ ok: true });
     await server.stop();
     expect(await server.exited).toBe(0);
   });

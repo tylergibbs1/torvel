@@ -1,6 +1,7 @@
 import type { ActiveStays, MotionIndex } from "@torvel/contracts";
+import { byKind, type KindTable } from "../../../data/block-kinds.ts";
 import { pathPoints } from "../../../data/geometry.ts";
-import type { Footprint, ModelDocument, XY } from "../../../data/types.ts";
+import type { Block, Footprint, ModelDocument, XY } from "../../../data/types.ts";
 
 /**
  * Where an entity is drawn, from the stays active at the playhead: pure arithmetic on the
@@ -61,25 +62,30 @@ export function holders(
       return route(pathPoints(doc.layout, path), path.speed, path.via.length === 0);
     }
     if (!fp) return none;
-    switch (block.kind) {
-      case "processor":
-        return { kind: "station", fp, top: SURFACE.table, infeed: blockId !== id };
-      case "queue":
-      case "storage":
-        return { kind: "grid", fp, top: SURFACE.conveyor, pitch: GRID_PITCH };
-      case "source":
-        return { kind: "grid", fp, top: SURFACE.dock, pitch: GRID_PITCH };
-      case "delay":
-      case "batch":
-      case "split":
-        return { kind: "grid", fp, top: SURFACE.floor, pitch: GRID_PITCH };
-      default:
-        return none;
-    }
+    return byKind(HOLDER, block, fp, blockId !== id);
   });
 }
 
 const none: Holder = { kind: "none" };
+const grid = (fp: Footprint, top: number): Holder => ({ kind: "grid", fp, top, pitch: GRID_PITCH });
+const floorGrid = (_b: Block, fp: Footprint) => grid(fp, SURFACE.floor);
+const noHolder = () => none;
+
+/** How each kind holds entities on its footprint; `infeed`: the engine queue in front of it. */
+const HOLDER: KindTable<Block, Holder, [fp: Footprint, infeed: boolean]> = {
+  processor: (_b, fp, infeed) => ({ kind: "station", fp, top: SURFACE.table, infeed }),
+  queue: (_b, fp) => grid(fp, SURFACE.conveyor),
+  storage: (_b, fp) => grid(fp, SURFACE.conveyor),
+  source: (_b, fp) => grid(fp, SURFACE.dock),
+  delay: floorGrid,
+  batch: floorGrid,
+  split: floorGrid,
+  // Moves are placed above, as a route or on the floor; they never reach this table.
+  transportLink: noHolder,
+  sink: noHolder,
+  resourcePool: noHolder,
+  router: noHolder,
+};
 
 function route(points: readonly XY[], speed: number, conveyor: boolean): Holder {
   const at = [0];

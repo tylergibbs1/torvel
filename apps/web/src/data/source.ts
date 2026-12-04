@@ -1,3 +1,4 @@
+import type { ViewCaptureRequest, ViewCaptureResult } from "@torvel/commands/wire";
 import type { RunHistory } from "@torvel/contracts";
 import type { AgentClient } from "./agent-clients.ts";
 import { FrameHistoryRecorder } from "./history/frame-recorder.ts";
@@ -9,6 +10,7 @@ import { sampleDocument, sampleExperiment, sampleProject } from "./mock/sample-l
 import { parameterValue as editorParameterValue } from "./parameter-value.ts";
 import { resolveSourceChoice, type SourceChoice } from "./server/connection.ts";
 import { emptyCounts, settingsOfDefinition } from "./server/experiments.ts";
+import type { SampleName } from "./server/protocol.ts";
 import { sourceFor } from "./server/select.ts";
 import { RunFrameStream } from "./share-frame.ts";
 import type {
@@ -54,15 +56,37 @@ export interface RunOptions {
   seed: number;
 }
 
+/**
+ * What a save did. `savedTo` is the folder written, or null when the project has none yet (a
+ * bundled sample, a new project, the offline demo): the server has the edits, but nothing on disk
+ * does, so the editor must not call the project saved.
+ */
+export interface SaveResult {
+  readonly revision: number;
+  readonly savedTo: string | null;
+}
+
+export interface LoadedProject {
+  readonly project: ProjectSummary;
+  readonly document: ModelDocument;
+  /** The document differs from its folder (a recovery copy was opened): it starts unsaved. */
+  readonly unsaved: boolean;
+}
+
 export interface WorkspaceSource {
   /** Project metadata and the editable model document of the open project. */
-  loadProject(): Promise<{ project: ProjectSummary; document: ModelDocument }>;
-  /** Persists the document (to `options.dir` when given, else where it lives); resolves with the new revision. */
+  loadProject(): Promise<LoadedProject>;
+  /** Persists the document (to `options.dir` when given, else where it lives). */
   save(
     document: ModelDocument,
     expectedRevision: number,
     options?: { readonly dir?: string },
-  ): Promise<{ revision: number }>;
+  ): Promise<SaveResult>;
+  /**
+   * Hands unsaved edits to the server without saving them, so its autosave keeps a recovery copy
+   * (projects with a folder) until the project is next opened. For "Don't save" on close.
+   */
+  keepRecoveryCopy(document: ModelDocument): Promise<void>;
   /** The folder the project is saved in; null when it has none (or works offline). */
   location(): string | null;
   validate(document: ModelDocument): Promise<readonly Problem[]>;
@@ -127,6 +151,37 @@ export interface WorkspaceSource {
   readonly agents: AgentAccess | null;
   /** Printable reports rendered by the server; null when working offline, with no server to ask. */
   readonly reports: Reports | null;
+  /** Opening other projects and the recent list; null offline, with no server to open them. */
+  readonly projects: Projects | null;
+}
+
+/** What replaces the open project: a blank one, a folder on the server's disk, or a sample copy. */
+export type OpenTarget =
+  | { readonly kind: "new"; readonly name: string }
+  | { readonly kind: "folder"; readonly path: string; readonly recover?: boolean }
+  | { readonly kind: "sample"; readonly name: SampleName };
+
+export interface OpenedProject {
+  readonly dir: string | null;
+  /** A crash-recovery copy newer than the saved project; open it with `recover: true`. */
+  readonly recoveryAvailable: { readonly savedAt: string } | null;
+}
+
+export interface RecentProject {
+  readonly path: string;
+  readonly name: string;
+  /** False when the folder is gone: listed, but it cannot be opened. */
+  readonly exists: boolean;
+}
+
+export interface Projects {
+  /**
+   * Replaces the open project, discarding unsaved edits: callers ask the user first (the
+   * unsaved-changes guard, `project-switch.ts`), never this. The editor's state belongs to the
+   * project it replaced, so the caller reloads the workspace afterwards.
+   */
+  open(target: OpenTarget): Promise<OpenedProject>;
+  recent(): Promise<readonly RecentProject[]>;
 }
 
 export interface Reports {
@@ -157,6 +212,12 @@ export interface Collaboration {
   hasLocalEdits(document: ModelDocument): boolean;
   /** The server's current model, with every change by others since the editor last synced. */
   remote(): Promise<RemoteModel>;
+  /**
+   * Fetches the server's model without moving the editor's base. `commit` makes it the base: call
+   * it in the same tick as the editor adopts the model, and not at all if the editor changed
+   * meanwhile, so a later sync never diffs the user's document against a base it never showed.
+   */
+  follow(): Promise<{ readonly model: RemoteModel; commit(): void }>;
   /** Makes the server's model the editor's new base, dropping local edits. */
   takeTheirs(): Promise<RemoteModel>;
   /** Re-applies the editor's own edits on top of the server's model (mine win on the same field). */
@@ -211,6 +272,13 @@ export interface AgentAccess {
   revokeToken(name: string): Promise<void>;
   /** Tells agents what the user is looking at (workspace.get); latest wins, failures are dropped. */
   publishWorkspace(state: PublishedWorkspace): void;
+  /**
+   * Answers agents' view.capture with `render`, which draws the open tab from the app's own
+   * canvas (never the screen). Returns a function that stops answering.
+   */
+  serveViewCaptures(
+    render: (request: ViewCaptureRequest) => Promise<ViewCaptureResult>,
+  ): Unsubscribe;
   /**
    * The shell command that connects an agent with `token`: the MCP server command itself, or,
    * for a known `client`, the one-time `torvel mcp setup` that writes it into that client's config.
@@ -290,7 +358,11 @@ export function createMockSource(): WorkspaceSource {
 
   return {
     async loadProject() {
-      return { project: { ...sampleProject, revision }, document: sampleDocument() };
+      return {
+        project: { ...sampleProject, revision },
+        document: sampleDocument(),
+        unsaved: false,
+      };
     },
     async save(_document, expectedRevision) {
       if (expectedRevision !== revision)
@@ -298,8 +370,10 @@ export function createMockSource(): WorkspaceSource {
       revision += 1;
       const change: RevisionChange = { revision, actor: "gui", command: "project.save", own: true };
       for (const l of revisions) l(change);
-      return { revision };
+      // The offline demo has no disk: nothing is written, so the edits stay unsaved.
+      return { revision, savedTo: null };
     },
+    async keepRecoveryCopy() {},
     async validate(document) {
       return validateDocument(document);
     },
@@ -450,6 +524,7 @@ export function createMockSource(): WorkspaceSource {
     agents: null,
     // Reports are rendered by the local server, which the offline sample does not run.
     reports: null,
+    projects: null,
   };
 }
 

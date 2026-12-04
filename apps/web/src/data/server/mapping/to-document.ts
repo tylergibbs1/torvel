@@ -4,7 +4,9 @@ import {
   METRES_PER_LENGTH_UNIT,
   METRES_PER_SECOND_PER_SPEED_UNIT,
 } from "@torvel/contracts";
+import { BASE_SCENARIO_NAME } from "@torvel/model";
 import { layeredDiagram } from "../../../workspace/process/auto-layout.ts";
+import { byKind, type KindTable } from "../../block-kinds.ts";
 import { formatDistribution } from "../../distribution.ts";
 import {
   type Assumption,
@@ -14,6 +16,7 @@ import {
   type FloorPath,
   type Footprint,
   type ModelDocument,
+  type ObjectId,
   objectId,
   type PortId,
   type ProjectSummary,
@@ -91,7 +94,7 @@ export function projectSummary(project: C.Project, revision: number): ProjectSum
   return {
     name: project.name,
     revision,
-    scenarios: [{ id: "baseline", name: "Baseline", overrides: [] }, ...scenarios],
+    scenarios: [{ id: "baseline", name: BASE_SCENARIO_NAME, overrides: [] }, ...scenarios],
     runSettings: {
       horizon: run.horizon,
       warmup: run.warmup,
@@ -114,89 +117,90 @@ interface BlockContext {
   readonly rate: boolean;
 }
 
+/** What every block carries whatever its kind. */
+interface BaseFields {
+  readonly id: ObjectId;
+  readonly name: string;
+  readonly assumptions: Readonly<Partial<Record<string, Assumption>>>;
+  readonly note?: string;
+}
+
 function toBlock(o: C.ModelObject, ctx: BlockContext): Block {
-  const base = {
+  const base: BaseFields = {
     id: objectId(o.id),
     name: o.name,
     assumptions: ctx.assumptions,
     ...(o.description === undefined ? {} : { note: o.description }),
   };
-  switch (o.kind) {
-    case "source":
-      return {
-        ...base,
-        kind: "source",
-        arrivals:
-          ctx.rate && o.interarrival.kind === "exponential"
-            ? {
-                mode: "rate",
-                perHour: round12(
-                  3_600_000 / msOf({ value: o.interarrival.mean, unit: o.interarrival.unit }),
-                ),
-              }
-            : { mode: "interarrival", time: o.interarrival },
-        limit:
-          o.maxArrivals === undefined
-            ? { kind: "unbounded" }
-            : { kind: "finite", value: o.maxArrivals },
-      };
-    case "sink":
-      return { ...base, kind: "sink" };
-    case "queue":
-      return {
-        ...base,
-        kind: "queue",
-        capacity: o.capacity,
-        discipline: typeof o.discipline === "string" ? o.discipline : "priority",
-        whenFull: o.whenFull,
-      };
-    case "delay":
-      return { ...base, kind: "delay", duration: o.duration, capacity: o.capacity };
-    case "processor": {
-      const q = ctx.embeddedQueue;
-      return {
-        ...base,
-        kind: "processor",
-        duration: o.processTime,
-        servers: o.capacity,
-        queueCapacity: q?.kind === "queue" ? q.capacity : { kind: "finite", value: 0 },
-        resources: o.resources.map((r) => ({ pool: objectId(r.pool), quantity: r.quantity })),
-        downtime:
-          o.downtime === undefined
-            ? null
-            : {
-                mtbf: meanOf(o.downtime.timeBetweenFailures),
-                mttr: meanOf(o.downtime.timeToRepair),
-              },
-      };
-    }
-    case "resourcePool":
-      return { ...base, kind: "resourcePool", capacity: o.capacity };
-    case "router":
-      return {
-        ...base,
-        kind: "router",
-        probabilityTrue: probabilityTrue(o.rule, ctx.outgoing, ctx.targetOf),
-      };
-    case "batch":
-      return { ...base, kind: "batch", size: o.size };
-    case "split":
-      return { ...base, kind: "split", copies: o.count };
-    case "transportLink":
-      return {
-        ...base,
-        kind: "transportLink",
-        speed:
-          o.travel.kind === "time"
-            ? 1
-            : round12(o.travel.speed.value * METRES_PER_SECOND_PER_SPEED_UNIT[o.travel.speed.unit]),
-        capacity: o.capacity,
-        path: o.travel.kind === "path" ? o.travel.path : null,
-      };
-    case "storage":
-      return { ...base, kind: "storage", capacity: o.capacity };
-  }
+  return byKind(TO_BLOCK, o, base, ctx);
 }
+
+/** Each model object kind as the editor's block. */
+const TO_BLOCK: KindTable<C.ModelObject, Block, [base: BaseFields, ctx: BlockContext]> = {
+  source: (o, base, ctx) => ({
+    ...base,
+    kind: "source",
+    arrivals:
+      ctx.rate && o.interarrival.kind === "exponential"
+        ? {
+            mode: "rate",
+            perHour: round12(
+              3_600_000 / msOf({ value: o.interarrival.mean, unit: o.interarrival.unit }),
+            ),
+          }
+        : { mode: "interarrival", time: o.interarrival },
+    limit:
+      o.maxArrivals === undefined
+        ? { kind: "unbounded" }
+        : { kind: "finite", value: o.maxArrivals },
+  }),
+  sink: (_o, base) => ({ ...base, kind: "sink" }),
+  queue: (o, base) => ({
+    ...base,
+    kind: "queue",
+    capacity: o.capacity,
+    discipline: typeof o.discipline === "string" ? o.discipline : "priority",
+    whenFull: o.whenFull,
+  }),
+  delay: (o, base) => ({ ...base, kind: "delay", duration: o.duration, capacity: o.capacity }),
+  processor: (o, base, ctx) => {
+    const q = ctx.embeddedQueue;
+    return {
+      ...base,
+      kind: "processor",
+      duration: o.processTime,
+      servers: o.capacity,
+      queueCapacity: q?.kind === "queue" ? q.capacity : { kind: "finite", value: 0 },
+      resources: o.resources.map((r) => ({ pool: objectId(r.pool), quantity: r.quantity })),
+      downtime:
+        o.downtime === undefined
+          ? null
+          : {
+              mtbf: meanOf(o.downtime.timeBetweenFailures),
+              mttr: meanOf(o.downtime.timeToRepair),
+            },
+    };
+  },
+  resourcePool: (o, base) => ({ ...base, kind: "resourcePool", capacity: o.capacity }),
+  router: (o, base, ctx) => ({
+    ...base,
+    kind: "router",
+    probabilityTrue: probabilityTrue(o.rule, ctx.outgoing, ctx.targetOf),
+  }),
+  batch: (o, base) => ({ ...base, kind: "batch", size: o.size }),
+  split: (o, base) => ({ ...base, kind: "split", copies: o.count }),
+  transportLink: (o, base) => ({
+    ...base,
+    kind: "transportLink",
+    speed:
+      o.travel.kind === "time"
+        ? 1
+        : round12(o.travel.speed.value * METRES_PER_SECOND_PER_SPEED_UNIT[o.travel.speed.unit]),
+    capacity: o.capacity,
+    path: o.travel.kind === "path" ? o.travel.path : null,
+  }),
+  storage: (o, base) => ({ ...base, kind: "storage", capacity: o.capacity }),
+};
 
 /**
  * The editor's router has a true and a false output. A probability rule's

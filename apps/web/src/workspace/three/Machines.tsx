@@ -1,4 +1,4 @@
-import { type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { colors, type SceneTheme, STATE_TOKEN, type SurfaceRole } from "@torvel/ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -24,7 +24,7 @@ import {
 import { type LoadedPack, type PackMesh, packGeometry, useMeshPack } from "./mesh-pack.ts";
 import { useOutlineTargets } from "./PostFx.tsx";
 
-// BVH raycasting for every mesh (instances raycast through Mesh.prototype.raycast).
+// BVH raycasting for any mesh R3F still raycasts. Machines are picked by `pick.ts`, not raycast.
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
@@ -51,24 +51,6 @@ function packNames(shapes: Iterable<Shape>): PackMesh[] {
 }
 
 const LIGHT_SIZE = 0.22;
-
-export interface MachinePointer {
-  readonly pickable: boolean;
-  hover(id: string | null): void;
-  press(id: string, e: ThreeEvent<PointerEvent>): void;
-}
-
-/** Block id of a picked object: an instance index, or a released machine's group. */
-function idOf(e: ThreeEvent<PointerEvent | MouseEvent>): string | null {
-  const ids = e.object.userData.ids as readonly string[] | undefined;
-  if (ids && e.instanceId !== undefined) return ids[e.instanceId] ?? null;
-  let o: THREE.Object3D | null = e.object;
-  while (o) {
-    if (typeof o.userData.blockId === "string") return o.userData.blockId;
-    o = o.parent;
-  }
-  return null;
-}
 
 const tmp = {
   m: new THREE.Matrix4(),
@@ -159,14 +141,12 @@ export function Machines({
   released,
   selected,
   hovered,
-  pointer,
 }: {
   doc: ModelDocument;
   theme: SceneTheme;
   released: ReadonlySet<string>;
   selected: ReadonlySet<string>;
   hovered: string | null;
-  pointer: MachinePointer;
 }) {
   const invalidate = useThree((s) => s.invalidate);
   const paint = usePainters(doc, theme);
@@ -239,24 +219,8 @@ export function Machines({
   }, [selected, hovered, released, invalidate]);
   useEffect(() => () => useOutlineTargets.setState({ selected: [], hovered: [] }), []);
 
-  const handlers = {
-    onPointerMove: (e: ThreeEvent<PointerEvent>) => {
-      if (!pointer.pickable) return;
-      e.stopPropagation();
-      pointer.hover(idOf(e));
-    },
-    onPointerDown: (e: ThreeEvent<PointerEvent>) => {
-      if (e.button !== 0 || !pointer.pickable) return;
-      const id = idOf(e);
-      if (!id) return;
-      e.stopPropagation();
-      pointer.press(id, e);
-    },
-    onClick: (e: ThreeEvent<MouseEvent>) => e.stopPropagation(),
-  };
-
   return (
-    <group {...handlers}>
+    <group>
       {batches.map((b) => {
         const geometry = geometryOf(b.shape, pack);
         return geometry ? (
@@ -323,7 +287,6 @@ function Batched({
       m.setMatrixAt(i, mat);
     });
     m.instanceMatrix.needsUpdate = true;
-    m.userData.ids = batch.ids;
     m.computeBoundingSphere();
     invalidate();
   }, [batch, invalidate]);
@@ -516,7 +479,7 @@ function Released({
   });
 
   return (
-    <group ref={group} userData={{ blockId: id }}>
+    <group ref={group}>
       {parts.map((p, i) => {
         const geometry = geometryOf(p.shape, pack);
         return geometry ? (

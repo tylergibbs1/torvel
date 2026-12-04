@@ -1,6 +1,7 @@
 import { Button, cx, FloatingCard, FloatingPill, Icon, IconButton, Kbd } from "@torvel/ui";
 import { useEffect, useState } from "react";
 import type { ModelDocument } from "../../data/types.ts";
+import { fmt } from "../../lib/format.ts";
 import { t } from "../../locales/t.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { HoverValue } from "../colour-by/ColourBy.tsx";
@@ -28,11 +29,15 @@ export function usePolicy(canvas: InteractionCanvas): OverlayPolicy {
   return overlayPolicy(useInteraction(canvas));
 }
 
-/** Bottom-centre name of what a click would select, shown only while hovering. */
+/**
+ * Bottom-centre name of what a click would select, shown only while hovering, with its footprint
+ * size: a measurement at a glance without a tool (Pascal editor's quick measure, MIT).
+ */
 export function HoverPill({ canvas, doc }: { canvas: CanvasId; doc: ModelDocument }) {
   const s = useInteraction(canvas);
   const id = s.kind === "hovering" ? s.id : null;
   const block = id ? doc.blocks[id] : undefined;
+  const fp = id ? doc.layout.footprints[id] : undefined;
   return (
     <>
       <span className="sr-only" aria-live="polite">
@@ -45,6 +50,11 @@ export function HoverPill({ canvas, doc }: { canvas: CanvasId; doc: ModelDocumen
             data-handle={`${canvas}:hover-pill`}
           >
             {block.name}
+            {fp && (
+              <span className="font-mono text-11 text-muted-foreground tnum">
+                {t("props.footprintSize", { w: fmt(fp.w, 1), d: fmt(fp.d, 1) })}
+              </span>
+            )}
             <HoverValue canvas={canvas} doc={doc} id={id} />
           </FloatingPill>
         </Anchored>
@@ -197,6 +207,8 @@ type HudLabel =
   | "spatial.doCycleSnap"
   | "spatial.doFree"
   | "spatial.doCancel"
+  | "spatial.doNudge"
+  | "spatial.doTurn"
   | "cmd.camera.frameSelection"
   | "cmd.camera.fitScene"
   | "cmd.camera.topView"
@@ -222,6 +234,7 @@ function hudRows(canvas: CanvasId, s: Interaction): HudRow[] {
     { keys: ["spatial.click"], label: "spatial.doSelect" },
     { keys: ["Shift", "spatial.click"], label: "spatial.doAddSelect" },
     { keys: ["spatial.drag"], label: "spatial.doMove" },
+    { keys: ["R"], label: "spatial.doTurn" },
     { keys: ["F"], label: "cmd.camera.frameSelection" },
     { keys: ["Home"], label: "cmd.camera.fitScene" },
     { keys: ["L"], label: "cmd.view.labels" },
@@ -229,6 +242,7 @@ function hudRows(canvas: CanvasId, s: Interaction): HudRow[] {
   if (canvas === "plan")
     return [
       ...common,
+      { keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"], label: "spatial.doNudge" },
       { keys: ["spatial.rightDrag"], label: "spatial.doPan" },
       { keys: ["spatial.wheel"], label: "spatial.doZoom" },
     ];

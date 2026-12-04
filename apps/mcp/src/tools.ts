@@ -169,7 +169,26 @@ export function withAgentDefaults(
  */
 export function toolOutputSchema(entry: CatalogEntry): ToolSchema {
   const { $schema: _draft, ...schema } = entry.outputSchema;
-  return { ...schema, type: "object" };
+  return entry.media === "image" ? withoutPixels(schema) : { ...schema, type: "object" };
+}
+
+type JsonObject = { properties?: Record<string, JsonObject>; required?: string[] } & Record<
+  string,
+  unknown
+>;
+
+/** An image command's output schema without `image.data`: the pixels go in an image block. */
+function withoutPixels(schema: Record<string, unknown>): ToolSchema {
+  const root = schema as JsonObject;
+  const image = root.properties?.image;
+  if (image?.properties === undefined) return { ...schema, type: "object" };
+  const { data: _pixels, ...properties } = image.properties;
+  const stripped = {
+    ...image,
+    properties,
+    required: (image.required ?? []).filter((k) => k !== "data"),
+  };
+  return { ...schema, properties: { ...root.properties, image: stripped }, type: "object" };
 }
 
 /** MCP tool annotations: hints derived from the command's scope and declared effects. */

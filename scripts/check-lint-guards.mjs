@@ -18,8 +18,16 @@ const guards = [
   },
   {
     rule: "plugin",
+    message: "Promise<Promise<",
     source:
       'export async function f(): Promise<Promise<string>> {\n  return Promise.resolve("");\n}\n',
+  },
+  // Per-kind behaviour is a KindTable (apps/web/src/data/block-kinds.ts), not a switch.
+  {
+    rule: "plugin",
+    message: "Switch over block kinds",
+    source:
+      'export function f(k: "processor" | "sink"): number {\n  switch (k) {\n    case "processor":\n      return 1;\n    default:\n      return 0;\n  }\n}\n',
   },
 ];
 
@@ -30,7 +38,7 @@ const testDirs = ["packages", "apps"].flatMap((group) =>
 );
 
 let failed = false;
-for (const { rule, source } of guards) {
+for (const { rule, message, source } of guards) {
   const probes = testDirs.map((dir) => join(dir, PROBE));
   try {
     for (const probe of probes) writeFileSync(probe, source);
@@ -44,8 +52,13 @@ for (const { rule, source } of guards) {
       output = `${error.stdout ?? ""}${error.stderr ?? ""}`;
     }
     for (const probe of probes) {
-      if (!new RegExp(`${escapeRegExp(probe)}:\\d+:\\d+ ${escapeRegExp(rule)}\\b`).test(output)) {
-        console.error(`lint guard ${rule} does not fire in ${probe}`);
+      // A diagnostic's header names the file and rule; its message follows on the next lines.
+      const header = `${escapeRegExp(probe)}:\\d+:\\d+ ${escapeRegExp(rule)}\\b`;
+      const pattern = message
+        ? `${header}[^\\n]*\\n[^\\n]*\\n?[^\\n]*${escapeRegExp(message)}`
+        : header;
+      if (!new RegExp(pattern).test(output)) {
+        console.error(`lint guard ${message ?? rule} does not fire in ${probe}`);
         failed = true;
       }
     }

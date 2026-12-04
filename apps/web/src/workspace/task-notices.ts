@@ -4,7 +4,7 @@ import type { AgentActivity, ExperimentProgress, RunStatus } from "../data/types
 import { t } from "../locales/t.ts";
 import { panelCollapsed } from "../state/panels.ts";
 import { useRun } from "../state/run-store.ts";
-import { useUi } from "../state/ui-store.ts";
+import { useUi, type WorkspaceTab } from "../state/ui-store.ts";
 import { lowerFirst, summaryText } from "./agent/activity-summary.ts";
 import { formatSpan } from "./experiments/progress.ts";
 
@@ -57,6 +57,13 @@ export function experimentNotice(
       return null;
   }
 }
+
+/**
+ * Whether the end of an experiment is already on screen: Experiments shows its status line and
+ * Results its outcome in place, so neither needs a notice (nor an "Open results" over itself).
+ */
+export const experimentInView = (tab: WorkspaceTab): boolean =>
+  tab === "experiments" || tab === "results";
 
 /** A run shorter than this was watched start to end: it needs no notice. */
 export const LONG_RUN_MS = 10_000;
@@ -148,7 +155,7 @@ export function wireTaskNotices(source: WorkspaceSource): () => void {
   const offExperiment = source.subscribeExperiment((next) => {
     const n = experimentNotice(experiment, next);
     experiment = next;
-    if (n !== null && useUi.getState().tab !== "experiments") raise("notice-experiment", n);
+    if (n !== null && !experimentInView(useUi.getState().tab)) raise("notice-experiment", n);
   });
 
   let run: RunStatus | null = useRun.getState().slow?.status ?? null;

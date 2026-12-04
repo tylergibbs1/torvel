@@ -23,22 +23,13 @@ export function scopesAt(target: EventTarget | null): readonly KeyScope[] {
   return scope === "timeline" ? ["timeline", "workspace"] : ["workspace"];
 }
 
-/** Keys a focused control acts on by itself. */
-const CONTROL_KEYS = new Set([
-  "Space",
-  "Enter",
-  "ArrowLeft",
-  "ArrowRight",
-  "ArrowUp",
-  "ArrowDown",
-  "Home",
-  "End",
-]);
-const CONTROL = [
-  "button",
-  "a[href]",
-  "summary",
-  '[role="button"]',
+/** Keys that press a focused control. */
+const ACTIVATE = new Set(["Space", "Enter"]);
+/** Keys that move within a focused composite widget (tabs, menus, lists, trees, sliders). */
+const NAVIGATE = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]);
+/** Plain buttons and links: they take the activation keys only. */
+const PRESSABLE = ["button", "a[href]", "summary", '[role="button"]'].join(",");
+const WIDGET = [
   '[role="tab"]',
   '[role="menuitem"]',
   '[role="option"]',
@@ -49,9 +40,10 @@ const CONTROL = [
   '[role="treeitem"]',
 ].join(",");
 
-/** True when the focused control at `target` handles `key` itself, so a scoped command must not. */
+/** True when the focused control at `target` handles `key` itself, so a command must not. */
 export function controlOwnsKey(target: EventTarget | null, key: string): boolean {
-  if (!CONTROL_KEYS.has(key) || !(target instanceof Element)) return false;
-  if (target.closest(`[${SURFACE_ATTR}]`)) return false;
-  return target.matches(CONTROL);
+  if (!(target instanceof Element) || target.closest(`[${SURFACE_ATTR}]`)) return false;
+  if (ACTIVATE.has(key)) return target.matches(`${PRESSABLE},${WIDGET}`);
+  if (NAVIGATE.has(key)) return target.matches(WIDGET);
+  return false;
 }

@@ -13,8 +13,12 @@ import type { Object3D } from "three";
 import { create } from "zustand";
 import type { QualityTier } from "./frame-policy.ts";
 import { InkEdgesEffect } from "./ink-edges.ts";
+import { outlineStyles } from "./outline-style.ts";
 
-/** Meshes the outline passes draw: the selection (white, yellow where hidden) and the hover. */
+/**
+ * Meshes the outline passes draw: the selection and the hover. Only these meshes enter the
+ * outline masks, so the pass costs the same with 11k entities on the floor as with none.
+ */
 export const useOutlineTargets = create<{
   selected: readonly Object3D[];
   hovered: readonly Object3D[];
@@ -36,6 +40,7 @@ export function PostFx({
   const selected = useOutlineTargets((s) => s.selected);
   const hovered = useOutlineTargets((s) => s.hovered);
   const high = tier === "high";
+  const outline = outlineStyles(theme);
   return (
     <EffectComposer autoClear={false} multisampling={high ? 4 : 0} enableNormalPass={edges}>
       {/* Effects that read the scene come first; tone mapping and AA run last. */}
@@ -43,20 +48,21 @@ export function PostFx({
       {edges && <InkEdges theme={theme} />}
       <Outline
         selection={selected as Object3D[]}
-        visibleEdgeColor={theme.outline.selected}
-        hiddenEdgeColor={theme.outline.occluded}
-        edgeStrength={4}
-        xRay
+        visibleEdgeColor={outline.selected.visible}
+        hiddenEdgeColor={outline.selected.hidden}
+        edgeStrength={outline.selected.strength}
+        pulseSpeed={outline.selected.pulse}
+        xRay={outline.selected.xRay}
         blendFunction={BlendFunction.ALPHA}
         kernelSize={KernelSize.VERY_SMALL}
       />
       <Outline
         selection={hovered as Object3D[]}
-        visibleEdgeColor={theme.outline.hover}
-        hiddenEdgeColor={theme.outline.hover}
-        edgeStrength={3}
-        pulseSpeed={0.35}
-        xRay={false}
+        visibleEdgeColor={outline.hovered.visible}
+        hiddenEdgeColor={outline.hovered.hidden}
+        edgeStrength={outline.hovered.strength}
+        pulseSpeed={outline.hovered.pulse}
+        xRay={outline.hovered.xRay}
         blendFunction={BlendFunction.ALPHA}
         kernelSize={KernelSize.VERY_SMALL}
       />

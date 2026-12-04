@@ -34,6 +34,7 @@ import {
   useState,
 } from "react";
 import type { BlockKind, PortId, XY } from "../../data/types.ts";
+import { timings } from "../../lib/timings.ts";
 import { t } from "../../locales/t.ts";
 import type { ConnectRejection } from "../../state/document-ops.ts";
 import { useDoc, useModelStore } from "../../state/model-store.ts";
@@ -368,7 +369,10 @@ function Canvas() {
           {...FLOW_WHEEL}
           minZoom={USER_MIN_ZOOM}
           maxZoom={2.5}
-          onInit={() => fitToView("open")}
+          onInit={() => {
+            fitToView("open");
+            timings.endAfterPaint("projectOpen");
+          }}
           onMoveStart={(event) => {
             // Programmatic moves (fit, zoom commands) pass null; only the user's own pan/zoom counts.
             if (!event) return;

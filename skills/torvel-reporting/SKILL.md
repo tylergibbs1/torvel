@@ -9,7 +9,7 @@ A useful report is one a maintainer can run in a minute. Most of the work is mak
 
 ## Workflow
 
-1. **Record what you saw.** Call `system_version {}` for the version and commit. Copy the exact error result (`code`, `message`, `next`) or the exact numbers that look wrong. Do not paraphrase.
+1. **Record what you saw.** Call `system_version {}` for the version and commit. If the problem is the connection (unauthorized, server unreachable, tools missing), `system_doctor {}` checks the install and each agent client's config and says how to fix each finding; it never shows tokens. Copy the exact error result (`code`, `message`, `next`) or the exact numbers that look wrong. Do not paraphrase.
 2. **Rule out the model.** Many surprises are model mistakes. Run `model_validate {}` and read the warnings. For a number that looks wrong, work out what it should be by hand (arrival rate, service time ÷ capacity, utilization) and say how far apart the two are. A result inside its confidence interval of the hand value is not a bug.
 3. **Reproduce from scratch.** In a fresh project (`project_new {name}`), rebuild only what the problem needs with one `model_apply`. Use a fixed seed (`simulation_start {seed: 1}`), and the fewest replications and shortest horizon that still show it.
 4. **Minimise.** Drop objects, ops and settings one at a time and re-run. Keep a step only if the problem disappears without it. Stop when every remaining step matters.

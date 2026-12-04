@@ -31,6 +31,8 @@ export const ErrorCode = z.enum([
   "check_failed",
   /** A waited call outlived the wait limit; the job carries on and finishes on its own. */
   "still_running",
+  /** No Torvel window could render the view (none is open, or it did not answer). */
+  "no_view",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

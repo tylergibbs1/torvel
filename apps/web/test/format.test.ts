@@ -70,8 +70,14 @@ describe("verdict", () => {
     expect(single?.difference.judged).toBeNull();
   });
 
-  it("gives no verdict for a KPI without a declared objective, only the judged difference", () => {
+  it("judges a KPI with no objective by its usual goal: less WIP is better", () => {
     const [c] = judgeKpi(kpi(null), base, [up]);
+    expect(c).toMatchObject({ kind: "verdict", verdict: "worse" });
+    expect(c?.difference.judged).toMatchObject({ family: { method: "holm", size: 1 } });
+  });
+
+  it("gives no verdict for a KPI with no better side, only the judged difference", () => {
+    const [c] = judgeKpi({ ...kpi(null), key: "utilization", unit: "%" }, base, [up]);
     expect(c?.kind).toBe("difference");
     expect(c?.difference.judged).toMatchObject({ family: { method: "holm", size: 1 } });
   });

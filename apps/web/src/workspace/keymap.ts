@@ -8,6 +8,7 @@ import {
   type KeyScope,
   keyScopeOf,
 } from "./command-ids.ts";
+import { controlOwnsKey, scopesAt } from "./key-scope.ts";
 
 export { COMMAND_IDS, type CommandId, isCommandId, type KeyScope, keyScopeOf };
 
@@ -96,4 +97,18 @@ export function commandForKey(
     for (const id of COMMAND_IDS)
       if (keyScopeOf(id) === scope && keymap[id]?.includes(key)) return id;
   return null;
+}
+
+/**
+ * The command a key press at `target` runs, or null. A focused control (a tab, a tree row, a
+ * list option, a button) keeps the keys it handles itself in every scope, so an arrow that moves
+ * through a list never also nudges the selected equipment.
+ */
+export function commandAt(
+  keymap: Keymap,
+  key: string,
+  target: EventTarget | null,
+): CommandId | null {
+  if (controlOwnsKey(target, key)) return null;
+  return commandForKey(keymap, key, scopesAt(target));
 }

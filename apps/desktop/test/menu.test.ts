@@ -30,11 +30,20 @@ const reported = (map: Record<string, unknown>, extra: Partial<MenuItemState> = 
 
 describe("native menu", () => {
   const ran: string[] = [];
+  const opened: string[] = [];
   const base = {
     isDev: false,
     keymap,
     labels: commandLabels(labels),
     run: (id: string) => ran.push(id),
+    text: {
+      newFromSample: "New from Sample",
+      openRecent: "Open Recent",
+      noRecent: "None",
+      missing: "missing",
+    },
+    recent: [],
+    openRecent: (path: string) => opened.push(path),
   };
   const template = menuTemplate({ ...base, isMac: true });
   const commands = items(template).filter((i) => i.id !== undefined);
@@ -138,6 +147,50 @@ describe("native menu", () => {
     for (const r of ["zoomIn", "zoomOut", "resetZoom"]) expect(roles).not.toContain(r);
     expect(view.find((i) => i.id === "view.zoomIn")?.accelerator).toBe("CommandOrControl+=");
     expect(view.find((i) => i.id === "view.zoomReset")?.accelerator).toBe("CommandOrControl+0");
+  });
+
+  it("has the standard File menu: New, New from Sample, Open, Open Recent, Save, Save As", () => {
+    const file = template.find((m) => m.label === "File")?.submenu as MenuItemConstructorOptions[];
+    const labelsOrIds = file.filter((i) => i.type !== "separator").map((i) => i.id ?? i.label);
+    expect(labelsOrIds.slice(0, 6)).toEqual([
+      "project.new",
+      "New from Sample",
+      "project.open",
+      "Open Recent",
+      "project.save",
+      "project.saveAs",
+    ]);
+    const accel = (id: string) => commands.find((c) => c.id === id)?.accelerator;
+    expect([accel("project.new"), accel("project.open"), accel("project.saveAs")]).toEqual([
+      "CommandOrControl+N",
+      "CommandOrControl+O",
+      "CommandOrControl+Shift+S",
+    ]);
+  });
+
+  it("lists recent projects, opening one on click and greying out a missing folder", () => {
+    const withRecent = menuTemplate({
+      ...base,
+      isMac: true,
+      recent: [
+        { path: "/work/line-2", name: "Line 2", exists: true },
+        { path: "/gone", name: "Old line", exists: false },
+      ],
+    });
+    const file = withRecent.find((m) => m.label === "File")
+      ?.submenu as MenuItemConstructorOptions[];
+    const recent = file.find((i) => i.label === "Open Recent")
+      ?.submenu as MenuItemConstructorOptions[];
+    expect(recent.map((i) => [i.label, i.enabled])).toEqual([
+      ["Line 2", true],
+      ["Old line — missing", false],
+    ]);
+    recent[0]?.click?.({} as never, undefined, {} as never);
+    expect(opened).toEqual(["/work/line-2"]);
+    const empty = template.find((m) => m.label === "File")?.submenu as MenuItemConstructorOptions[];
+    const none = empty.find((i) => i.label === "Open Recent")
+      ?.submenu as MenuItemConstructorOptions[];
+    expect(none.map((i) => [i.label, i.enabled])).toEqual([["None", false]]);
   });
 
   it("translates keys Electron can show", () => {

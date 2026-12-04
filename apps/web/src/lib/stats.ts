@@ -2,7 +2,12 @@ import type { ComparisonFamily } from "@torvel/contracts";
 import { judgeFamily } from "@torvel/experiments/holm";
 import { studentTQuantile } from "@torvel/experiments/student-t";
 import { objectiveVerdict, type VerdictFor } from "@torvel/experiments/verdict";
-import type { ExperimentResults, KpiDefinition, ObjectiveKpi } from "../data/types.ts";
+import {
+  type ExperimentResults,
+  goalOf,
+  type KpiDefinition,
+  type ObjectiveKpi,
+} from "../data/types.ts";
 
 /** Two-sided 95% Student t critical value; the same quantile the experiment engine uses. */
 export function tCritical95(df: number): number {
@@ -50,7 +55,10 @@ export interface JudgedDifference {
   judged: Judgement | null;
 }
 
-/** A candidate's paired difference as the results show it: judged for objectives, signed otherwise. */
+/**
+ * A candidate's paired difference as the results show it: better or worse for a KPI with a goal
+ * (see `goalOf`), signed otherwise.
+ */
 export type Comparison =
   | { kind: "verdict"; difference: JudgedDifference; verdict: Verdict }
   | { kind: "difference"; difference: JudgedDifference };
@@ -93,10 +101,11 @@ export function judgeKpi(
               significant: test.significant,
             },
           };
-    if (kpi.objective === null) return { kind: "difference", difference };
+    const goal = goalOf(kpi);
+    if (goal === null) return { kind: "difference", difference };
     const verdict: Verdict = !difference.judged?.significant
       ? "unclear"
-      : (kpi.objective === "maximize" ? difference.mean > 0 : difference.mean < 0)
+      : (goal === "maximize" ? difference.mean > 0 : difference.mean < 0)
         ? "better"
         : "worse";
     return { kind: "verdict", difference, verdict };

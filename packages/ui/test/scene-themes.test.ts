@@ -43,6 +43,20 @@ describe("scene themes", () => {
     });
   }
 
+  // A selection hidden behind a rack still shows: its occluded edge is the violet accent (the
+  // selection colour), and a hovered object's occluded edge is its hover colour dimmed toward
+  // the backdrop, so what is behind reads quieter than what is in front.
+  for (const [name, theme] of Object.entries(SCENE_THEMES)) {
+    it(`${name}: draws occluded selection in the accent and occluded hover dimmed`, () => {
+      expect(theme.outline.occluded).toBe(colors[theme.appearance].accent);
+      const bg = composite(theme.background);
+      const front = deltaE(composite(theme.outline.hover), bg);
+      const behind = deltaE(composite(theme.outline.hoverOccluded), bg);
+      expect(behind).toBeLessThan(front);
+      expect(behind).toBeGreaterThan(front * 0.35);
+    });
+  }
+
   it("inks dark lines on light scenes and lifted lines on dark ones", () => {
     expect(inkColorFor(SCENE_THEMES.light.background)).toBe("#1a1d24");
     const dark = inkColorFor(SCENE_THEMES.dark.background);

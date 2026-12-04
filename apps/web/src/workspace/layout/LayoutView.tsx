@@ -34,6 +34,7 @@ import { GESTURE, SELECTION } from "../canvas/accent.ts";
 import { useLiveStates } from "../canvas/accessible-names.ts";
 import type { Guide } from "../canvas/align-guides.ts";
 import { cameraCommands, navSync } from "../canvas/camera-bus.ts";
+import { footprintClearances } from "../canvas/clearances.ts";
 import { DockCommand } from "../canvas/DockCommand.tsx";
 import { EmptyView } from "../canvas/EmptyView.tsx";
 import { GuideLines } from "../canvas/GuideLines.tsx";
@@ -61,6 +62,7 @@ import { useColourMode } from "../colour-by/live.ts";
 import { useCommands } from "../commands.tsx";
 import { DRAG_MIME } from "../LeftRail.tsx";
 import { FrameDriver } from "../three/FrameDriver.tsx";
+import { FrameTimings } from "../three/FrameTimings.tsx";
 import {
   fitPlan,
   floorBounds,
@@ -75,6 +77,7 @@ import {
 } from "../three/framing.ts";
 import { Entities } from "../three/Scene.tsx";
 import { useGridMaterial } from "../three/ShaderGrid.tsx";
+import { ClearanceLines } from "./ClearanceLines.tsx";
 import { FootprintHandles } from "./FootprintHandles.tsx";
 import { type FloorLabelPlan, planFloorLabels } from "./floor-labels.ts";
 import { LABEL_FONT } from "./labels.ts";
@@ -118,6 +121,8 @@ function withOverrides(
 }
 
 type Pan = { x: number; y: number; view: PlanView };
+
+const LAYOUT_TIMINGS = ["projectOpen"] as const;
 
 /**
  * The Layout view: the top-down plan of the same scene as 3D. An orthographic WebGL layer
@@ -435,6 +440,15 @@ export function LayoutView() {
   const handlesFor =
     selection.length === 1 && selection[0] && layout.footprints[selection[0]] ? selection[0] : null;
   const handledFp = handlesFor ? layout.footprints[handlesFor] : undefined;
+  // Clearances for what is being moved or reshaped, else for one resting selection.
+  const clearanceIds =
+    interaction.kind === "moving"
+      ? interaction.ids
+      : interaction.kind === "transforming"
+        ? [interaction.id]
+        : (interaction.kind === "idle" || interaction.kind === "hovering") && handlesFor
+          ? [handlesFor]
+          : [];
   const handlesVisibility =
     interaction.kind === "transforming"
       ? "shown"
@@ -455,6 +469,7 @@ export function LayoutView() {
       <div className="pointer-events-none absolute inset-0">
         <Canvas frameloop="never" dpr={[1, 2]} flat gl={{ antialias: true, stencil: false }}>
           <FrameDriver running={running} animating={false} tier="high" />
+          <FrameTimings ends={LAYOUT_TIMINGS} />
           <color attach="background" args={[theme.background]} />
           <OrthographicCamera makeDefault position={[0, 80, 0]} />
           <PlanCamera view={v} size={size} layout={layout} grid={grid} />
@@ -546,6 +561,13 @@ export function LayoutView() {
           )}
           {guides.length > 0 && (
             <GuideLines guides={guides} toScreen={(p) => ({ x: sx(p.x), y: sy(p.y) })} />
+          )}
+          {clearanceIds.length > 0 && (
+            <ClearanceLines
+              items={footprintClearances(layout, clearanceIds)}
+              live={interaction.kind === "moving" || interaction.kind === "transforming"}
+              toScreen={(p) => ({ x: sx(p.x), y: sy(p.y) })}
+            />
           )}
           {azimuth !== null && <ViewCone size={size} azimuth={azimuth} />}
           {ghost && (

@@ -1,5 +1,6 @@
 import type * as C from "@torvel/contracts";
 import { Layout, Project } from "@torvel/contracts";
+import { byKind, type KindTable } from "../../block-kinds.ts";
 import type { Block, BlockKind, BlockOfKind, ModelDocument } from "../../types.ts";
 import {
   embeddedQueues,
@@ -295,121 +296,141 @@ function toObject(
     if (value === undefined) delete out[key];
     else out[key] = value;
   };
-  switch (block.kind) {
-    case "source": {
-      const keep = keeper(block, prevBlock, prev);
-      set(
-        "interarrival",
-        keep("arrivals", "interarrival", () =>
-          block.arrivals.mode === "interarrival"
-            ? block.arrivals.time
-            : { kind: "exponential", mean: round12(1 / block.arrivals.perHour), unit: "h" },
-        ),
-      );
-      set(
-        "maxArrivals",
-        keep("limit", "maxArrivals", () =>
-          block.limit.kind === "finite" ? block.limit.value : undefined,
-        ),
-      );
-      out.entityType = prev?.kind === "source" ? prev.entityType : ctx.needEntity(DEFAULT_ENTITY);
-      return out;
-    }
-    case "sink":
-      out.disposition = prev?.kind === "sink" ? prev.disposition : "completed";
-      return out;
-    case "queue":
-      out.capacity = block.capacity;
-      out.discipline =
-        block.discipline === "priority" ? priorityDiscipline(prev) : block.discipline;
-      out.whenFull = block.whenFull;
-      return out;
-    case "delay":
-      out.duration = block.duration;
-      out.capacity = block.capacity;
-      return out;
-    case "processor": {
-      const keep = keeper(block, prevBlock, prev);
-      out.capacity = block.servers;
-      set(
-        "processTime",
-        keep("duration", "processTime", () => block.duration),
-      );
-      out.resources = block.resources.map((r) => ({ pool: r.pool, quantity: r.quantity }));
-      set("downtime", downtime(block, prev, prevBlock));
-      return out;
-    }
-    case "resourcePool":
-      out.capacity = block.capacity;
-      return out;
-    case "router": {
-      const outgoing = ctx.doc.connections.filter((c) => c.from === block.id);
-      const before = prevBlock?.kind === "router" ? prevBlock : undefined;
-      const baseRule = prev?.kind === "router" ? prev.rule : undefined;
-      if (
-        before &&
-        baseRule &&
-        before.probabilityTrue === block.probabilityTrue &&
-        sameJson(routing(ctx.doc, block.id), routing(ctx.baseDoc, block.id))
-      ) {
-        out.rule = baseRule;
-        return out;
-      }
-      const p = block.probabilityTrue;
-      const branches = [
-        ...outgoing
-          .filter((c) => c.fromPort === "outT")
-          .map((c) => ({ to: ctx.modelTarget(c.to), weight: p })),
-        ...outgoing
-          .filter((c) => c.fromPort === "outF")
-          .map((c) => ({ to: ctx.modelTarget(c.to), weight: round12(1 - p) })),
-      ].filter((b) => b.weight > 0);
-      if (branches.length === 0) {
-        ctx.problem(block.id, `${block.name}: connect its true and false outputs before saving.`);
-        return null;
-      }
-      out.rule = { kind: "probability", branches };
-      return out;
-    }
-    case "batch":
-      out.size = block.size;
-      out.outputEntityType =
-        prev?.kind === "batch" ? prev.outputEntityType : ctx.needEntity(BATCH_ENTITY);
-      return out;
-    case "split":
-      out.count = block.copies;
-      out.outputEntityType =
-        prev?.kind === "split" ? prev.outputEntityType : ctx.needEntity(DEFAULT_ENTITY);
-      return out;
-    case "transportLink": {
-      const keep = keeper(block, prevBlock, prev);
-      out.capacity = block.capacity;
-      if (block.path !== null) {
-        set("travel", {
-          kind: "path",
-          path: block.path,
-          speed: { value: block.speed, unit: "m/s" },
-        });
-        return out;
-      }
-      set(
-        "travel",
-        keep("speed", "travel", () => {
-          const fp = ctx.doc.layout.footprints[block.id];
-          const distance =
-            prev?.kind === "transportLink" && prev.travel.kind === "distance"
-              ? prev.travel.distance
-              : { value: fp ? Math.max(fp.w, fp.d) : 1, unit: "m" };
-          return { kind: "distance", distance, speed: { value: block.speed, unit: "m/s" } };
-        }),
-      );
-      return out;
-    }
-    case "storage":
-      out.capacity = block.capacity;
-      return out;
-  }
+  return byKind(TO_OBJECT, block, { out, set, prev, prevBlock, ctx });
 }
+
+/** One object being written: the JSON so far, a setter that drops undefined, and what it was. */
+interface ObjectDraft {
+  readonly out: Json;
+  readonly set: (key: string, value: unknown) => void;
+  readonly prev: C.ModelObject | undefined;
+  readonly prevBlock: Block | undefined;
+  readonly ctx: ObjectContext;
+}
+
+const capacityOnly = (
+  block: BlockOfKind<"resourcePool" | "storage">,
+  { out }: ObjectDraft,
+): Json => {
+  out.capacity = block.capacity;
+  return out;
+};
+
+/** Each block kind's fields as a model object; null when the block cannot be saved yet. */
+const TO_OBJECT: KindTable<Block, Json | null, [draft: ObjectDraft]> = {
+  source: (block, { out, set, prev, prevBlock, ctx }) => {
+    const keep = keeper(block, prevBlock, prev);
+    set(
+      "interarrival",
+      keep("arrivals", "interarrival", () =>
+        block.arrivals.mode === "interarrival"
+          ? block.arrivals.time
+          : { kind: "exponential", mean: round12(1 / block.arrivals.perHour), unit: "h" },
+      ),
+    );
+    set(
+      "maxArrivals",
+      keep("limit", "maxArrivals", () =>
+        block.limit.kind === "finite" ? block.limit.value : undefined,
+      ),
+    );
+    out.entityType = prev?.kind === "source" ? prev.entityType : ctx.needEntity(DEFAULT_ENTITY);
+    return out;
+  },
+  sink: (_block, { out, prev }) => {
+    out.disposition = prev?.kind === "sink" ? prev.disposition : "completed";
+    return out;
+  },
+  queue: (block, { out, prev }) => {
+    out.capacity = block.capacity;
+    out.discipline = block.discipline === "priority" ? priorityDiscipline(prev) : block.discipline;
+    out.whenFull = block.whenFull;
+    return out;
+  },
+  delay: (block, { out }) => {
+    out.duration = block.duration;
+    out.capacity = block.capacity;
+    return out;
+  },
+  processor: (block, { out, set, prev, prevBlock }) => {
+    const keep = keeper(block, prevBlock, prev);
+    out.capacity = block.servers;
+    set(
+      "processTime",
+      keep("duration", "processTime", () => block.duration),
+    );
+    out.resources = block.resources.map((r) => ({ pool: r.pool, quantity: r.quantity }));
+    set("downtime", downtime(block, prev, prevBlock));
+    return out;
+  },
+  resourcePool: capacityOnly,
+  router: (block, { out, prev, prevBlock, ctx }) => {
+    const outgoing = ctx.doc.connections.filter((c) => c.from === block.id);
+    const before = prevBlock?.kind === "router" ? prevBlock : undefined;
+    const baseRule = prev?.kind === "router" ? prev.rule : undefined;
+    if (
+      before &&
+      baseRule &&
+      before.probabilityTrue === block.probabilityTrue &&
+      sameJson(routing(ctx.doc, block.id), routing(ctx.baseDoc, block.id))
+    ) {
+      out.rule = baseRule;
+      return out;
+    }
+    const p = block.probabilityTrue;
+    const branches = [
+      ...outgoing
+        .filter((c) => c.fromPort === "outT")
+        .map((c) => ({ to: ctx.modelTarget(c.to), weight: p })),
+      ...outgoing
+        .filter((c) => c.fromPort === "outF")
+        .map((c) => ({ to: ctx.modelTarget(c.to), weight: round12(1 - p) })),
+    ].filter((b) => b.weight > 0);
+    if (branches.length === 0) {
+      ctx.problem(block.id, `${block.name}: connect its true and false outputs before saving.`);
+      return null;
+    }
+    out.rule = { kind: "probability", branches };
+    return out;
+  },
+  batch: (block, { out, prev, ctx }) => {
+    out.size = block.size;
+    out.outputEntityType =
+      prev?.kind === "batch" ? prev.outputEntityType : ctx.needEntity(BATCH_ENTITY);
+    return out;
+  },
+  split: (block, { out, prev, ctx }) => {
+    out.count = block.copies;
+    out.outputEntityType =
+      prev?.kind === "split" ? prev.outputEntityType : ctx.needEntity(DEFAULT_ENTITY);
+    return out;
+  },
+  transportLink: (block, { out, set, prev, prevBlock, ctx }) => {
+    const keep = keeper(block, prevBlock, prev);
+    out.capacity = block.capacity;
+    if (block.path !== null) {
+      set("travel", {
+        kind: "path",
+        path: block.path,
+        speed: { value: block.speed, unit: "m/s" },
+      });
+      return out;
+    }
+    set(
+      "travel",
+      keep("speed", "travel", () => {
+        const fp = ctx.doc.layout.footprints[block.id];
+        const distance =
+          prev?.kind === "transportLink" && prev.travel.kind === "distance"
+            ? prev.travel.distance
+            : { value: fp ? Math.max(fp.w, fp.d) : 1, unit: "m" };
+        return { kind: "distance", distance, speed: { value: block.speed, unit: "m/s" } };
+      }),
+    );
+    return out;
+  },
+  storage: capacityOnly,
+};
 
 /** Breakdowns as exponential times with the editor's means, keeping each unchanged side as modelled. */
 function downtime(

@@ -1,5 +1,6 @@
 import { Worker } from "node:worker_threads";
-import type { ReplicationRecord, ScenarioRef } from "@torvel/contracts";
+import type { ReplicationRecord } from "@torvel/contracts";
+import type { EngineModel } from "@torvel/engine";
 import { defaultConcurrency, type ReplicationExecutor, type ReplicationTask } from "../executor.ts";
 import { type RunRequest, WorkerReply } from "./protocol.ts";
 
@@ -16,16 +17,19 @@ interface Slot {
   readonly worker: Worker;
   /** Shared with the worker: 1 asks the running replication to stop. */
   readonly cancelFlag: Int32Array;
-  /** Arm whose model the worker holds. */
-  arm: ScenarioRef | null;
+  /**
+   * The model the worker holds, by identity. Arm ids repeat across experiments (every one has a
+   * "baseline") while the model behind them changes with each edit, so an id cannot key the cache.
+   */
+  held: EngineModel | null;
 }
 
 const WORKER_URL = new URL("./worker.ts", import.meta.url);
 
 /**
  * Runs replications on a pool of worker threads, one replication per worker
- * at a time. A worker receives each arm's compiled model once and keeps it
- * frozen. Cancellation sets a shared flag the engine polls every 1000 events;
+ * at a time. A worker receives each compiled model once and keeps it frozen
+ * until a task brings another. Cancellation sets a shared flag the engine polls every 1000 events;
  * a worker that does not stop within `terminateAfterMs` is terminated.
  */
 export function createThreadExecutor(options: ThreadExecutorOptions = {}): ReplicationExecutor {
@@ -34,7 +38,10 @@ export function createThreadExecutor(options: ThreadExecutorOptions = {}): Repli
   const maxOldGenerationSizeMb = options.maxOldGenerationSizeMb ?? 512;
   const live = new Set<Slot>();
   const idle: Slot[] = [];
-  const waiting: ((slot: Slot) => void)[] = [];
+  /** A waiter gets a worker, or null once the pool closed. */
+  const waiting: ((slot: Slot | null) => void)[] = [];
+  /** Closed is final: no worker starts after it, and every run still open settles as cancelled. */
+  let pool: "open" | "closed" = "open";
   let nextTaskId = 0;
 
   const spawn = (): Slot => {
@@ -44,7 +51,7 @@ export function createThreadExecutor(options: ThreadExecutorOptions = {}): Repli
       resourceLimits: { maxOldGenerationSizeMb },
     });
     worker.unref();
-    const slot: Slot = { worker, cancelFlag, arm: null };
+    const slot: Slot = { worker, cancelFlag, held: null };
     // A busy worker's crash is reported by run(); these keep an idle crash from
     // becoming an uncaught error and drop the dead worker from the pool.
     worker.on("error", () => {});
@@ -56,13 +63,18 @@ export function createThreadExecutor(options: ThreadExecutorOptions = {}): Repli
     live.add(slot);
     return slot;
   };
-  const acquire = (): Promise<Slot> => {
+  const acquire = (): Promise<Slot | null> => {
+    if (pool === "closed") return Promise.resolve(null);
     const free = idle.pop() ?? (live.size < size ? spawn() : undefined);
     return free === undefined
       ? new Promise((resolve) => waiting.push(resolve))
       : Promise.resolve(free);
   };
   const release = (slot: Slot) => {
+    if (pool === "closed") {
+      void slot.worker.terminate();
+      return;
+    }
     slot.worker.unref();
     const next = waiting.shift();
     if (next === undefined) idle.push(slot);
@@ -72,7 +84,7 @@ export function createThreadExecutor(options: ThreadExecutorOptions = {}): Repli
     live.delete(slot);
     void slot.worker.terminate();
     const next = waiting.shift();
-    if (next !== undefined) next(spawn());
+    if (next !== undefined) next(pool === "open" ? spawn() : null);
   };
 
   return {
@@ -87,6 +99,7 @@ export function createThreadExecutor(options: ThreadExecutorOptions = {}): Repli
         error: { code: "internal", message },
       });
       const slot = await acquire();
+      if (slot === null) return cancelled;
       if (signal.aborted) {
         release(slot);
         return cancelled;
@@ -110,8 +123,11 @@ export function createThreadExecutor(options: ThreadExecutorOptions = {}): Repli
           if (reply.success && reply.data.taskId === taskId) settle(reply.data.record, true);
           else settle(failed("worker sent an unexpected reply"), false);
         };
-        const onError = (err: Error) => settle(failed(`worker crashed: ${err.message}`), false);
-        const onExit = (code: number) => settle(failed(`worker exited with code ${code}`), false);
+        // A worker the pool terminated on close did not fail: its replication was cancelled.
+        const gone = (message: string) =>
+          settle(pool === "closed" ? cancelled : failed(message), false);
+        const onError = (err: Error) => gone(`worker crashed: ${err.message}`);
+        const onExit = (code: number) => gone(`worker exited with code ${code}`);
         const onAbort = () => {
           Atomics.store(slot.cancelFlag, 0, 1);
           timer = setTimeout(() => settle(cancelled, false), terminateAfterMs);
@@ -123,14 +139,16 @@ export function createThreadExecutor(options: ThreadExecutorOptions = {}): Repli
         const request: RunRequest = {
           taskId,
           task: rest,
-          model: slot.arm === task.arm ? null : model,
+          model: slot.held === model ? null : model,
         };
-        slot.arm = task.arm;
+        slot.held = model;
         slot.worker.ref();
         slot.worker.postMessage(request);
       });
     },
     async close() {
+      pool = "closed";
+      for (const next of waiting.splice(0)) next(null);
       const slots = [...live];
       live.clear();
       idle.length = 0;

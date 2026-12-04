@@ -40,6 +40,8 @@ export const CatalogEntry = z
       .object({ cancel: z.literal("job.cancel") })
       .strict()
       .nullable(),
+    /** "image": the output's `image` is a picture an MCP client receives as an image block. */
+    media: z.enum(["image"]).nullable(),
   })
   .strict();
 export type CatalogEntry = z.infer<typeof CatalogEntry>;
@@ -100,5 +102,6 @@ export function catalogEntry(command: Command, session: Session): CatalogEntry {
     annotations: { ...command.annotations },
     agentDefaults: { ...command.agentDefaults },
     job: command.job ? { cancel: command.job.cancel } : null,
+    media: command.media,
   };
 }

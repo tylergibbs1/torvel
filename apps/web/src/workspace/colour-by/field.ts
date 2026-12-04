@@ -202,11 +202,9 @@ export function colourField(mode: ColourMode, input: ColourInput): ColourField {
     case "state": {
       if (!frame) return blank(mode, "state", "run");
       const objects = new Map<string, ObjectEncoding>();
-      const seen = new Set<BlockState>();
       for (const id of doc.order) {
         const live = frame.blocks[id];
         if (!live) continue;
-        seen.add(live.state);
         objects.set(id, {
           value: 0,
           colour: input.stateColour(live.state),
@@ -223,8 +221,9 @@ export function colourField(mode: ColourMode, input: ColourInput): ColourField {
         legend: {
           kind: "categorical",
           mode,
-          // The states present, in the design order, so the legend never reshuffles.
-          items: BLOCK_STATES.filter((s) => seen.has(s)).map((s) => ({
+          // Every state, in the design order: a legend of only the states present grew and shrank
+          // as blocks changed state, moving everything beside it.
+          items: BLOCK_STATES.map((s) => ({
             key: s,
             colour: input.stateColour(s),
           })),

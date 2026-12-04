@@ -16,6 +16,7 @@ const rec = (over: Partial<Recording>): Recording => ({
   shifts: [],
   moves: [],
   inputs: [],
+  frames: [],
   now: 5000,
   ...over,
 });
@@ -48,11 +49,22 @@ describe("judging an action", () => {
   });
 
   it("flags an expected move that lands late: something arrived and pushed it", () => {
+    const t = 100 + LATE_MS + 1;
+    const frames = Array.from({ length: 30 }, (_, i) => 100 + i * 16);
     const v = judgeAction(
       { id: "a", moves: ["^panel:"] },
-      rec({ inputs: [100], moves: [move("panel:center", 100 + LATE_MS + 1)] }),
+      rec({ inputs: [100], frames, moves: [move("panel:center", t)] }),
     );
     expect(v.moved).toEqual(["panel:center"]);
+  });
+
+  it("allows a move that lands on the first frames after a slow render", () => {
+    const t = 100 + LATE_MS + 300;
+    const v = judgeAction(
+      { id: "a", moves: ["^panel:"] },
+      rec({ inputs: [100], frames: [t - 1], moves: [move("panel:center", t)] }),
+    );
+    expect(v.problems).toEqual([]);
   });
 
   it("counts layout shifts with no recent input, and ignores those after input", () => {

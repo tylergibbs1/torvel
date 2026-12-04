@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useReducer, useState } from "react";
 import { probeServer } from "../data/server/probe.ts";
 import { sourceChoice } from "../data/source.ts";
+import { timings } from "../lib/timings.ts";
 import { type BootActions, BootScreen } from "./BootScreen.tsx";
 import {
   type BootPhase,
@@ -39,6 +40,8 @@ export function Boot() {
   );
   const [workspace, setWorkspace] = useState<ReactNode>(null);
   const blocked = phase.kind === "failed" && phase.failure.kind === "misconfigured";
+
+  useEffect(() => timings.endAfterPaint("boot"), []);
 
   useEffect(() => {
     if (blocked) return;

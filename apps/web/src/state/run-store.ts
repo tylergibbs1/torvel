@@ -64,8 +64,6 @@ export function useKpi<K extends keyof Kpis>(key: K): Kpis[K] | undefined {
 export const useRunLog = (): readonly LogEntry[] => useStore(runStore, (s) => s.log);
 
 export const useRunStatus = (): RunStatus | null => useRun((s) => s.slow?.status ?? null);
-export const useRunActive = (): boolean =>
-  useRun((s) => s.slow?.status === "running" || s.slow?.status === "paused");
 
 /** Adds what is new in `incoming` (by seq) to `prev`, keeping the newest LOG_CAP; [] resets. */
 export function appendLog(

@@ -42,6 +42,8 @@ const PROBLEM: Readonly<Record<ErrorCode | TransportCode, SaveProblem>> = {
   // Saving runs no checks and waits on no job, so neither reaches a save.
   check_failed: "other",
   still_running: "other",
+  // Only view.capture reports it, never a save.
+  no_view: "other",
   bad_response: "other",
 };
 

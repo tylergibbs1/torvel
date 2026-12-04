@@ -12,13 +12,14 @@ import {
 import { source } from "../../data/source.ts";
 import { t } from "../../locales/t.ts";
 import { keepMine, takeTheirs, useCollab } from "../../state/collab-store.ts";
+import { waitingChanges } from "../../state/follow-state.ts";
 import { useModelStore } from "../../state/model-store.ts";
 import { DiffList } from "./DiffList.tsx";
 
 /** Non-blocking notice that others changed the shared model while the editor has unsaved edits. */
 export function ConflictBar() {
-  const conflict = useCollab((s) => s.conflict);
-  const busy = useCollab((s) => s.busy);
+  const conflict = useCollab((s) => waitingChanges(s.follow));
+  const busy = useCollab((s) => s.follow.kind === "resolving");
   const store = useModelStore();
   const toast = useToast();
   if (conflict === null) return null;

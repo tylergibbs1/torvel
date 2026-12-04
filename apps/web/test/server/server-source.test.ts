@@ -1,4 +1,7 @@
-import { policy } from "@torvel/commands";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createSession, policy, RecentProjects, RecoveryStore } from "@torvel/commands";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HistoryView } from "../../src/data/history/history-feed.ts";
 import type { ServerClient } from "../../src/data/server/client.ts";
@@ -9,6 +12,7 @@ import type {
   AgentActivity,
   ExperimentProgress,
   ExperimentResults,
+  ModelDocument,
   RunFrame,
 } from "../../src/data/types.ts";
 import { experimentNotice } from "../../src/workspace/task-notices.ts";
@@ -51,6 +55,12 @@ async function setup() {
   const source = new ServerWorkspaceSource(client, { scheduleFrame: frames.schedule });
   const loaded = await source.loadProject();
   return { server, source, frames, loaded };
+}
+
+function withAssemblyServers(doc: ModelDocument, servers: number): ModelDocument {
+  const assembly = doc.blocks.proc_assembly;
+  if (assembly?.kind !== "processor") throw new Error("sample changed");
+  return { ...doc, blocks: { ...doc.blocks, proc_assembly: { ...assembly, servers } } };
 }
 
 /** Resolves with the first value `subscribe` delivers that satisfies `ok`. */
@@ -118,6 +128,77 @@ describe("ServerWorkspaceSource against a real server", () => {
     await expect(source.save(edited, loaded.project.revision)).rejects.toMatchObject({
       code: "conflict",
     });
+  });
+
+  it("says a bundled sample was not written anywhere until it is saved to a folder", async () => {
+    const { source, loaded } = await setup();
+    const edited = withAssemblyServers(loaded.document, 3);
+    const synced = await source.save(edited, loaded.project.revision);
+    expect(synced.savedTo).toBeNull();
+    const dir = await mkdtemp(join(tmpdir(), "torvel-save-"));
+    try {
+      const saved = await source.save(edited, synced.revision, { dir });
+      expect(saved.savedTo).toBe(dir);
+      expect(source.location()).toBe(dir);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("opens another project, a blank one or a sample on the server, and lists recent folders", async () => {
+    const root = await mkdtemp(join(tmpdir(), "torvel-switch-"));
+    try {
+      const recent = new RecentProjects(join(root, "recent.json"));
+      server = await startTestServer({ session: createSession({ recent }) });
+      client = connect(server.endpoint);
+      const source = new ServerWorkspaceSource(client, { scheduleFrame: manualFrames().schedule });
+      const loaded = await source.loadProject();
+      const projects = source.projects;
+      const dir = join(root, "line");
+      await source.save(loaded.document, loaded.project.revision, { dir });
+      // Unsaved edits on the server are discarded: the GUI asked the user before switching.
+      await source.keepRecoveryCopy(withAssemblyServers(loaded.document, 5));
+      await projects.open({ kind: "new", name: "Line 2" });
+      expect(server.session.requireDoc().files.project.name).toBe("Line 2");
+      await projects.open({ kind: "sample", name: "warehouse" });
+      expect(server.session.requireDoc().dir).toBeNull();
+      const opened = await projects.open({ kind: "folder", path: dir });
+      expect(opened.dir).toBe(dir);
+      expect(source.location()).toBe(dir);
+      expect((await projects.recent()).map((p) => [p.path, p.exists])).toEqual([[dir, true]]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps a recovery copy of edits the user chose not to save", async () => {
+    const root = await mkdtemp(join(tmpdir(), "torvel-recovery-"));
+    try {
+      const store = new RecoveryStore(join(root, "recovery"));
+      server = await startTestServer({
+        session: createSession({ recovery: { store, autosaveDelayMs: 0 } }),
+      });
+      client = connect(server.endpoint);
+      const source = new ServerWorkspaceSource(client, { scheduleFrame: manualFrames().schedule });
+      const loaded = await source.loadProject();
+      const dir = join(root, "project");
+      const saved = await source.save(loaded.document, loaded.project.revision, { dir });
+      await source.keepRecoveryCopy(withAssemblyServers(loaded.document, 4));
+      await server.session.flushAutosave();
+      const recovery = await store.read(dir);
+      const assembly = recovery?.project.model.objects.find((o) => o.id === "proc_assembly");
+      expect(assembly).toMatchObject({ capacity: 4 });
+      expect(recovery?.revision).toBeGreaterThan(saved.revision);
+      // Opening the recovery copy shows it as unsaved: it is not what the folder holds.
+      expect(loaded.unsaved).toBe(false);
+      await source.projects.open({ kind: "folder", path: dir, recover: true });
+      const reloaded = await new ServerWorkspaceSource(client, {
+        scheduleFrame: manualFrames().schedule,
+      }).loadProject();
+      expect(reloaded.unsaved).toBe(true);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it("refuses to save over a change another actor made", async () => {
@@ -575,8 +656,14 @@ describe("ServerWorkspaceSource against a real server", () => {
       ]);
       const results = await published;
       if (results === null) throw new Error("no results");
-      const { document } = await source.loadProject();
+      const { document, project } = await source.loadProject();
       expect(source.modelHash(document)).toBe(results.provenance.modelHash);
+      // Results names each arm as the toolbar names the scenario it ran, the baseline included.
+      const toolbar = new Map(project.scenarios.map((s) => [s.id, s.name]));
+      expect(results.scenarios.map((s) => s.name)).toEqual([
+        toolbar.get(baseline),
+        "Faster repair, third station",
+      ]);
     },
   );
 

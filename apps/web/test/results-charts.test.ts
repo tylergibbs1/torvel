@@ -22,6 +22,7 @@ const ctKpi: KpiDefinition = { ...wipKpi, key: "cycleTime", label: "Mean cycle t
 
 const scenario = (id: string, wipMean: number, half: number): ScenarioResult => ({
   scenario: id,
+  name: id,
   values: {
     throughput: [6, 6.2, 5.9],
     cycleTime: [16.7, 17.3, 57.7],
@@ -39,7 +40,6 @@ const scenario = (id: string, wipMean: number, half: number): ScenarioResult => 
   feasibility: "unknown",
 });
 
-const name = (id: string) => id;
 const scenarios = (n: number) => Array.from({ length: n }, (_, i) => scenario(`s${i}`, 2, 25));
 const numbers = (v: unknown): number[] =>
   Array.isArray(v) ? v.flatMap(numbers) : typeof v === "number" ? [v] : [];
@@ -62,7 +62,7 @@ describe("results charts", () => {
         .filter(([k, v]) => colors.light[k as keyof typeof colors.light] !== v)
         .map(([, v]) => v.toLowerCase()),
     );
-    const { shown } = chartSeries(scenarios(4), name);
+    const { shown } = chartSeries(scenarios(4));
     const options = [
       utilizationOption("light", scenario("a", 1, 1)),
       wipOption("light", shown, wipKpi),
@@ -80,7 +80,7 @@ describe("results charts", () => {
 
   // The bug: the band's lower edge went to −20 and dragged the WIP axis below zero.
   it("floors the axis and interval band of a non-negative KPI at 0", () => {
-    const { shown } = chartSeries([scenario("a", 2, 25)], name);
+    const { shown } = chartSeries([scenario("a", 2, 25)]);
     const o = wipOption("dark", shown, wipKpi) as {
       yAxis: { min?: number; name?: string };
       series: { data: [number, number][]; stack?: string }[];
@@ -92,7 +92,7 @@ describe("results charts", () => {
   });
 
   it("bins replication means on a value axis whose steps span whole bins", () => {
-    const { shown } = chartSeries([scenario("a", 2, 1)], name);
+    const { shown } = chartSeries([scenario("a", 2, 1)]);
     const o = replicationMeansOption("dark", shown, ctKpi) as {
       xAxis: { type: string; min: number; max: number }[];
       series: { step?: string; data: unknown[] }[];
@@ -116,7 +116,7 @@ describe("scenario series styles", () => {
   // The bug: `i % 4` gave the fifth scenario the baseline's grey and solid line.
   it("gives up to eight scenarios each its own colour and dash, baseline's never reused", () => {
     for (let n = 1; n <= 8; n++) {
-      const { shown, omitted } = chartSeries(scenarios(n), name);
+      const { shown, omitted } = chartSeries(scenarios(n));
       expect(omitted).toBe(0);
       const tokens = shown.map((s) => s.style.token);
       const dashes = shown.map((s) => JSON.stringify(s.style.dash));
@@ -128,7 +128,7 @@ describe("scenario series styles", () => {
 
   it("leaves scenarios past the palette out instead of wrapping onto a taken style", () => {
     expect(seriesStyle(SERIES.length)).toBeNull();
-    const { shown, omitted } = chartSeries(scenarios(10), name);
+    const { shown, omitted } = chartSeries(scenarios(10));
     expect(shown).toHaveLength(8);
     expect(omitted).toBe(2);
   });

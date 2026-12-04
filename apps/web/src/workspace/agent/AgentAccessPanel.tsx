@@ -150,6 +150,18 @@ const parseTokenName = (raw: string): TokenName => {
   return name ? { ok: true, name } : { ok: false, message: t("agent.tokenNameRequired") };
 };
 
+/**
+ * Issuing a token: the form, one request in flight, then the issued secret. Exactly one at a
+ * time, so a second Create cannot issue a second live token while the first is pending.
+ */
+type Issue =
+  | { readonly kind: "editing" }
+  | { readonly kind: "creating" }
+  /** Held in memory only, never rendered, copied after presence. */
+  | { readonly kind: "issued"; readonly token: string };
+
+const EDITING: Issue = { kind: "editing" };
+
 export function NewToken({ agents }: { agents: AgentAccess }) {
   const toast = useToast();
   const [name, setName] = useState("");
@@ -160,18 +172,20 @@ export function NewToken({ agents }: { agents: AgentAccess }) {
   const errorId = useId();
   const [scopes, setScopes] = useState<readonly McpScope[]>(["read", "write"]);
   const [approveWrites, setApproveWrites] = useState(true);
-  /** The issued token: held in memory only, never rendered, copied after presence. */
-  const [issued, setIssued] = useState<string | null>(null);
+  const [issue, setIssue] = useState<Issue>(EDITING);
   const [target, setTarget] = useState<ConnectTarget>("claude-code");
   const toggle = (s: McpScope, on: boolean) =>
     setScopes((cur) => (on ? [...cur, s] : cur.filter((x) => x !== s)));
   const create = () => {
+    if (issue.kind !== "editing") return;
     setAttempted(true);
     if (!parsed.ok) return;
     const requireApproval: McpScope[] = approveWrites && scopes.includes("write") ? ["write"] : [];
+    setIssue({ kind: "creating" });
     agents.createToken(parsed.name, scopes, requireApproval).then(
-      (r) => setIssued(r.token),
+      (r) => setIssue({ kind: "issued", token: r.token }),
       (err: unknown) => {
+        setIssue(EDITING);
         if (notConfirmed(err)) {
           toast({ title: t("agent.notConfirmed"), description: t("agent.notConfirmedHint") });
           return;
@@ -196,7 +210,7 @@ export function NewToken({ agents }: { agents: AgentAccess }) {
           ),
       );
   };
-  if (issued !== null) {
+  if (issue.kind === "issued") {
     return (
       <div className="flex flex-col gap-2 rounded-control bg-surface-2 p-2 shadow-elevation-0">
         <p className="text-12">{t(target === "other" ? "agent.issued" : "agent.issuedSetup")}</p>
@@ -223,12 +237,12 @@ export function NewToken({ agents }: { agents: AgentAccess }) {
             size="sm"
             variant="primary"
             data-handle="agent:copy-command"
-            onClick={() => copyCommand(issued)}
+            onClick={() => copyCommand(issue.token)}
           >
             <Icon name="copy" />
             {t("agent.copyCommand")}
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => setIssued(null)}>
+          <Button size="sm" variant="ghost" onClick={() => setIssue(EDITING)}>
             {t("agent.done")}
           </Button>
         </div>
@@ -278,7 +292,7 @@ export function NewToken({ agents }: { agents: AgentAccess }) {
         size="sm"
         variant="secondary"
         className="self-start"
-        disabled={scopes.length === 0}
+        disabled={scopes.length === 0 || issue.kind === "creating"}
         onClick={create}
         data-handle="agent:create-token"
       >

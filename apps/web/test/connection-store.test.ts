@@ -1,3 +1,4 @@
+import { type Cell, checkTransitions } from "@torvel/fixtures";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ServerConnection } from "../src/data/source.ts";
 import {
@@ -46,6 +47,51 @@ function follow() {
 describe("connection state machine", () => {
   const run = (events: readonly LinkEvent[]): Link =>
     events.reduce(linkReducer, { kind: "connecting" } as Link);
+
+  it("answers every link state × event as its table says", () => {
+    const states = {
+      local: { kind: "local" },
+      connecting: { kind: "connecting" },
+      connected: { kind: "connected" },
+      dropped: { kind: "dropped" },
+      reconnecting: { kind: "reconnecting" },
+      offline: { kind: "offline" },
+    } as const;
+    // The timers and Retry only act in their own waiting state; elsewhere they are stale.
+    const timers = {
+      grace: { type: "grace" },
+      giveUp: { type: "giveUp" },
+      retry: { type: "retry" },
+    } as const;
+    const quiet = { grace: "same", giveUp: "same", retry: "same" } as const;
+    const waits = {
+      local: quiet,
+      connecting: quiet,
+      connected: quiet,
+      dropped: { grace: "reconnecting", giveUp: "offline", retry: "same" },
+      reconnecting: { grace: "same", giveUp: "offline", retry: "same" },
+      offline: { grace: "same", giveUp: "same", retry: "reconnecting" },
+    } as const;
+    // The socket's own word is final for local, connected and offline; a reconnecting socket
+    // drops a live link quietly first and leaves a link already showing a problem alone.
+    const socket: { readonly [S in ServerConnection]: (from: Link["kind"]) => Cell<Link["kind"]> } =
+      {
+        local: () => "local",
+        connected: () => "connected",
+        offline: () => "offline",
+        reconnecting: (from) =>
+          from === "connected" ? "dropped" : from === "connecting" ? "reconnecting" : "same",
+      };
+    for (const state of Object.keys(socket) as ServerConnection[]) {
+      const mismatches = checkTransitions<Link, LinkEvent>({
+        transition: linkReducer,
+        states,
+        events: { ...timers, socket: { type: "socket", state } },
+        expected: (from, type) => (type === "socket" ? socket[state](from) : waits[from][type]),
+      });
+      expect(mismatches, `socket ${state}`).toEqual([]);
+    }
+  });
 
   it("treats a timer that fires late as stale", () => {
     // The grace timer of an earlier drop must not show "Reconnecting" after the link came back.

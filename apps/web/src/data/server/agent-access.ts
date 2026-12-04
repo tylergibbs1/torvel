@@ -1,3 +1,4 @@
+import type { ViewCaptureRequest, ViewCaptureResult } from "@torvel/commands/wire";
 import type { AgentClient } from "../agent-clients.ts";
 import { type ModelNames, NO_NAMES } from "../human-text.ts";
 import type { Presence, PresenceRequest } from "../presence.ts";
@@ -152,6 +153,25 @@ export class ServerAgentAccess implements AgentAccess {
         workspace: { ...state, selection: [...state.selection], panels: [...state.panels] },
       })
       .catch(() => null);
+  }
+
+  serveViewCaptures(
+    render: (request: ViewCaptureRequest) => Promise<ViewCaptureResult>,
+  ): Unsubscribe {
+    return this.client.on("view.capture_requested", (e) => {
+      void render(e.request)
+        .catch(
+          (err: unknown): ViewCaptureResult => ({
+            ok: false,
+            message: (err instanceof Error ? err.message : String(err)).slice(0, 500),
+          }),
+        )
+        .then((result) =>
+          this.client.call("view.capture_reply", { requestId: e.requestId, result }),
+        )
+        // Another window answered first, or the request timed out: nothing is waiting any more.
+        .catch(() => null);
+    });
   }
 
   connectCommand(token: string, client?: AgentClient): string {

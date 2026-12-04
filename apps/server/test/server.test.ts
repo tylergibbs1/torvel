@@ -272,6 +272,69 @@ describe("agent tokens", () => {
     expect(mine.at(-1)).toMatchObject({ type: "job.finished", job: { status: "completed" } });
   });
 
+  it("asks the connected GUI to render view.capture, and says no_view once it is gone", async () => {
+    const s = await start(null, createSession({ viewCaptureTimeoutMs: 500 }));
+    const token = await agent(s, []);
+    const ws = openWs(s, [WS_PROTOCOL, `${WS_BEARER_PREFIX}${s.token}`]);
+    await new Promise((resolve) => ws.on("open", resolve));
+    // The GUI side: answer each capture request with its own reply command.
+    ws.on("message", (d) => {
+      const f = JSON.parse(d.toString()) as ServerFrame;
+      if (f.type !== "event" || f.event.type !== "view.capture_requested") return;
+      ws.send(
+        JSON.stringify({
+          id: "reply",
+          command: "view.capture_reply",
+          input: {
+            requestId: f.event.requestId,
+            result: {
+              ok: true,
+              image: { mimeType: "image/webp", data: "UklGRg==", width: 640, height: 400 },
+              caption: {
+                view: "3d",
+                camera: {
+                  kind: "perspective",
+                  position: { x: 10, y: 20, z: 30 },
+                  target: { x: 0, y: 0, z: 0 },
+                  fov: 40,
+                },
+                selection: [],
+                run: { status: "none", time: null },
+                visible: ["q_dock"],
+              },
+            },
+          },
+        }),
+      );
+    });
+    const shot = await withToken(s, token, {
+      id: 1,
+      command: "view.capture",
+      input: { format: "webp" },
+    });
+    expect(shot.output).toMatchObject({
+      image: { mimeType: "image/webp", width: 640, height: 400 },
+      caption: { view: "3d", visible: [{ id: "q_dock" }] },
+    });
+    const closed = new Promise((resolve) => ws.on("close", resolve));
+    ws.close();
+    await closed;
+    // The server may see the close a moment after the client; poll with a deadline.
+    const deadline = performance.now() + 5000;
+    let gone = await withToken(s, token, { id: 2, command: "view.capture", input: {} });
+    while (gone.error === undefined && performance.now() < deadline) {
+      gone = await withToken(s, token, { id: 2, command: "view.capture", input: {} });
+    }
+    expect(gone.error.code).toBe("no_view");
+    expect(gone.error.message).toContain("Warehouse");
+  });
+
+  it("reports its version on /health without a token", async () => {
+    const s = await start();
+    const health = (await (await fetch(`${s.url}/health`)).json()) as { version: string };
+    expect(health.version).toMatch(/^\d+\.\d+\.\d+/);
+  });
+
   it("stops working once revoked and never opens the GUI WebSocket", async () => {
     const s = await start();
     const token = await agent(s, ["write"]);

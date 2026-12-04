@@ -6,7 +6,6 @@ import { estimate, judgeKpi } from "../src/lib/stats.ts";
 import { type GridArm, sweepGrid } from "../src/workspace/experiments/grid.ts";
 import type { ParameterRow } from "../src/workspace/experiments/parameter-rows.ts";
 import {
-  anyHeat,
   comparisonHeat,
   comparisons,
   gridLargest,
@@ -47,6 +46,7 @@ function results(
     kpis: [kpi(objective)],
     scenarios: Object.entries(tp).map(([scenario, v]) => ({
       scenario,
+      name: scenario,
       values: values(v),
       utilizationByBlock: [],
       busyByBlock: {},
@@ -65,13 +65,27 @@ describe("comparison cell heat", () => {
     const r = results("maximize", { baseline: BASE, a: noisy });
     const [c] = comparisons(r, kpi("maximize"));
     expect(comparisonHeat(c ?? null, largestJudged(comparisons(r, kpi("maximize"))))).toBeNull();
-    expect(anyHeat(r)).toBe(false);
   });
 
-  it("leaves a KPI without an objective untinted, since neither side is better", () => {
+  it("leaves a KPI with no better side untinted, however clear its change", () => {
+    const util = { ...kpi(null), key: "utilization", unit: "%" } as KpiDefinition;
+    const r = results(null, { baseline: BASE, a: shift(2) });
+    const busier = {
+      ...r,
+      scenarios: r.scenarios.map((s) => ({
+        ...s,
+        values: { ...s.values, utilization: s.values.throughput },
+      })),
+    };
+    const cs = comparisons(busier, util);
+    expect(cs[0]?.difference.judged?.significant).toBe(true);
+    expect(comparisonHeat(cs[0] ?? null, 2)).toBeNull();
+  });
+
+  it("tints a KPI by its usual goal when the experiment did not make it an objective", () => {
     const r = results(null, { baseline: BASE, a: shift(2) });
     const cs = comparisons(r, kpi(null));
-    expect(comparisonHeat(cs[0] ?? null, 2)).toBeNull();
+    expect(comparisonHeat(cs[0] ?? null, 2)).not.toBeNull();
   });
 
   it("puts better on the blue end and worse on the orange end, whichever way the objective points", () => {
@@ -222,8 +236,16 @@ describe("grid-search heatmap", () => {
     }
   });
 
-  it("gives no tint to a KPI without an objective, since no side is better", () => {
-    const g = sweepGrid(rows, ids, [arm("s1", BASE), arm("s2", shift(3), null)]);
+  it("gives no tint to a KPI with no better side, such as utilization", () => {
+    const util = { ...kpi(null), key: "utilization", unit: "%" } as KpiDefinition;
+    const busier: GridArm = {
+      role: "candidate",
+      scenario: "s2",
+      mean: estimate(shift(3)),
+      comparison: judgeKpi(util, BASE, [shift(3)])[0] as Comparison,
+      feasibility: "unknown",
+    };
+    const g = sweepGrid(rows, ids, [arm("s1", BASE), busier]);
     if (!g) throw new Error("expected a grid");
     const s2 = g.tiles.flat().find((t) => t.scenario === "s2");
     expect(s2 && tileFill(s2, gridLargest(g)).kind).toBe("neutral");

@@ -35,7 +35,7 @@ export function instructions(options: {
     `A wait: true call answers still_running after ${Math.round(options.waitLimitMs / 1000)} s; the job carries on. Do not start it again; call job_status {jobId}.`,
     'Results are concise by default (rounded means with 95% CI half-widths, names next to ids); responseFormat "detailed" gives everything. Every error has code, message, retry and next: the step to take.',
     "Object kinds accept display labels and aliases (Service, Select Output, Move To). Durations are {value, unit} with unit ms|s|min|h.",
-    "The user's current selection in the app comes with every reply; when they say 'this', 'these' or 'the selected', use it.",
+    "The user's current selection in the app comes with every reply; when they say 'this', 'these' or 'the selected', use it. To see what they see, view_capture returns a picture of the open tab with a caption (in the core listing: call_command {\"command\":\"view.capture\"}).",
     options.backend,
   ].join("\n");
 }

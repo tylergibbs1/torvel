@@ -362,7 +362,7 @@ export function ExperimentsView() {
           aria-busy={inFlight}
           data-handle="experiments:previous-sweep"
         >
-          <SweepHeatmap results={results} name={scenarioName} />
+          <SweepHeatmap results={results} />
         </div>
       )}
     </div>

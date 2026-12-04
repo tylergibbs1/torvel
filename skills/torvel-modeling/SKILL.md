@@ -13,6 +13,10 @@ description: Build or change a discrete-event model in Torvel from a plain descr
 4. **Verify after each edit.** Read the `validation` and `newIssues` in the reply. When an edit introduces new validation issues, `model_apply` returns an error result with `applied: true`: the change is in the model. Do not send it again; fix forward with another `model_apply`, or undo with `history_undo`.
 5. **Run and compare with your plan.** `simulation_start {wait: true, replications: 5, seed: 1, expect: [...]}` then `results_get {runId}`. Put the numbers from step 2 in `expect` so a run that misses them comes back as an error instead of a silent success.
 
+## Seeing what the user sees
+
+When the user points at something on screen, `view_capture {}` shows you their open tab with a caption naming what is in it (`no_view` without a window; see `reference.md`).
+
 ## Finding the bottleneck
 
 Run the model and read `results_get`. A queue that keeps growing sits in front of the constraint. High `utilizationCalendar` alone is not proof: a station blocked by a full buffer downstream looks idle, and a busy resource pool helps nothing if its stations have no free slot. Confirm with an experiment on a scenario (skill `torvel-experiments`), never by editing the baseline.

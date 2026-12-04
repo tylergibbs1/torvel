@@ -1,7 +1,14 @@
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import {
+  type ClientEnv,
+  configPath,
+  MCP_CLIENTS,
+  type McpClient,
+  SERVER_NAME,
+} from "@torvel/commands";
 import { TorvelError } from "@torvel/contracts";
 import { EXIT, EXIT_CODE_FOR } from "./exit-codes.ts";
 import { LEGACY_SERVER_NAME } from "./legacy-name.ts";
@@ -11,11 +18,7 @@ import { LEGACY_SERVER_NAME } from "./legacy-name.ts";
  * merging with what is there. Running it again replaces only the `torvel` entry.
  */
 
-export const MCP_CLIENTS = ["claude-code", "claude-desktop", "cursor", "codex"] as const;
-export type McpClient = (typeof MCP_CLIENTS)[number];
-
-/** The name the server is registered under in every client. */
-export const SERVER_NAME = "torvel";
+export { configPath, MCP_CLIENTS, type McpClient };
 
 export const SETUP_USAGE = `torvel mcp setup <${MCP_CLIENTS.join("|")}> [options]
   Writes the Torvel MCP server into the client's config (other servers are left alone).
@@ -31,42 +34,13 @@ export interface ServerEntry {
   readonly env: Readonly<Record<string, string>>;
 }
 
-export interface SetupEnv {
-  readonly home: string;
-  readonly platform: NodeJS.Platform;
-  readonly env: Readonly<Record<string, string | undefined>>;
+export interface SetupEnv extends ClientEnv {
   /** How to start this CLI: the program and the arguments before `mcp`. */
   readonly self: { readonly command: string; readonly args: readonly string[] };
 }
 
 const isClient = (s: string | undefined): s is McpClient =>
   (MCP_CLIENTS as readonly (string | undefined)[]).includes(s);
-
-/** Where each client keeps its user-level MCP servers. */
-export function configPath(client: McpClient, e: SetupEnv): string {
-  switch (client) {
-    case "claude-code":
-      return join(e.home, ".claude.json");
-    case "cursor":
-      return join(e.home, ".cursor", "mcp.json");
-    case "codex":
-      return join(e.env.CODEX_HOME ?? join(e.home, ".codex"), "config.toml");
-    case "claude-desktop":
-      return e.platform === "darwin"
-        ? join(e.home, "Library", "Application Support", "Claude", "claude_desktop_config.json")
-        : e.platform === "win32"
-          ? join(
-              e.env.APPDATA ?? join(e.home, "AppData", "Roaming"),
-              "Claude",
-              "claude_desktop_config.json",
-            )
-          : join(
-              e.env.XDG_CONFIG_HOME ?? join(e.home, ".config"),
-              "Claude",
-              "claude_desktop_config.json",
-            );
-  }
-}
 
 /** Parses `setup` arguments into the entry to write; every mistake is a usage error. */
 export function parseSetup(

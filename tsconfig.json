@@ -41,6 +41,9 @@
       "path": "apps/desktop"
     },
     {
+      "path": "apps/landing"
+    },
+    {
       "path": "tools/validation/ciw"
     },
     {

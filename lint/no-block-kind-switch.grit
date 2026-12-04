@@ -1,0 +1,20 @@
+language js
+
+// Per-block-kind behaviour in the apps is a table keyed by kind (apps/web/src/data/block-kinds.ts):
+// its type has an entry for every kind, so a new kind fails to compile wherever it is not handled
+// yet, while a switch with a `default` quietly sends it down the wrong branch. The engine and the
+// model keep their switches, which are their semantics, closed by `default: return unreachable(x)`.
+JsSwitchStatement() as $switch where {
+  $switch <: contains JsCaseClause(test=or {
+    `"processor"`,
+    `"resourcePool"`,
+    `"transportLink"`,
+    `"router"`,
+    `"sink"`
+  }),
+  $filename <: not includes or {
+    "packages/engine/src/",
+    "packages/model/src/"
+  },
+  register_diagnostic(span=$switch, message="Switch over block kinds: use a KindTable with byKind (apps/web/src/data/block-kinds.ts) so a new kind fails to compile where it is unhandled.")
+}

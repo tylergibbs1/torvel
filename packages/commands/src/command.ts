@@ -142,6 +142,11 @@ export interface Command {
   readonly agentDefaults: Readonly<Record<string, unknown>>;
   /** Set when the command starts a background job. */
   readonly job: JobSpec | null;
+  /**
+   * "image": the output's `image` is a picture (view.ts `ViewImage`). MCP sends it as an image
+   * block and keeps the pixels out of the text and structured result. Checked by the registry.
+   */
+  readonly media: "image" | null;
   /** Input carries `expectedRevision`, checked before the handler runs. */
   readonly revisioned: boolean;
   /** Commits one undo step when it succeeds. */
@@ -178,6 +183,7 @@ interface SpecBase<S extends z.ZodRawShape, H extends z.ZodRawShape, O extends z
   readonly examples: readonly { readonly title: string; readonly input: z.input<z.ZodObject<H>> }[];
   readonly agentDefaults?: Partial<z.input<z.ZodObject<H>>>;
   readonly job?: JobSpec;
+  readonly media?: "image";
   readonly actors?: readonly ActorKind[];
   readonly presence?: {
     readonly target?: (input: z.output<z.ZodObject<H>>) => string | null;
@@ -223,6 +229,7 @@ export function defineCommand<S extends z.ZodRawShape, O extends z.ZodType>(
     examples: spec.examples,
     agentDefaults: spec.agentDefaults ?? {},
     job: spec.job ?? null,
+    media: spec.media ?? null,
     revisioned: false,
     undoable: false,
     ui: spec.ui,
@@ -241,7 +248,7 @@ type WithRevision<S extends z.ZodRawShape> = S & { expectedRevision: typeof Revi
  * gains a required `expectedRevision`, so no edit can skip the conflict check.
  */
 export function defineEdit<S extends z.ZodRawShape, O extends z.ZodType>(
-  spec: Omit<SpecBase<S, WithRevision<S>, O>, "presence" | "job"> & {
+  spec: Omit<SpecBase<S, WithRevision<S>, O>, "presence" | "job" | "media"> & {
     /** Whether it can remove or replace something (even undoably). False: it only adds. */
     readonly destructive: boolean;
     readonly preview?: (
@@ -271,6 +278,7 @@ export function defineEdit<S extends z.ZodRawShape, O extends z.ZodType>(
     examples: spec.examples,
     agentDefaults: spec.agentDefaults ?? {},
     job: null,
+    media: null,
     revisioned: true,
     undoable: true,
     ui: spec.ui,

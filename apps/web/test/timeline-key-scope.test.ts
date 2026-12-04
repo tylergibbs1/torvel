@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { controlOwnsKey, keyScope, keySurface, scopesAt } from "../src/workspace/key-scope.ts";
+import { commandAt, KEYMAPS } from "../src/workspace/keymap.ts";
 
 function el(html: string): HTMLElement {
   document.body.innerHTML = html;
@@ -27,5 +28,13 @@ describe("key scopes", () => {
     expect(controlOwnsKey(root.querySelector("#btn"), "J")).toBe(false);
     expect(controlOwnsKey(root.querySelector("#ruler"), "ArrowLeft")).toBe(false);
     expect(controlOwnsKey(root.querySelector("#lanes"), "Space")).toBe(false);
+  });
+
+  it("a focused list, tree or tab keeps its arrows: workspace arrow commands only fire elsewhere", () => {
+    const root = el(`<div role="treeitem" id="row"></div><div id="plain"></div>`);
+    const keymap = KEYMAPS.torvel;
+    expect(commandAt(keymap, "ArrowLeft", root.querySelector("#row"))).toBeNull();
+    expect(commandAt(keymap, "ArrowLeft", root.querySelector("#plain"))).toBe("edit.nudgeLeft");
+    expect(commandAt(keymap, "R", root.querySelector("#row"))).toBe("edit.rotateClockwise");
   });
 });

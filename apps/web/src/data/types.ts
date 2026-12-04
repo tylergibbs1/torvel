@@ -434,7 +434,7 @@ export interface ExperimentDefinition {
   warmup: Duration;
   seedPolicy: SeedPolicy;
   baseSeed: number;
-  /** KPIs the experiment optimizes. Only these get a better/worse verdict. */
+  /** KPIs the experiment optimizes: the first one leads Results and names the best scenario. */
   objectives: Readonly<Partial<Record<ObjectiveKey, Direction>>>;
 }
 
@@ -529,11 +529,25 @@ interface KpiBase {
   definition: string;
 }
 
-/** A KPI with a declared objective: the only kind a better/worse verdict can be given for. */
+/** A KPI with a declared objective: the only kind that can name a best observed scenario. */
 export type ObjectiveKpi = KpiBase & { objective: Direction };
 /** A KPI the experiment only reports; differences are shown signed, without a verdict. */
 export type ReportedKpi = KpiBase & { objective: null };
 export type KpiDefinition = ObjectiveKpi | ReportedKpi;
+
+/**
+ * Which way each KPI is better for a plant, whatever the experiment optimizes: more output, less
+ * waiting, less stock. Utilization has no better side (busier can mean overloaded).
+ */
+const KPI_GOAL: Readonly<Record<KpiKey, Direction | null>> = {
+  throughput: "maximize",
+  cycleTime: "minimize",
+  wip: "minimize",
+  utilization: null,
+};
+
+/** The side a KPI's change is judged better on: its objective if declared, else its usual goal. */
+export const goalOf = (kpi: KpiDefinition): Direction | null => kpi.objective ?? KPI_GOAL[kpi.key];
 
 /** Station states drawn in the utilization chart; the rest of the window is idle. */
 export const UTIL_STATES = [
@@ -546,7 +560,14 @@ export const UTIL_STATES = [
 export type UtilState = (typeof UTIL_STATES)[number];
 
 export interface ScenarioResult {
+  /** The arm's id: the key this scenario is looked up by. Never shown. */
   scenario: string;
+  /**
+   * What the scenario is called on screen, recorded with the run: the arm's label, which is the
+   * project scenario's name unless the candidate has a label of its own. The only name Results
+   * and Experiments show for an arm.
+   */
+  name: string;
   /** Per-replication values, aligned by replication index (paired by seed). */
   values: Readonly<Record<KpiKey, readonly number[]>>;
   /** Mean share of the window per station state (0…1), from real replication data. */

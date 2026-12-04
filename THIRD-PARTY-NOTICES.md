@@ -2,7 +2,7 @@
 
 ## Pascal editor — design tokens and UI patterns
 
-Torvel's Graphite design tokens (surfaces, elevation scale, radius, accent) and several canvas overlay/interaction patterns are adapted from Pascal editor (https://github.com/pascalorg/editor).
+Torvel's Graphite design tokens (surfaces, elevation scale, radius, accent) and several canvas overlay/interaction patterns are adapted from Pascal editor (https://github.com/pascalorg/editor). Re-implemented from its behaviour at commit 9c00a41 (no code copied; see `docs/audits/pascal-gaps.md`): clearance dimensions on the plan, arrow-key nudge that stops flush, quarter-turn keys with rigid group rotation, snap hysteresis, the footprint overlap check, the size in the hover pill, and selection and hover outlines that keep drawing (dimmed) through what covers them.
 
 MIT License
 

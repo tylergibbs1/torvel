@@ -47,4 +47,5 @@ export const EXIT_CODE_FOR: Readonly<Record<ErrorCode, number>> = {
   internal: EXIT.internal,
   check_failed: EXIT.validation,
   still_running: EXIT.run,
+  no_view: EXIT.notFound,
 };

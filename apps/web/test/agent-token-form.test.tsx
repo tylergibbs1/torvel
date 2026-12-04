@@ -13,8 +13,10 @@ import { NewToken } from "../src/workspace/agent/AgentAccessPanel.tsx";
 
 afterEach(cleanup);
 
-function renderForm() {
-  const createToken = vi.fn(() => Promise.resolve({ token: "secret" }));
+function renderForm(
+  issue: () => Promise<{ token: string }> = () => Promise.resolve({ token: "secret" }),
+) {
+  const createToken = vi.fn(issue);
   const agents = { createToken } as unknown as AgentAccess;
   const view = render(
     <ToastProvider>
@@ -54,5 +56,16 @@ describe("new agent token form", () => {
     expect(input.getAttribute("aria-invalid")).not.toBe("true");
     fireEvent.click(create);
     expect(createToken).toHaveBeenCalledWith("claude-code", ["read", "write"], ["write"]);
+  });
+
+  it("issues one token for a double click while the first request is in flight", () => {
+    // Regression: nothing marked the request as pending, so a second click issued a second live
+    // token whose secret was never shown.
+    const { input, create, createToken } = renderForm(() => new Promise(() => {}));
+    fireEvent.change(input, { target: { value: "claude-code" } });
+    fireEvent.click(create);
+    fireEvent.click(create);
+    expect(createToken).toHaveBeenCalledTimes(1);
+    expect(create.disabled).toBe(true);
   });
 });

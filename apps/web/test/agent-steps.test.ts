@@ -13,6 +13,7 @@ import {
 import { approvalChoices, approvalToasts } from "../src/workspace/agent/approval-toasts.tsx";
 import {
   agentNotices,
+  experimentInView,
   experimentNotice,
   LONG_RUN_MS,
   runNotice,
@@ -168,6 +169,13 @@ describe("background completion notices", () => {
     expect(n?.title).toBe("Experiment finished");
     expect(n?.note).toBe("24 replications in 1 min 12 s");
     expect(n?.action).toBe("results");
+  });
+
+  // The bug: "Experiment finished · Open results" popped up over Results itself.
+  it("raises no experiment notice where the outcome is already on screen", () => {
+    expect(experimentInView("results")).toBe(true);
+    expect(experimentInView("experiments")).toBe(true);
+    expect(experimentInView("process")).toBe(false);
   });
 
   it("says a failure with its own shape and no results to open", () => {

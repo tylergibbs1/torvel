@@ -103,25 +103,32 @@ function TimelineSkeleton() {
       aria-label={t("timeline.starting")}
       data-handle="timeline:loading"
     >
-      <div className="flex h-8 shrink-0 items-center gap-2 px-2 hairline-b">
-        <Bone className="h-5 w-24" />
-        <Bone className="h-4 w-64" />
+      {/* The header's transport and zoom buttons, as TimelineHeader lays them out. */}
+      <div className="flex h-8 shrink-0 items-center gap-1 pr-1.5 pl-1 hairline-b">
+        <Bone className="size-6" />
+        <Bone className="size-6" />
+        <Bone className="size-6" />
+        <span className="mx-1 h-4 w-px shrink-0" />
+        <Bone className="size-6" />
+        <Bone className="size-6" />
+        <Bone className="size-6" />
       </div>
       <div className="flex h-6 shrink-0 hairline-b">
         <div className="w-40 shrink-0 hairline-r" />
       </div>
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <div className="w-40 shrink-0 space-y-2 p-2 hairline-r">
-          <Bone className="h-4 w-24" />
-          <Bone className="h-4 w-20" />
-          <Bone className="h-4 w-28" />
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        <div className="flex h-full">
+          <div className="w-40 shrink-0 space-y-2 p-2 hairline-r">
+            <Bone className="h-4 w-24" />
+            <Bone className="h-4 w-20" />
+            <Bone className="h-4 w-28" />
+          </div>
         </div>
       </div>
     </div>
   );
 }
 
-/** Size of an element, kept current with a ResizeObserver. */
 function useSize<T extends HTMLElement>(): [RefObject<T | null>, { w: number; h: number }] {
   const ref = useRef<T>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });

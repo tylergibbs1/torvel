@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignGuides, type Box, boundsOf } from "../src/workspace/canvas/align-guides.ts";
+import { alignGuides, type Box, boundsOf, NO_LOCK } from "../src/workspace/canvas/align-guides.ts";
 import { alignFlowMove } from "../src/workspace/process/flow-align.ts";
 import { NODE_H } from "../src/workspace/process/geometry.ts";
 
@@ -33,11 +33,27 @@ describe("alignment guides", () => {
 
   it("does nothing beyond the threshold", () => {
     const r = alignGuides(box(130, 50), [box(100, 0)], 8);
-    expect(r).toEqual({ offset: { x: 0, y: 0 }, guides: [] });
+    expect(r).toMatchObject({ offset: { x: 0, y: 0 }, guides: [], lock: NO_LOCK });
   });
 
   it("does nothing with no other boxes", () => {
     expect(alignGuides(box(0, 0), [], 8).guides).toEqual([]);
+  });
+
+  it("holds a snap until the pointer is well past it (acquire at 8, release at 12)", () => {
+    const other = [box(100, 0, 2, 10)];
+    // Snapped at half a unit off; then the pointer drifts 10.5 off: past acquire, inside release.
+    const first = alignGuides(box(100.5, 50, 2, 2), other, 8);
+    expect(first.offset.x).toBe(-0.5);
+    const held = alignGuides(box(110.5, 50, 2, 2), other, 8, first.lock);
+    expect(held.offset.x).toBe(-10.5);
+    expect(held.guides.some((g) => g.axis === "x")).toBe(true);
+    // Without the held lock, that position does not snap.
+    expect(alignGuides(box(110.5, 50, 2, 2), other, 8).offset.x).toBe(0);
+    // 12.5 off is past the release distance: the lock lets go.
+    const released = alignGuides(box(112.5, 50, 2, 2), other, 8, held.lock);
+    expect(released.offset.x).toBe(0);
+    expect(released.lock.x).toBeNull();
   });
 
   it("bounds several boxes as one", () => {

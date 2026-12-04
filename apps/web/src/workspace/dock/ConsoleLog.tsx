@@ -1,4 +1,4 @@
-import { cx, Pressable, SegmentedControl } from "@torvel/ui";
+import { cx, Pressable, SegmentedControl, Switch } from "@torvel/ui";
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { LogEntry } from "../../data/types.ts";
 import { formatClock } from "../../lib/format.ts";
@@ -9,6 +9,7 @@ import { LOG_CAP, useRunLog } from "../../state/run-store.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { CommandTextButton } from "../CommandButton.tsx";
 import { findCommand, useCommands } from "../commands.tsx";
+import { TimingsTable } from "./TimingsTable.tsx";
 
 /**
  * What an empty log says for where the run is; only with no run does it offer to start one.
@@ -36,6 +37,7 @@ export function ConsoleLog() {
   const phase = useRunPhase();
   const doc = useDoc();
   const [filter, setFilter] = useState<"all" | "warn">("all");
+  const [showTimings, setShowTimings] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const rows = useMemo(
@@ -56,24 +58,44 @@ export function ConsoleLog() {
             ? t("console.countCapped", { count: log.length })
             : t("console.count", { count: log.length })}
         </span>
-        <SegmentedControl
-          size="sm"
-          aria-label={t("console.filter")}
-          value={filter}
-          onValueChange={setFilter}
-          options={[
-            { value: "all", label: t("console.all") },
-            { value: "warn", label: t("console.warnings") },
-          ]}
-        />
+        <div className="flex items-center gap-3">
+          <span className="flex items-center gap-2 text-12 text-muted-foreground">
+            <Switch
+              checked={showTimings}
+              onCheckedChange={setShowTimings}
+              aria-label={t("console.timings")}
+              data-handle="console:timings-toggle"
+            />
+            {t("console.timings")}
+          </span>
+          <SegmentedControl
+            size="sm"
+            aria-label={t("console.filter")}
+            value={filter}
+            onValueChange={setFilter}
+            options={[
+              { value: "all", label: t("console.all") },
+              { value: "warn", label: t("console.warnings") },
+            ]}
+          />
+        </div>
       </div>
+      {/* The switch swaps the log for the timings, in the same box: nothing below moves. */}
+      {showTimings && (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <TimingsTable />
+        </div>
+      )}
       <div
         ref={scroller}
         onScroll={(e) => {
           const el = e.currentTarget;
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
         }}
-        className="min-h-0 flex-1 overflow-y-auto py-1 font-mono text-11 leading-5 tnum"
+        className={cx(
+          "min-h-0 flex-1 overflow-y-auto py-1 font-mono text-11 leading-5 tnum",
+          showTimings && "hidden",
+        )}
         role="log"
         aria-live="off"
       >

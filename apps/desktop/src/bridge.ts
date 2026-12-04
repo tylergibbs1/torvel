@@ -1,4 +1,10 @@
 import type { CommandId } from "../../web/src/workspace/command-ids.ts";
+import type {
+  CloseAction,
+  DocumentState,
+  LeaveReason,
+  UnsavedChoice,
+} from "../../web/src/workspace/document-status.ts";
 
 /** IPC channels between the preload and the main process. */
 export const CHANNEL = {
@@ -11,6 +17,13 @@ export const CHANNEL = {
   theme: "torvel:theme",
   menuState: "torvel:menu-state",
   presence: "torvel:presence",
+  documentState: "torvel:document-state",
+  closeAction: "torvel:close-action",
+  closeActionDone: "torvel:close-action-done",
+  askUnsaved: "torvel:ask-unsaved",
+  askRecover: "torvel:ask-recover",
+  recentProjects: "torvel:recent-projects",
+  openRecent: "torvel:open-recent",
 } as const;
 
 /** The window chrome a platform gets; decides what the toolbar must leave room for. */
@@ -94,4 +107,27 @@ export interface TorvelBridge {
   setMenuState(items: readonly MenuItemState[]): void;
   /** Asks the OS to confirm a person is present, then returns proofs the server checks. */
   requirePresence(request: PresenceRequest): Promise<PresenceResult>;
+  /** The unsaved-changes guard: what closing would lose, and the close prompt's answer. */
+  readonly document: {
+    setState(state: DocumentState): void;
+    onCloseAction(handler: (action: CloseAction) => Promise<boolean>): () => void;
+    askUnsaved(state: DocumentState, reason: LeaveReason): Promise<UnsavedChoice>;
+    askRecover(name: string, savedAt: string): Promise<boolean>;
+    /** Mirrors the recent list into File ▸ Open Recent. */
+    setRecent(projects: readonly RecentProjectItem[]): void;
+    /** File ▸ Open Recent picks. Returns an unsubscribe function. */
+    onOpenRecent(listener: (path: string) => void): () => void;
+  };
+}
+
+export interface RecentProjectItem {
+  readonly path: string;
+  readonly name: string;
+  readonly exists: boolean;
+}
+
+/** Main → renderer: run the close prompt's answer. Renderer → main: whether the window may close. */
+export interface CloseActionRequest {
+  readonly id: number;
+  readonly action: CloseAction;
 }

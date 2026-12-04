@@ -1,7 +1,6 @@
 import {
   type ExperimentDefinition,
   type ReplicationResult,
-  type RunStatus,
   type ScenarioRef,
   TorvelError,
 } from "@torvel/contracts";
@@ -33,10 +32,9 @@ export function startBatchJob(
   const project = session.requireDoc().files.project;
   const job = session.jobs.create("simulation", [scenario], seeds.length, session.revision);
   const signal = job.abort.signal;
-  job.done = (async () => {
-    session.jobs.update(job, { status: "running" });
+  session.jobs.run(job, async () => {
     const results: ReplicationResult[] = [];
-    let status: RunStatus = "completed";
+    let status: "completed" | "cancelled" | "failed" = "completed";
     let error = null;
     for (const [replication, seed] of seeds.entries()) {
       await yieldToEventLoop();
@@ -77,7 +75,7 @@ export function startBatchJob(
     }
     const checked =
       status === "completed" && expect.length > 0 ? checkRun(expect, results, project) : null;
-    session.jobs.update(job, {
+    return {
       status,
       runIds,
       error,
@@ -86,8 +84,8 @@ export function startBatchJob(
         checked === null
           ? null
           : expectationAlert(checked, `The run is kept as ${runIds[0]} (results.get).`),
-    });
-  })();
+    };
+  });
   return job;
 }
 
@@ -163,32 +161,25 @@ export function startExperimentJob(
   );
   job = created;
   created.abort.signal.addEventListener("abort", () => started.job.cancel());
-  session.jobs.update(created, { status: "running" });
-  created.done = started.job.result.then(
-    async (result) => {
-      created.experiment = result;
-      await session.addExperiment({ experimentId, result, revision, baseModelHash: base });
-      const completed = result.status !== "cancelled";
-      const checked =
-        completed && expect.length > 0
-          ? checkExperiment(expect, result, definition.baseline, project)
-          : null;
-      session.jobs.update(created, {
-        status: completed ? "completed" : "cancelled",
-        expectation: checked,
-        alert:
-          checked === null
-            ? null
-            : expectationAlert(checked, `The experiment is kept as ${experimentId} (results.get).`),
-      });
-    },
-    (err: unknown) => {
-      session.jobs.update(created, {
-        status: "failed",
-        error: { code: "internal", message: err instanceof Error ? err.message : String(err) },
-      });
-    },
-  );
+  session.jobs.run(created, async () => {
+    const result = await started.job.result;
+    await session.addExperiment({ experimentId, result, revision, baseModelHash: base });
+    const completed = result.status !== "cancelled";
+    const checked =
+      completed && expect.length > 0
+        ? checkExperiment(expect, result, definition.baseline, project)
+        : null;
+    // Set with the end state, so no reader sees a result on a job that still says running.
+    created.experiment = result;
+    return {
+      status: completed ? "completed" : "cancelled",
+      expectation: checked,
+      alert:
+        checked === null
+          ? null
+          : expectationAlert(checked, `The experiment is kept as ${experimentId} (results.get).`),
+    };
+  });
   return created;
 }
 

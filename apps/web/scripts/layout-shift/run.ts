@@ -156,6 +156,15 @@ async function runStep(page: Page, ctx: Ctx, step: Step, measured: boolean): Pro
       if (!ctx.server) throw new Error("agentChange needs the server backend");
       await agentChange(ctx.server);
       break;
+    case "agentHistory":
+      // Requests the user turned down: rows in the agent feed, whatever ran before.
+      if (!ctx.server) throw new Error("agentHistory needs the server backend");
+      for (let i = 0; i < 6; i++) {
+        await agentChange(ctx.server);
+        await sleep(300);
+        await clearApprovals(ctx.server);
+      }
+      break;
     case "hold":
       await page.eval(call(hold, step.commands, true));
       return;
@@ -213,6 +222,28 @@ async function shoot(page: Page, file: string) {
   if (png) writeFileSync(join(OUT, file), png);
 }
 
+/** Rejects whatever approvals an action left waiting, so the next action starts clean. */
+async function clearApprovals(server: Server) {
+  const { approvals } = (await rpc(server, server.token, "approval.list", {})) as {
+    approvals: { id: string }[];
+  };
+  for (const a of approvals) await rpc(server, server.token, "approval.reject", { id: a.id });
+}
+
+/**
+ * The scan's own probe: a banner that pushes the toolbar down 700 ms after a click. A scan that
+ * does not report it is broken, and fails before anything else is trusted.
+ */
+const PROBE: Action = {
+  id: "probe.late-banner",
+  act: [{ do: "click", target: '[data-handle="tab:process"]' }],
+};
+const PLANT = `setTimeout(() => {
+  const b = document.createElement("div");
+  b.style.height = "24px";
+  document.getElementById("root")?.prepend(b);
+}, 700)`;
+
 async function runAction(ctx: Ctx, action: Action): Promise<ActionVerdict> {
   const page = await open(ctx, action.backend ?? "sample");
   try {
@@ -224,9 +255,12 @@ async function runAction(ctx: Ctx, action: Action): Promise<ActionVerdict> {
     await settled(page);
     await page.eval(call(arm));
     await settled(page);
+    if (action === PROBE) await page.eval(PLANT);
     for (const step of action.act) await runStep(page, ctx, step, true);
     await sleep(action.settle ?? 1500);
     const rec = await page.eval<Recording>(call(take));
+    // The raw recording, for diagnosing a finding: what moved, when, against which inputs.
+    writeFileSync(join(OUT, `action-${action.id}.json`), JSON.stringify(rec));
     await shoot(page, `action-${action.id}.png`);
     return judgeAction(action, rec);
   } catch (e) {
@@ -234,6 +268,7 @@ async function runAction(ctx: Ctx, action: Action): Promise<ActionVerdict> {
     return judgeAction(action, null, e instanceof Error ? e.message.split("\n")[0] : String(e));
   } finally {
     await page.close();
+    if (action.backend === "server" && ctx.server) await clearApprovals(ctx.server).catch(() => {});
   }
 }
 
@@ -264,13 +299,13 @@ async function runLoading(ctx: Ctx, state: LoadingState): Promise<LoadingVerdict
       await page.waitFor(`document.querySelector('[data-handle="toolbar"]')`, 30_000);
       await sleep(600);
       for (const step of state.setup ?? []) await runStep(page, ctx, step, false);
-      await page.eval(call(arm));
       for (const step of state.trigger) await runStep(page, ctx, step, false);
     }
     await page.waitFor(`document.querySelector(${JSON.stringify(state.skeleton)})`, 20_000);
     await page.eval("document.fonts.ready.then(() => true)");
     await sleep(300);
-    if (isBoot) await page.eval(call(arm));
+    // Judge the swap only: what the trigger itself opened is the user's doing.
+    await page.eval(call(arm));
     const skeleton = state.pairs
       ? await page.eval<Record<string, Box | null>>(
           call(boxes, Object.fromEntries(Object.entries(state.pairs).map(([k, v]) => [k, v[0]]))),
@@ -295,7 +330,7 @@ async function runLoading(ctx: Ctx, state: LoadingState): Promise<LoadingVerdict
       Object.values(r).filter((b): b is Box => b !== null);
     await page.eval(call(outline, valid(skeleton), valid(loaded)));
     await shoot(page, shot("overlay"));
-    return compareStructure(state.id, skeleton, loaded, rec);
+    return compareStructure(state.id, skeleton, loaded, rec, null, state.live);
   } catch (e) {
     await shoot(page, shot("error"));
     return compareStructure(state.id, {}, {}, null, e instanceof Error ? e.message : String(e));
@@ -367,10 +402,24 @@ async function main(): Promise<number> {
     const local = actions.filter((a) => a.backend !== "server");
     const remote = actions.filter((a) => a.backend === "server");
     const log = (id: string, text: string) => console.log(`${id.padEnd(28)} ${text}`);
-    const verdicts = [
+    const probe = await runAction(ctxs[0] as Ctx, PROBE);
+    if (probe.problems.length === 0) {
+      console.error(
+        `The scan missed its planted shift (${probe.error ?? "no problems"}): it is broken.`,
+      );
+      return 1;
+    }
+    const first = [
       ...(await pool(local, workers, (a, w) => runAction(ctxs[w] as Ctx, a))),
       ...(await pool(remote, 1, (a) => runAction(ctxs[0] as Ctx, a))),
     ];
+    // Parallel pages share the CPU, so a render can stall long enough to look late. A finding
+    // counts only if it comes back with the action run alone: a real shift always does.
+    const verdicts: ActionVerdict[] = [];
+    for (const v of first) {
+      const action = actions.find((a) => a.id === v.id) as Action;
+      verdicts.push(v.error || v.problems.length ? await runAction(ctxs[0] as Ctx, action) : v);
+    }
     for (const v of verdicts) log(v.id, v.error ?? (v.problems.join("; ") || "still"));
     const states: LoadingVerdict[] = [];
     for (const s of loading) {

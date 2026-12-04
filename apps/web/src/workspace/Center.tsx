@@ -6,6 +6,7 @@ import { SpatialStage } from "./canvas/SpatialStage.tsx";
 import { PanelBoundary } from "./PanelBoundary.tsx";
 import { ProcessCanvas } from "./process/ProcessCanvas.tsx";
 import { ExperimentsSkeleton, ResultsSkeleton } from "./skeletons.tsx";
+import { CAPTURE_MARK } from "./view-capture/mark.ts";
 
 const ExperimentsView = lazy(() =>
   import("./experiments/ExperimentsView.tsx").then((m) => ({ default: m.ExperimentsView })),
@@ -47,6 +48,11 @@ export const TABS: readonly {
   },
 ];
 
+/** Where view.capture finds this tab's panel (workspace/view-capture). */
+function CaptureMark({ view }: { view: WorkspaceTab }) {
+  return <span hidden {...{ [CAPTURE_MARK]: view }} />;
+}
+
 export function Center() {
   const tab = useUi((s) => s.tab);
   const setTab = useUi((s) => s.setTab);
@@ -67,16 +73,19 @@ export function Center() {
         <PanelBoundary name="process">
           <ProcessCanvas />
         </PanelBoundary>
+        <CaptureMark view="process" />
       </TabPanel>
       <TabPanel value="layout" className="relative">
         <PanelBoundary name="layout">
           <SpatialStage tab="layout" />
         </PanelBoundary>
+        <CaptureMark view="layout" />
       </TabPanel>
       <TabPanel value="3d" className="relative">
         <PanelBoundary name="3d">
           <SpatialStage tab="3d" />
         </PanelBoundary>
+        <CaptureMark view="3d" />
       </TabPanel>
       <TabPanel value="experiments" className="overflow-y-auto">
         <PanelBoundary name="experiments">
@@ -84,6 +93,7 @@ export function Center() {
             <ExperimentsView />
           </Suspense>
         </PanelBoundary>
+        <CaptureMark view="experiments" />
       </TabPanel>
       <TabPanel value="results" className="overflow-y-auto">
         <PanelBoundary name="results">
@@ -91,6 +101,7 @@ export function Center() {
             <ResultsView />
           </Suspense>
         </PanelBoundary>
+        <CaptureMark view="results" />
       </TabPanel>
     </Tabs>
   );

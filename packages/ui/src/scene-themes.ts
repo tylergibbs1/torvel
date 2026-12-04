@@ -29,11 +29,16 @@ export interface SceneTheme {
   /** Matte clay albedo per role; every tint stays at or below 0.83 so nothing glows white. */
   readonly clay: Readonly<Record<SurfaceRole, string>>;
   readonly grid: { readonly minor: string; readonly major: string; readonly cursor: string };
-  /** Selection: visible edge, occluded edge; hover: cyan, pulsing. */
+  /**
+   * Selection: visible edge, and the edge drawn through whatever covers it (the violet accent,
+   * the selection colour). Hover: cyan, pulsing, and the same cyan dimmed toward the backdrop
+   * where it is covered.
+   */
   readonly outline: {
     readonly selected: string;
     readonly occluded: string;
     readonly hover: string;
+    readonly hoverOccluded: string;
   };
   /**
    * Entity tokens (parts travelling through the line), the same colours the flowchart draws
@@ -41,6 +46,19 @@ export interface SceneTheme {
    * accent, which means selection and focus only (scene-themes.test.ts holds them apart).
    */
   readonly entity: { readonly normal: string; readonly rework: string };
+}
+
+/** `a` moved `t` (0–1) of the way toward `b`, both `#rrggbb`. */
+function mixHex(a: string, b: string, t: number): string {
+  let out = "#";
+  for (let i = 1; i < 7; i += 2) {
+    const x = Number.parseInt(a.slice(i, i + 2), 16);
+    const y = Number.parseInt(b.slice(i, i + 2), 16);
+    out += Math.round(x + (y - x) * t)
+      .toString(16)
+      .padStart(2, "0");
+  }
+  return out;
 }
 
 export const SCENE_THEMES: Readonly<Record<ThemeName, SceneTheme>> = {
@@ -61,7 +79,12 @@ export const SCENE_THEMES: Readonly<Record<ThemeName, SceneTheme>> = {
       operator: "#a9a7a2",
     },
     grid: { minor: "#2c2c32", major: "#41414a", cursor: "#8b8b96" },
-    outline: { selected: "#ffffff", occluded: "#facc15", hover: "#22d3ee" },
+    outline: {
+      selected: "#ffffff",
+      occluded: colors.dark.accent,
+      hover: "#22d3ee",
+      hoverOccluded: mixHex("#22d3ee", "#16161a", 0.45),
+    },
     entity: { normal: colors.dark.text, rework: colors.dark["state-blocked"] },
   },
   light: {
@@ -81,7 +104,12 @@ export const SCENE_THEMES: Readonly<Record<ThemeName, SceneTheme>> = {
       operator: "#c7c4bd",
     },
     grid: { minor: "#d8d7d1", major: "#bfbdb6", cursor: "#7d7b75" },
-    outline: { selected: "#18181b", occluded: "#ca8a04", hover: "#0891b2" },
+    outline: {
+      selected: "#18181b",
+      occluded: colors.light.accent,
+      hover: "#0891b2",
+      hoverOccluded: mixHex("#0891b2", "#f1f1ef", 0.45),
+    },
     entity: { normal: colors.light.text, rework: colors.light["state-blocked"] },
   },
 };

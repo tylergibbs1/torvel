@@ -1,0 +1,16 @@
+{
+  "cmd.edit.nudgeDown": "Nudge down",
+  "cmd.edit.nudgeLeft": "Nudge left",
+  "cmd.edit.nudgeRight": "Nudge right",
+  "cmd.edit.nudgeUp": "Nudge up",
+  "cmd.edit.rotateClockwise": "Rotate 90° clockwise",
+  "cmd.edit.rotateCounterclockwise": "Rotate 90° counterclockwise",
+  "layout.clearance": "Clearance",
+  "layout.objects": {
+    "one": "{count} object",
+    "other": "{count} objects"
+  },
+  "spatial.doNudge": "Nudge by the snap step",
+  "spatial.doTurn": "Rotate 90°",
+  "spatial.needPlan": "Open Layout first"
+}

@@ -1,9 +1,11 @@
 import { BLOCK_STATES } from "@torvel/ui";
+import { byKind, type KindTable } from "../block-kinds.ts";
 import { sampleSeconds } from "../distribution.ts";
 import { travelSeconds } from "../geometry.ts";
 import type {
   Block,
   BlockLive,
+  BlockOfKind,
   BlockState,
   Connection,
   EntityLive,
@@ -234,29 +236,24 @@ export class MockSim {
       const b = id ? this.doc.blocks[id] : undefined;
       const r = id ? this.rt.get(id) : undefined;
       if (!b || !r || !id) continue;
-      switch (b.kind) {
-        case "processor":
-          this.tickProcessor(b, r, dt, t);
-          break;
-        case "queue":
-        case "delay":
-        case "storage":
-        case "batch":
-        case "split":
-        case "transportLink":
-          this.pushOut(id, r.queue, "out");
-          break;
-        case "router":
-          this.routeHeld(b, r);
-          break;
-        case "source":
-          this.tickSource(b, r, t);
-          break;
-        default:
-          break;
-      }
+      byKind(this.tickers, b, r, dt, t);
     }
   }
+
+  /** One step of each kind's behaviour; kinds that only pass entities on push them out. */
+  private readonly tickers: KindTable<Block, void, [r: Runtime, dt: number, t: number]> = {
+    processor: (b, r, dt, t) => this.tickProcessor(b, r, dt, t),
+    source: (b, r, _dt, t) => this.tickSource(b, r, t),
+    router: (b, r) => this.routeHeld(b, r),
+    queue: (b, r) => this.pushOut(b.id, r.queue, "out"),
+    delay: (b, r) => this.pushOut(b.id, r.queue, "out"),
+    storage: (b, r) => this.pushOut(b.id, r.queue, "out"),
+    batch: (b, r) => this.pushOut(b.id, r.queue, "out"),
+    split: (b, r) => this.pushOut(b.id, r.queue, "out"),
+    transportLink: (b, r) => this.pushOut(b.id, r.queue, "out"),
+    sink: () => {},
+    resourcePool: () => {},
+  };
 
   private tickSource(b: Extract<Block, { kind: "source" }>, r: Runtime, t: number) {
     while (t >= this.nextArrival) {
@@ -407,25 +404,27 @@ export class MockSim {
     if (!b || !r) return false;
     const load =
       r.queue.length + r.service.length + r.done.length + r.held.length + this.incoming(blockId);
-    switch (b.kind) {
-      case "sink":
-        return true;
-      case "router":
-        return r.held.length + this.incoming(blockId) < 1;
-      case "processor": {
-        const q =
-          b.queueCapacity.kind === "unbounded" ? Number.POSITIVE_INFINITY : b.queueCapacity.value;
-        return load < b.servers + q;
-      }
-      case "queue":
-      case "storage":
-      case "delay":
-      case "transportLink":
-        return "capacity" in b && b.capacity.kind === "finite" ? load < b.capacity.value : true;
-      default:
-        return true;
-    }
+    return byKind(this.accepts, b, r, load);
   }
+
+  /** Whether a block has room for one more entity, given its `load` (held and incoming). */
+  private readonly accepts: KindTable<Block, boolean, [r: Runtime, load: number]> = {
+    sink: () => true,
+    router: (b, r) => r.held.length + this.incoming(b.id) < 1,
+    processor: (b, _r, load) => {
+      const q =
+        b.queueCapacity.kind === "unbounded" ? Number.POSITIVE_INFINITY : b.queueCapacity.value;
+      return load < b.servers + q;
+    },
+    queue: (b, _r, load) => belowCapacity(b, load),
+    storage: (b, _r, load) => belowCapacity(b, load),
+    delay: (b, _r, load) => belowCapacity(b, load),
+    transportLink: (b, _r, load) => belowCapacity(b, load),
+    source: () => true,
+    resourcePool: () => true,
+    batch: () => true,
+    split: () => true,
+  };
 
   private canSeize(b: Extract<Block, { kind: "processor" }>): boolean {
     return b.resources.every((need) => {
@@ -448,30 +447,32 @@ export class MockSim {
   private stateOf(b: Block, r: Runtime): BlockState {
     if (this.status === "ready") return "idle";
     const recent = this.time - r.lastActivity < 6;
-    switch (b.kind) {
-      case "processor":
-        if (r.downUntil !== null) return "down";
-        if (r.service.length > 0) return "busy";
-        if (r.done.length > 0) return "blocked";
-        if (r.queue.length > 0) return "blocked";
-        return "starved";
-      case "source":
-        return r.held.length > 0 ? "blocked" : "busy";
-      case "queue":
-      case "storage": {
-        const full =
-          "capacity" in b && b.capacity.kind === "finite" && r.queue.length >= b.capacity.value;
-        if (full) return "blocked";
-        return r.queue.length > 0 ? "busy" : "idle";
-      }
-      case "resourcePool": {
-        const used = this.poolUse.get(b.id) ?? 0;
-        return used >= b.capacity ? "blocked" : used > 0 ? "busy" : "idle";
-      }
-      default:
-        return recent ? "busy" : "idle";
-    }
+    return byKind(this.states, b, r, recent);
   }
+
+  /** A block's state while running; `recent`: it moved an entity in the last few seconds. */
+  private readonly states: KindTable<Block, BlockState, [r: Runtime, recent: boolean]> = {
+    processor: (_b, r) => {
+      if (r.downUntil !== null) return "down";
+      if (r.service.length > 0) return "busy";
+      if (r.done.length > 0) return "blocked";
+      if (r.queue.length > 0) return "blocked";
+      return "starved";
+    },
+    source: (_b, r) => (r.held.length > 0 ? "blocked" : "busy"),
+    queue: (b, r) => storedState(b, r),
+    storage: (b, r) => storedState(b, r),
+    resourcePool: (b) => {
+      const used = this.poolUse.get(b.id) ?? 0;
+      return used >= b.capacity ? "blocked" : used > 0 ? "busy" : "idle";
+    },
+    sink: (_b, _r, recent) => (recent ? "busy" : "idle"),
+    delay: (_b, _r, recent) => (recent ? "busy" : "idle"),
+    router: (_b, _r, recent) => (recent ? "busy" : "idle"),
+    batch: (_b, _r, recent) => (recent ? "busy" : "idle"),
+    split: (_b, _r, recent) => (recent ? "busy" : "idle"),
+    transportLink: (_b, _r, recent) => (recent ? "busy" : "idle"),
+  };
 
   private expDuration(d: { value: number; unit: "ms" | "s" | "min" | "h" }): number {
     return sampleSeconds({ kind: "exponential", mean: d.value, unit: d.unit }, this.rng);
@@ -483,20 +484,35 @@ export class MockSim {
   }
 }
 
+type Capped = BlockOfKind<"queue" | "storage" | "delay" | "transportLink">;
+
+const belowCapacity = (b: Capped, load: number) =>
+  b.capacity.kind === "finite" ? load < b.capacity.value : true;
+
+function storedState(b: BlockOfKind<"queue" | "storage">, r: Runtime): BlockState {
+  if (b.capacity.kind === "finite" && r.queue.length >= b.capacity.value) return "blocked";
+  return r.queue.length > 0 ? "busy" : "idle";
+}
+
+const finite = (b: Capped) => (b.capacity.kind === "finite" ? b.capacity.value : null);
+const uncapped = () => null;
+
+const CAPACITY: KindTable<Block, number | null> = {
+  processor: (b) => b.servers,
+  resourcePool: (b) => b.capacity,
+  queue: finite,
+  storage: finite,
+  delay: finite,
+  transportLink: finite,
+  source: uncapped,
+  sink: uncapped,
+  router: uncapped,
+  batch: uncapped,
+  split: uncapped,
+};
+
 function capacityOf(b: Block): number | null {
-  switch (b.kind) {
-    case "processor":
-      return b.servers;
-    case "resourcePool":
-      return b.capacity;
-    case "queue":
-    case "storage":
-    case "delay":
-    case "transportLink":
-      return b.capacity.kind === "finite" ? b.capacity.value : null;
-    default:
-      return null;
-  }
+  return byKind(CAPACITY, b);
 }
 
 export function formatClock(seconds: number): string {

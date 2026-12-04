@@ -3,7 +3,9 @@ import {
   type Layout,
   type Model,
   type ModelObject,
+  type Placement,
   polylineLength,
+  unreachable,
   type ValidationIssue,
 } from "@torvel/contracts";
 import type { TickDistribution } from "@torvel/engine";
@@ -31,6 +33,7 @@ export function validateModel(model: Model, layout?: Layout): ValidationIssue[] 
     ...zeroDurationCycles(graph, lengths),
     ...scheduleIssues(model),
     ...(layout ? layoutIssues(model, layout) : []),
+    ...(layout ? overlapIssues(model, layout) : []),
   ];
 }
 
@@ -377,8 +380,15 @@ export function nodeDurations(
     }
     case "storage":
       return o.dwell ? [{ field: "dwell", ticks: distributionTicks(o.dwell) }] : [];
-    default:
+    case "sink":
+    case "queue":
+    case "resourcePool":
+    case "router":
+    case "batch":
+    case "split":
       return [];
+    default:
+      return unreachable(o);
   }
 }
 
@@ -533,6 +543,49 @@ function layoutIssues(model: Model, layout: Layout): ValidationIssue[] {
       );
     }
   }
+  return issues;
+}
+
+/** Overlaps thinner than this (1 mm) are contact, not a clash. */
+const CONTACT_M = 0.001;
+
+/** A placement's floor box; quarter turns swap width and depth, as the editor draws them. */
+function floorBox(p: Placement) {
+  const turned = Math.abs(Math.round(p.rotation / 90)) % 2 === 1;
+  const hw = (turned ? p.size.depth : p.size.width) / 2;
+  const hd = (turned ? p.size.width : p.size.depth) / 2;
+  return { minX: p.x - hw, maxX: p.x + hw, minY: p.y - hd, maxY: p.y + hd };
+}
+
+/**
+ * Pairs of placed objects whose floor boxes overlap: two machines on one spot. A transport link
+ * runs into what it connects, so a link and its own ends never count.
+ */
+function overlapIssues(model: Model, layout: Layout): ValidationIssue[] {
+  const joined = new Set(
+    model.connections.flatMap((c) => [`${c.from} ${c.to}`, `${c.to} ${c.from}`]),
+  );
+  const feeds = (a: ModelObject, b: ModelObject) =>
+    (a.kind === "transportLink" || b.kind === "transportLink") && joined.has(`${a.id} ${b.id}`);
+  const placed = model.objects.flatMap((o) => {
+    const p = layout.objects[o.id];
+    return p ? [{ o, box: floorBox(p) }] : [];
+  });
+  const issues: ValidationIssue[] = [];
+  placed.forEach((a, i) => {
+    for (const b of placed.slice(i + 1)) {
+      const w = Math.min(a.box.maxX, b.box.maxX) - Math.max(a.box.minX, b.box.minX);
+      const d = Math.min(a.box.maxY, b.box.maxY) - Math.max(a.box.minY, b.box.minY);
+      if (w > CONTACT_M && d > CONTACT_M && !feeds(a.o, b.o))
+        issues.push(
+          warning(
+            "layout_overlap",
+            `${label(a.o)} and ${label(b.o)} overlap on the floor by ${w.toFixed(2)} × ${d.toFixed(2)} m`,
+            { objectId: a.o.id },
+          ),
+        );
+    }
+  });
   return issues;
 }
 

@@ -1,5 +1,11 @@
 import { contextBridge, type IpcRendererEvent, ipcRenderer } from "electron";
-import { type BootInfo, CHANNEL, type TorvelBridge, windowPlatform } from "./bridge.ts";
+import {
+  type BootInfo,
+  CHANNEL,
+  type CloseActionRequest,
+  type TorvelBridge,
+  windowPlatform,
+} from "./bridge.ts";
 
 const info = ipcRenderer.sendSync(CHANNEL.boot) as BootInfo | null;
 
@@ -40,6 +46,34 @@ if (info !== null) {
     },
     setMenuState: (items) => ipcRenderer.send(CHANNEL.menuState, items),
     requirePresence: (request) => ipcRenderer.invoke(CHANNEL.presence, request),
+    document: {
+      setState: (state) => ipcRenderer.send(CHANNEL.documentState, state),
+      askUnsaved: (state, reason) => ipcRenderer.invoke(CHANNEL.askUnsaved, state, reason),
+      askRecover: (name, savedAt) => ipcRenderer.invoke(CHANNEL.askRecover, name, savedAt),
+      setRecent: (projects) => ipcRenderer.send(CHANNEL.recentProjects, projects),
+      onOpenRecent: (listener) => {
+        const handler = (_event: IpcRendererEvent, path: unknown) => {
+          if (typeof path === "string") listener(path);
+        };
+        ipcRenderer.on(CHANNEL.openRecent, handler);
+        return () => {
+          ipcRenderer.off(CHANNEL.openRecent, handler);
+        };
+      },
+      onCloseAction: (handler) => {
+        const listener = (_event: IpcRendererEvent, raw: unknown) => {
+          const request = raw as CloseActionRequest;
+          void handler(request.action).then(
+            (ok) => ipcRenderer.send(CHANNEL.closeActionDone, { id: request.id, ok }),
+            () => ipcRenderer.send(CHANNEL.closeActionDone, { id: request.id, ok: false }),
+          );
+        };
+        ipcRenderer.on(CHANNEL.closeAction, listener);
+        return () => {
+          ipcRenderer.off(CHANNEL.closeAction, listener);
+        };
+      },
+    },
   };
   contextBridge.exposeInMainWorld("torvel", bridge);
 }

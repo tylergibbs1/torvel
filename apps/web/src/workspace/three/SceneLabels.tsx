@@ -1,17 +1,20 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { cx, FloatingCard, Icon, IconButton, StatusDot, Tooltip } from "@torvel/ui";
-import { type ReactNode, useEffect, useLayoutEffect, useMemo } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { BLOCK_LABEL, type ModelDocument } from "../../data/types.ts";
 import { fmt } from "../../lib/format.ts";
 import { t } from "../../locales/t.ts";
-import { useBlockLive } from "../../state/run-store.ts";
+import { useBlockLive, useRun } from "../../state/run-store.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { SELECTION } from "../canvas/accent.ts";
 import { cameraCommands } from "../canvas/camera-bus.ts";
 import {
   type Box,
+  boxAt,
   overlaps,
+  type PlacedLabel,
+  PRIORITY_TIER,
   placePopover,
   placeScreenLabels,
   type ScreenLabel,
@@ -43,6 +46,22 @@ const DOT_H = 6;
 const STEM_H = 16 + DOT_H;
 
 const anchor = new THREE.Vector3();
+/** Names are re-decided at most this often while the camera moves; between, they ride along. */
+const PLACE_EVERY_MS = 80;
+
+/**
+ * Who keeps a name when names collide: selected, then hovered (both always shown), then objects
+ * busy or blocked in the live run, then the rest; bigger objects first within a tier.
+ */
+function labelPriority(o: {
+  selected: boolean;
+  hovered: boolean;
+  active: boolean;
+  area: number;
+}): number {
+  const tier = o.selected ? 4 : o.hovered ? 3 : o.active ? 2 : 1;
+  return tier * PRIORITY_TIER + Math.min(50, o.area);
+}
 
 /**
  * Inside the canvas: projects each machine top to the screen, decides which names show (label
@@ -71,6 +90,11 @@ export function LabelProjector({
   }, [rig, invalidate]);
   // Any new props (selection, hover, the labels toggle) need one frame to re-place names.
   useEffect(() => invalidate());
+  const last = useRef<{ at: number; key: string; placed: Map<string, PlacedLabel> }>({
+    at: Number.NEGATIVE_INFINITY,
+    key: "",
+    placed: new Map(),
+  });
 
   useFrame(({ camera, size }) => {
     const view = { w: size.width, h: size.height };
@@ -79,6 +103,7 @@ export function LabelProjector({
       return p.z > 1 ? null : { x: ((p.x + 1) / 2) * view.w, y: ((1 - p.y) / 2) * view.h };
     };
     const requests: ScreenLabel[] = [];
+    const live = useRun.getState().slow?.blocks;
     const anchors = new Map<string, { x: number; y: number }>();
     for (const id of doc.order) {
       const fp = doc.layout.footprints[id];
@@ -93,15 +118,43 @@ export function LabelProjector({
       const isSel = selected.has(id);
       const isHover = hovered === id;
       if (!enabled) continue;
+      const state = live?.[id]?.state;
       requests.push({
         id,
         at: { x: at.x, y: at.y - STEM_H },
+        anchor: at,
         w: el.offsetWidth,
         h: NAME_H,
         forced: isSel || isHover,
+        priority: labelPriority({
+          selected: isSel,
+          hovered: isHover,
+          active: state === "busy" || state === "blocked",
+          area: fp.w * fp.d,
+        }),
       });
     }
-    const placed = placeScreenLabels(requests, [], view);
+    // Decide which names show (with hysteresis) at most every PLACE_EVERY_MS, or at once when the
+    // hovered or selected set or the view changes; between decisions names keep their rows.
+    const now = performance.now();
+    const key = `${view.w}x${view.h}|${requests
+      .filter((r) => r.forced)
+      .map((r) => r.id)
+      .join(",")}`;
+    let placed: Map<string, PlacedLabel>;
+    if (key === last.current.key && now - last.current.at < PLACE_EVERY_MS) {
+      placed = new Map();
+      for (const r of requests) {
+        const before = last.current.placed.get(r.id);
+        if (before) placed.set(r.id, { ...boxAt(r, before.lift), lift: before.lift });
+      }
+      last.current.placed = placed;
+      // The settled placement still needs its frame once the camera stops.
+      invalidate();
+    } else {
+      placed = placeScreenLabels(requests, [], view, last.current.placed);
+      last.current = { at: now, key, placed };
+    }
 
     let popoverBox: Box | null = null;
     const pop = rig.popover;

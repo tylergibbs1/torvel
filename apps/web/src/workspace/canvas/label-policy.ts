@@ -16,10 +16,14 @@ export interface ScreenLabel {
   id: string;
   /** Bottom-centre of the label text, in screen pixels. */
   at: { x: number; y: number };
+  /** The object's top, where the callout's stem ends in a dot; a raised name keeps its stem. */
+  anchor: { x: number; y: number };
   w: number;
   h: number;
-  /** Hovered or selected: always shown, placed before the rest. */
+  /** Placed before every optional label, highest priority first, and always shown. */
   forced: boolean;
+  /** Higher places first. Callers rank by tier in steps of `PRIORITY_TIER` (see below). */
+  priority: number;
 }
 
 export const overlaps = (a: Box, b: Box) =>
@@ -28,46 +32,94 @@ export const overlaps = (a: Box, b: Box) =>
 const inside = (b: Box, view: { w: number; h: number }) =>
   b.x >= 0 && b.y >= 0 && b.x + b.w <= view.w && b.y + b.h <= view.h;
 
+const grow = (b: Box, pad: number): Box => ({
+  x: b.x - pad,
+  y: b.y - pad,
+  w: b.w + 2 * pad,
+  h: b.h + 2 * pad,
+});
+
 /** How many rows an optional name may rise on a longer stem before it is left out. */
-export const LABEL_LIFT_STEPS = 3;
-/** Rise per step, screen pixels: one name row plus a hairline of air. */
-const LIFT = 18;
+const LABEL_LIFT_STEPS = 3;
+/** Rise per step, screen pixels: one name row plus air enough for SHOW_PAD. */
+const LIFT = 22;
+/**
+ * Hysteresis. A name shown last frame needs `KEEP_PAD` px of air to stay; a hidden one needs
+ * `SHOW_PAD` to appear, so a name at the edge of fitting does not blink while the camera orbits.
+ * It also outranks equal-tier names it held its spot against, by `STICKY` (less than a tier).
+ */
+const KEEP_PAD = 1;
+const SHOW_PAD = 4;
+/** Distance between priority tiers; a caller's within-tier rank (e.g. size) stays below STICKY. */
+export const PRIORITY_TIER = 100;
+const STICKY = 60;
+
+/** The parts of a callout that cover the screen: the name, its stem down to the dot, the dot. */
+function calloutParts(l: ScreenLabel, name: Box): Box[] {
+  const stemTop = name.y + name.h;
+  return [
+    name,
+    { x: l.anchor.x - 1, y: stemTop, w: 2, h: Math.max(0, l.anchor.y - stemTop) },
+    { x: l.anchor.x - 3, y: l.anchor.y - 3, w: 6, h: 6 },
+  ];
+}
+
+/** Where `l`'s name sits raised `step` rows. */
+export const boxAt = (l: ScreenLabel, step: number): Box => ({
+  x: l.at.x - l.w / 2,
+  y: l.at.y - l.h - step * LIFT,
+  w: l.w,
+  h: l.h,
+});
+
+/** A shown name: its box, and how many rows it rose (what the next frame holds on to). */
+export interface PlacedLabel extends Box {
+  lift: number;
+}
 
 /**
- * Greedy placement in a fixed order, so the same names show every frame: forced labels first
- * (in order, where asked), then optional ones at the first height, from their own up to
- * `LABEL_LIFT_STEPS` rows higher, that fits in the view without touching an obstacle or a
- * placed label. A name with no such spot is left out; hovering its object names it. Returns
- * each shown label's box (a raised one is above `at`; its stem spans the gap).
+ * Greedy screen-space placement, the same result for the same input. Forced labels (hovered,
+ * selected) go first, then the rest by priority; each takes the first height, from its own up
+ * to `LABEL_LIFT_STEPS` rows higher on a longer stem, where its name, stem and dot clear the view
+ * edges, the obstacles and every callout placed before it. A name with no such spot is left out;
+ * hovering its object names it. `previous` (last frame's result) adds hysteresis: a shown name
+ * tries its old row first, needs less air, and outranks a newcomer of the same tier.
  */
 export function placeScreenLabels(
   labels: readonly ScreenLabel[],
   obstacles: readonly Box[],
   view: { w: number; h: number },
-): Map<string, Box> {
-  const placed = new Map<string, Box>();
-  const ordered = [...labels.filter((l) => l.forced), ...labels.filter((l) => !l.forced)];
-  const free = (box: Box) =>
-    inside(box, view) &&
-    !obstacles.some((o) => overlaps(box, o)) &&
-    ![...placed.values()].some((p) => overlaps(box, p));
+  previous: ReadonlyMap<string, { readonly lift: number }> = new Map(),
+): Map<string, PlacedLabel> {
+  const placed = new Map<string, PlacedLabel>();
+  const taken: Box[] = [...obstacles];
+  const rank = (l: ScreenLabel) => l.priority + (previous.has(l.id) ? STICKY : 0);
+  const ordered = labels
+    .map((l, i) => ({ l, i }))
+    .sort((a, b) => Number(b.l.forced) - Number(a.l.forced) || rank(b.l) - rank(a.l) || a.i - b.i)
+    .map(({ l }) => l);
   for (const l of ordered) {
-    const at = (step: number): Box => ({
-      x: l.at.x - l.w / 2,
-      y: l.at.y - l.h - step * LIFT,
-      w: l.w,
-      h: l.h,
-    });
-    if (l.forced) {
-      placed.set(l.id, at(0));
-      continue;
-    }
-    for (let step = 0; step <= LABEL_LIFT_STEPS; step++) {
-      const box = at(step);
-      if (!free(box)) continue;
-      placed.set(l.id, box);
-      break;
-    }
+    const at = (step: number) => boxAt(l, step);
+    const before = previous.get(l.id);
+    const pad = before ? KEEP_PAD : SHOW_PAD;
+    const free = (box: Box) => {
+      if (!inside(box, view)) return false;
+      const [name, ...rest] = calloutParts(l, box) as [Box, ...Box[]];
+      const air = grow(name, pad);
+      return (
+        !taken.some((t) => overlaps(air, t)) &&
+        !rest.some((part) => taken.some((t) => overlaps(part, t)))
+      );
+    };
+    const heldStep = before ? before.lift : -1;
+    const steps = [heldStep, 0, 1, 2, 3].filter(
+      (s, k, all) => s >= 0 && s <= LABEL_LIFT_STEPS && all.indexOf(s) === k,
+    );
+    const step = steps.find((s) => free(at(s)));
+    if (step === undefined && !l.forced) continue;
+    const box = at(step ?? 0);
+    placed.set(l.id, { ...box, lift: step ?? 0 });
+    taken.push(...calloutParts(l, box));
   }
   return placed;
 }

@@ -11,6 +11,7 @@ import {
   TorvelError,
   type Trace,
   type TraceKind,
+  unreachable,
 } from "@torvel/contracts";
 import {
   type Dispatchable,
@@ -239,6 +240,8 @@ class SimulationImpl implements MotionSimulation, SimContext {
         return new TimedBufferNode(this, n.id, "transportLink", n.travel, n.capacity);
       case "storage":
         return new TimedBufferNode(this, n.id, "storage", n.dwell, n.capacity);
+      default:
+        return unreachable(n);
     }
   }
 

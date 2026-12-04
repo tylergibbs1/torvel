@@ -82,22 +82,49 @@ export const JobStatus = z
 export type JobStatus = z.infer<typeof JobStatus>;
 
 export interface Job {
-  status: JobStatus;
+  /** Changed only by JobTable, through `jobTransition`. */
+  readonly status: JobStatus;
   /** Model revision the job was started on. */
   readonly revision: number;
   readonly abort: AbortController;
   /** Interactive playback (kind "playback" only). */
   readonly playback: Playback | null;
-  /** Settles when the job reaches a terminal state. */
-  done: Promise<void>;
+  /** Settles (never rejects) when the job reaches a terminal state. Set by `JobTable.run`. */
+  readonly done: Promise<void>;
   /** Experiment result, once finished (kind "experiment" only). */
   experiment: ExperimentResult | null;
   /** Id the experiment result is stored under (kind "experiment" only). */
   experimentId: ExperimentId | null;
 }
 
-const TERMINAL: ReadonlySet<JobState> = new Set(["completed", "cancelled", "failed"]);
-export const isTerminal = (s: JobState) => TERMINAL.has(s);
+/**
+ * Every move a job's status may make: queued → running → one terminal state; a queued job may
+ * also be cancelled or fail before it starts. A terminal state is final: a late progress report or result after a cancel
+ * changes nothing.
+ */
+const NEXT: { readonly [S in JobState]: readonly JobState[] } = {
+  queued: ["running", "cancelled", "failed"],
+  running: ["completed", "cancelled", "failed"],
+  completed: [],
+  cancelled: [],
+  failed: [],
+};
+
+/** The status after asking to move `from` to `to`, or null when that move is not allowed. */
+export function jobTransition(from: JobState, to: JobState): JobState | null {
+  return NEXT[from].includes(to) ? to : null;
+}
+
+export const isTerminal = (s: JobState) => NEXT[s].length === 0;
+
+/** What a job reports while it runs; its status moves only through `JobTable.transition`. */
+export type JobPatch = Partial<Omit<JobStatus, "jobId" | "kind" | "status">>;
+
+/** How a job's work ended, with what it leaves on its status. */
+export type JobEnd = { readonly status: "completed" | "cancelled" | "failed" } & JobPatch;
+
+/** A job as JobTable changes it; everyone else sees `Job`'s readonly fields. */
+type MutableJob = { -readonly [K in keyof Job]: Job[K] };
 
 /** Tracks running and finished jobs; keeps the most recent `limit` finished ones. */
 export class JobTable {
@@ -122,7 +149,7 @@ export class JobTable {
       | null = null,
   ): Job {
     const jobId = `job_${++this.next}`;
-    const job: Job = {
+    const job: MutableJob = {
       status: {
         jobId,
         kind,
@@ -158,17 +185,43 @@ export class JobTable {
     return job;
   }
 
-  update(job: Job, patch: Partial<JobStatus>): void {
+  /** Reports progress on a job that has not ended; ignored once it has. */
+  update(job: Job, patch: JobPatch): void {
     if (isTerminal(job.status.status)) return;
-    job.status = { ...job.status, ...patch };
-    this.onChange(job.status, isTerminal(job.status.status));
+    this.write(job, { ...job.status, ...patch });
+  }
+
+  /** Moves a job's status; a move the lifecycle does not allow changes nothing. */
+  transition(job: Job, to: JobState, patch: JobPatch = {}): boolean {
+    const next = jobTransition(job.status.status, to);
+    if (next === null) return false;
+    this.write(job, { ...job.status, ...patch, status: next });
+    return true;
+  }
+
+  /**
+   * Runs a job's work and always ends the job: with the state the work returns, or `failed`
+   * when it throws. `done` settles once the job has ended and never rejects.
+   */
+  run(job: Job, work: () => Promise<JobEnd>): void {
+    this.transition(job, "running");
+    (job as MutableJob).done = work().then(
+      ({ status, ...patch }) => {
+        this.transition(job, status, patch);
+      },
+      (err: unknown) => {
+        this.transition(job, "failed", {
+          error: { code: "internal", message: err instanceof Error ? err.message : String(err) },
+        });
+      },
+    );
   }
 
   cancel(jobId: string): JobStatus {
     const job = this.get(jobId);
     if (!isTerminal(job.status.status)) {
       job.abort.abort();
-      if (job.status.kind === "playback") this.update(job, { status: "cancelled" });
+      if (job.status.kind === "playback") this.transition(job, "cancelled");
     }
     return job.status;
   }
@@ -187,6 +240,11 @@ export class JobTable {
       if (!isTerminal(job.status.status)) this.cancel(job.status.jobId);
   }
 
+  private write(job: Job, status: JobStatus): void {
+    (job as MutableJob).status = status;
+    this.onChange(status, isTerminal(status.status));
+  }
+
   private prune(): void {
     const finished = [...this.jobs.values()].filter((j) => isTerminal(j.status.status));
     for (const j of finished.slice(0, Math.max(0, this.jobs.size - this.limit))) {
@@ -195,10 +253,9 @@ export class JobTable {
   }
 }
 
-export function playbackStatus(snapshot: SimSnapshot): Partial<JobStatus> {
+export function playbackStatus(snapshot: SimSnapshot): JobPatch {
   return {
     timeMs: snapshot.timeMs,
     progress: { completed: snapshot.timeMs, total: snapshot.horizonMs, arms: [] },
-    ...(snapshot.finished ? { status: "completed" as const } : {}),
   };
 }

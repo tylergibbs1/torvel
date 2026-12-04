@@ -68,10 +68,12 @@ export async function createMcpServer(options: McpOptions): Promise<Server> {
       instructions: instructions({ toolset, backend: options.backend.describe(), waitLimitMs }),
     },
   );
-  // Resolved on the first request, once the client has said who it is.
+  // Made on the first request, once the client has said who it is. A failed attempt (the server
+  // was unreachable) is forgotten, so the next request tries again instead of failing forever.
   let connected: Promise<Connection> | null = null;
   const connection = () => {
-    connected ??= (async () => {
+    if (connected !== null) return connected;
+    const attempt = (async (): Promise<Connection> => {
       const caller = options.backend.forClient(server.getClientVersion()?.name);
       const [identity, catalog] = await Promise.all([fetchIdentity(caller), fetchCatalog(caller)]);
       const commands = agentCommands(catalog);
@@ -80,7 +82,11 @@ export async function createMcpServer(options: McpOptions): Promise<Server> {
       const commandOf = (name: string) => tools.get(name)?.name ?? name;
       return { caller, identity, tools, rename, commandOf, inFlight: new Map() };
     })();
-    return connected;
+    connected = attempt;
+    attempt.catch(() => {
+      if (connected === attempt) connected = null;
+    });
+    return attempt;
   };
   const listed = (name: string) =>
     toolset === "all" || (CORE_TOOLS as readonly string[]).includes(name);

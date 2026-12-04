@@ -135,6 +135,10 @@ const RECOVERY: Readonly<Record<ErrorCode, Recovery>> = {
     retry: "reread_then_retry",
     next: "The message says why; change that state first.",
   },
+  no_view: {
+    retry: "ask_user",
+    next: "Use the text view in the message, or read it yourself: workspace.get (tab and selection) and model.inspect (objects and connections). To see pictures, ask the user to open the Torvel app and connect you to it (torvel mcp --connect with an agent token).",
+  },
 };
 
 export function recoveryFor(code: ErrorCode): Recovery {

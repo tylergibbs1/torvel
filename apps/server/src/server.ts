@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { type Actor, actorLabel, type Session } from "@torvel/commands";
+import { type Actor, actorLabel, type Session, VERSION } from "@torvel/commands";
 import {
   type ErrorInfo,
   RequestEnvelope,
@@ -124,7 +124,9 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
   async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const path = (req.url ?? "/").split("?")[0];
-    if (req.method === "GET" && path === "/health") return json(res, 200, { ok: true });
+    // Unauthenticated on purpose: `torvel doctor` checks the version before it has a token.
+    if (req.method === "GET" && path === "/health")
+      return json(res, 200, { ok: true, version: VERSION });
     if (path === "/rpc") {
       const auth = authenticate(req);
       if (!auth.ok) {
@@ -184,6 +186,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       history: (jobId, fromMs) => session.playbackHistory(jobId, { fromMs }),
     });
     const off = session.events.on((e) => channel.push(e));
+    // A GUI window renders the view for agents' view.capture while it is connected.
+    const detach = session.views.attach();
     ws.on("message", (data) => {
       let raw: unknown;
       try {
@@ -202,6 +206,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       });
     });
     ws.on("close", () => {
+      detach();
       off();
       channel.close();
     });

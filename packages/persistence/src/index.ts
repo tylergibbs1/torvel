@@ -47,6 +47,7 @@ export {
   writeProjectDir,
 } from "./project-dir.ts";
 export { hashProjectDir } from "./project-hash.ts";
+export { RECENT_LIMIT, type RecentProject, RecentProjects } from "./recent.ts";
 export {
   type AppDataEnv,
   Autosaver,

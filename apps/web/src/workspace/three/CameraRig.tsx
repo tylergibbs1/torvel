@@ -9,6 +9,7 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import * as THREE from "three";
 import type { FloorLayout } from "../../data/types.ts";
 import { cameraCommands, lastSyncedView, navSync } from "../canvas/camera-bus.ts";
+import { watchHeldKey } from "../canvas/held-key.ts";
 import type { Projection } from "../canvas/spatial-store.ts";
 import {
   type Bounds,
@@ -198,24 +199,14 @@ export function CameraRig({
   );
 
   // Space + left drag pans, like the middle button.
-  useEffect(() => {
-    const set = (on: boolean) => {
-      const c = controls.current;
-      if (c) c.mouseButtons.left = on ? ACTION.TRUCK : ACTION.NONE;
-    };
-    const down = (e: KeyboardEvent) => {
-      if (e.code === "Space" && !isEditable(e.target)) set(true);
-    };
-    const up = (e: KeyboardEvent) => {
-      if (e.code === "Space") set(false);
-    };
-    window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
-    return () => {
-      window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
-    };
-  }, []);
+  useEffect(
+    () =>
+      watchHeldKey("Space", (held) => {
+        const c = controls.current;
+        if (c) c.mouseButtons.left = held ? ACTION.TRUCK : ACTION.NONE;
+      }),
+    [],
+  );
 
   /** Tells the plan where the scene looks (split view). */
   const publishPose = useCallback(() => {
@@ -316,12 +307,5 @@ export function CameraRig({
         onUpdate={onUpdate}
       />
     </>
-  );
-}
-
-function isEditable(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLElement &&
-    (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
   );
 }

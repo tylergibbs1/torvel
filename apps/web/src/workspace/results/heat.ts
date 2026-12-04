@@ -1,4 +1,4 @@
-import { cellTint, sampleRamp, verdictRampPosition } from "@torvel/ui";
+import { sampleRamp, verdictRampPosition } from "@torvel/ui";
 import type { ExperimentResults, KpiDefinition } from "../../data/types.ts";
 import { type Comparison, type JudgedDifference, judgeKpi } from "../../lib/stats.ts";
 import type { Grid, GridTile } from "../experiments/grid.ts";
@@ -49,7 +49,7 @@ export function gridLargest(grid: Grid): number {
 
 /**
  * Every candidate's comparison on `kpi`, judged as one Holm family, in scenario order (baseline
- * excluded). The table, the KPI strip, the sweep heatmap and the headline all read these.
+ * excluded). The KPI table, the sweep heatmap and the answer all read these.
  */
 export function comparisons(results: ExperimentResults, kpi: KpiDefinition): Comparison[] {
   const [base, ...cands] = results.scenarios;
@@ -61,16 +61,6 @@ export function comparisons(results: ExperimentResults, kpi: KpiDefinition): Com
   );
 }
 
-/** The comparison of `scenario` on `kpi`; null for the baseline. */
-export function comparisonOf(
-  results: ExperimentResults,
-  kpi: KpiDefinition,
-  scenario: string,
-): Comparison | null {
-  const i = results.scenarios.findIndex((s) => s.scenario === scenario);
-  return i < 1 ? null : (comparisons(results, kpi)[i - 1] ?? null);
-}
-
 /** The largest |mean difference| among the comparisons that would be tinted, for scaling. */
 export function largestJudged(cs: readonly Comparison[]): number {
   return cs.reduce(
@@ -80,11 +70,6 @@ export function largestJudged(cs: readonly Comparison[]): number {
         : m,
     0,
   );
-}
-
-/** True when at least one comparison cell in the results is tinted, so a legend is due. */
-export function anyHeat(results: ExperimentResults): boolean {
-  return results.kpis.some((k) => largestJudged(comparisons(results, k)) > 0);
 }
 
 export interface LargestDifference {
@@ -118,17 +103,6 @@ export function largestDifference(results: ExperimentResults): LargestDifference
 }
 
 const mean = (v: readonly number[]) => (v.length ? v.reduce((s, x) => s + x, 0) / v.length : 0);
-
-/**
- * Legend for one side of the tinted Δ cells, weakest to strongest, as the table paints them:
- * verdictRampPosition never lands in the middle third, so the neutral grey is not shown.
- */
-export function verdictLegendGradient(side: "better" | "worse"): string {
-  const stops = [0, 0.5, 1].map((k) =>
-    cellTint(sampleRamp("diverging", verdictRampPosition(side, k))),
-  );
-  return `linear-gradient(to ${side === "better" ? "left" : "right"}, ${stops.join(", ")})`;
-}
 
 /** The full-strength colour of a judged side, for legend swatches. */
 export const verdictSwatch = (side: "better" | "worse"): string =>

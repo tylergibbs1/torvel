@@ -1,7 +1,8 @@
 import { cx, Sparkline, STATE_LABEL, Stat, StatusDot } from "@torvel/ui";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import type { BlockLive } from "../../data/types.ts";
 import { fmt, pct } from "../../lib/format.ts";
+import { timings } from "../../lib/timings.ts";
 import { t } from "../../locales/t.ts";
 import { type TrendKpi, useKpiTrend } from "../../state/kpi-history.ts";
 import { useDoc } from "../../state/model-store.ts";
@@ -28,6 +29,10 @@ export function RunCells() {
 
 function LiveCells() {
   const doc = useDoc();
+  const finished = useRun((s) => s.slow?.status === "completed");
+  useEffect(() => {
+    if (finished) timings.endAfterPaint("runResults");
+  }, [finished]);
   const processors = doc.order.flatMap((id) => {
     const b = doc.blocks[id];
     return b?.kind === "processor" ? [b] : [];

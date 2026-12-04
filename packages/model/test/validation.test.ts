@@ -261,6 +261,58 @@ describe("validateProject", () => {
     });
   });
 
+  it("warns when two pieces of equipment overlap on the floor, by their turned size", () => {
+    const at = (x: number, y: number, width: number, depth: number, rotation = 0) => ({
+      x,
+      y,
+      rotation,
+      size: { width, depth, height: 1 },
+    });
+    const overlapping = Layout.parse({
+      schemaVersion: 1,
+      units: "m",
+      // proc spans x 4..6; exit, 4 m long but turned a quarter, spans x 5.5..6.5.
+      objects: { src: at(0, 0, 2, 2), proc: at(5, 5, 2, 2), exit: at(6, 5, 4, 1, 90) },
+    });
+    const issues = issuesAfter(() => {}, overlapping).filter((i) => i.code === "layout_overlap");
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ severity: "warning", objectId: "proc" });
+    expect(issues[0]?.message).toContain("exit");
+    // Unturned, exit would reach x 4..8 and still overlap; turned the other way round, side by
+    // side and only touching, nothing is reported.
+    const touching = Layout.parse({
+      schemaVersion: 1,
+      units: "m",
+      objects: { proc: at(5, 5, 2, 2), exit: at(6.5, 5, 4, 1, 90) },
+    });
+    expect(issuesAfter(() => {}, touching).filter((i) => i.code === "layout_overlap")).toEqual([]);
+    // A conveyor runs into the machines it links; that is not a clash.
+    const belt = Layout.parse({
+      schemaVersion: 1,
+      units: "m",
+      objects: { proc: at(5, 5, 2, 2), belt: at(8, 5, 6, 1), exit: at(11, 5, 2, 2) },
+    });
+    const withBelt = issuesAfter((p) => {
+      p.model.objects?.push({
+        kind: "transportLink",
+        id: "belt",
+        name: "Belt",
+        travel: {
+          kind: "distance",
+          distance: { value: 6, unit: "m" },
+          speed: { value: 1, unit: "m/s" },
+        },
+        capacity: { kind: "unbounded" },
+      });
+      p.model.connections = [
+        { id: "c1", from: "src", to: "proc" },
+        { id: "c2", from: "proc", to: "belt" },
+        { id: "c3", from: "belt", to: "exit" },
+      ];
+    }, belt);
+    expect(withBelt.filter((i) => i.code === "layout_overlap")).toEqual([]);
+  });
+
   it("warns when a layout path disagrees with the transport distance", () => {
     const layout = Layout.parse({
       schemaVersion: 1,

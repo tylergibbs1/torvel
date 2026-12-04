@@ -11,9 +11,11 @@ import { useProblems } from "../state/problems-store.ts";
 import { useRun } from "../state/run-store.ts";
 import { useUi, type WorkspaceTab } from "../state/ui-store.ts";
 import { useViewLayout } from "../state/view-layout.ts";
+import { footprintCommands } from "./canvas/footprint-commands.ts";
 import { showsShortcutHud, spatialCommands } from "./canvas/spatial-commands.ts";
 import { useSpatial } from "./canvas/spatial-store.ts";
 import { type CommandId, KEYMAPS } from "./keymap.ts";
+import { newFromSample, newProject, startOpen, startSaveAs } from "./project-actions.ts";
 import { saveProject } from "./save.ts";
 import { timelineCommands } from "./timeline/commands.ts";
 import { useTimeline } from "./timeline/timeline-store.ts";
@@ -67,7 +69,7 @@ export function useCommands(): readonly CommandSpec[] {
   const undoable = useModel((s) => canUndo(s.history));
   const redoable = useModel((s) => canRedo(s.history));
   const revision = useModel((s) => s.project.revision);
-  const dirty = useModel((s) => s.history.present !== s.savedDocument);
+  const dirty = useModel((s) => s.history.present !== s.save.saved);
   const selection = useUi((s) => s.selection);
   const tab = useUi((s) => s.tab);
   const split = useViewLayout((s) => s.split);
@@ -86,6 +88,8 @@ export function useCommands(): readonly CommandSpec[] {
     const model = () => store.getState();
     const blocksSelected = selection.filter((id) => model().history.present.blocks[id]);
     const active = status === "running" || status === "paused";
+    // Opening and saving elsewhere go through the local server; the offline sample has none.
+    const projects = source.projects === null ? no(t("projects.needsServer")) : OK;
 
     const start = () => {
       if (errors.length > 0) {
@@ -167,7 +171,50 @@ export function useCommands(): readonly CommandSpec[] {
         scope: "write",
         global: true,
         enabled: dirty ? OK : no(t("save.cleanReason", { revision })),
-        run: () => saveProject(store),
+        run: () => void saveProject(store),
+      },
+      {
+        id: "project.saveAs",
+        label: t("cmd.project.saveAs"),
+        icon: "save",
+        scope: "write",
+        global: true,
+        enabled: projects,
+        run: () => void startSaveAs(store),
+      },
+      {
+        id: "project.new",
+        label: t("cmd.project.new"),
+        icon: "file-plus",
+        scope: "write",
+        global: true,
+        enabled: projects,
+        run: () => void newProject(store),
+      },
+      {
+        id: "project.open",
+        label: t("cmd.project.open"),
+        icon: "folder-open",
+        scope: "write",
+        global: true,
+        enabled: projects,
+        run: () => void startOpen(store),
+      },
+      {
+        id: "project.sample.productionLine",
+        label: t("cmd.project.sample.productionLine"),
+        icon: "book",
+        scope: "write",
+        enabled: projects,
+        run: () => void newFromSample(store, "production-line"),
+      },
+      {
+        id: "project.sample.warehouse",
+        label: t("cmd.project.sample.warehouse"),
+        icon: "book",
+        scope: "write",
+        enabled: projects,
+        run: () => void newFromSample(store, "warehouse"),
       },
       {
         id: "edit.undo",
@@ -391,6 +438,12 @@ export function useCommands(): readonly CommandSpec[] {
         split,
         placedSelection: selection.filter((id) => model().history.present.layout.footprints[id]),
         minimap,
+      }),
+      ...footprintCommands({
+        tab,
+        split,
+        placedSelection: selection.filter((id) => model().history.present.layout.footprints[id]),
+        store,
       }),
       ...timelineCommands(status, timelineView, connection),
     ];

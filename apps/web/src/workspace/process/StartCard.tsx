@@ -9,6 +9,7 @@ import { useUi } from "../../state/ui-store.ts";
 import { BlockIcon } from "../BlockIcon.tsx";
 import { findCommand, useCommands } from "../commands.tsx";
 import { insertBlock } from "../insert.ts";
+import { newFromSample, openFolder, useRecentProjects } from "../project-actions.ts";
 import { blockMemory, showsStartCard } from "./start-card.ts";
 
 /** Remembers that this project has had a block, and whether it ever has (see start-card.ts). */
@@ -42,6 +43,8 @@ function StartCard() {
   const store = useModelStore();
   const commands = useCommands();
   const palette = findCommand(commands, "view.commandPalette");
+  const open = findCommand(commands, "project.open");
+  const recent = useRecentProjects();
   const paletteOpen = useUi(
     (s) => !panelCollapsed(s.panels, "projects") && !panelCollapsed(s.panels, "palette"),
   );
@@ -72,14 +75,29 @@ function StartCard() {
             onClick={() => insertBlock(store, "source")}
           />
           <StartRow
-            icon={<Icon name="folder-open" />}
+            icon={<Icon name="book" />}
             label={t("start.openSample")}
             handle="start:open-sample"
             onClick={() => {
+              // With a server the sample opens as its own unsaved copy, through the guard;
+              // offline it fills this empty model in place (one undo step).
+              if (source.projects !== null) {
+                void newFromSample(store, "production-line");
+                return;
+              }
               store.getState().replaceDocument(sampleDocument(), t("start.openSample"));
               useUi.getState().select([]);
             }}
           />
+          {source.projects !== null && (
+            <StartRow
+              icon={<Icon name="folder-open" />}
+              label={open.label}
+              handle="start:open-project"
+              {...(open.keys[0] ? { keys: open.keys[0] } : {})}
+              onClick={open.run}
+            />
+          )}
           <StartRow
             icon={<Icon name="search" />}
             label={t("start.search")}
@@ -88,6 +106,29 @@ function StartCard() {
             onClick={palette.run}
           />
         </ul>
+        {recent.length > 0 && (
+          <div className="pointer-events-auto flex flex-col gap-1">
+            <h3 className="px-2 text-12 text-muted-foreground">{t("projects.recent")}</h3>
+            <ul className="flex flex-col" data-handle="start:recent">
+              {recent.slice(0, 5).map((p) => (
+                <li key={p.path}>
+                  <Button
+                    variant="ghost"
+                    className="h-auto min-h-8 w-full flex-col items-start gap-0 px-2 py-1 text-13 text-foreground"
+                    disabled={!p.exists}
+                    title={p.path}
+                    onClick={() => void openFolder(store, p.path)}
+                  >
+                    <span className="max-w-full truncate">{p.name}</span>
+                    <span className="max-w-full truncate font-mono text-11 text-muted-foreground">
+                      {p.exists ? p.path : `${t("projects.missing")}: ${p.path}`}
+                    </span>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
       <div className="flex-1" />
     </div>

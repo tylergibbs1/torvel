@@ -19,6 +19,8 @@
     "check:design-md": "node scripts/gen-design-md.ts --check",
     "check:skills": "node scripts/gen-skills.ts --check",
     "check:conformance": "node apps/web/scripts/conformance/run.ts",
+    "check:layout-shift": "node apps/web/scripts/layout-shift/run.ts",
+    "check:timings": "node apps/web/scripts/timings/run.ts",
     "gen:tokens": "node packages/ui/scripts/gen-tokens.ts",
     "gen:design-md": "node scripts/gen-design-md.ts",
     "gen:skills": "node scripts/gen-skills.ts",

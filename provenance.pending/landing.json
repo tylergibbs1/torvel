@@ -1,0 +1,11 @@
+{
+  "original": [
+    {
+      "path": "apps/landing/public/",
+      "how": "Landing page images: WebP copies of our own README screenshots in docs/media/ (Torvel running its own production-line sample), resized and cropped with cwebp, and the Open Graph card rendered from the landing page itself by apps/landing/scripts/gen-og.ts.",
+      "licence": "Apache-2.0"
+    }
+  ],
+  "thirdParty": [],
+  "bundled": []
+}

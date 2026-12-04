@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { Command } from "./command.ts";
 import {
   agentCreateToken,
@@ -6,6 +7,7 @@ import {
   sessionWhoami,
 } from "./commands/agents.ts";
 import { designGet } from "./commands/design.ts";
+import { systemDoctor } from "./commands/doctor.ts";
 import { experimentCancel, experimentRun, experimentStatus } from "./commands/experiment.ts";
 import { historyList, historyRedo, historyRevert, historyUndo } from "./commands/history.ts";
 import { jobCancel, jobStatus } from "./commands/job.ts";
@@ -21,6 +23,7 @@ import {
   projectInfo,
   projectNew,
   projectOpen,
+  projectRecent,
   projectSave,
   sampleList,
   sampleOpen,
@@ -53,14 +56,17 @@ import {
   permissionsSet,
 } from "./commands/system.ts";
 import { systemVersion } from "./commands/version.ts";
+import { viewCapture, viewCaptureReply } from "./commands/view.ts";
 import { workspaceGet, workspacePublish } from "./commands/workspace.ts";
 import { PresenceCommand } from "./presence-wire.ts";
 import type { Registry } from "./session.ts";
+import { ViewImage } from "./view.ts";
 
 export const COMMANDS: readonly Command[] = [
   projectNew,
   projectOpen,
   projectSave,
+  projectRecent,
   projectInfo,
   projectGet,
   sampleList,
@@ -110,8 +116,15 @@ export const COMMANDS: readonly Command[] = [
   sessionWhoami,
   workspaceGet,
   workspacePublish,
+  viewCapture,
+  viewCaptureReply,
   systemVersion,
+  systemDoctor,
 ];
+
+function carriesImage(c: Command): boolean {
+  return c.output instanceof z.ZodObject && c.output.shape.image === ViewImage;
+}
 
 /** Builds a registry, rejecting duplicate or malformed names at startup. */
 export function createRegistry(commands: readonly Command[] = COMMANDS): Registry {
@@ -124,6 +137,9 @@ export function createRegistry(commands: readonly Command[] = COMMANDS): Registr
       throw new Error(
         `${c.name}: a presence rule and PRESENCE_COMMANDS must agree (rule: ${c.presence !== null}, listed: ${listed})`,
       );
+    }
+    if (c.media === "image" && !carriesImage(c)) {
+      throw new Error(`${c.name}: media "image" needs an output object whose image is ViewImage`);
     }
     byName.set(c.name, c);
   }

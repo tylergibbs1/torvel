@@ -157,3 +157,22 @@ Disconnecting the station from the exit leaves its output unconnected. The reply
   ]
 }
 ```
+
+## Seeing the view without a window
+
+In a session of its own (no Torvel window connected) there is nothing to draw, so `view_capture` fails with `no_view`. The message carries a text view of the model in its place, and `next` names the tools that read the same things. Connected to the app (`torvel mcp --connect`), the same call returns an image block of the tab the user has open (Process, Layout, 3D, Experiments or Results) at their camera, selection and run time, and a caption with the tab, camera, selection and the objects in the picture, by name. `focus: {kind: "objects", ids}` frames objects; `{kind: "region", x, y, width, height}` crops, in fractions of the view. The picture shows what is drawn, not the numbers behind it: read values with `model_get_object` or `results_get`.
+
+```json
+{
+  "example": "view-without-window",
+  "calls": [
+    { "tool": "sample_open", "arguments": { "name": "production-line" } },
+    {
+      "tool": "view_capture",
+      "expectError": true,
+      "arguments": { "maxWidth": 800, "focus": { "kind": "objects", "ids": ["proc_cutting"] } }
+    }
+  ],
+  "check": [{ "path": "code", "equals": "no_view" }, { "path": "retry", "equals": "ask_user" }]
+}
+```

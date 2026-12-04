@@ -645,7 +645,8 @@ Every comparison against the baseline belongs to a family: all candidates compar
 
 - **Verdict:** a comparison is significant when its Holm-adjusted p-value is ≤ 0.05. "Better", "worse", "best observed", the Δ tint and the heatmap colour all come from that decision and nothing else.
 - **Interval:** each Δ interval is drawn at the level Holm judged it at, 1 − 0.05/d, where d is the comparison's step divisor, held at the stopping step once Holm stops rejecting. So an interval excludes zero exactly when the verdict says significant, and a family of one shows the ordinary 95% interval. These are not simultaneous intervals, and the level is printed next to each one ("98.3%").
-- **Family on screen:** wherever a verdict appears, "Holm-adjusted, k comparisons" sits next to it: under the headline, in each KPI group's header row, under the Δ in the KPI strip, in the heatmap legend and in the Colour-by legend. Agents get the same data in `vsBaseline.judged` (concise results) and `MetricSummary.test` (detailed results).
+- **Family on screen:** the family is named once per surface, never per value: Results says it in the method note under the KPI tables ("Holm's adjustment for k comparisons per KPI"), the heatmap and the Colour-by legend in their keys.
+- **Direction:** a change is better or worse by its KPI's goal (`goalOf`): the experiment's objective when it declares one, otherwise the KPI's usual side (more throughput, less cycle time, less WIP). Utilization has no better side, so its changes read "higher" or "lower". An interval that includes zero reads "no clear difference". Agents get the same data in `vsBaseline.judged` (concise results) and `MetricSummary.test` (detailed results).
 - **Ties:** "the leader beats every other improvement" is an intersection-union test, which holds its level without adjustment, so the tie check uses plain paired 95% intervals.
 - **Types:** `ObjectiveVerdict` and `AdjustedTest` (contracts) and the web `Comparison` carry the family. A comparison can only be built by judging the whole family (`judgeFamily`, `judgeKpi`). The `analysis-unjudged` discipline rule rejects `pairedDifference(`, `objectiveVerdict(` and `ci.lower`/`ci.upper` in the Results and Experiments views.
 
@@ -674,7 +675,7 @@ Don't:
 - Pair a number with a switch, a segmented Unlimited | Limit or an ∞ glyph to say "no limit": use `BoundedInput`, one number field that is unlimited when empty. Put a switch anywhere but a Section header.
 - Write a word after a number that is not a unit ("true", "parallel", "×"), or repeat a section title as its only field's label.
 - Go below 11px text, or show a panel by default that the task does not need.
-- Call a difference better, worse or best from its own interval. A verdict always comes from its Holm family, with "Holm-adjusted, k comparisons" next to it.
+- Call a difference better, worse or best from its own interval. A verdict always comes from its Holm family, and the page names that family once.
 
 ## Known gaps
 

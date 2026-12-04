@@ -1,3 +1,4 @@
+export type { PanelImperativeHandle } from "react-resizable-panels";
 export { Alert, AlertAction, AlertDescription, AlertTitle } from "#components/alert";
 export { Card, CardContent, CardDescription, CardHeader, CardTitle } from "#components/card";
 export { Collapsible, CollapsibleContent, CollapsibleTrigger } from "#components/collapsible";

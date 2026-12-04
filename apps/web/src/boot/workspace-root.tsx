@@ -9,6 +9,8 @@ import { connectRunStream } from "../state/run-store.ts";
 import { wireWorkspacePublish } from "../state/workspace-publish.ts";
 import { wireApprovalToasts } from "../workspace/agent/approval-toasts.tsx";
 import { wireTaskNotices } from "../workspace/task-notices.ts";
+import { wireTimings } from "../workspace/timing-wires.ts";
+import { wireViewCapture } from "../workspace/view-capture/wire.ts";
 
 type Loaded = Awaited<ReturnType<WorkspaceSource["loadProject"]>>;
 
@@ -21,6 +23,8 @@ export function workspaceRoot(initial: Loaded) {
   wireTaskNotices(source);
   connectRunStream(source);
   connectHistoryStream(source);
+  wireTimings(source);
   wireWorkspacePublish(source.agents);
+  wireViewCapture(source.agents, modelStore);
   return <App modelStore={modelStore} />;
 }

@@ -8,7 +8,7 @@ import type {
 } from "../types.ts";
 import { OBJECTIVE_KEYS } from "../types.ts";
 import { mulberry32 } from "./rng.ts";
-import { SAMPLE_IDS } from "./sample-line.ts";
+import { SAMPLE_IDS, sampleProject } from "./sample-line.ts";
 
 const KPI_TEXT: readonly Omit<KpiDefinition, "objective">[] = [
   {
@@ -135,6 +135,7 @@ export function mockResults(def: ExperimentDefinition): ExperimentResults {
     );
     return {
       scenario,
+      name: sampleProject.scenarios.find((s) => s.id === scenario)?.name ?? scenario,
       values,
       utilizationByBlock: p.util,
       busyByBlock,

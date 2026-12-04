@@ -11,7 +11,9 @@
     "scripts",
     "../web/keymaps/*.json",
     "../web/src/locales/en.gen.ts",
-    "../web/src/workspace/command-ids.ts"
+    "../web/src/locales/t.ts",
+    "../web/src/workspace/command-ids.ts",
+    "../web/src/workspace/document-status.ts"
   ],
   "references": [
     {

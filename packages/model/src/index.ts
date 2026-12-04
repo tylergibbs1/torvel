@@ -23,7 +23,12 @@ export {
   type RunSettingsResult,
   resolveRunSettings,
 } from "./run-settings.ts";
-export { applyScenario, type ScenarioResult } from "./scenario.ts";
+export {
+  applyScenario,
+  BASE_SCENARIO_NAME,
+  type ScenarioResult,
+  scenarioName,
+} from "./scenario.ts";
 export { sha256Hex } from "./sha256.ts";
 export { distributionTicks, durationTicks, travelTicks } from "./ticks.ts";
 export { validateModel } from "./validate-model.ts";

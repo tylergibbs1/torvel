@@ -1,5 +1,5 @@
 /** Where crash-recovery copies live; pass one in `SessionOptions.recovery`. */
-export { RecoveryStore } from "@torvel/persistence";
+export { RecentProjects, RecoveryStore } from "@torvel/persistence";
 export {
   type Actor,
   type ActorKind,
@@ -58,9 +58,20 @@ export {
   SemanticDiff,
   summarizeDiff,
 } from "./diff.ts";
+export { DoctorReport } from "./doctor/index.ts";
 export { type AgentError, agentError, type Recovery, type Retry, recoveryFor } from "./errors.ts";
 export { type SessionEvent, SessionEvent as SessionEventSchema } from "./events.ts";
 export { type JobStatus, JobStatus as JobStatusSchema } from "./jobs.ts";
+export {
+  type ClientEnv,
+  type ConfiguredEntry,
+  configPath,
+  configuredEntry,
+  MCP_CLIENTS,
+  type McpClient,
+  SERVER_NAME,
+  type ServerEntry,
+} from "./mcp-clients.ts";
 export { applyEdits, type EditOp, EditOp as EditOpSchema } from "./ops.ts";
 export { checkRoot, type FileRoots, resolveUserPath } from "./paths.ts";
 export {
@@ -99,6 +110,13 @@ export {
   type SessionOptions,
 } from "./session.ts";
 export { closest, unknownCommandMessage } from "./suggest.ts";
+export {
+  VIEW_IMAGE_MAX_BYTES,
+  type ViewCaptureRequest,
+  type ViewCaptureResult,
+  ViewCaptures,
+  ViewImage,
+} from "./view.ts";
 
 import { createRegistry } from "./registry.ts";
 import { Session, type SessionOptions } from "./session.ts";

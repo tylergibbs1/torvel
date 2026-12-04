@@ -21,28 +21,37 @@ function publish(next: AgentFeedState) {
   for (const l of listeners) l();
 }
 
+/** True once the first full load answered: pushes before it are partial (an empty start). */
+let loaded = false;
+
 function load() {
   void source.getAgentActivity().then(
-    (activity) => publish({ kind: "ready", activity }),
+    (activity) => {
+      loaded = true;
+      publish({ kind: "ready", activity });
+    },
     (err: unknown) => {
       console.error("Could not load agent activity:", err);
-      // A live push that already arrived is newer than this failure.
-      if (feed.kind !== "ready") publish({ kind: "failed" });
+      if (!loaded) publish({ kind: "failed" });
     },
   );
 }
 
-/** Loads the feed once and, when agents are live, follows it. */
+/** Loads the feed once and, when agents are live, follows it once loaded. */
 function start() {
   if (started) return;
   started = true;
   const agents = source.agents;
-  if (agents !== null) agents.subscribeActivity((activity) => publish({ kind: "ready", activity }));
+  if (agents !== null)
+    agents.subscribeActivity((activity) => {
+      if (loaded) publish({ kind: "ready", activity });
+    });
   load();
 }
 
 /** Asks for the feed again after it failed to load. */
 export function reloadAgentActivity(): void {
+  loaded = false;
   publish({ kind: "loading" });
   load();
 }

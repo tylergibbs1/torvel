@@ -4,6 +4,7 @@ import { PendingApproval } from "./approvals.ts";
 import { AuditEntry } from "./audit.ts";
 import { SemanticDiff } from "./diff.ts";
 import { JobStatus } from "./jobs.ts";
+import { ViewCaptureRequest } from "./view.ts";
 
 /** Everything a session announces. The server forwards these on its push channel. */
 export const SessionEvent = z.discriminatedUnion("type", [
@@ -49,6 +50,14 @@ export const SessionEvent = z.discriminatedUnion("type", [
       jobId: z.string(),
       epoch: z.number().int().nonnegative(),
       history: RunHistory,
+    })
+    .strict(),
+  /** An agent asked to see the view: the window renders it and answers with view.capture_reply. */
+  z
+    .object({
+      type: z.literal("view.capture_requested"),
+      requestId: z.string(),
+      request: ViewCaptureRequest,
     })
     .strict(),
 ]);

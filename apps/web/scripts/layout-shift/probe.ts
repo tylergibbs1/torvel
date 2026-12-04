@@ -24,6 +24,8 @@ export interface Recording {
   readonly shifts: readonly ShiftEntry[];
   readonly moves: readonly Move[];
   readonly inputs: readonly number[];
+  /** Every animation frame while armed: a render that blocks the page makes no frames. */
+  readonly frames: readonly number[];
   readonly now: number;
 }
 
@@ -38,6 +40,7 @@ export function install(track: string) {
     shifts: unknown[];
     moves: unknown[];
     inputs: number[];
+    frames: number[];
     last: Map<string, number[]>;
     armed: boolean;
     held: Set<string>;
@@ -51,6 +54,7 @@ export function install(track: string) {
     shifts: [],
     moves: [],
     inputs: [],
+    frames: [],
     last: new Map(),
     armed: false,
     held: new Set(),
@@ -101,6 +105,7 @@ export function install(track: string) {
   const frame = () => {
     if (rec.armed) {
       const t = Math.round(performance.now());
+      rec.frames.push(t);
       for (const [name, el] of names()) {
         const r = el.getBoundingClientRect();
         if (r.width === 0 && r.height === 0) continue;
@@ -141,6 +146,7 @@ export function arm() {
   rec.shifts = [];
   rec.moves = [];
   rec.inputs = [];
+  rec.frames = [];
   (rec.last as Map<string, unknown>).clear();
   rec.armed = true;
 }
@@ -157,6 +163,7 @@ export function take(): Recording {
     shifts: rec.shifts,
     moves: rec.moves,
     inputs: rec.inputs,
+    frames: rec.frames,
     now: Math.round(performance.now()),
   };
 }
@@ -199,16 +206,33 @@ export function boxes(selectors: Record<string, string>): Record<string, Box | n
 
 /**
  * The boxes a skeleton or a loaded view is made of: the root, then its children and their
- * children (depth 2), each keyed by its path ("0", "0.1"). Hidden and empty boxes are skipped.
+ * children (depth 2), each keyed by its path ("0", "0.1") and clipped to what is on screen. Hidden and empty boxes are skipped.
  */
 export function structure(root: string): Record<string, Box> {
   const el = document.querySelector(root);
   const out: Record<string, Box> = {};
   if (!el) return out;
+  // What is on screen: the root, cut by every ancestor that clips (a scroller hides the rest).
+  const r = el.getBoundingClientRect();
+  let r0 = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+  for (let a = el.parentElement; a; a = a.parentElement) {
+    if (getComputedStyle(a).overflow === "visible") continue;
+    const c = a.getBoundingClientRect();
+    r0 = {
+      left: Math.max(r0.left, c.left),
+      top: Math.max(r0.top, c.top),
+      right: Math.min(r0.right, c.right),
+      bottom: Math.min(r0.bottom, c.bottom),
+    };
+  }
   const put = (key: string, node: Element) => {
     const r = node.getBoundingClientRect();
-    if (r.width < 1 || r.height < 1) return false;
-    out[key] = [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)];
+    const x = Math.max(r.left, r0.left);
+    const y = Math.max(r.top, r0.top);
+    const w = Math.min(r.right, r0.right) - x;
+    const h = Math.min(r.bottom, r0.bottom) - y;
+    if (w < 1 || h < 1) return false;
+    out[key] = [Math.round(x), Math.round(y), Math.round(w), Math.round(h)];
     return true;
   };
   put("root", el);

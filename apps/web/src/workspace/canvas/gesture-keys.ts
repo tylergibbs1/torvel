@@ -7,7 +7,15 @@
 export const GESTURE_KEYS = { cycleStep: "Shift", bypass: "Alt", cancel: "Escape" } as const;
 
 /** The key as printed on a keycap. */
-export const keyCap = (key: string): string => (key === "Escape" ? "Esc" : key);
+export const keyCap = (key: string): string => KEYCAPS[key] ?? key;
+
+const KEYCAPS: Readonly<Record<string, string>> = {
+  Escape: "Esc",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+};
 
 /** Key names for hint placeholders: `{cycle}`, `{bypass}`, `{cancel}`. */
 export const GESTURE_KEY_VARS = {

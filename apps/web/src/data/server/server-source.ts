@@ -7,11 +7,14 @@ import { hostPresence, type Presence } from "../presence.ts";
 import { RunFrameStream } from "../share-frame.ts";
 import type {
   Collaboration,
+  LoadedProject,
+  Projects,
   RemoteChange,
   RemoteModel,
   Reports,
   RevisionChange,
   RunOptions,
+  SaveResult,
   ServerConnection,
   Unsubscribe,
   WorkspaceSource,
@@ -25,7 +28,6 @@ import type {
   LogEntry,
   ModelDocument,
   Problem,
-  ProjectSummary,
   RunFrame,
   RunOutcome,
   RunSettings,
@@ -185,6 +187,25 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     },
   };
 
+  readonly projects: Projects = {
+    open: async (target) => {
+      const opened = await this.write(() =>
+        target.kind === "new"
+          ? this.client.call("project.new", { name: target.name, discardUnsaved: true })
+          : target.kind === "sample"
+            ? this.client.call("sample.open", { name: target.name, discardUnsaved: true })
+            : this.client.call("project.open", {
+                path: target.path,
+                recover: target.recover ?? false,
+                discardUnsaved: true,
+              }),
+      );
+      this.dir = opened.dir;
+      return { dir: opened.dir, recoveryAvailable: opened.recoveryAvailable };
+    },
+    recent: async () => (await this.client.call("project.recent", {})).projects,
+  };
+
   private readonly frames = new RunFrameStream();
   private readonly logs = new Latest<readonly LogEntry[]>([]);
   private readonly history = new HistoryFeed();
@@ -207,6 +228,15 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     this.collaboration = {
       hasLocalEdits: (document) => this.localOps(document).length > 0,
       remote: () => this.remoteModel(),
+      follow: async () => {
+        const files = await this.refresh();
+        const model: RemoteModel = {
+          project: projectSummary(files.project, this.serverRevision),
+          document: filesToDocument(files),
+          changes: [],
+        };
+        return { model, commit: () => this.adopt(files) };
+      },
       takeTheirs: () => this.takeTheirs(),
       keepMine: (document) => this.keepMine(document),
     };
@@ -257,7 +287,7 @@ export class ServerWorkspaceSource implements WorkspaceSource {
 
   /* ---------------- project ---------------- */
 
-  async loadProject(): Promise<{ project: ProjectSummary; document: ModelDocument }> {
+  async loadProject(): Promise<LoadedProject> {
     await this.client.ready(this.connectTimeoutMs);
     const info = await this.client.call("project.info", {});
     if (!info.open) await this.write(() => this.client.call("sample.open", { name: this.sample }));
@@ -266,6 +296,8 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     return {
       project: projectSummary(files.project, this.serverRevision),
       document: filesToDocument(files),
+      // Only a folder can differ from what is open; a sample or new project is clean until edited.
+      unsaved: info.open && info.dirty && info.dir !== null,
     };
   }
 
@@ -273,7 +305,7 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     document: ModelDocument,
     expectedRevision: number,
     options: { readonly dir?: string } = {},
-  ): Promise<{ revision: number }> {
+  ): Promise<SaveResult> {
     if (expectedRevision !== this.uiRevision) {
       throw new ServerError(
         "conflict",
@@ -289,14 +321,20 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     await this.sync(document);
     const info = await this.client.call("project.info", {});
     const dir = options.dir ?? (info.open ? info.dir : null);
+    let savedTo: string | null = null;
     if (dir !== null) {
       const saved = await this.write(() =>
         this.client.call("project.save", options.dir === undefined ? {} : { path: options.dir }),
       );
       this.dir = saved.dir;
+      savedTo = saved.dir;
     }
     this.uiRevision = this.serverRevision;
-    return { revision: this.serverRevision };
+    return { revision: this.serverRevision, savedTo };
+  }
+
+  async keepRecoveryCopy(document: ModelDocument): Promise<void> {
+    await this.sync(document);
   }
 
   async validate(document: ModelDocument): Promise<readonly Problem[]> {

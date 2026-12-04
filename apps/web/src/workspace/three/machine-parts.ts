@@ -1,4 +1,5 @@
 import type { SurfaceRole } from "@torvel/ui";
+import { byKind, type KindTable } from "../../data/block-kinds.ts";
 import type { Block } from "../../data/types.ts";
 import type { PackShape } from "./mesh-pack.ts";
 
@@ -47,35 +48,37 @@ const cyl = (role: SurfaceRole, pos: Part["pos"], scale: Part["scale"], rotX?: n
 /** A Move To that follows a floor path is drawn by the path (belt or aisle), not as a machine. */
 const onPath = (block: Block) => block.kind === "transportLink" && block.path !== null;
 
+const generic = (_b: Block, w: number, d: number): Part[] => [
+  box("machine", [0, 0.4, 0], [w * 0.8, 0.8, d * 0.8]),
+];
+
+const PARTS: KindTable<Block, Part[], [w: number, d: number]> = {
+  processor: (_b, w, d) => machiningCell(w, d),
+  source: (_b, w, d) => dock(w, d, true),
+  sink: (_b, w, d) => dock(w, d, false),
+  queue: (_b, w, d) => rollerTable(w, d),
+  storage: (_b, w, d) => rollerTable(w, d),
+  router: (_b, w) => [
+    cyl("machineShade", [0, 0.04, 0], [w * 0.9, 0.08, w * 0.9]),
+    cyl("machine", [0, 0.4, 0], [w * 0.7, 0.72, w * 0.7]),
+    box("machineShade", [0, 0.79, 0], [w * 0.75, 0.06, 0.12]),
+  ],
+  resourcePool: (block, w, d) => {
+    const n = Math.min(6, Math.max(1, block.capacity));
+    return [
+      box("area", [0, 0.01, 0], [w, 0.02, Math.min(d, 1.6)]),
+      ...Array.from({ length: n }, (_, i) => operator(-w / 2 + (w / (n + 1)) * (i + 1), 0)).flat(),
+    ];
+  },
+  delay: generic,
+  batch: generic,
+  split: generic,
+  transportLink: generic,
+};
+
 export function machineParts(block: Block, w: number, d: number): Part[] {
   if (onPath(block)) return [];
-  switch (block.kind) {
-    case "processor":
-      return machiningCell(w, d);
-    case "source":
-    case "sink":
-      return dock(w, d, block.kind === "source");
-    case "queue":
-    case "storage":
-      return rollerTable(w, d);
-    case "router":
-      return [
-        cyl("machineShade", [0, 0.04, 0], [w * 0.9, 0.08, w * 0.9]),
-        cyl("machine", [0, 0.4, 0], [w * 0.7, 0.72, w * 0.7]),
-        box("machineShade", [0, 0.79, 0], [w * 0.75, 0.06, 0.12]),
-      ];
-    case "resourcePool": {
-      const n = Math.min(6, Math.max(1, block.capacity));
-      return [
-        box("area", [0, 0.01, 0], [w, 0.02, Math.min(d, 1.6)]),
-        ...Array.from({ length: n }, (_, i) =>
-          operator(-w / 2 + (w / (n + 1)) * (i + 1), 0),
-        ).flat(),
-      ];
-    }
-    default:
-      return [box("machine", [0, 0.4, 0], [w * 0.8, 0.8, d * 0.8])];
-  }
+  return byKind(PARTS, block, w, d);
 }
 
 /**
@@ -205,20 +208,22 @@ function operator(x: number, z: number): Part[] {
 }
 
 /** Height of the machine's top, metres: where the state light and the callout sit. */
+const HEIGHT: Readonly<Record<Block["kind"], number>> = {
+  processor: 1.86,
+  source: 2.8,
+  sink: 2.8,
+  router: 0.75,
+  resourcePool: 1.74,
+  queue: 0.8,
+  storage: 0.8,
+  delay: 0.8,
+  batch: 0.8,
+  split: 0.8,
+  transportLink: 0.8,
+};
+
 export function machineHeight(block: Block): number {
-  switch (block.kind) {
-    case "processor":
-      return 1.86;
-    case "source":
-    case "sink":
-      return 2.8;
-    case "router":
-      return 0.75;
-    case "resourcePool":
-      return 1.74;
-    default:
-      return 0.8;
-  }
+  return HEIGHT[block.kind];
 }
 
 /** Where the state light sits (footprint-local); resource pools have none. */

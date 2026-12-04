@@ -33,13 +33,8 @@ import { parameterName, parameterRows } from "./parameter-rows.ts";
  * heatmap of each point's paired difference against the baseline. Renders nothing unless the
  * scenarios form a two-parameter grid.
  */
-export function SweepHeatmap({
-  results,
-  name,
-}: {
-  results: ExperimentResults;
-  name: (id: string) => string;
-}) {
+export function SweepHeatmap({ results }: { results: ExperimentResults }) {
+  const name = (id: string) => results.scenarios.find((s) => s.scenario === id)?.name ?? id;
   const project = useModel((s) => s.project);
   const doc = useDoc();
   const kpi = results.kpis.find((k) => k.objective !== null) ?? results.kpis[0];

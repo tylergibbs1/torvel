@@ -24,12 +24,13 @@ import {
   transient,
   undo,
 } from "./history.ts";
+import { nextSave, type SaveState } from "./save-state.ts";
 
 export interface ModelState {
   project: ProjectSummary;
   history: History<ModelDocument>;
-  /** Document as of the last save, to show the unsaved marker. */
-  savedDocument: ModelDocument;
+  /** What the folder holds and what a save is writing (see save-state.ts). */
+  save: SaveState;
 
   addBlock(kind: BlockKind, at: XY): ObjectId;
   deleteObjects(ids: readonly string[]): void;
@@ -56,11 +57,16 @@ export interface ModelState {
   placeBlock(kind: BlockKind, floorAt: XY): ObjectId;
   /** Sets one footprint's position, size and rotation in one undo step (end of a handle drag). */
   setFootprint(id: string, footprint: Footprint, label: string): void;
+  /** Sets several footprints at once in one undo step (a quarter turn of a selection). */
+  setFootprints(footprints: Readonly<Record<string, Footprint>>, label: string): void;
   /** Replaces the whole model as one undoable edit (opening a sample into an empty model). */
   replaceDocument(document: ModelDocument, label: string): void;
   undo(): void;
   redo(): void;
-  markSaved(revision: number): void;
+  /** Starts a save of the document on screen and returns it: pass it to `endSave`. */
+  beginSave(): ModelDocument;
+  /** Ends the save of `document`: only that document becomes saved, never later edits. */
+  endSave(document: ModelDocument, outcome: { revision: number } | "failed"): void;
   /**
    * Shows a model someone else changed (an agent, another tool): it replaces the
    * document and starts a fresh undo history, so undo can never silently revert
@@ -72,6 +78,8 @@ export interface ModelState {
 export function createModelStore(init: {
   project: ProjectSummary;
   document: ModelDocument;
+  /** Starts unsaved (a recovery copy): no document on screen matches the folder yet. */
+  unsaved?: boolean;
 }): StoreApi<ModelState> {
   return createStore<ModelState>()((set, get) => {
     const apply = (label: string, fn: (doc: ModelDocument) => ModelDocument) => {
@@ -82,7 +90,7 @@ export function createModelStore(init: {
     return {
       project: init.project,
       history: createHistory(init.document),
-      savedDocument: init.document,
+      save: { kind: "idle", saved: init.unsaved ? null : init.document },
 
       addBlock(kind, at) {
         const { doc, id } = ops.addBlock(get().history.present, kind, at);
@@ -151,6 +159,11 @@ export function createModelStore(init: {
       setFootprint(id, footprint, label) {
         apply(label, (d) => ops.setFootprint(d, id, footprint));
       },
+      setFootprints(footprints, label) {
+        apply(label, (d) =>
+          Object.entries(footprints).reduce((acc, [id, fp]) => ops.setFootprint(acc, id, fp), d),
+        );
+      },
       replaceDocument(document, label) {
         apply(label, () => document);
       },
@@ -160,8 +173,20 @@ export function createModelStore(init: {
       redo() {
         set({ history: redo(get().history) });
       },
-      markSaved(revision) {
-        set({ savedDocument: get().history.present, project: { ...get().project, revision } });
+      beginSave() {
+        const document = get().history.present;
+        set({ save: nextSave(get().save, { type: "start", document }) });
+        return document;
+      },
+      endSave(document, outcome) {
+        if (outcome === "failed") {
+          set({ save: nextSave(get().save, { type: "failed", document }) });
+          return;
+        }
+        set({
+          save: nextSave(get().save, { type: "done", document }),
+          project: { ...get().project, revision: outcome.revision },
+        });
       },
       adopt(project, document) {
         set({ project, history: createHistory(document) });
@@ -195,4 +220,4 @@ export function useModel<T>(selector: (s: ModelState) => T): T {
 export const useDoc = () => useModel((s) => s.history.present);
 export const useCanUndo = () => useModel((s) => canUndo(s.history));
 export const useCanRedo = () => useModel((s) => canRedo(s.history));
-export const useDirty = () => useModel((s) => s.history.present !== s.savedDocument);
+export const useDirty = () => useModel((s) => s.history.present !== s.save.saved);

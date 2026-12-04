@@ -1,3 +1,4 @@
+import { halfExtents } from "../../data/geometry.ts";
 import type { Footprint, XY } from "../../data/types.ts";
 
 /**
@@ -39,11 +40,9 @@ export function clampToFloor(
   fp: Pick<Footprint, "w" | "d" | "rotation">,
   floor: { width: number; depth: number },
 ): XY {
-  const turned = Math.abs(Math.round(fp.rotation / 90)) % 2 === 1;
-  const hw = (turned ? fp.d : fp.w) / 2;
-  const hd = (turned ? fp.w : fp.d) / 2;
+  const half = halfExtents(fp);
   return {
-    x: Math.max(hw, Math.min(floor.width - hw, at.x)),
-    y: Math.max(hd, Math.min(floor.depth - hd, at.y)),
+    x: Math.max(half.x, Math.min(floor.width - half.x, at.x)),
+    y: Math.max(half.y, Math.min(floor.depth - half.y, at.y)),
   };
 }

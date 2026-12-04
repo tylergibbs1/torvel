@@ -1,5 +1,11 @@
-import { controlHeight, cx, ResizableHandle, ResizablePanel } from "@torvel/ui";
-import type { ReactNode } from "react";
+import {
+  controlHeight,
+  cx,
+  type PanelImperativeHandle,
+  ResizableHandle,
+  ResizablePanel,
+} from "@torvel/ui";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { PANEL_REGISTRY, type PanelId, panelSize, userResizes } from "../state/panels.ts";
 import { useUi } from "../state/ui-store.ts";
 
@@ -28,25 +34,56 @@ export function persistUserLayout(
  * A shadcn ResizablePanel whose pixel size is owned by the panels reducer: it starts at the
  * persisted size, honours the registry's min/max, and keeps its pixel size when the window
  * resizes. Its group must pass `persistUserLayout` as `onLayoutChanged`.
+ *
+ * A panel that folds (`folded` set) stays mounted and is resized to its folded size, never
+ * unmounted: a panel that mounts gets its size a render later, so its neighbours jumped twice
+ * (docs/audits/layout-stability.md). The resize runs before paint, in the same frame as the
+ * content swap, and a folded panel cannot be dragged.
  */
 export function RegisteredPanel({
   id,
   children,
   className,
+  folded,
 }: {
   id: PanelId;
   children: ReactNode;
   className?: string;
+  folded?: { readonly collapsed: boolean; readonly size: number };
 }) {
   const spec = PANEL_REGISTRY.find((p) => p.id === id);
-  const size = useUi.getState().panels;
+  const layout = useUi.getState().panels;
+  const ref = useRef<PanelImperativeHandle | null>(null);
+  const collapsed = folded?.collapsed ?? false;
+  // Only a change folds or unfolds: on mount the panel already starts at the right size, and its
+  // group has not registered yet.
+  const was = useRef(collapsed);
+  useLayoutEffect(() => {
+    const panel = ref.current;
+    if (!panel || was.current === collapsed) return;
+    was.current = collapsed;
+    if (collapsed) panel.collapse();
+    else panel.resize(panelSize(useUi.getState().panels, id));
+  }, [collapsed, id]);
   return (
     <ResizablePanel
       id={id}
-      defaultSize={panelSize(size, id)}
+      panelRef={ref}
+      defaultSize={folded?.collapsed ? folded.size : panelSize(layout, id)}
       {...(spec ? { minSize: spec.min, maxSize: spec.max } : {})}
+      {...(folded
+        ? {
+            collapsible: true,
+            collapsedSize: folded.size,
+            // Folding is the toggle's job, not a drag's.
+            collapsedThreshold: 0,
+            disabled: collapsed,
+          }
+        : {})}
       groupResizeBehavior="preserve-pixel-size"
-      onResize={(s) => latestPx.set(id, s.inPixels)}
+      onResize={(s) => {
+        if (!collapsed) latestPx.set(id, s.inPixels);
+      }}
       {...(className ? { className } : {})}
     >
       {children}
@@ -79,6 +116,9 @@ export function PanelCard({ children, stage = false }: { children: ReactNode; st
 /** Height of a folded panel: one 32px header row plus the PanelCard inset. */
 export const FOLDED_BAR_PX = controlHeight.header + 2 * CARD_INSET_PX;
 
+/** Width of Properties folded to its rail: one small icon button plus the PanelCard inset. */
+export const FOLDED_RAIL_PX = 44;
+
 /**
  * A panel folded to one row (Palette header, run strip). One height for every folded panel so
  * gutters line up across columns; a folded panel's header fills the row, without its hairline.
@@ -94,9 +134,18 @@ export function CollapsedPanelBar({ children }: { children: ReactNode }) {
   );
 }
 
-export function PanelHandle({ panel, label }: { panel: PanelId; label: string }) {
+export function PanelHandle({
+  panel,
+  label,
+  disabled = false,
+}: {
+  panel: PanelId;
+  label: string;
+  disabled?: boolean;
+}) {
   return (
     <ResizableHandle
+      disabled={disabled}
       aria-label={label}
       data-handle={`splitter:${panel}`}
       className="bg-transparent transition-colors duration-150 hover:bg-accent/60 focus-visible:bg-accent data-[separator=active]:bg-accent"

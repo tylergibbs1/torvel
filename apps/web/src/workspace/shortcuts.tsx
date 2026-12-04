@@ -6,8 +6,7 @@ import { useUi } from "../state/ui-store.ts";
 import { type CommandSpec, useCommands } from "./commands.tsx";
 import { runCommand } from "./dispatch.ts";
 import { FittedDialog } from "./FittedDialog.tsx";
-import { controlOwnsKey, scopesAt } from "./key-scope.ts";
-import { commandForKey, eventToKey, KEYMAPS, type KeymapName, keyScopeOf } from "./keymap.ts";
+import { commandAt, eventToKey, KEYMAPS, type KeymapName } from "./keymap.ts";
 import { menuStateSender } from "./native-menu.ts";
 
 function isEditable(target: EventTarget | null): boolean {
@@ -24,9 +23,8 @@ export function useGlobalShortcuts(commands: readonly CommandSpec[]) {
     const onKeyDown = (e: KeyboardEvent) => {
       const ui = useUi.getState();
       const key = eventToKey(e);
-      const id = commandForKey(KEYMAPS[ui.keymap], key, scopesAt(e.target));
+      const id = commandAt(KEYMAPS[ui.keymap], key, e.target);
       if (!id) return;
-      if (keyScopeOf(id) !== "workspace" && controlOwnsKey(e.target, key)) return;
       const command = commands.find((c) => c.id === id);
       if (!command) return;
       if (!command.global && (isEditable(e.target) || ui.commandOpen)) return;

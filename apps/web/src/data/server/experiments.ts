@@ -338,6 +338,7 @@ export function toExperimentResults(
     };
     return {
       scenario: arm.id,
+      name: arm.label,
       values,
       busyByBlock: Object.fromEntries(
         stations.map((p) => [

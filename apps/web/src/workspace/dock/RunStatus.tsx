@@ -21,6 +21,12 @@ export function showConsole(): void {
 }
 
 /**
+ * One width for every run status word ("Ready", "Running", "Finished"), so the clock and KPIs
+ * beside it hold still as a run starts, pauses and ends. A failure spells out why instead.
+ */
+const STATUS_SLOT = "w-20 shrink-0 truncate";
+
+/**
  * The run's status for the strip and the dock header: a run glyph and its word; a failed run adds
  * why and the way to the full message. With no run, "Ready", so the strip never reads empty.
  */
@@ -29,7 +35,7 @@ export function RunStatusIndicator({ phase }: { phase: RunPhase }) {
     case "idle":
       return (
         <span
-          className="shrink-0 text-12 text-muted-foreground"
+          className={cx(STATUS_SLOT, "text-12 text-muted-foreground")}
           data-handle="dock:run-state"
           data-phase="idle"
         >
@@ -44,7 +50,7 @@ export function RunStatusIndicator({ phase }: { phase: RunPhase }) {
       const label = t(`run.phase.${phase.kind}`);
       return (
         <span
-          className="flex shrink-0 items-center gap-1.5 text-12 text-muted-foreground"
+          className={cx(STATUS_SLOT, "flex items-center gap-1.5 text-12 text-muted-foreground")}
           data-handle="dock:run-state"
           data-phase={phase.kind}
         >
@@ -87,8 +93,13 @@ export function RunStatusIndicator({ phase }: { phase: RunPhase }) {
 /** The sim clock (the model time readout), once a run exists. */
 export function ModelClock({ phase }: { phase: RunPhase }) {
   const time = useRun((s) => s.slow?.time ?? 0);
-  // Starting has no model time yet; idle reads the zero a run starts from.
-  if (phase.kind === "starting") return null;
+  // Starting has no model time yet: the slot stays laid out, empty, so the clock appears in place.
+  if (phase.kind === "starting")
+    return (
+      <span className="invisible shrink-0 font-mono text-12 tnum" aria-hidden>
+        {formatClock(0)}
+      </span>
+    );
   // A run that failed before its first event has no time worth reading.
   if (phase.kind === "failed" && time === 0) return null;
   return (
@@ -194,12 +205,18 @@ export function ExperimentChip() {
   return (
     <Pressable
       variant="link"
-      className="shrink-0 text-12 text-muted-foreground"
+      className="inline-grid shrink-0 text-12 text-muted-foreground tnum"
       data-handle="dock:experiment"
       data-status={p.status}
       onClick={() => useUi.getState().setTab("experiments")}
     >
-      {t("dock.experiment", { done: p.completed, total: p.total })}
+      {/* Sized by the finished count, so "9/30" turning into "10/30" moves nothing. */}
+      <span className="col-start-1 row-start-1">
+        {t("dock.experiment", { done: p.completed, total: p.total })}
+      </span>
+      <span className="invisible col-start-1 row-start-1" aria-hidden>
+        {t("dock.experiment", { done: p.total, total: p.total })}
+      </span>
     </Pressable>
   );
 }

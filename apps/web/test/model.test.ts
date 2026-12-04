@@ -119,6 +119,16 @@ describe("history", () => {
     expect(canUndo(h)).toBe(false);
   });
 
+  it("keeps the gesture's start undoable when an edit lands mid-gesture", () => {
+    // Regression: a commit during a drag recorded the mid-drag state and dropped the start, so
+    // undo could never return to where the drag began.
+    let h = transient(beginGesture(createHistory(0)), 5);
+    h = commit(h, 7, "edit");
+    h = undo(undo(h));
+    expect(h.present).toBe(0);
+    expect(canUndo(h)).toBe(false);
+  });
+
   it("cancels a gesture back to where it began, with nothing to undo", () => {
     let h = beginGesture(commit(createHistory(0), 1, "one"));
     for (const v of [2, 3]) h = transient(h, v);

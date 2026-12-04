@@ -1,5 +1,5 @@
 import { ExperimentResult, ExperimentResultV1, type ReplicationRecord } from "@torvel/contracts";
-import { executeRun, planRun } from "@torvel/model";
+import { BASE_SCENARIO_NAME, executeRun, planRun } from "@torvel/model";
 import { describe, expect, it } from "vitest";
 import {
   createInProcessExecutor,
@@ -270,6 +270,24 @@ describe("plan", () => {
     if (!arm?.plan.ok) throw new Error("arm failed");
     expect(Object.isFrozen(arm.plan.engineModel)).toBe(true);
     expect(Object.isFrozen(arm.plan.engineModel.nodes[0])).toBe(true);
+  });
+
+  // Results, Experiments, the CLI and MCP all print arm labels: an arm that runs a project
+  // scenario must carry that scenario's name, not its id or a generic "Baseline".
+  it("names each arm after the scenario it runs unless the candidate has its own label", () => {
+    const planned = planExperiment(
+      productionLine(),
+      lineDefinition({ baseline: "faster_repair", candidates: lineDefinition().candidates }),
+    );
+    if (!planned.ok) throw new Error("plan failed");
+    expect(planned.plan.arms.map((a) => [a.id, a.label])).toEqual([
+      ["baseline", "Faster cutting repair"],
+      ["assembly_three_stations", "Third assembly station"],
+      ["faster_repair", "Faster cutting repair"],
+      ["faster_inspection", "Faster inspection, more operators"],
+    ]);
+    const base = planExperiment(productionLine(), lineDefinition());
+    expect(base.ok && base.plan.arms[0]?.label).toBe(BASE_SCENARIO_NAME);
   });
 
   it("records an explicit seed list as given", () => {

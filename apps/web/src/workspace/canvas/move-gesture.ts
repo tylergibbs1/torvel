@@ -4,7 +4,14 @@ import { t } from "../../locales/t.ts";
 import type { ModelState } from "../../state/model-store.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { footprintBounds } from "../three/framing.ts";
-import { alignGuides, type Box, boundsOf, type Guide } from "./align-guides.ts";
+import {
+  type AlignLock,
+  alignGuides,
+  type Box,
+  boundsOf,
+  type Guide,
+  NO_LOCK,
+} from "./align-guides.ts";
 import { listenForCancel } from "./gesture-keys.ts";
 import { DRAG_THRESHOLD_PX } from "./interaction-state.ts";
 import { ADORNMENT, asZoom, toCanvas } from "./screen-space.ts";
@@ -50,24 +57,25 @@ const footprintBox = (doc: ModelDocument, id: string, at?: XY): Box | null => {
  * Lines the moved footprints (as one group) up with the edges and centres of the others,
  * within `threshold` metres, then keeps each on the floor. Returns the guides to draw.
  */
-export function alignFootprints(
+function alignFootprints(
   doc: ModelDocument,
   positions: Readonly<Record<string, XY>>,
   threshold: number,
-): { positions: Record<string, XY>; guides: readonly Guide[] } {
+  held: AlignLock = NO_LOCK,
+): { positions: Record<string, XY>; guides: readonly Guide[]; lock: AlignLock } {
   const ids = Object.keys(positions);
   const moving = boundsOf(ids.flatMap((id) => footprintBox(doc, id, positions[id]) ?? []));
-  if (!moving) return { positions: { ...positions }, guides: [] };
+  if (!moving) return { positions: { ...positions }, guides: [], lock: NO_LOCK };
   const others = Object.keys(doc.layout.footprints)
     .filter((id) => !(id in positions))
     .flatMap((id) => footprintBox(doc, id) ?? []);
-  const { offset, guides } = alignGuides(moving, others, threshold);
+  const { offset, guides, lock } = alignGuides(moving, others, threshold, held);
   const out: Record<string, XY> = {};
   for (const [id, at] of Object.entries(positions)) {
     const fp = doc.layout.footprints[id];
     if (fp) out[id] = clampToFloor({ x: at.x + offset.x, y: at.y + offset.y }, fp, doc.layout);
   }
-  return { positions: out, guides };
+  return { positions: out, guides, lock };
 }
 
 /**
@@ -105,6 +113,7 @@ export function beginMove(opts: {
 
   let moving = false;
   let lastDelta: XY = { x: 0, y: 0 };
+  let lock: AlignLock = NO_LOCK;
   const update = () => {
     const s = spatial();
     const moved = movedPositions(doc, opts.id, ids, lastDelta, {
@@ -113,12 +122,14 @@ export function beginMove(opts: {
     });
     const scale = opts.pxPerMetre?.();
     if (s.snapBypass || scale === undefined) {
+      lock = NO_LOCK;
       spatial().setOverrides(moved);
       opts.onGuides?.([]);
       return;
     }
     const threshold = toCanvas(ADORNMENT.snapDistance, asZoom(scale));
-    const aligned = alignFootprints(doc, moved, threshold);
+    const aligned = alignFootprints(doc, moved, threshold, lock);
+    lock = aligned.lock;
     spatial().setOverrides(aligned.positions);
     opts.onGuides?.(aligned.guides);
   };

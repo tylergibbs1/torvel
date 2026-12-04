@@ -183,6 +183,7 @@ export const projectOpen = defineCommand({
         { command: "project.open", actor },
         false,
       );
+      await remember(session, dir, recovery.project.name);
       return {
         revision,
         name: recovery.project.name,
@@ -200,6 +201,7 @@ export const projectOpen = defineCommand({
       { command: "project.open", actor },
       loaded.migratedFrom === null,
     );
+    if (saveTo !== null) await remember(session, saveTo, loaded.project.name);
     return {
       revision,
       name: loaded.project.name,
@@ -243,8 +245,38 @@ export const projectSave = defineCommand({
     }
     await writeProjectDir(dir, doc.files);
     await session.markSaved(dir, doc.files);
+    await remember(session, dir, doc.files.project.name);
     return { dir, revision: session.revision, savedBy: actorLabel(actor) };
   },
+});
+
+/** Puts a project on the recent list; a list that cannot be written never fails the command. */
+async function remember(session: Session, dir: string, name: string): Promise<void> {
+  await session.recent?.record(dir, name).catch(() => undefined);
+}
+
+export const projectRecent = defineCommand({
+  name: "project.recent",
+  title: "Recent projects",
+  use: "Use to find a project folder the user worked on lately, to pass to project.open.",
+  description:
+    "Project folders recently opened or saved on this computer, newest first. exists is false when the folder or its project.json is gone; project.open would fail on it.",
+  scope: "read",
+  ui: { label: "Recent Projects", icon: "folder-open" },
+  input: {},
+  output: z
+    .object({
+      projects: z.array(
+        z
+          .object({ path: z.string(), name: z.string(), at: z.string(), exists: z.boolean() })
+          .strict(),
+      ),
+    })
+    .strict(),
+  examples: [{ title: "Recent projects", input: {} }],
+  handler: async (_input, { session }) => ({
+    projects: [...((await session.recent?.list()) ?? [])],
+  }),
 });
 
 const SAMPLES = fileURLToPath(SAMPLES_DIR);

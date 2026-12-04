@@ -10,7 +10,9 @@ import {
   TabsList,
   Tooltip,
 } from "@torvel/ui";
+import { useEffect } from "react";
 import { fmt } from "../../lib/format.ts";
+import { timings } from "../../lib/timings.ts";
 import { t } from "../../locales/t.ts";
 import { useServerConnection } from "../../state/connection-store.ts";
 import { type TrendKpi, useKpiTrend, useRunHistory } from "../../state/kpi-history.ts";
@@ -104,7 +106,13 @@ function StripTimeline() {
 function DockStrip() {
   const setTab = useUi((s) => s.setDockTab);
   const phase = useRunPhase();
-  const kpis = phase.kind !== "idle" && phase.kind !== "starting" && phase.kind !== "failed";
+  // Laid out from the click on Run: values read "–" until the first frame, so nothing appears
+  // later and pushes the strip.
+  const kpis = phase.kind !== "idle" && phase.kind !== "failed";
+  const finished = phase.kind === "finished";
+  useEffect(() => {
+    if (finished) timings.endAfterPaint("runResults");
+  }, [finished]);
   const { errors, warnings } = useProblemCounts();
   return (
     <section
@@ -134,7 +142,7 @@ function DockStrip() {
             onClick={() => setTab("problems")}
           >
             {errors > 0 ? <Icon name="error" /> : <Icon name="warning" />}
-            <span className="tnum">{errors > 0 ? errors : warnings}</span>
+            <span className="min-w-4 text-start tnum">{errors > 0 ? errors : warnings}</span>
           </Button>
         </Tooltip>
       )}
@@ -211,12 +219,17 @@ function StripKpi({
       data-handle={`dock:kpi:${kpi}`}
     >
       <span className="text-muted-foreground">{label}</span>
-      <span className="font-mono text-fg tnum">
+      {/* A fixed width: the value growing from 9.8 to 12.4 moves nothing after it. */}
+      <span className="min-w-10 text-end font-mono text-fg tnum">
         {value === undefined ? t("kpi.empty") : fmt(value, digits)}
       </span>
       {unit && <span className="text-faint">{unit}</span>}
-      {/* One point is no trend: nothing until there are two. */}
-      {trend.length >= 2 && <Sparkline values={trend} label={t("kpi.trend", { kpi: label })} />}
+      {/* One point is no trend: its slot stays empty until there are two. */}
+      {trend.length >= 2 ? (
+        <Sparkline values={trend} label={t("kpi.trend", { kpi: label })} />
+      ) : (
+        <span className="h-4 w-16 shrink-0" aria-hidden />
+      )}
     </span>
   );
 }

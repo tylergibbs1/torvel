@@ -1,4 +1,6 @@
 import {
+  Button,
+  cx,
   Icon,
   IconButton,
   Logo,
@@ -27,6 +29,7 @@ import { CommandIconButton, CommandTextButton } from "./CommandButton.tsx";
 import { type CommandSpec, disabledEntry, findCommand } from "./commands.tsx";
 import { FittedDialog } from "./FittedDialog.tsx";
 import type { CommandId } from "./keymap.ts";
+import { ProjectMenu } from "./ProjectMenu.tsx";
 import { INSET_PADDING, useTitlebarInset } from "./titlebar.ts";
 import { runCluster, type ToolbarFit, type ToolbarItem, toolbarFit } from "./toolbar-layout.ts";
 
@@ -68,18 +71,32 @@ export function Toolbar({ commands }: { commands: readonly CommandSpec[] }) {
             })}
             shortcut="Mod+S"
           >
-            <h1
-              className="flex min-w-0 items-center gap-1.5 text-13 font-semibold app-no-drag"
-              data-handle="toolbar:project"
-            >
-              <span className="truncate">{project.name}</span>
-              {dirty && (
-                <span
-                  className="size-1.5 shrink-0 rounded-full bg-warning"
-                  role="img"
-                  aria-label={t("toolbar.unsaved")}
-                />
-              )}
+            <h1 className="flex min-w-0 text-13 font-semibold app-no-drag">
+              <ProjectMenu
+                commands={commands}
+                trigger={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="-ml-1.5 min-w-0 gap-1.5 px-1.5 text-13 font-semibold text-fg"
+                    aria-label={t("projects.switchLabel", { name: project.name })}
+                    data-handle="toolbar:project"
+                  >
+                    <span className="truncate">{project.name}</span>
+                    {/* Always laid out, shown only while unsaved: the first edit moves nothing. */}
+                    <span
+                      className={cx(
+                        "size-1.5 shrink-0 rounded-full bg-warning",
+                        !dirty && "invisible",
+                      )}
+                      {...(dirty
+                        ? { role: "img", "aria-label": t("toolbar.unsaved") }
+                        : { "aria-hidden": true })}
+                    />
+                    <Icon name="chevron-down" className="size-3 shrink-0 text-muted-foreground" />
+                  </Button>
+                }
+              />
             </h1>
           </Tooltip>
         </div>
@@ -128,7 +145,7 @@ export function Toolbar({ commands }: { commands: readonly CommandSpec[] }) {
               <Pressable
                 variant="trigger"
                 // A fixed width: "No agents" becoming "claude · 2 waiting" moves nothing beside it.
-                className="w-40 shrink-0"
+                className="w-40 shrink-0 justify-start"
                 data-handle="toolbar:agent"
                 aria-label={t("agent.chipLabel", { chip })}
               >
@@ -260,7 +277,8 @@ function RunControls({ commands, fit }: { commands: readonly CommandSpec[]; fit:
         variant={cluster.toggle === "pause" ? "secondary" : "run"}
         // The variant flips between neutral and green as the run pauses: a colour transition
         // would pass through white-on-grey (1.2:1), so colours change at once.
-        className="w-20 shrink-0 transition-[box-shadow,translate]"
+        // Icon first, at a fixed place: "Run" turning into "Pause" moves neither the button nor its icon.
+        className="w-20 shrink-0 justify-start transition-[box-shadow,translate]"
       >
         <Icon name={toggle.icon} />
         {t(`run.${cluster.toggle}`)}

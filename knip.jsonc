@@ -39,6 +39,10 @@
       // scripts/build.ts bundles these with esbuild by path; electron loads the bundles.
       "entry": ["src/main.ts", "src/preload.ts", "scripts/*.ts"]
     },
+    "apps/landing": {
+      // scripts/prerender.ts loads the page through Vite's ssrLoadModule("/src/render.tsx").
+      "entry": ["src/render.tsx", "scripts/*.ts"]
+    },
     "apps/web": {
       // vite.config.ts and index.html are picked up by knip's Vite plugin; the kit page is a
       // second HTML entry and the conformance harness runs by path.

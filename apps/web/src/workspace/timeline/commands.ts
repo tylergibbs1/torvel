@@ -38,11 +38,20 @@ export function seekEnabled(status: RunStatus | null, connection: ServerConnecti
   return no(t("timeline.noRunReason"));
 }
 
+/** The statuses with a recorded run to look at, even one that can no longer move. */
+const RECORDED: { readonly [S in RunStatus]: boolean } = {
+  ready: false,
+  starting: false,
+  running: true,
+  paused: true,
+  completed: true,
+  cancelled: true,
+  failed: true,
+};
+
 /** Whether there is a recorded run to look at (zoom, pan), even one that can no longer move. */
 export function viewEnabled(status: RunStatus | null): Enabled {
-  return status === null || status === "ready" || status === "starting"
-    ? no(t("timeline.noRunReason"))
-    : OK;
+  return status !== null && RECORDED[status] ? OK : no(t("timeline.noRunReason"));
 }
 
 type TimelineCommand = Omit<CommandSpec, "keys"> & { id: TimelineCommandId };

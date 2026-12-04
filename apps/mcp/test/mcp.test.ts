@@ -135,6 +135,26 @@ describe("mcp server", () => {
     expect(rest.nextCursor).toBeNull();
   });
 
+  it("connects on a later request after the first one could not reach the backend", async () => {
+    const session = createSession();
+    const local = localBackend(session);
+    let reachable = false;
+    const flaky: CommandBackend = {
+      ...local,
+      forClient: (name) => {
+        const caller = local.forClient(name);
+        return {
+          call: (command, input) =>
+            reachable ? caller.call(command, input) : Promise.reject(new Error("unreachable")),
+        };
+      },
+    };
+    const client = await connect(flaky);
+    await expect(client.listTools()).rejects.toThrow(/unreachable/);
+    reachable = true;
+    expect((await client.listTools()).tools.length).toBeGreaterThan(0);
+  });
+
   it("serves the project, catalog and design system as resources", async () => {
     const session = createSession();
     await openSample(session);

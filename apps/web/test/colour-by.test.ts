@@ -263,8 +263,9 @@ describe("colour by: field", () => {
 
 describe("colour by: state legend", () => {
   // Regression: the legend listed states in the order blocks first reported them, so it
-  // reshuffled as a run went on. It lists the states present, always in the design order.
-  it("lists the states present in BLOCK_STATES order, whatever order blocks report them", () => {
+  // reshuffled as a run went on. Then it listed only the states present, so it grew and shrank
+  // as blocks changed state (docs/audits/layout-stability.md). It lists every state, in order.
+  it("lists every state in BLOCK_STATES order, whichever states blocks report", () => {
     const doc = sampleDocument();
     const [a, b, c] = doc.order;
     if (!a || !b || !c) throw new Error("sample has blocks");
@@ -275,9 +276,7 @@ describe("colour by: state legend", () => {
       const legend = colourField("state", input(doc, frameFor(doc, blocks))).legend;
       return legend?.kind === "categorical" ? legend.items.map((i) => i.key) : [];
     };
-    const order = (ks: readonly BlockState[]) => BLOCK_STATES.filter((s) => ks.includes(s));
-    const first = keys({ [a]: "starved", [b]: "busy", [c]: "blocked" });
-    expect(first).toEqual(order(["idle", "busy", "blocked", "starved"]));
-    expect(keys({ [a]: "busy", [b]: "blocked", [c]: "starved" })).toEqual(first);
+    expect(keys({ [a]: "starved", [b]: "busy", [c]: "blocked" })).toEqual([...BLOCK_STATES]);
+    expect(keys({})).toEqual([...BLOCK_STATES]);
   });
 });

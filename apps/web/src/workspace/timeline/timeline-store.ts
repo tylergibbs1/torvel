@@ -4,6 +4,7 @@ import { createStore } from "zustand/vanilla";
 import { SPEED_FACTOR } from "../../data/mock/mock-sim.ts";
 import { source } from "../../data/source.ts";
 import type { RunSpeed, RunStatus } from "../../data/types.ts";
+import { timings } from "../../lib/timings.ts";
 import { latestSample, onDraw } from "../../state/frame-bus.ts";
 import { onHistoryCleared, runHistoryView } from "../../state/kpi-history.ts";
 import { useRun } from "../../state/run-store.ts";
@@ -84,6 +85,7 @@ export function seekTo(ms: number): void {
   if (run === null) return;
   const target = Math.min(Math.max(0, ms), run.horizonMs);
   timelineStore.setState({ scrubMs: target });
+  timings.startOnce("scrub");
   seeker.request(target);
   window.clearTimeout(scrubTimer);
   scrubTimer = window.setTimeout(() => timelineStore.setState({ scrubMs: null }), SCRUB_SETTLE_MS);

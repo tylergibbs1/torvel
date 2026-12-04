@@ -4,8 +4,13 @@
  */
 import type { Box, Recording } from "./probe.ts";
 
-/** An expected move this long after the last input is late: something arrived and pushed it. */
+/**
+ * An expected move is late, so something arrived and pushed it, when it lands more than LATE_MS
+ * after the last input and more than PROMPT_FRAMES frames after it. Counting frames keeps a slow
+ * render (no frames while it blocks the page) from passing for a late arrival.
+ */
 export const LATE_MS = 500;
+export const PROMPT_FRAMES = 3;
 /** A loading state that matches its view worse than this, in a new entry, fails. */
 export const NEW_LOADING_MIN = 95;
 /** A skeleton box overlapping its view's box less than this (IoU) is a mismatch. */
@@ -51,21 +56,31 @@ export function iou(a: Box, b: Box): number {
 function findings(
   rec: Recording,
   expected: readonly RegExp[],
+  live: readonly RegExp[] = [],
 ): Pick<ActionVerdict, "cls" | "moved" | "problems"> {
-  const unprompted = rec.shifts.filter((s) => !s.hadRecentInput);
+  const lastInputBefore = (t: number) =>
+    rec.inputs.filter((i) => i <= t).reduce((m, i) => Math.max(m, i), Number.NEGATIVE_INFINITY);
+  const prompt = (t: number) => {
+    const input = lastInputBefore(t);
+    if (!Number.isFinite(input)) return false;
+    if (t - input <= LATE_MS) return true;
+    return rec.frames.filter((f) => f > input && f < t).length <= PROMPT_FRAMES;
+  };
+  // Live data drawing itself (a chart's bars, a counter at a line's end) moves nothing around it.
+  const isLive = (s: Recording["shifts"][number]) =>
+    live.length > 0 && s.sources.every((x) => live.some((r) => r.test(x.node)));
+  const unprompted = rec.shifts.filter((s) => !s.hadRecentInput && !prompt(s.t) && !isLive(s));
   const cls = Number(unprompted.reduce((n, s) => n + s.value, 0).toFixed(4));
   const problems: string[] = [];
   if (cls > 0) {
     const nodes = [...new Set(unprompted.flatMap((s) => s.sources.map((x) => x.node)))];
     problems.push(`CLS ${cls} with no input: ${nodes.slice(0, 4).join(", ")}`);
   }
-  const lastInputBefore = (t: number) =>
-    rec.inputs.filter((i) => i <= t).reduce((m, i) => Math.max(m, i), Number.NEGATIVE_INFINITY);
   const moved = new Map<string, string>();
   for (const m of rec.moves) {
     const wanted = expected.some((r) => r.test(m.name));
     const after = m.t - lastInputBefore(m.t);
-    if (wanted && after <= LATE_MS) continue;
+    if (wanted && prompt(m.t)) continue;
     if (moved.has(m.name)) continue;
     const when = Number.isFinite(after) ? `${after} ms after input` : "with no input";
     moved.set(m.name, `${m.name} ${fmtBox(m.from)} → ${fmtBox(m.to)} ${when}`);
@@ -75,14 +90,19 @@ function findings(
 }
 
 export function judgeAction(
-  action: { readonly id: string; readonly moves?: readonly string[] },
+  action: {
+    readonly id: string;
+    readonly moves?: readonly string[];
+    readonly live?: readonly string[];
+  },
   rec: Recording | null,
   error: string | null = null,
 ): ActionVerdict {
   if (rec === null || error !== null)
     return { id: action.id, cls: 0, moved: [], problems: [], error: error ?? "no recording" };
   const expected = (action.moves ?? []).map((m) => new RegExp(m));
-  return { id: action.id, ...findings(rec, expected), error: null };
+  const live = (action.live ?? []).map((m) => new RegExp(m));
+  return { id: action.id, ...findings(rec, expected, live), error: null };
 }
 
 /**
@@ -95,6 +115,7 @@ export function compareStructure(
   loaded: Readonly<Record<string, Box | null>>,
   swap: Recording | null,
   error: string | null = null,
+  live: readonly string[] = [],
 ): LoadingVerdict {
   if (error !== null || swap === null)
     return { id, match: 0, mismatched: [], problems: [], error: error ?? "no recording" };
@@ -111,7 +132,11 @@ export function compareStructure(
     if (overlap < BOX_MIN_IOU)
       mismatched.push(`${k}: ${fmtBox(s)} vs ${l ? fmtBox(l) : "missing"}`);
   }
-  const { problems } = findings(swap, []);
+  const { problems } = findings(
+    swap,
+    [],
+    live.map((m) => new RegExp(m)),
+  );
   return {
     id,
     match: Math.round((total / keys.length) * 100),

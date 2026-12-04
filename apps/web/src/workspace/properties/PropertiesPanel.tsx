@@ -30,6 +30,7 @@ import {
 import { fmt, formatDuration, trimmed } from "../../lib/format.ts";
 import { t } from "../../locales/t.ts";
 import { useDoc, useModel, useModelStore } from "../../state/model-store.ts";
+import { isLiveStatus } from "../../state/run-phase.ts";
 import { useBlockLive, useRunStatus } from "../../state/run-store.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { BlockIcon } from "../BlockIcon.tsx";
@@ -194,7 +195,7 @@ const RUN_WORD: Readonly<Record<Exclude<RunStatus, "ready">, () => string>> = {
 function LiveLine({ block }: { block: Block | null }) {
   const status = useRunStatus();
   if (status === null || status === "ready") return null;
-  const live = status === "starting" || status === "running" || status === "paused";
+  const live = isLiveStatus(status);
   return (
     <div
       className="-mt-1 flex flex-col px-3 pb-1.5 text-12 text-muted-foreground tnum"

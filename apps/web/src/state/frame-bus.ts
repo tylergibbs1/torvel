@@ -1,4 +1,5 @@
 import type { EntityLive, EntityPlacement, RunFrame } from "../data/types.ts";
+import { timings } from "../lib/timings.ts";
 
 /**
  * The high-rate run stream, outside React. Sources push authoritative frames whenever they
@@ -90,6 +91,8 @@ export function placeToken<P>(
 let prev: { frame: RunFrame; at: number } | null = null;
 let curr: { frame: RunFrame; at: number } | null = null;
 let raf = 0;
+/** A frame arrived that no draw has shown yet. */
+let fresh = false;
 const draws = new Set<Draw>();
 
 function factor(now: number): number {
@@ -129,6 +132,7 @@ export function pushFrame(frame: RunFrame | null): void {
   } else if (curr?.frame !== frame) {
     prev = curr;
     curr = { frame, at: now };
+    fresh = true;
   }
   schedule();
 }
@@ -151,6 +155,9 @@ function tick(now: number): void {
   raf = 0;
   const sample = latestSample(now);
   for (const d of draws) d(sample);
+  // A seek lands as a new frame: once drawn, the scrub that asked for it is on screen.
+  if (fresh) timings.end("scrub");
+  fresh = false;
   if (factor(now) < 1) schedule();
 }
 

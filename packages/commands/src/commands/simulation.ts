@@ -203,7 +203,9 @@ function playback(session: Session, jobId: string): PlaybackJob {
 function publish(session: Session, job: PlaybackJob) {
   const snapshot = job.playback.snapshot();
   const epoch = job.playback.epoch;
-  session.jobs.update(job, playbackStatus(snapshot));
+  const patch = playbackStatus(snapshot);
+  if (snapshot.finished) session.jobs.transition(job, "completed", patch);
+  else session.jobs.update(job, patch);
   session.emitSnapshot({ type: "run.snapshot", jobId: job.status.jobId, snapshot, epoch });
   return { job: job.status, snapshot, epoch };
 }

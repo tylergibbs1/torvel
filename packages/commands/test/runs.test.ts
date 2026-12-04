@@ -1,11 +1,25 @@
-import { mkdtemp, readdir, readFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SimSnapshot } from "@torvel/contracts";
-import { hashProjectDir, RecoveryStore } from "@torvel/persistence";
-import { describe, expect, it } from "vitest";
+import { hashProjectDir, RecentProjects, RecoveryStore } from "@torvel/persistence";
+import { describe, expect, it, vi } from "vitest";
 import type { JobStatus } from "../src/index.ts";
+import { type JobState, jobTransition } from "../src/jobs.ts";
 import { err, GUI, ok, session } from "./helpers.ts";
+
+/** Makes the engine throw a plain Error (an engine defect, not a model problem) while set. */
+const engineFault = vi.hoisted(() => ({ on: false }));
+vi.mock("@torvel/engine", async (original) => {
+  const engine = await original<typeof import("@torvel/engine")>();
+  return {
+    ...engine,
+    runReplication: (...args: Parameters<typeof engine.runReplication>) => {
+      if (engineFault.on) throw new Error("engine invariant broken");
+      return engine.runReplication(...args);
+    },
+  };
+});
 
 const NO_WARMUP = { value: 0, unit: "s" };
 
@@ -112,6 +126,23 @@ describe("simulation", () => {
     expect((await err(s, "simulation.step", { jobId })).code).toBe("cancelled");
   });
 
+  it("fails a batch job whose engine throws, instead of leaving it running", async () => {
+    const s = await sample();
+    engineFault.on = true;
+    try {
+      const { jobId } = await ok<{ jobId: string }>(s, "simulation.start", {
+        ...ONE_REPLICATION,
+        wait: false,
+      });
+      await s.jobs.get(jobId).done;
+      const { job } = await ok<{ job: JobStatus }>(s, "job.status", { jobId });
+      expect(job.status).toBe("failed");
+      expect(job.error).toMatchObject({ code: "internal", message: "engine invariant broken" });
+    } finally {
+      engineFault.on = false;
+    }
+  });
+
   it("cancels a batch job between replications", async () => {
     const s = await sample();
     const { jobId } = await ok<{ jobId: string }>(s, "simulation.start", {
@@ -122,6 +153,27 @@ describe("simulation", () => {
     const status = await ok<JobStatus>(s, "simulation.cancel", { jobId });
     expect(status.status).toBe("cancelled");
     expect(status.progress.completed).toBeLessThan(200);
+  });
+});
+
+describe("job lifecycle", () => {
+  it("allows exactly queued → running → an end, and nothing out of an end", () => {
+    const ends = ["completed", "cancelled", "failed"] as const;
+    const allowed: { readonly [S in JobState]: readonly JobState[] } = {
+      queued: ["running", "cancelled", "failed"],
+      running: ends,
+      completed: [],
+      cancelled: [],
+      failed: [],
+    };
+    const states = Object.keys(allowed) as JobState[];
+    for (const from of states) {
+      for (const to of states) {
+        expect(jobTransition(from, to), `${from} → ${to}`).toBe(
+          allowed[from].includes(to) ? to : null,
+        );
+      }
+    }
   });
 });
 
@@ -319,6 +371,50 @@ describe("project files", () => {
     const t = session({ recovery: { store, autosaveDelayMs: null } });
     const opened = await ok<{ recoveryAvailable: unknown }>(t, "project.open", { path: dir });
     expect(opened.recoveryAvailable).toBeNull();
+  });
+
+  it("keeps a recovery copy of unsaved work when another project replaces it", async () => {
+    // Regression: replacing the document cancelled the pending autosave, so "Don't save" on
+    // switching projects left no recovery copy of the edits it discarded.
+    const dir = await tempDir("torvel-cmd-");
+    const store = new RecoveryStore(join(await tempDir("torvel-appdata-"), "recovery"));
+    const s = session({ recovery: { store, autosaveDelayMs: 60_000 } });
+    await ok(s, "sample.open", { name: "warehouse" });
+    await ok(s, "project.save", { path: dir });
+    await ok(s, "model.apply", {
+      expectedRevision: s.revision,
+      ops: [{ op: "remove_object", id: "q_dock" }],
+    });
+    await ok(s, "sample.open", { name: "production-line", discardUnsaved: true });
+    await s.flushAutosave();
+    const t = session({ recovery: { store, autosaveDelayMs: null } });
+    const opened = await ok<{ recoveryAvailable: unknown }>(t, "project.open", { path: dir });
+    expect(opened.recoveryAvailable).not.toBeNull();
+  });
+
+  it("lists recently opened and saved projects, newest first, flagging missing folders", async () => {
+    const appData = await tempDir("torvel-appdata-");
+    const recent = new RecentProjects(join(appData, "recent.json"));
+    const a = await tempDir("torvel-cmd-");
+    const b = await tempDir("torvel-cmd-");
+    const s = session({ recent });
+    await ok(s, "sample.open", { name: "warehouse" });
+    await ok(s, "project.save", { path: a });
+    await ok(s, "sample.open", { name: "production-line", discardUnsaved: true });
+    await ok(s, "project.save", { path: b });
+    await ok(s, "project.open", { path: a });
+    // Bundled samples open as unsaved copies and are never listed.
+    await ok(s, "sample.open", { name: "warehouse" });
+    await rm(b, { recursive: true });
+    const t = session({ recent });
+    const { projects } = await ok<{
+      projects: { path: string; name: string; exists: boolean }[];
+    }>(t, "project.recent");
+    expect(projects.map((p) => [p.path, p.exists])).toEqual([
+      [a, true],
+      [b, false],
+    ]);
+    expect(projects[0]?.name).toBe("Warehouse");
   });
 
   it("stores experiments and runs in runs/, reloadable after reopening, within retention", async () => {

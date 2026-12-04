@@ -23,6 +23,7 @@ export const IssueCode = z.enum([
   "unrepresentable_duration",
   "layout_mismatch",
   "missing_path",
+  "layout_overlap",
 ]);
 export type IssueCode = z.infer<typeof IssueCode>;
 

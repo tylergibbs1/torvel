@@ -3,7 +3,7 @@ import type { EngineModel } from "@torvel/engine";
 import { z } from "zod";
 import type { ReplicationTask } from "../executor.ts";
 
-/** Main thread to worker. `model` is null when the worker already holds this arm's model. */
+/** Main thread to worker. `model` is null when the worker already holds the task's model. */
 export interface RunRequest {
   readonly taskId: number;
   readonly task: Omit<ReplicationTask, "model">;

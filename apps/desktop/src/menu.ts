@@ -16,6 +16,23 @@ export interface MenuOptions {
   readonly run: (commandId: CommandId) => void;
   /** What the renderer last reported: label, keys of the active profile, enabled and checked. */
   readonly state?: ReadonlyMap<CommandId, MenuItemState>;
+  /** Recently opened projects, newest first, as the window last reported them. */
+  readonly recent: readonly RecentMenuItem[];
+  /** Opens a recent project in the renderer (through its unsaved-changes guard). */
+  readonly openRecent: (path: string) => void;
+  /** Words for the File menu's submenus, from the catalog. */
+  readonly text: {
+    readonly newFromSample: string;
+    readonly openRecent: string;
+    readonly noRecent: string;
+    readonly missing: string;
+  };
+}
+
+export interface RecentMenuItem {
+  readonly path: string;
+  readonly name: string;
+  readonly exists: boolean;
 }
 
 /** `cmd.<id>` strings of the message catalog, keyed by command id. */
@@ -49,7 +66,9 @@ const CHECKBOX: ReadonlySet<CommandId> = new Set([
 
 const GROUPS = {
   app: ["view.settings"],
-  file: ["project.save"],
+  open: ["project.new", "project.open"],
+  file: ["project.save", "project.saveAs"],
+  samples: ["project.sample.productionLine", "project.sample.warehouse"],
   edit: [
     "edit.undo",
     "edit.redo",
@@ -62,6 +81,13 @@ const GROUPS = {
     "edit.duplicate",
     "edit.rename",
     "edit.delete",
+    "|",
+    "edit.nudgeLeft",
+    "edit.nudgeRight",
+    "edit.nudgeUp",
+    "edit.nudgeDown",
+    "edit.rotateClockwise",
+    "edit.rotateCounterclockwise",
     "|",
     "edit.selectAll",
     "edit.deselect",
@@ -144,6 +170,17 @@ const TEXT_ROLES: readonly MenuItemConstructorOptions[] = (
   ["undo", "redo", "cut", "copy", "paste", "selectAll"] as const
 ).map((role) => ({ role, visible: false }));
 
+/** Open Recent: one item per project (a missing folder greyed out), or one disabled "none". */
+function recentItems(o: MenuOptions): MenuItemConstructorOptions[] {
+  if (o.recent.length === 0) return [{ label: o.text.noRecent, enabled: false }];
+  return o.recent.map((p) => ({
+    label: p.exists ? p.name : `${p.name} — ${o.text.missing}`,
+    toolTip: p.path,
+    enabled: p.exists,
+    click: () => o.openRecent(p.path),
+  }));
+}
+
 /**
  * The native menu, generated from the workspace's command ids and what the window reports for
  * each (label, active keymap profile, enabled, checked). Accelerators are shown but not
@@ -193,6 +230,11 @@ export function menuTemplate(o: MenuOptions): MenuItemConstructorOptions[] {
     {
       label: "File",
       submenu: [
+        item(GROUPS.open[0]),
+        { label: o.text.newFromSample, submenu: group(GROUPS.samples) },
+        item(GROUPS.open[1]),
+        { label: o.text.openRecent, submenu: recentItems(o) },
+        sep,
         ...group(GROUPS.file),
         ...(o.isMac ? [] : [sep, ...group(GROUPS.app)]),
         sep,

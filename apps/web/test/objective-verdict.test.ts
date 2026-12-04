@@ -1,8 +1,6 @@
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ExperimentResults, KpiKey } from "../src/data/types.ts";
-import { objectiveReading } from "../src/lib/stats.ts";
-import { ObjectiveVerdictNote } from "../src/workspace/results/ObjectiveVerdictNote.tsx";
+import { answerOf, methodNote } from "../src/workspace/results/reading.ts";
 import { RAN_WITH } from "./experiment-fixtures.ts";
 
 const BASE = [60.1, 59.8, 60.3, 60.0, 59.9, 60.2, 60.0, 59.7, 60.4, 60.1];
@@ -31,6 +29,7 @@ function results(throughput: Record<string, readonly number[]>): ExperimentResul
     ],
     scenarios: Object.entries(throughput).map(([scenario, tp]) => ({
       scenario,
+      name: `Scenario ${scenario}`,
       values: values(tp),
       utilizationByBlock: [],
       busyByBlock: {},
@@ -44,41 +43,39 @@ function results(throughput: Record<string, readonly number[]>): ExperimentResul
   };
 }
 
+/** The answer as the page shows it: heading, evidence, hint and the method note. */
 function render(r: ExperimentResults): string {
-  const reading = objectiveReading(r);
-  if (reading === null) throw new Error("expected an objective");
-  return renderToStaticMarkup(
-    <ObjectiveVerdictNote reading={reading} name={(id) => `Scenario ${id}`} evaluated={3} />,
-  );
+  const a = answerOf(r);
+  return [a.title, a.support, a.hint, methodNote(r)].join("\n");
 }
 
-describe("objective verdict note", () => {
+describe("the objective's answer", () => {
   it("names no best when no scenario changed the objective, and says why that can happen", () => {
     const html = render(results({ baseline: BASE, a: BASE, b: BASE }));
-    expect(html).not.toMatch(/best observed/i);
-    expect(html).toContain("Throughput didn’t change in any scenario");
-    expect(html).toMatch(/limited by an input/);
+    expect(html).not.toMatch(/raises/);
+    expect(html).toContain("No scenario changed throughput");
+    expect(html).toMatch(/an input no scenario changes/);
   });
 
   it("names no best when every paired interval includes zero", () => {
     const noisy = BASE.map((v, i) => v + (i % 2 ? 0.3 : -0.25));
     const html = render(results({ baseline: BASE, a: noisy, b: BASE }));
-    expect(html).not.toMatch(/best observed/i);
-    expect(html).toContain("No scenario differed from the baseline on Throughput");
+    expect(html).not.toMatch(/raises/);
+    expect(html).toContain("No clear difference in throughput");
   });
 
   it("names the best observed candidate only when its interval clears zero, not as an optimum", () => {
     const html = render(
       results({ baseline: BASE, a: BASE.map((v) => v + 4), b: BASE.map((v) => v + 1) }),
     );
-    expect(html).toContain("Best observed on Throughput: Scenario a, +4.0\u2009/h");
+    expect(html).toContain("Scenario a raises throughput by 4.0\u2009/h");
     expect(html).toContain("not a proven optimum");
   });
 
-  it("names the Holm family next to every verdict", () => {
+  it("names the Holm family once, and the interval at the level Holm judged it at", () => {
     const html = render(results({ baseline: BASE, a: BASE.map((v) => v + 4), b: BASE }));
-    expect(html).toContain("Holm-adjusted, 2 comparisons");
-    expect(html).toMatch(/\(97\.5% CI ± /);
+    expect(html).toContain("Holm’s adjustment for 2 comparisons");
+    expect(html).toMatch(/\(97\.5% interval\)/);
   });
 
   // Paired differences 0.6, 1.4, 0.2, 1.1, 0.7 (p = 0.018): best alone, noise among four.
@@ -87,8 +84,8 @@ describe("objective verdict note", () => {
     const five = BASE.slice(0, 5);
     const flat = (d: number) => five.map((v, i) => v + d * (i % 2 ? 1 : -1));
     const alone = render(results({ baseline: five, a: five.map((v, i) => v + (lucky[i] ?? 0)) }));
-    expect(alone).toContain("Best observed on Throughput");
-    expect(alone).toContain("Holm-adjusted, 1 comparison");
+    expect(alone).toContain("Scenario a raises throughput");
+    expect(alone).toContain("for 1 comparison");
     const four = render(
       results({
         baseline: five,
@@ -98,8 +95,8 @@ describe("objective verdict note", () => {
         d: flat(0.3),
       }),
     );
-    expect(four).not.toMatch(/best observed/i);
-    expect(four).toContain("Holm-adjusted, 4 comparisons");
+    expect(four).not.toMatch(/raises/);
+    expect(four).toContain("for 4 comparisons");
   });
 
   it("reports indistinguishable improvements as a tie", () => {
@@ -110,7 +107,7 @@ describe("objective verdict note", () => {
         b: BASE.map((v, i) => v + 4 + (i % 2 ? 0.2 : -0.2)),
       }),
     );
-    expect(html).not.toMatch(/best observed/i);
-    expect(html).toContain("Tie on Throughput: Scenario a and Scenario b");
+    expect(html).not.toMatch(/raises/);
+    expect(html).toContain("Scenario a and Scenario b improve throughput about equally");
   });
 });

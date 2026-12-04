@@ -12,7 +12,7 @@ import {
   type ValidationIssue,
 } from "@torvel/contracts";
 import type { EngineModel } from "@torvel/engine";
-import { planRun, resolveRunSettings } from "@torvel/model";
+import { planRun, resolveRunSettings, scenarioName } from "@torvel/model";
 import { deepFreeze } from "./freeze.ts";
 import { expandGrid } from "./grid.ts";
 import { checkMetricRefs } from "./metrics.ts";
@@ -149,17 +149,19 @@ export function planExperiment(
     };
   };
 
+  // An arm that runs a scenario unchanged is that scenario, so it carries the scenario's name.
+  const baseLabel = scenarioName(project, definition.baseline);
   const arms: PlannedArm[] = [
     {
       id: BASELINE_ARM,
       role: "baseline",
-      label: definition.baseline === "baseline" ? "Baseline" : `Baseline (${definition.baseline})`,
+      label: baseLabel,
       scenario: definition.baseline,
       patches: basePatches(definition.baseline),
-      plan: armPlan("baseline", definition.baseline, [], "Baseline"),
+      plan: armPlan("baseline", definition.baseline, [], baseLabel),
     },
     ...candidates.map((c): PlannedArm => {
-      const label = c.label ?? c.id;
+      const label = c.label ?? (c.patches.length === 0 ? scenarioName(project, c.scenario) : c.id);
       return {
         id: c.id,
         role: "candidate",

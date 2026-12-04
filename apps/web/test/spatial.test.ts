@@ -348,6 +348,39 @@ describe("move commit", () => {
     expect(canUndo(h)).toBe(true);
     expect(undo(h).present).toBe(doc);
   });
+
+  it("keeps a turned footprint on the floor by its turned size, not its unturned one", () => {
+    const doc = sampleDocument();
+    const [a] = doc.order;
+    const fa = a ? doc.layout.footprints[a] : undefined;
+    if (!a || !fa) throw new Error("sample has footprints");
+    const store = createModelStore({
+      project: { id: "p", name: "p", revision: 1 } as never,
+      document: doc,
+    });
+    // 4 m long, 1 m deep, turned a quarter: it reaches 0.5 m either side along x.
+    store.getState().setFootprint(a, { x: 0.6, y: 5, w: 4, d: 1, rotation: 90 }, "Turn");
+    expect(store.getState().history.present.layout.footprints[a]).toMatchObject({ x: 0.6, y: 5 });
+  });
+
+  it("several footprints change position, size and turn in one undo step", () => {
+    const doc = sampleDocument();
+    const [a, b] = doc.order;
+    const fa = a ? doc.layout.footprints[a] : undefined;
+    const fb = b ? doc.layout.footprints[b] : undefined;
+    if (!a || !b || !fa || !fb) throw new Error("sample has footprints");
+    const store = createModelStore({
+      project: { id: "p", name: "p", revision: 1 } as never,
+      document: doc,
+    });
+    store
+      .getState()
+      .setFootprints({ [a]: { ...fa, rotation: 90 }, [b]: { ...fb, rotation: 90 } }, "Turn");
+    const h = store.getState().history;
+    expect(h.present.layout.footprints[a]?.rotation).toBe(90);
+    expect(h.present.layout.footprints[b]?.rotation).toBe(90);
+    expect(undo(h).present).toBe(doc);
+  });
 });
 
 describe("move snapping", () => {

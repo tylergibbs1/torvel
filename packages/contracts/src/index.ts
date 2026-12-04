@@ -22,5 +22,6 @@ export * from "./scenario.ts";
 export * from "./snapshot.ts";
 export * from "./suggest.ts";
 export * from "./units.ts";
+export * from "./unreachable.ts";
 export * from "./validation.ts";
 export * from "./wire.ts";

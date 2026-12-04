@@ -1,15 +1,13 @@
 import type { StoreApi } from "zustand";
 import { create } from "zustand";
-import type { Collaboration, RemoteChange, WorkspaceSource } from "../data/source.ts";
+import type { Collaboration, RemoteModel, WorkspaceSource } from "../data/source.ts";
+import { type Follow, type FollowEvent, IN_STEP, nextFollow } from "./follow-state.ts";
 import type { ModelState } from "./model-store.ts";
 
-export interface CollabState {
-  /** Changes by others waiting while the editor has unsaved edits; null when in step. */
-  readonly conflict: readonly RemoteChange[] | null;
-  readonly busy: boolean;
-}
+export const useCollab = create<{ readonly follow: Follow }>(() => ({ follow: IN_STEP }));
 
-export const useCollab = create<CollabState>(() => ({ conflict: null, busy: false }));
+const dispatch = (event: FollowEvent) =>
+  useCollab.setState((s) => ({ follow: nextFollow(s.follow, event) }));
 
 /** Whether `document` holds edits the server has not seen; an unmappable document counts as edited. */
 function edited(collab: Collaboration, store: StoreApi<ModelState>): boolean {
@@ -35,17 +33,24 @@ export function wireCollaboration(
     if (collab === null || change.own) return;
     queue = queue
       .then(async () => {
+        dispatch({ type: "follow" });
         if (!edited(collab, store)) {
           const before = store.getState().history.present;
-          const theirs = await collab.takeTheirs();
-          if (store.getState().history.present === before) {
-            store.getState().adopt(theirs.project, theirs.document);
-            useCollab.setState({ conflict: null });
+          const { model, commit } = await collab.follow();
+          // Base and editor move together, or neither does: an edit made during the fetch
+          // keeps the old base, so syncing it later can never undo the other actor's change.
+          if (
+            store.getState().history.present === before &&
+            useCollab.getState().follow.kind !== "resolving"
+          ) {
+            commit();
+            store.getState().adopt(model.project, model.document);
+            dispatch({ type: "adopted" });
             return;
           }
         }
         const remote = await collab.remote();
-        useCollab.setState({ conflict: remote.changes.length > 0 ? remote.changes : null });
+        dispatch({ type: "diverged", changes: remote.changes });
       })
       .catch((err: unknown) =>
         console.error("Could not follow a change to the shared model:", err),
@@ -56,17 +61,18 @@ export function wireCollaboration(
 async function resolve(
   source: WorkspaceSource,
   store: StoreApi<ModelState>,
-  how: (collab: Collaboration) => ReturnType<Collaboration["takeTheirs"]>,
+  how: (collab: Collaboration) => Promise<RemoteModel>,
 ): Promise<void> {
   const collab = source.collaboration;
   if (collab === null) return;
-  useCollab.setState({ busy: true });
+  dispatch({ type: "resolve" });
   try {
     const model = await how(collab);
     store.getState().adopt(model.project, model.document);
-    useCollab.setState({ conflict: null });
-  } finally {
-    useCollab.setState({ busy: false });
+    dispatch({ type: "resolved" });
+  } catch (err) {
+    dispatch({ type: "resolveFailed" });
+    throw err;
   }
 }
 
