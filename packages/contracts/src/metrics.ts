@@ -164,6 +164,27 @@ export const Tallies = z
   .strict();
 export type Tallies = z.infer<typeof Tallies>;
 
+/**
+ * A loop of waits still blocked when the run reached its horizon, which was not stopped as a
+ * deadlock only because the coupled model may resize one of `resizable` (docs/
+ * simulation-semantics.md, "Deadlock"). `loop` names the flow object of each waiter round the
+ * loop, from where it was first found; `message` says it all in one sentence.
+ */
+export const OpenLoopWarning = z
+  .object({
+    kind: z.literal("openLoop"),
+    loop: z.array(ObjectId).min(1),
+    blockedFromSeconds: seconds,
+    resizable: z.array(ObjectId).min(1),
+    message: z.string().min(1),
+  })
+  .strict();
+export type OpenLoopWarning = z.infer<typeof OpenLoopWarning>;
+
+/** Something about a finished run its numbers alone do not show. */
+export const RunWarning = z.discriminatedUnion("kind", [OpenLoopWarning]);
+export type RunWarning = z.infer<typeof RunWarning>;
+
 export const ReplicationResult = z
   .object({
     replication: z.number().int().nonnegative(),
@@ -196,6 +217,8 @@ export const ReplicationResult = z
     datasets: z.record(DatasetId, DatasetSeries).optional(),
     /** Present when the model defines user statistics. */
     statistics: z.record(StatisticId, StatisticResult).optional(),
+    /** Present when there is something to warn of. */
+    warnings: z.array(RunWarning).min(1).optional(),
   })
   .strict();
 export type ReplicationResult = z.infer<typeof ReplicationResult>;

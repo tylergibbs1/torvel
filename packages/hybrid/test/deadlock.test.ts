@@ -95,11 +95,25 @@ describe("a loop system dynamics can still free", () => {
     const late = run(staffed("1 + STEP(9, 30)"));
     expect(done(late)).toBe(6);
     expect(late.process.objects["srv" as ObjectId]?.utilization?.capacity).toBe(10);
+    // Freed before the end: nothing to warn of.
+    expect(late.process.warnings).toBeUndefined();
   });
 
-  it("runs on to the horizon for an SD variable that never frees it", () => {
-    // The partner may resize the station at any time, so the run is not stopped.
+  it("runs on to the horizon for an SD variable that never frees it, and warns of the loop", () => {
+    // The partner may resize the station at any time, so the run is not stopped; it says why
+    // nothing finished instead of ending in silence.
     const stuck = run(staffed("1"));
     expect(done(stuck)).toBe(0);
+    expect(stuck.process.warnings).toEqual([
+      {
+        kind: "openLoop",
+        loop: ["srv", "q"],
+        blockedFromSeconds: 240,
+        resizable: ["srv"],
+        message:
+          'Loop "srv" → "q" → "srv" was blocked from 4 min to the end of the run; it was not ' +
+          'stopped as a deadlock because the coupled model can resize "srv".',
+      },
+    ]);
   });
 });

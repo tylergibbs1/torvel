@@ -1,15 +1,17 @@
 import { type ObjectState, TorvelError } from "@torvel/contracts";
 import { describe, expect, it } from "vitest";
 import { FlowNode } from "../src/nodes/flow-node.ts";
-import { WaitGraph, type Waits, type WaitsFor } from "../src/waits-for.ts";
+import { type Verdict, WaitGraph, type Waits, type WaitsFor } from "../src/waits-for.ts";
 
 /** A waiter whose waits a test sets by hand: null while it can move by itself. */
 class Stub implements WaitsFor {
   on: WaitsFor[] | null = null;
   readonly label: string;
+  readonly object: string;
 
   constructor(name: string) {
     this.label = `"${name}"`;
+    this.object = name;
   }
 
   waitsFor(): Waits {
@@ -18,9 +20,12 @@ class Stub implements WaitsFor {
   }
 }
 
-const settle = (graph: WaitGraph): unknown => {
+const DEAD: Verdict = { kind: "dead" };
+const MOVES: Verdict = { kind: "moves" };
+
+const settle = (graph: WaitGraph, now = 0): unknown => {
   try {
-    graph.settle();
+    graph.settle(now);
   } catch (e) {
     return e;
   }
@@ -33,7 +38,7 @@ describe("wait-for graph", () => {
     a.on = [b];
     b.on = [c];
     c.on = [a];
-    const graph = new WaitGraph(() => false);
+    const graph = new WaitGraph(() => DEAD);
     graph.stall(b);
     const error = settle(graph);
     expect(error).toBeInstanceOf(TorvelError);
@@ -50,7 +55,7 @@ describe("wait-for graph", () => {
     tail.on = [a];
     a.on = [b];
     b.on = [a];
-    const graph = new WaitGraph(() => false);
+    const graph = new WaitGraph(() => DEAD);
     graph.stall(tail);
     expect((settle(graph) as TorvelError).message).toMatch(
       /^Deadlock: "a" waits for "b"; "b" waits for "a"\./,
@@ -61,7 +66,7 @@ describe("wait-for graph", () => {
     const [a, b, way] = [new Stub("a"), new Stub("b"), new Stub("way out")];
     a.on = [b, way];
     b.on = [a];
-    const graph = new WaitGraph(() => false);
+    const graph = new WaitGraph(() => DEAD);
     graph.stall(a);
     expect(settle(graph)).toBeUndefined();
     // Once the way out is stuck on the loop too, nothing can move.
@@ -79,7 +84,7 @@ describe("wait-for graph", () => {
     const seen: ReadonlySet<WaitsFor>[] = [];
     const graph = new WaitGraph((stuck) => {
       seen.push(stuck);
-      return pending;
+      return pending ? MOVES : DEAD;
     });
     graph.stall(tail);
     expect(settle(graph)).toBeUndefined();
@@ -91,10 +96,36 @@ describe("wait-for graph", () => {
     expect(settle(graph)).toBeInstanceOf(TorvelError);
   });
 
+  it("keeps a loop only the coupled model can open, until one of it moves", () => {
+    const [a, b] = [new Stub("a"), new Stub("b")];
+    a.on = [b];
+    b.on = [a];
+    const graph = new WaitGraph(() => ({ kind: "resizable", objects: ["b"] }));
+    graph.stall(a);
+    expect(settle(graph, 4000)).toBeUndefined();
+    expect(graph.openLoops()).toEqual([{ loop: [a, b], since: 4000, resizable: ["b"] }]);
+    // Found again later, it keeps the time it was first blocked.
+    graph.stall(b);
+    expect(settle(graph, 9000)).toBeUndefined();
+    expect(graph.openLoops().map((o) => o.since)).toEqual([4000]);
+    // Opened (b moves), then blocked again: it counts from the new block.
+    b.on = null;
+    graph.stall(b);
+    settle(graph, 10_000);
+    expect(graph.openLoops()).toEqual([]);
+    b.on = [a];
+    graph.stall(a);
+    settle(graph, 12_000);
+    expect(graph.openLoops().map((o) => o.since)).toEqual([12_000]);
+    // Free at the end without a check: not reported.
+    a.on = null;
+    expect(graph.openLoops()).toEqual([]);
+  });
+
   it("checks every waiter it knows after an event that may move any", () => {
     const [a, b] = [new Stub("a"), new Stub("b")];
     a.on = [b];
-    const graph = new WaitGraph(() => false);
+    const graph = new WaitGraph(() => DEAD);
     graph.stall(a);
     expect(settle(graph)).toBeUndefined();
     b.on = [a];
@@ -105,7 +136,7 @@ describe("wait-for graph", () => {
   it("checks only waiters that stalled since the last instant", () => {
     const [a, b] = [new Stub("a"), new Stub("b")];
     a.on = [b];
-    const graph = new WaitGraph(() => false);
+    const graph = new WaitGraph(() => DEAD);
     graph.stall(a);
     expect(settle(graph)).toBeUndefined();
     b.on = [a];
