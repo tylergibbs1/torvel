@@ -81,6 +81,14 @@ import {
 import { trafficRun } from "./commands/traffic.ts";
 import { systemVersion } from "./commands/version.ts";
 import { viewCapture, viewCaptureReply } from "./commands/view.ts";
+import {
+  viewerAllow,
+  viewerDisallow,
+  viewerExportScenario,
+  viewerParameters,
+  viewerReset,
+  viewerSet,
+} from "./commands/viewer.ts";
 import { workersConnect, workersDisconnect, workersList } from "./commands/workers.ts";
 import { workspaceGet, workspacePublish } from "./commands/workspace.ts";
 import { PresenceCommand } from "./presence-wire.ts";
@@ -109,6 +117,12 @@ export const COMMANDS: readonly Command[] = [
   scenarioCreate,
   scenarioUpdate,
   scenarioDelete,
+  viewerParameters,
+  viewerSet,
+  viewerReset,
+  viewerExportScenario,
+  viewerAllow,
+  viewerDisallow,
   simulationStart,
   simulationStatus,
   simulationStep,

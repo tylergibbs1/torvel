@@ -59,6 +59,46 @@ export function applyScenario(project: Project, ref: ScenarioRef): ScenarioResul
   return { ok: true, model: parsed.data };
 }
 
+/** A patch's target and value, as scenarios and viewer parameters both name one. */
+export interface FieldPatch {
+  readonly objectId: string;
+  readonly path: readonly string[];
+  readonly value: unknown;
+}
+
+/** `model` with `patches` applied to a copy and parsed again; `model` is never mutated. */
+export function applyPatches(model: Model, patches: readonly FieldPatch[]): ScenarioResult {
+  const draft = structuredCloneJson(model);
+  for (const patch of patches) {
+    const target = draft.objects.find((o) => o.id === patch.objectId);
+    if (target === undefined) {
+      return {
+        ok: false,
+        issues: [
+          error("unknown_reference", `Unknown object "${patch.objectId}"`, {
+            objectId: patch.objectId,
+          }),
+        ],
+      };
+    }
+    setPath(target as unknown as Record<string, unknown>, patch.path, patch.value);
+  }
+  const parsed = Model.safeParse(draft);
+  return parsed.success
+    ? { ok: true, model: parsed.data }
+    : { ok: false, issues: schemaIssues(parsed.error, ["model"]) };
+}
+
+/** The value at `path` in one object of `model`, or undefined where there is none. */
+export function fieldValue(model: Model, objectId: string, path: readonly string[]): unknown {
+  let cur: unknown = model.objects.find((o) => o.id === objectId);
+  for (const key of path) {
+    if (typeof cur !== "object" || cur === null) return undefined;
+    cur = (cur as Record<string, unknown>)[key];
+  }
+  return cur;
+}
+
 function structuredCloneJson<T>(v: T): T {
   return JSON.parse(JSON.stringify(v)) as T;
 }

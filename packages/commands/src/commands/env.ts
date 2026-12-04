@@ -11,7 +11,6 @@ import { planRun } from "@torvel/model";
 import { z } from "zod";
 import { defineCommand, needsProject } from "../command.ts";
 import type { Session } from "../session.ts";
-import { currentFiles } from "./shared.ts";
 
 const MS_PER_HOUR = 3_600_000;
 
@@ -122,7 +121,7 @@ export const envReset = defineCommand({
   output: StepOutput,
   examples: [{ title: "Episode of 8 hours", input: { seed: 3, horizon: { value: 8, unit: "h" } } }],
   handler: (input, { session }) => {
-    const { project, layout } = currentFiles(session);
+    const { project, layout } = session.runFiles();
     const settings = {
       ...project.runSettings,
       warmup: { value: 0, unit: "s" as const },

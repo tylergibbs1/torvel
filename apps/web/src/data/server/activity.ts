@@ -40,6 +40,7 @@ const SUBJECT: Readonly<Record<Diff["entries"][number]["collection"], DiffSubjec
   tables: "table",
   assumptions: "assumption",
   scenarios: "scenario",
+  viewerParameters: "project",
   layout: "layout",
   dynamics: "dynamics",
 };

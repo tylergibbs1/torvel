@@ -44,6 +44,7 @@ import type {
 } from "../types.ts";
 import { objectId } from "../types.ts";
 import { validateDocument } from "../validate.ts";
+import type { ViewerAccess } from "../viewer.ts";
 import { diffRows } from "./activity.ts";
 import { type Advance, type AdvanceEvent, nextAdvance, sent, WAITING } from "./advance-machine.ts";
 import { ServerAgentAccess } from "./agent-access.ts";
@@ -251,6 +252,15 @@ export class ServerWorkspaceSource implements WorkspaceSource {
         })
       ).asset,
     image: (asset) => this.client.call("layout.underlay_image", { asset }),
+  };
+
+  readonly viewer: ViewerAccess = {
+    parameters: (scenario) => this.client.call("viewer.parameters", { scenario }),
+    set: (scenario, values) => this.client.call("viewer.set", { scenario, values }),
+    reset: async (scenario) => {
+      await this.client.call("viewer.reset", { scenario });
+    },
+    exportScenario: async (input) => (await this.client.call("viewer.export_scenario", input)).path,
   };
 
   private readonly frames = new RunFrameStream();

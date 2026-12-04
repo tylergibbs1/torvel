@@ -1,4 +1,4 @@
-import { canonicalJson, Layout, Project, Table } from "@torvel/contracts";
+import { canonicalJson, Layout, Project, Table, ViewerParameter } from "@torvel/contracts";
 import { loadSample } from "@torvel/fixtures";
 import { describe, expect, it } from "vitest";
 import { DIFF_COLLECTIONS } from "../src/diff.ts";
@@ -171,7 +171,19 @@ describe("transactions", () => {
 
   it("describes every kind of added or removed item by what it holds, not just its name", () => {
     const sample = loadSample("production-line");
-    const project = { ...sample.project, model: { ...sample.project.model, tables: [RATES] } };
+    const project = {
+      ...sample.project,
+      model: { ...sample.project.model, tables: [RATES] },
+      viewerParameters: [
+        ViewerParameter.parse({
+          id: "operators",
+          label: "Assembly operators",
+          objectId: "pool_operators",
+          path: ["capacity"],
+          range: { kind: "number", min: 1, max: 6, integer: true },
+        }),
+      ],
+    };
     // demand-line carries every dynamics part; warehouse has none.
     const full = { project, layout: sample.layout, dynamics: loadSample("demand-line").dynamics };
     const empty = {

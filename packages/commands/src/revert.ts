@@ -46,6 +46,8 @@ function current(files: ProjectFiles, e: DiffEntry): unknown {
       return find(p.model.tables ?? []);
     case "scenarios":
       return find(p.scenarios);
+    case "viewerParameters":
+      return find(p.viewerParameters ?? []);
     case "layout":
       if (e.id === "editor") return files.layout.editor;
       if (markupEntryId(e.id)) return new Map(markupEntries(files.layout)).get(e.id);
@@ -91,6 +93,12 @@ function setEntry(files: ProjectFiles, e: DiffEntry, value: unknown): ProjectFil
       return model({ tables: put(m.tables ?? [], e.id, value) });
     case "scenarios":
       return { ...files, project: { ...p, scenarios: put(p.scenarios, e.id, value) } };
+    case "viewerParameters": {
+      const { viewerParameters: list = [], ...rest } = p;
+      const next = put(list, e.id, value);
+      // None left: the field goes, so the saved project.json is as it was before any were set.
+      return { ...files, project: next.length === 0 ? rest : { ...rest, viewerParameters: next } };
+    }
     case "layout": {
       const l = files.layout;
       if (e.id === "editor") {

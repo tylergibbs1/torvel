@@ -33,6 +33,7 @@ import type {
   RunStatus,
 } from "./types.ts";
 import { validateDocument } from "./validate.ts";
+import type { ViewerAccess } from "./viewer.ts";
 
 /**
  * The only door between the workspace and the outside world. Everything the UI reads or
@@ -176,6 +177,8 @@ export interface WorkspaceSource {
   readonly projects: Projects | null;
   /** The project's system dynamics and agent parts; null offline, where only the process model exists. */
   readonly dynamics: DynamicsAccess | null;
+  /** A viewer's what-if changes; null offline, where there is no read-only project. */
+  readonly viewer: ViewerAccess | null;
   /** Floor plans kept in the project's assets; null offline, with no project folder. */
   readonly floorPlans: FloorPlans | null;
 }
@@ -570,6 +573,7 @@ export function createMockSource(): WorkspaceSource {
     reports: null,
     projects: null,
     dynamics: null,
+    viewer: null,
     floorPlans: null,
   };
 }

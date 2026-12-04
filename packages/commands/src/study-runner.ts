@@ -10,7 +10,7 @@ import type { Session } from "./session.ts";
  * reads it with its `study` analysis). Fails fast when the study cannot be planned.
  */
 export function startStudyJob(session: Session, definition: StudyDefinition): Job {
-  const { project, layout } = session.requireDoc().files;
+  const { project, layout } = session.runFiles();
   const revision = session.revision;
   const base = baseModelHash(project);
   let job: Job | null = null;
