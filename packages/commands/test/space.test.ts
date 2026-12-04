@@ -1,5 +1,8 @@
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { err, GUI, ok, session } from "./helpers.ts";
+import { AGENT, err, GUI, ok, session } from "./helpers.ts";
 
 async function project() {
   const s = session();
@@ -106,6 +109,67 @@ describe("space markup in the project", () => {
       ops: [{ op: "remove_markup", kind: "level", id: "mezz" }],
     });
     expect(JSON.stringify(gone)).toContain('no level \\"mezz\\"');
+  });
+
+  it("imports a floor plan into the saved project's assets and scales it from two points", async () => {
+    const s = await project();
+    // A 1 x 1 PNG.
+    const png =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const source = { kind: "bytes", name: "Ground Floor.PNG", base64: png };
+    const unsaved = await err(s, "layout.import_underlay", {
+      expectedRevision: s.revision,
+      source,
+    });
+    expect(unsaved.message).toContain("Save the project first");
+
+    const dir = mkdtempSync(join(tmpdir(), "torvel-plan-"));
+    await ok(s, "project.save", { path: dir });
+    const imported = await ok<{ underlay: { asset: string; metresPerUnit: number } }>(
+      s,
+      "layout.import_underlay",
+      {
+        expectedRevision: s.revision,
+        source,
+        scale: { from: { x: 100, y: 50 }, to: { x: 500, y: 50 }, metres: 20 },
+      },
+    );
+    expect(imported.underlay).toMatchObject({ asset: "underlays/ground-ground-floor.png" });
+    expect(imported.underlay.metresPerUnit).toBeCloseTo(0.05, 12);
+    expect(readFileSync(join(dir, "assets", imported.underlay.asset)).toString("base64")).toBe(png);
+
+    // Drawn 12 m apart at (2, 3) and (14, 3); really 30 m: 2.5 times larger about (2, 3).
+    await ok(s, "layout.scale_underlay", {
+      expectedRevision: s.revision,
+      scale: { from: { x: 2, y: 3 }, to: { x: 14, y: 3 }, metres: 30 },
+    });
+    const u = s.requireDoc().files.layout.underlays[0];
+    expect(u?.metresPerUnit).toBeCloseTo(0.125, 12);
+    expect(u?.x).toBeCloseTo(2 - 2 * 2.5, 12);
+    expect(u?.y).toBeCloseTo(3 - 3 * 2.5, 12);
+
+    const image = await ok<{ mediaType: string; base64: string }>(s, "layout.underlay_image", {});
+    expect(image).toMatchObject({ mediaType: "image/png", base64: png });
+    const agent = await err(s, "layout.underlay_image", {}, AGENT);
+    expect(agent.code).toBe("permission_denied");
+    await ok(s, "history.undo", { expectedRevision: s.revision });
+    expect(s.requireDoc().files.layout.underlays[0]?.metresPerUnit).toBeCloseTo(0.05, 12);
+  });
+
+  it("refuses a plan that is not an image or a PDF, and a level that is not drawn", async () => {
+    const s = await project();
+    await ok(s, "project.save", { path: mkdtempSync(join(tmpdir(), "torvel-plan-")) });
+    const notPlan = await err(s, "layout.import_underlay", {
+      expectedRevision: s.revision,
+      source: { kind: "bytes", name: "plan.svg", base64: "" },
+    });
+    expect(notPlan.message).toContain("PNG, JPEG or WebP image or a PDF");
+    const noLevel = await err(s, "layout.import_underlay", {
+      expectedRevision: s.revision,
+      source: { kind: "bytes", name: "plan.pdf", base64: "" },
+      level: "roof",
+    });
+    expect(noLevel.message).toContain('No level "roof"');
   });
 
   it("blocks walkers with the ground floor's walls", async () => {

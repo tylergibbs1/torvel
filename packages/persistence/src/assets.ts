@@ -2,7 +2,7 @@ import { copyFile, lstat, mkdir, readdir, readFile, realpath, stat } from "node:
 import { dirname, extname, join, relative, sep } from "node:path";
 import { TorvelError } from "@torvel/contracts";
 import { z } from "zod";
-import { ioError } from "./atomic-write.ts";
+import { ioError, writeFileAtomic } from "./atomic-write.ts";
 import { isNotFound } from "./json-file.ts";
 import { ASSETS_DIR } from "./project-dir.ts";
 
@@ -16,6 +16,7 @@ export const ASSET_EXTENSIONS = [
   ".jpg",
   ".jpeg",
   ".webp",
+  ".pdf",
   ".csv",
   ".json",
 ] as const;
@@ -93,6 +94,22 @@ export async function importAsset(
     throw ioError(`Could not copy ${sourceFile}`, err);
   });
   return { asset, bytes: info.size };
+}
+
+/** Writes `bytes` as an asset (atomically), replacing a file already there. */
+export async function writeAsset(
+  projectDir: string,
+  asset: AssetPath,
+  bytes: Uint8Array,
+  maxBytes = MAX_ASSET_BYTES,
+): Promise<{ readonly asset: AssetPath; readonly bytes: number }> {
+  if (bytes.byteLength > maxBytes) {
+    throw new TorvelError("too_large", `${asset} is ${bytes.byteLength} bytes; limit ${maxBytes}`);
+  }
+  const target = await resolveAsset(projectDir, asset);
+  await mkdir(dirname(target), { recursive: true });
+  await writeFileAtomic(target, bytes);
+  return { asset, bytes: bytes.byteLength };
 }
 
 export async function readAsset(projectDir: string, asset: AssetPath): Promise<Buffer> {

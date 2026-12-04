@@ -12,6 +12,7 @@ import {
 
 export * from "./items.ts";
 export * from "./space.ts";
+export * from "./underlay.ts";
 
 const metres = z.number().finite();
 const positiveMetres = z.number().finite().positive();
