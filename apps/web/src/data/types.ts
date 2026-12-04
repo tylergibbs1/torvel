@@ -1,3 +1,4 @@
+import type { StudyRecord } from "@torvel/contracts";
 import type { BlockState, Bounded } from "@torvel/ui";
 import { t } from "../locales/t.ts";
 import type { Distribution, TimeUnit } from "./distribution.ts";
@@ -600,6 +601,8 @@ export interface ExperimentResults {
    * finished, `completed` of `planned` in total.
    */
   partial: { completed: number; planned: number } | null;
+  /** Set when the experiment was a study (experiment.study): its method, finding and analysis. */
+  study: StudyRecord | null;
 }
 
 export interface ResultsProvenance {

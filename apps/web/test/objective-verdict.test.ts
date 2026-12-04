@@ -40,6 +40,7 @@ function results(throughput: Record<string, readonly number[]>): ExperimentResul
     seeds: BASE.map((_, i) => i + 1),
     provenance: { revision: null, modelHash: "" },
     partial: null,
+    study: null,
   };
 }
 
