@@ -15,7 +15,8 @@ import { Walks } from "./walks.ts";
  * shift. Units in use stay with their holder until released, even past the
  * end of a shift. Reserved units are granted but not yet taken (never longer
  * than an instant). Units of a pool with movement walk to the Service that
- * takes them, and stay in use while they walk home afterwards.
+ * takes them, and stay in use while they walk home afterwards; preempted ones
+ * walk straight on from where they were taken.
  */
 export class PoolRuntime implements ShiftListener, Observed {
   historySlot = NOT_RECORDED;
@@ -145,6 +146,15 @@ export class PoolRuntime implements ShiftListener, Observed {
       this.release(quantity);
       this.arbiter.grant();
     });
+  }
+
+  /**
+   * Gives back `quantity` units preempted at `at`: free at once, and with movement idle
+   * there, so the preempting request sends them on from where they stand.
+   */
+  releaseAt(quantity: number, at: string): void {
+    this.walks?.stand(quantity, at);
+    this.release(quantity);
   }
 
   /** `units` walk from `from` to `to` for `ticks`, then `arrive`. */

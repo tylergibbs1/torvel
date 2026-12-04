@@ -57,6 +57,12 @@ export class Walks {
     return back;
   }
 
+  /** Units preempted at `at`: idle there at once, to be sent from there. */
+  stand(quantity: number, at: string): void {
+    const site = this.site(at);
+    this.idle[site] = (this.idle[site] ?? 0) + quantity;
+  }
+
   get home(): string {
     return this.spec.sites[0] as string;
   }

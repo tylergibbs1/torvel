@@ -3,6 +3,7 @@ import { createSimulation, DEFAULT_HISTORY, DEFAULT_MOTION } from "@torvel/engin
 import { compile } from "@torvel/model";
 import { describe, expect, it } from "vitest";
 import { walkAlongAisle, walkToWorkAndBack } from "../src/reference/walking.ts";
+import { walkingPreemptionWait } from "../src/reference/walking-preemption.ts";
 
 function motionOf(fixture: typeof walkToWorkAndBack, toMs: number) {
   if (fixture.kind !== "deterministic") throw new Error("deterministic fixture expected");
@@ -21,22 +22,34 @@ function motionOf(fixture: typeof walkToWorkAndBack, toMs: number) {
   return sim.motion({ fromMs: 0 });
 }
 
+function walkRows(fixture: typeof walkToWorkAndBack, toMs: number) {
+  const w = motionOf(fixture, toMs).walks;
+  if (!w) throw new Error("no walks");
+  return w.id.map((_, i) => [
+    w.places[w.from[i] as number],
+    w.places[w.to[i] as number],
+    w.startMs[i],
+    w.endMs[i],
+  ]);
+}
+
 describe("walks in the motion log", () => {
   it("lists every walk of a unit, there and back, whole from when it starts", () => {
-    const log = motionOf(walkToWorkAndBack, 1_200_000);
-    const w = log.walks;
-    if (!w) throw new Error("no walks");
-    const rows = w.id.map((_, i) => [
-      w.places[w.from[i] as number],
-      w.places[w.to[i] as number],
-      w.startMs[i],
-      w.endMs[i],
-    ]);
-    expect(rows).toEqual([
+    expect(walkRows(walkToWorkAndBack, 1_200_000)).toEqual([
       ["op", "station", 0, 60_000],
       ["station", "op", 180_000, 240_000],
       ["op", "station", 600_000, 660_000],
       ["station", "op", 780_000, 840_000],
+    ]);
+  });
+
+  it("sends a preempted unit from the job it was taken at to the preempting one", () => {
+    expect(walkRows(walkingPreemptionWait, 400_000)).toEqual([
+      ["op", "take_low", 0, 30_000],
+      ["take_low", "take_high", 50_000, 90_000],
+      ["take_high", "op", 110_000, 160_000],
+      ["op", "take_low", 160_000, 190_000],
+      ["take_low", "op", 270_000, 300_000],
     ]);
   });
 

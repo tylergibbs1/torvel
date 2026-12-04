@@ -1,10 +1,10 @@
 import { type PreemptionPolicy, TorvelError } from "@torvel/contracts";
-import type { SimContext } from "../context.ts";
+import { type EventOwner, Phase, type SimContext, type SimEvent } from "../context.ts";
 import type { Entity } from "../entity.ts";
 import type { Need, PreemptionHandler, ResourceArbiter, Waiter } from "./resource-arbiter.ts";
 
 /** What the ledger needs to know about the Seize where units were taken. */
-export interface SeizeOrigin {
+export interface SeizeOrigin extends EventOwner {
   readonly id: string;
   /** The Seize's alternative sets, for `seizeAnyOther`. */
   readonly sets: readonly (readonly Need[])[];
@@ -32,6 +32,8 @@ export class EntityRequest implements Waiter {
   readonly rank: number;
   readonly since: number;
   readonly sets: readonly (readonly Need[])[];
+  /** Granted units of a walking pool on their way to the entity's Seize, until the last is there. */
+  arrival: SimEvent | null = null;
   private readonly onServe: (index: number) => void;
 
   constructor(
@@ -78,8 +80,42 @@ export class HoldingLedger implements PreemptionHandler {
     arbiter.handlePreemption(this);
   }
 
-  /** `e` takes `needs` now (the arbiter found them free) for `origin`. */
-  take(e: Entity, needs: readonly Need[], rank: number, since: number, origin: SeizeOrigin): void {
+  /**
+   * `e` takes `needs` now (the arbiter found them free) for `origin`. Units of a walking pool
+   * walk there first; `arrive` runs when the last is there (at once when none walk), and only
+   * from then on may they be preempted. Returns the walk's end, to cancel if `e` leaves first.
+   */
+  seize(
+    e: Entity,
+    needs: readonly Need[],
+    rank: number,
+    since: number,
+    origin: SeizeOrigin,
+    arrive: () => void,
+  ): SimEvent | null {
+    const taken = this.take(e, needs, rank, since, origin);
+    const walk = Math.max(0, ...needs.map((n) => n.pool.dispatch(n.quantity, origin.id)));
+    if (walk === 0) {
+      this.exposeToPreemption(taken);
+      arrive();
+      return null;
+    }
+    return this.ctx.schedule(walk, Phase.Departure, origin, () => {
+      this.exposeToPreemption(taken);
+      // A higher-ranked request may have been waiting for these units to arrive.
+      if (origin.preemption !== "none") this.arbiter.grant();
+      arrive();
+    });
+  }
+
+  private take(
+    e: Entity,
+    needs: readonly Need[],
+    rank: number,
+    since: number,
+    origin: SeizeOrigin,
+  ): Holding[] {
+    const taken: Holding[] = [];
     for (const n of needs) {
       n.pool.acquire(n.quantity);
       const h: Holding = {
@@ -92,8 +128,13 @@ export class HoldingLedger implements PreemptionHandler {
         origin,
       };
       hold(e, h);
-      if (origin.preemption !== "none") n.pool.preemptible.add(h);
+      taken.push(h);
     }
+    return taken;
+  }
+
+  private exposeToPreemption(taken: readonly Holding[]): void {
+    for (const h of taken) if (h.origin.preemption !== "none") h.pool.preemptible.add(h);
   }
 
   /** Gives back the units `e` holds that `which` selects; true if there were any. */
@@ -108,14 +149,18 @@ export class HoldingLedger implements PreemptionHandler {
    * `regrant`: a Release lets the entity enter the next object first, so it
    * competes for them in order like everyone else.
    */
-  giveBack(e: Entity, which: (h: Holding) => boolean): boolean {
+  giveBack(
+    e: Entity,
+    which: (h: Holding) => boolean,
+    give: (h: Holding) => void = (h) => h.pool.releaseFrom(h.quantity, h.origin.id),
+  ): boolean {
     const held = e.held;
     if (held === null) return false;
     const kept: Holding[] = [];
     for (const h of held) {
       if (which(h)) {
         h.pool.preemptible.delete(h);
-        h.pool.releaseFrom(h.quantity, h.origin.id);
+        give(h);
       } else kept.push(h);
     }
     if (kept.length === held.length) return false;
@@ -149,7 +194,10 @@ export class HoldingLedger implements PreemptionHandler {
 
   /** `e` leaves the system: it gives back every unit and stops waiting for any. */
   discard(e: Entity): void {
-    for (const r of e.reseizing ?? []) this.arbiter.dequeue(r);
+    for (const r of e.reseizing ?? []) {
+      this.arbiter.dequeue(r);
+      if (r.arrival !== null) r.arrival.cancelled = true;
+    }
     e.reseizing = null;
     this.release(e);
   }
@@ -160,11 +208,16 @@ export class HoldingLedger implements PreemptionHandler {
     this.ctx.record("preempt", victim.pool.id, e);
     const location = e.location;
     if (location === null) throw new TorvelError("internal", `entity ${e.id} holds units outside`);
+    if (victim.origin.preemption === "none")
+      throw new TorvelError("internal", `${victim.origin.id}: units are not preemptible`);
+    // The preempted units go to the preempting request from where they stand, never home first.
+    this.giveBack(
+      e,
+      (h) => h === victim,
+      (h) => h.pool.releaseAt(h.quantity, h.origin.id),
+    );
     switch (victim.origin.preemption) {
-      case "none":
-        throw new TorvelError("internal", `${victim.origin.id}: units are not preemptible`);
       case "wait":
-        this.release(e, (h) => h === victim);
         this.reseize(e, [[{ pool: victim.pool, quantity: victim.quantity }]], victim);
         return;
       case "seizeAnyOther":
@@ -180,10 +233,12 @@ export class HoldingLedger implements PreemptionHandler {
   private reseize(e: Entity, sets: readonly (readonly Need[])[], lost: Holding): void {
     const frozen = e.reseizing !== null;
     const request = new EntityRequest(e, lost.rank, lost.since, sets, (index) => {
-      this.take(e, sets[index] ?? [], lost.rank, lost.since, lost.origin);
-      const rest = (e.reseizing ?? []).filter((r) => r !== request);
-      e.reseizing = rest.length > 0 ? rest : null;
-      if (e.reseizing === null) e.location?.thaw(e);
+      request.arrival = this.seize(e, sets[index] ?? [], lost.rank, lost.since, lost.origin, () => {
+        request.arrival = null;
+        const rest = (e.reseizing ?? []).filter((r) => r !== request);
+        e.reseizing = rest.length > 0 ? rest : null;
+        if (e.reseizing === null) e.location?.thaw(e);
+      });
     });
     if (e.reseizing === null) e.reseizing = [request];
     else e.reseizing.push(request);

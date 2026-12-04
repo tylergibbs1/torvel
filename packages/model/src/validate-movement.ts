@@ -4,9 +4,8 @@ import { travelTicks } from "./ticks.ts";
 import { takersOf, walkDistances } from "./walks.ts";
 
 /**
- * Pools with movement: home exists, no Seize may have their units preempted,
- * and home and every Service and Seize that takes them stand on the floor
- * plan at a walk the engine can time.
+ * Pools with movement: home exists, and home and every Service and Seize that
+ * takes them stand on the floor plan at a walk the engine can time.
  */
 export function movementIssues(model: Model, layout: Layout | undefined): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
@@ -24,20 +23,6 @@ export function movementIssues(model: Model, layout: Layout | undefined): Valida
         }),
       );
       continue;
-    }
-    for (const o of model.objects) {
-      const preempts =
-        o.kind === "seize" &&
-        o.preemption !== "none" &&
-        o.resourceSets.some((set) => set.some((n) => n.pool === pool.id));
-      if (preempts)
-        issues.push(
-          error(
-            "moving_resource",
-            `seize "${o.id}" lets ${name}'s units be preempted, but they walk; set preemption to "none"`,
-            { objectId: o.id, path: ["preemption"] },
-          ),
-        );
     }
     const unplaced = [home, ...takersOf(model, pool.id)].filter((s) => !layout?.objects[s]);
     for (const site of new Set(unplaced))
