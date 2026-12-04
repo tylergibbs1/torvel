@@ -1,5 +1,6 @@
 import {
   HISTORY_STATES,
+  type HistoryDataset,
   type MergedObjectSegment,
   type MergedSystemSegment,
   type ObjectLane,
@@ -67,8 +68,37 @@ export class RunHistoryBuffer {
       else spliceObject(mine, lane);
     }
     spliceSystem(h.system, chunk.system);
+    if (chunk.datasets !== undefined) {
+      if (h.datasets === undefined) h.datasets = {};
+      const mine = h.datasets;
+      for (const [id, d] of Object.entries(chunk.datasets) as [keyof typeof mine, HistoryDataset][])
+        mine[id] = spliceDataset(mine[id], d, chunk.fromMs);
+    }
     this.version++;
   }
+}
+
+/** Most points the client keeps per dataset; past it every other point is dropped. */
+export const MAX_DATASET_POINTS = 20_000;
+
+/** A dataset's points before `from`, then the chunk's from `from` on (they may have changed). */
+function spliceDataset(
+  mine: HistoryDataset | undefined,
+  theirs: HistoryDataset,
+  from: number,
+): HistoryDataset {
+  if (mine === undefined) return structuredClone(theirs);
+  const at = firstAtOrAfter(mine.t, from);
+  mine.t.splice(at, Infinity, ...theirs.t);
+  mine.v.splice(at, Infinity, ...theirs.v);
+  if (mine.t.length > MAX_DATASET_POINTS) {
+    // Keep the last point: it is the value in force now.
+    const keep = (_: number, i: number, all: readonly number[]) =>
+      i % 2 === 0 || i === all.length - 1;
+    mine.t = mine.t.filter(keep);
+    mine.v = mine.v.filter(keep);
+  }
+  return mine;
 }
 
 /** Index of the first segment starting at or after `t`. */

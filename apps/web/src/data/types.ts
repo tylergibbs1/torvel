@@ -11,6 +11,7 @@ import {
   type ObjectKind,
   type ObjectOfKind,
   type SpaceMarkup,
+  type StatisticResult,
   type StudyRecord,
   type Table,
   type TableArrivals,
@@ -549,6 +550,8 @@ export interface RunFrameData {
   blocks: Readonly<Record<string, BlockLive>>;
   entities: readonly EntityLive[];
   kpis: Kpis;
+  /** Each user statistic so far (after the warm-up), keyed by its id; absent when none. */
+  statistics?: Readonly<Record<string, StatisticResult>>;
 }
 
 export type LogLevel = "info" | "warn" | "error";

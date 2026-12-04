@@ -10,7 +10,9 @@ import {
 } from "@torvel/contracts";
 import { compile, formatDistribution } from "@torvel/model";
 import type { ProjectFiles } from "@torvel/persistence";
-import { CHART_CSS, dashboardHtml, esc, headlineKpis } from "./report-charts.ts";
+import { CHART_CSS, dashboardHtml, headlineKpis } from "./report-charts.ts";
+import { experimentDashboardsHtml } from "./report-compare.ts";
+import { esc } from "./report-svg.ts";
 import type { RunRecord } from "./results.ts";
 
 const num = (n: number) => (Number.isInteger(n) ? String(n) : n.toPrecision(5));
@@ -246,6 +248,7 @@ ${
       )}`
     : ""
 }
+${experimentDashboardsHtml(result, project.model, project.dashboards ?? [])}
 <h2>Limitations</h2><ul>${LIMITATIONS.map((l) => `<li>${esc(l)}</li>`).join("")}${assumptions.join("")}</ul>
 <h2>Provenance</h2>${table(
       ["Item", "Value"],

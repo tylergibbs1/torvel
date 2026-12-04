@@ -12,6 +12,7 @@ import { source } from "../../../data/source.ts";
 import { t } from "../../../locales/t.ts";
 import type { ModelState } from "../../../state/model-store.ts";
 import { recordServerStep } from "../../server-undo.ts";
+import { LIVE_RUN } from "./live.ts";
 
 /** A read from the server: under way, failed with the server's reason, or here. */
 export type Load<T> =
@@ -28,6 +29,11 @@ export interface DashboardsState {
   readonly run: Load<RunAnalysis> | null;
   /** The dashboard shown; null to show the first. */
   readonly dashboardId: string | null;
+  /**
+   * Which run the tiles draw: the run under way while there is one (`auto`, until the user
+   * picks), the run under way (`live`), or the stored run `runId` (`stored`).
+   */
+  readonly view: "auto" | "live" | "stored";
   /** A batch run started here is under way. */
   readonly running: boolean;
   readonly runFailed: string | null;
@@ -42,6 +48,7 @@ export const dashboardsStore = createStore<DashboardsState>()(() => ({
   runId: null,
   run: null,
   dashboardId: null,
+  view: "auto",
   running: false,
   runFailed: null,
 }));
@@ -103,7 +110,13 @@ export function useFollowDashboards(): void {
 export const useDashboards = <T>(pick: (s: DashboardsState) => T): T =>
   useStore(dashboardsStore, pick);
 
+/** Draws a stored run, or the run under way for `LIVE_RUN`. */
 export function chooseRun(runId: string): void {
+  if (runId === LIVE_RUN) {
+    dashboardsStore.setState({ view: "live" });
+    return;
+  }
+  dashboardsStore.setState({ view: "stored" });
   const access = source.analysis;
   if (access !== null) void loadRun(access, runId);
 }
@@ -118,6 +131,7 @@ export async function runForDashboards(): Promise<void> {
   dashboardsStore.setState({ running: true, runFailed: null });
   try {
     const runId = await access.runBatch();
+    dashboardsStore.setState({ view: "stored" });
     await loadRuns(access, runId);
   } catch (err) {
     dashboardsStore.setState({ runFailed: message(err) });

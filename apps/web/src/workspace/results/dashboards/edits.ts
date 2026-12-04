@@ -6,8 +6,24 @@ import { t } from "../../../locales/t.ts";
  * one server transaction and one undo step.
  */
 
-type Item = Dashboard["items"][number];
+export type Item = Dashboard["items"][number];
 export type Chart = Item["chart"];
+export type Axes = NonNullable<Item["axes"]>;
+
+/** A chart as the dialog saves it; a blank title names the chart after what it draws. */
+export interface ChartDraft {
+  readonly chart: Chart;
+  readonly title: string;
+  readonly axes: Axes | undefined;
+}
+
+const parts = (draft: ChartDraft) => ({
+  chart: draft.chart,
+  ...(draft.title.trim() === "" ? {} : { title: draft.title.trim() }),
+  ...(draft.axes === undefined ? {} : { axes: draft.axes }),
+});
+
+const WIDE: ReadonlySet<Chart["kind"]> = new Set(["timePlot", "bar", "stacked"]);
 
 const input = (d: Dashboard, items: readonly Item[]): DashboardInput => ({
   id: d.id,
@@ -25,14 +41,22 @@ export function newDashboard(existing: readonly Dashboard[]): DashboardInput {
   return { id, name: t("dashboards.newName", { n: id.slice("dashboard_".length) }), items: [] };
 }
 
-/** Adds a chart at the end: a time plot or bars across the whole width, other charts one column. */
-export function withChart(d: Dashboard, chart: Chart, title?: string): DashboardInput {
+/**
+ * Adds a chart at the end: time plots, stacked plots and bars across the whole width, other
+ * charts one column.
+ */
+export function withChart(d: Dashboard, draft: ChartDraft): DashboardInput {
   const id = freeId("chart", new Set(d.items.map((i) => i.id)));
-  const width = chart.kind === "timePlot" || chart.kind === "bar" ? 3 : 1;
-  return input(d, [
-    ...d.items,
-    { id, width, chart, ...(title === undefined || title.trim() === "" ? {} : { title }) },
-  ]);
+  const width = WIDE.has(draft.chart.kind) ? 3 : 1;
+  return input(d, [...d.items, { id, width, ...parts(draft) }]);
+}
+
+/** Replaces what one chart draws, its title and axes; it keeps its place and width. */
+export function withEdited(d: Dashboard, itemId: string, draft: ChartDraft): DashboardInput {
+  return input(
+    d,
+    d.items.map((i) => (i.id === itemId ? { id: i.id, width: i.width, ...parts(draft) } : i)),
+  );
 }
 
 export function withWidth(d: Dashboard, itemId: string, width: 1 | 2 | 3): DashboardInput {

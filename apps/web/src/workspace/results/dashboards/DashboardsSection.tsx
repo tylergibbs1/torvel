@@ -12,12 +12,24 @@ import {
 import { useState } from "react";
 import type { RunAnalysis, RunEntry } from "../../../data/analysis.ts";
 import { source } from "../../../data/source.ts";
+import { isLiveStatus } from "../../../data/status-sets.ts";
 import { t } from "../../../locales/t.ts";
 import { useModelStore } from "../../../state/model-store.ts";
+import { useRunStatus } from "../../../state/run-store.ts";
 import { Bone } from "../../skeletons.tsx";
-import { AddChartDialog } from "./AddChartDialog.tsx";
+import { canSeek } from "../../timeline/timeline-store.ts";
+import { ChartDialog } from "./ChartDialog.tsx";
 import { DashboardTile, tileTitle } from "./DashboardTile.tsx";
-import { moved, newDashboard, withChart, withoutChart, withWidth } from "./edits.ts";
+import {
+  type Item,
+  moved,
+  newDashboard,
+  withChart,
+  withEdited,
+  withoutChart,
+  withWidth,
+} from "./edits.ts";
+import { LIVE_RUN, useLiveRun } from "./live.ts";
 import {
   chooseDashboard,
   chooseRun,
@@ -97,9 +109,14 @@ function Loading() {
       aria-label={t("view.loading")}
       role="status"
     >
-      <div className="flex gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Bone className="h-7 w-48" />
-        <Bone className="h-7 w-56" />
+        <Bone className="h-7 w-64" />
+        <div className="ml-auto flex gap-2">
+          <Bone className="h-7 w-28" />
+          <Bone className="h-7 w-28" />
+          <Bone className="h-7 w-9" />
+        </div>
       </div>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <Bone className="h-64 md:col-span-3" />
@@ -121,7 +138,24 @@ function Ready({
   const run = useDashboards((s) => s.run);
   const running = useDashboards((s) => s.running);
   const runFailed = useDashboards((s) => s.runFailed);
-  const [adding, setAdding] = useState(false);
+  const view = useDashboards((s) => s.view);
+  // The run under way is offered while the timeline has one; it is shown at first while it runs.
+  const status = useRunStatus();
+  const liveOffered = canSeek(status);
+  const showLive = liveOffered && (view === "live" || (view === "auto" && isLiveStatus(status)));
+  const live = useLiveRun(showLive);
+  const drawn: Load<RunAnalysis> | null = showLive
+    ? live === null
+      ? { kind: "loading" }
+      : { kind: "ready", value: live }
+    : run;
+  const runItems = [
+    ...(liveOffered ? [{ value: LIVE_RUN, label: t("dashboards.liveRun") }] : []),
+    ...runs.map((r) => ({ value: r.runId, label: runLabel(r) })),
+  ];
+  const shownRun = showLive ? LIVE_RUN : runId;
+  // The chart dialog: adding one, or editing the item it holds.
+  const [dialog, setDialog] = useState<{ readonly item?: Item } | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const dashboard = project.dashboards.find((d) => d.id === chosen) ?? project.dashboards[0];
 
@@ -165,14 +199,14 @@ function Ready({
             items={project.dashboards.map((d) => ({ value: d.id as string, label: d.name }))}
           />
         )}
-        {runs.length > 0 && runId !== null && (
+        {shownRun !== null && (
           <Select
-            value={runId}
+            value={shownRun}
             onValueChange={chooseRun}
             aria-label={t("dashboards.runPicker")}
             data-handle="dashboards:run-picker"
             className="w-64"
-            items={runs.map((r) => ({ value: r.runId, label: runLabel(r) }))}
+            items={runItems}
           />
         )}
         <div className="ml-auto flex items-center gap-2">
@@ -181,7 +215,7 @@ function Ready({
             <Button
               size="md"
               variant="secondary"
-              onClick={() => setAdding(true)}
+              onClick={() => setDialog({})}
               data-handle="dashboards:add"
             >
               <Icon name="plus" />
@@ -243,20 +277,27 @@ function Ready({
         <Tiles
           dashboard={dashboard}
           model={project.model}
-          run={run}
-          hasRuns={runs.length > 0}
+          run={drawn}
+          hasRuns={runs.length > 0 || showLive}
           save={save}
+          onEdit={(item) => setDialog({ item })}
         />
       )}
-      {adding && dashboard !== undefined && (
-        <AddChartDialog
+      {dialog !== null && dashboard !== undefined && (
+        <ChartDialog
           model={project.model}
-          onClose={() => setAdding(false)}
-          onAdd={(chart, title) =>
-            save(
-              withChart(dashboard, chart, title),
-              t("dashboards.step.add", { name: dashboard.name }),
-            )
+          {...(dialog.item === undefined ? {} : { initial: dialog.item })}
+          onClose={() => setDialog(null)}
+          onSave={(draft) =>
+            dialog.item === undefined
+              ? save(
+                  withChart(dashboard, draft),
+                  t("dashboards.step.add", { name: dashboard.name }),
+                )
+              : save(
+                  withEdited(dashboard, dialog.item.id, draft),
+                  t("dashboards.step.editChart", { name: tileTitle(dialog.item, project.model) }),
+                )
           }
         />
       )}
@@ -290,12 +331,14 @@ function Tiles({
   run,
   hasRuns,
   save,
+  onEdit,
 }: {
   dashboard: Dashboard;
   model: Model;
   run: Load<RunAnalysis> | null;
   hasRuns: boolean;
   save: (next: DashboardInput, label: string) => Promise<string | null>;
+  onEdit: (item: Item) => void;
 }) {
   if (dashboard.items.length === 0) return <Empty text={t("dashboards.emptyItems")} />;
   if (!hasRuns || run === null) return <Empty text={t("dashboards.noRuns")} />;
@@ -329,6 +372,7 @@ function Tiles({
             model={model}
             run={run.value}
             actions={{
+              edit: () => onEdit(item),
               setWidth: (w) => void save(withWidth(dashboard, item.id, w), label),
               move: (by) => void save(moved(dashboard, item.id, by), label),
               remove: () =>

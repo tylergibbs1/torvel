@@ -18,9 +18,13 @@ async function call(s: Session, name: string, input: unknown): Promise<unknown> 
 }
 
 /** A production-line playback, and its history read as the server pushes it: from a cursor. */
-async function playback() {
+async function playback(datasets: readonly Record<string, unknown>[] = []) {
   const s = createSession();
   await call(s, "sample.open", { name: "production-line" });
+  for (const dataset of datasets) {
+    const { revision } = (await call(s, "project.info", {})) as { revision: number };
+    await call(s, "results.dataset_set", { dataset, expectedRevision: revision });
+  }
   const { jobId } = (await call(s, "simulation.start", { mode: "interactive", seed: 5 })) as {
     jobId: string;
   };
@@ -54,6 +58,27 @@ describe("RunHistoryBuffer", () => {
     expect(buffer.current?.nowMs).toBe(full.nowMs);
     expect(buffer.current?.system).toEqual(full.system);
     expect(buffer.current?.objects).toEqual(full.objects);
+  });
+
+  it("splices datasets so they match one full read, from any cursor", async () => {
+    const p = await playback([
+      { id: "raw", name: "Raw queue", expr: 'contents("q_raw")', maxPoints: 5000 },
+      {
+        id: "wip_each",
+        name: "WIP each 10 min",
+        expr: "wip()",
+        sample: { kind: "interval", every: { value: 10, unit: "min" } },
+      },
+    ]);
+    const buffer = new RunHistoryBuffer();
+    for (const t of [0, 90_000, 600_000, 601_000, 3_600_000, 4 * 3_600_000, 8 * 3_600_000]) {
+      await p.advance(t);
+      buffer.apply(await p.chunk());
+    }
+    const full = await p.full();
+    expect(Object.keys(full.datasets ?? {})).toEqual(["raw", "wip_each"]);
+    expect(buffer.current?.datasets).toEqual(full.datasets);
+    expect(full.datasets?.["wip_each" as never]?.t).toHaveLength(48);
   });
 
   it("goes up a version on every change and empties on clear", async () => {

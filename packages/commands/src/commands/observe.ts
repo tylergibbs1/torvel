@@ -231,7 +231,7 @@ export const resultsDashboardSet = defineEdit({
   use: "Use to save a set of charts in Results (KPIs, time plots of datasets, histograms, bars) that every run is shown with and HTML reports draw.",
   destructive: false,
   description:
-    'Adds a dashboard to the project, or replaces the one with its id (to add, move or remove a tile, send the whole dashboard). Tiles, in reading order: {kind: "kpi", metric}, {kind: "timePlot", datasets: [ids]}, {kind: "histogram", dataset, bins?}, {kind: "bar", metrics: [MetricRef]}; width 1 to 3 columns. Dashboards live in project.json, outside the model, so they never change a model hash. Undoable.',
+    'Adds a dashboard to the project, or replaces the one with its id (to add, move or remove a tile, send the whole dashboard). Tiles, in reading order: {kind: "kpi", metric}, {kind: "timePlot", datasets: [ids]}, {kind: "histogram", dataset, bins?}, {kind: "bar", metrics: [MetricRef]}, {kind: "stacked", datasets: [2 to 6 ids]}, {kind: "scatter", x, y}; width 1 to 3 columns; optional axes {xTitle, yTitle, yMin, yMax}. To edit one chart, send the dashboard with that item changed. Experiment reports compare each KPI and bar metric across arms. Dashboards live in project.json, outside the model, so they never change a model hash. Undoable.',
   ui: { label: "Arrange Dashboard", icon: "chart-bars" },
   input: { dashboard: Dashboard },
   output: Changed,

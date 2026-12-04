@@ -1,11 +1,11 @@
 import { type Dashboard, type Estimate, type Model, metricKey } from "@torvel/contracts";
-import { Card, cx, Icon, IconButton, Menu, type MenuEntry, Stat } from "@torvel/ui";
+import { Card, cx, Icon, IconButton, Menu, type MenuEntry, Stat, type ThemeName } from "@torvel/ui";
 import { useMemo } from "react";
 import type { RunAnalysis } from "../../../data/analysis.ts";
 import { fmt } from "../../../lib/format.ts";
 import { t } from "../../../locales/t.ts";
 import { useUi } from "../../../state/ui-store.ts";
-import { EChart } from "../EChart.tsx";
+import { type ChartOption, EChart } from "../EChart.tsx";
 import {
   barOption,
   bins,
@@ -15,12 +15,14 @@ import {
   timePlotOption,
 } from "./dashboard-charts.ts";
 import { metricLabel, metricUnit } from "./labels.ts";
+import { overRun, scatterOption, scatterPairs, stackedOption, withAxes } from "./xy-charts.ts";
 
 export type Item = Dashboard["items"][number];
 type Chart = Item["chart"];
 
 /** What a tile can ask of its dashboard; each is one undoable edit. */
 export interface TileActions {
+  readonly edit: () => void;
   readonly setWidth: (width: 1 | 2 | 3) => void;
   readonly move: (by: -1 | 1) => void;
   readonly remove: () => void;
@@ -49,6 +51,28 @@ export function tileTitle(item: Item, model: Model): string {
       return t("dashboards.histogramOf", { name: datasetName(model, c.dataset) });
     case "bar":
       return t("dashboards.barsTitle");
+    case "stacked":
+      return c.datasets.map((d) => datasetName(model, d)).join(" + ");
+    case "scatter":
+      return t("dashboards.scatterTitle", {
+        y: datasetName(model, c.y),
+        x: datasetName(model, c.x),
+      });
+  }
+}
+
+/** The datasets a chart draws; none for KPIs and bars. */
+function datasetsOf(chart: Chart): readonly string[] {
+  switch (chart.kind) {
+    case "timePlot":
+    case "stacked":
+      return chart.datasets;
+    case "histogram":
+      return [chart.dataset];
+    case "scatter":
+      return [chart.x, chart.y];
+    default:
+      return [];
   }
 }
 
@@ -69,6 +93,8 @@ export function DashboardTile({
 }) {
   const title = tileTitle(item, model);
   const entries: MenuEntry[] = [
+    { label: t("dashboards.editChart"), icon: <Icon name="edit" />, onSelect: actions.edit },
+    { kind: "separator" },
     {
       kind: "radio",
       label: t("dashboards.width.one"),
@@ -128,56 +154,54 @@ export function DashboardTile({
           entries={entries}
         />
       </div>
-      <TileBody chart={item.chart} title={title} model={model} run={run} />
+      <TileBody item={item} title={title} model={model} run={run} />
     </Card>
   );
 }
 
 function TileBody({
-  chart,
+  item,
   title,
   model,
   run,
 }: {
-  chart: Chart;
+  item: Item;
   title: string;
   model: Model;
   run: RunAnalysis;
 }) {
+  const chart = item.chart;
   const theme = useUi((s) => s.theme);
   const option = useMemo(() => {
-    switch (chart.kind) {
-      case "kpi":
-        return null;
-      case "timePlot": {
-        const lines = chart.datasets
-          .map((id) => plotLine(datasetName(model, id), run.datasets[id] ?? []))
-          .filter((l): l is PlotLine => l !== null);
-        return lines.length === 0 ? null : timePlotOption(theme, lines);
-      }
-      case "histogram": {
-        const all = run.datasets[chart.dataset] ?? [];
-        return all.length === 0 ? null : histogramOption(theme, title, bins(all, chart.bins ?? 20));
-      }
-      case "bar":
-        return barOption(
-          theme,
-          chart.metrics.map((ref) => {
-            const e = run.metrics[metricKey(ref)];
-            return {
-              label: metricLabel(ref, model),
-              mean: meanOf(e),
-              half: half(e),
-              unit: metricUnit(ref, run.statisticUnits),
-            };
-          }),
-        );
-    }
-  }, [chart, model, run, theme, title]);
+    const drawn = chartOption(chart, title, model, run, theme);
+    if (drawn === null) return null;
+    const overTime = chart.kind === "timePlot" || chart.kind === "stacked";
+    const live = run.live;
+    return withAxes(
+      live !== undefined && overTime ? overRun(drawn, live.horizonSeconds / 3600) : drawn,
+      item.axes,
+    );
+  }, [chart, item.axes, model, run, theme, title]);
 
   if (chart.kind === "kpi") {
     const e = run.metrics[metricKey(chart.metric)];
     const h = half(e);
+    const live = run.live;
+    if (live !== undefined)
+      return (
+        <Stat
+          label={t("dashboards.kpiSoFar", { time: fmt(live.atSeconds / 3600, 2) })}
+          value={fmt(meanOf(e), 2)}
+          unit={metricUnit(chart.metric, run.statisticUnits)}
+          detail={
+            e !== undefined
+              ? t("dashboards.liveDetail")
+              : chart.metric.scope === "statistic"
+                ? t("dashboards.afterWarmup")
+                : t("dashboards.atEnd")
+          }
+        />
+      );
     return (
       <Stat
         label={t("dashboards.kpiAcross", { count: run.replications })}
@@ -189,13 +213,18 @@ function TileBody({
       />
     );
   }
+  if (option === null && run.live !== undefined) {
+    return (
+      <p
+        className="flex items-center text-12 text-pretty text-muted-foreground"
+        style={{ minHeight: CHART_HEIGHT }}
+      >
+        {t("dashboards.liveNoPoints")}
+      </p>
+    );
+  }
   if (option === null) {
-    const missing =
-      chart.kind === "histogram"
-        ? [chart.dataset]
-        : chart.kind === "timePlot"
-          ? chart.datasets
-          : [];
+    const missing = datasetsOf(chart).filter((id) => (run.datasets[id] ?? []).length === 0);
     return (
       <p
         className="flex items-center text-12 text-pretty text-muted-foreground"
@@ -208,7 +237,7 @@ function TileBody({
     );
   }
   const changeOnly =
-    chart.kind === "timePlot" &&
+    (chart.kind === "timePlot" || chart.kind === "stacked") &&
     chart.datasets.some((id) => run.datasets[id]?.[0]?.sampling === "change");
   const scaled =
     chart.kind === "bar" &&
@@ -220,4 +249,55 @@ function TileBody({
       {scaled && <p className="text-11 text-faint">{t("dashboards.barsScaled")}</p>}
     </div>
   );
+}
+
+function chartOption(
+  chart: Chart,
+  title: string,
+  model: Model,
+  run: RunAnalysis,
+  theme: ThemeName,
+): ChartOption | null {
+  switch (chart.kind) {
+    case "kpi":
+      return null;
+    case "timePlot": {
+      const lines = chart.datasets
+        .map((id) => plotLine(datasetName(model, id), run.datasets[id] ?? []))
+        .filter((l): l is PlotLine => l !== null);
+      return lines.length === 0 ? null : timePlotOption(theme, lines);
+    }
+    case "histogram": {
+      const all = run.datasets[chart.dataset] ?? [];
+      return all.length === 0 ? null : histogramOption(theme, title, bins(all, chart.bins ?? 20));
+    }
+    case "bar":
+      return barOption(
+        theme,
+        chart.metrics.map((ref) => {
+          const e = run.metrics[metricKey(ref)];
+          return {
+            label: metricLabel(ref, model),
+            mean: meanOf(e),
+            half: half(e),
+            unit: metricUnit(ref, run.statisticUnits),
+          };
+        }),
+      );
+    case "stacked": {
+      const lines = chart.datasets
+        .map((id) => plotLine(datasetName(model, id), run.datasets[id] ?? []))
+        .filter((l): l is PlotLine => l !== null);
+      return lines.length === 0 ? null : stackedOption(theme, lines);
+    }
+    case "scatter": {
+      const xs = run.datasets[chart.x] ?? [];
+      const ys = run.datasets[chart.y] ?? [];
+      if (xs.length === 0 || ys.length === 0) return null;
+      return scatterOption(theme, scatterPairs(xs, ys), {
+        x: datasetName(model, chart.x),
+        y: datasetName(model, chart.y),
+      });
+    }
+  }
 }

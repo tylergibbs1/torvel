@@ -1,40 +1,30 @@
 import {
   type Dashboard,
-  type DatasetSeries,
   type Estimate,
   type MetricRef,
   type Model,
   metricInfo,
   metricKey,
 } from "@torvel/contracts";
-import { estimate } from "@torvel/experiments";
+import { type Axes, lineOf, plotFrame, recorded, yScale } from "./report-series.ts";
+import {
+  at,
+  axes,
+  DASH,
+  esc,
+  type Frame,
+  hours,
+  note,
+  num,
+  SERIES,
+  scale,
+  svg,
+  unitSeconds,
+} from "./report-svg.ts";
+import { scatter, stacked } from "./report-xy.ts";
 import type { RunRecord } from "./results.ts";
 
-// Charts of an HTML report as inline SVG: no script, no remote resource, the same drawing in
-// every browser and in the golden (packages/commands/test/report-golden.test.ts). Colours are
-// the light theme's chart tokens (docs/DESIGN.md, series-1…8 and text-faint), each series with
-// its own dash so no line is told apart by colour alone.
-
-const SERIES = ["#52525B", "#4D7C0F", "#A21CAF", "#0B0B0D", "#B080A8", "#47055B"] as const;
-const DASH = ["", "6 3", "2 3", "8 3 2 3", "1 2", "10 4"] as const;
-const AXIS = "#62626C";
-const GRID = "#E9E9EC";
-
-export const esc = (s: string) =>
-  s.replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c,
-  );
-
-/** Four significant digits, no exponent below a million; the minus sign is U+2212. */
-function num(n: number): string {
-  if (!Number.isFinite(n)) return "—";
-  const text = Number.isInteger(n) ? String(n) : String(Number(n.toPrecision(4)));
-  return text.replace("-", "−");
-}
-
-/** Coordinates in SVG to one decimal, so the markup is short and stable. */
-const at = (n: number) => String(Math.round(n * 10) / 10);
+// The charts of a run's dashboards in its HTML report, drawn with report-svg.ts.
 
 function unitOf(ref: MetricRef, run: RunRecord): string {
   if (ref.scope === "statistic") {
@@ -53,7 +43,7 @@ function unitOf(ref: MetricRef, run: RunRecord): string {
   }
 }
 
-function labelOf(ref: MetricRef, model: Model): string {
+export function labelOf(ref: MetricRef, model: Model): string {
   const label = metricInfo(ref).label;
   switch (ref.scope) {
     case "system":
@@ -101,114 +91,14 @@ export function headlineKpis(run: RunRecord, model: Model): string {
   return `<div class="grid">${tiles.join("")}</div>`;
 }
 
-interface Frame {
-  readonly w: number;
-  readonly h: number;
-  readonly left: number;
-  readonly right: number;
-  readonly top: number;
-  readonly bottom: number;
-}
-
-const frame = (w: number): Frame => ({ w, h: 200, left: 48, right: 12, top: 10, bottom: 28 });
-
-/** Round axis ticks covering [lo, hi]: 1, 2 or 5 times a power of ten apart. */
-function ticks(lo: number, hi: number, most = 5): number[] {
-  if (!(hi > lo)) return [lo];
-  const raw = (hi - lo) / most;
-  // The power of ten at or below raw, by multiplying only (exact in every runtime).
-  let pow = 1;
-  while (pow * 10 <= raw) pow *= 10;
-  while (pow > raw) pow /= 10;
-  const step = [1, 2, 5, 10].map((m) => m * pow).find((s) => s >= raw) ?? raw;
-  const out: number[] = [];
-  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step)
-    out.push(Number(v.toPrecision(12)));
-  return out;
-}
-
-function axes(f: Frame, x: Scale, y: Scale, xTitle: string): string {
-  const parts: string[] = [];
-  for (const v of y.ticks) {
-    const py = y.at(v);
-    parts.push(
-      `<line x1="${f.left}" x2="${f.w - f.right}" y1="${at(py)}" y2="${at(py)}" stroke="${GRID}"/>`,
-      `<text x="${f.left - 6}" y="${at(py + 4)}" text-anchor="end">${num(v)}</text>`,
-    );
-  }
-  for (const v of x.ticks) {
-    parts.push(
-      `<text x="${at(x.at(v))}" y="${f.h - f.bottom + 16}" text-anchor="middle">${num(v)}</text>`,
-    );
-  }
-  parts.push(
-    `<line x1="${f.left}" x2="${f.w - f.right}" y1="${f.h - f.bottom}" y2="${f.h - f.bottom}" stroke="${AXIS}"/>`,
-    `<text x="${f.w - f.right}" y="${f.h - 2}" text-anchor="end">${esc(xTitle)}</text>`,
-  );
-  return parts.join("");
-}
-
-interface Scale {
-  readonly ticks: readonly number[];
-  at(v: number): number;
-}
-
-function scale(lo: number, hi: number, from: number, to: number): Scale {
-  const t = ticks(lo, hi);
-  const a = Math.min(lo, t[0] ?? lo);
-  const b = Math.max(hi, t.at(-1) ?? hi);
-  const span = b - a || 1;
-  return { ticks: t, at: (v) => from + ((v - a) / span) * (to - from) };
-}
-
-const svg = (f: Frame, label: string, body: string) =>
-  `<svg viewBox="0 0 ${f.w} ${f.h}" role="img" aria-label="${esc(label)}">${body}</svg>`;
-
-/** A dataset across replications: interval samples line up, so mean and band; change samples do not. */
-interface Line {
-  readonly name: string;
-  readonly times: readonly number[];
-  readonly mean: readonly number[];
-  readonly band: readonly ({ lower: number; upper: number } | null)[];
-  readonly step: boolean;
-}
-
-function lineOf(name: string, all: readonly DatasetSeries[]): Line {
-  const first = all[0] as DatasetSeries;
-  if (first.sampling === "change") {
-    return { name, times: first.timesSeconds, mean: first.values, band: [], step: true };
-  }
-  const n = Math.min(...all.map((s) => s.values.length));
-  const bands = Array.from({ length: n }, (_, i) =>
-    estimate(all.map((s) => s.values[i] as number)),
-  );
-  // A t interval from few replications can reach values the dataset never takes (a negative
-  // queue); the band is drawn within the range the replications recorded.
-  const seen = all.flatMap((s) => s.values);
-  const lo = Math.min(...seen);
-  const hi = Math.max(...seen);
-  const clip = (v: number) => Math.min(hi, Math.max(lo, v));
-  return {
-    name,
-    times: first.timesSeconds.slice(0, n),
-    mean: bands.map((e) => (e.kind === "empty" ? 0 : e.mean)),
-    band: bands.map((e) =>
-      e.kind === "interval" ? { lower: clip(e.ci.lower), upper: clip(e.ci.upper) } : null,
-    ),
-    step: false,
-  };
-}
-
-const recorded = (run: RunRecord, id: string): DatasetSeries[] =>
-  run.replications.flatMap((r) => {
-    const s = (r.datasets as Readonly<Record<string, DatasetSeries>> | undefined)?.[id];
-    return s === undefined ? [] : [s];
-  });
-
-const hours = (s: number) => s / 3600;
-
-function timePlot(run: RunRecord, model: Model, ids: readonly string[], width: number): string {
-  const f = frame(width);
+function timePlot(
+  run: RunRecord,
+  model: Model,
+  ids: readonly string[],
+  width: number,
+  axesOf?: Axes,
+): string {
+  const f = plotFrame(width, axesOf);
   const lines = ids.flatMap((id) => {
     const all = recorded(run, id);
     const name = model.datasets?.find((d) => d.id === id)?.name ?? id;
@@ -224,7 +114,7 @@ function timePlot(run: RunRecord, model: Model, ids: readonly string[], width: n
     ...l.band.flatMap((b) => (b === null ? [] : [b.lower, b.upper])),
   ]);
   const x = scale(0, end, f.left, f.w - f.right);
-  const y = scale(Math.min(0, ...values), Math.max(...values, 1e-9), f.h - f.bottom, f.top);
+  const y = yScale(values, f, axesOf);
   const body = lines.map((l, i) => {
     const colour = SERIES[i % SERIES.length];
     const dash = DASH[i % DASH.length] ? ` stroke-dasharray="${DASH[i % DASH.length]}"` : "";
@@ -263,15 +153,19 @@ function timePlot(run: RunRecord, model: Model, ids: readonly string[], width: n
   const banded = lines.some((l) => l.band.some((b) => b !== null))
     ? "Shaded: 95% interval across replications."
     : "";
-  return `<div class="legend">${legend}</div>${svg(f, label, axes(f, x, y, "hours") + body.join(""))}${banded ? `<p class="cap">${banded}</p>` : ""}${gaps}`;
+  const frameMarkup = axes(f, x, y, axesOf?.xTitle ?? "hours", axesOf?.yTitle);
+  return `<div class="legend">${legend}</div>${svg(f, label, frameMarkup + body.join(""))}${banded ? `<p class="cap">${banded}</p>` : ""}${gaps}`;
 }
 
-function unitSeconds(unit: "ms" | "s" | "min" | "h"): number {
-  return { ms: 0.001, s: 1, min: 60, h: 3600 }[unit];
-}
-
-function histogram(run: RunRecord, model: Model, id: string, bins: number, width: number): string {
-  const f = frame(width);
+function histogram(
+  run: RunRecord,
+  model: Model,
+  id: string,
+  bins: number,
+  width: number,
+  axesOf?: Axes,
+): string {
+  const f = plotFrame(width, axesOf);
   const all = recorded(run, id);
   const name = model.datasets?.find((d) => d.id === id)?.name ?? id;
   if (all.length === 0) return note(`This run did not record ${id}.`);
@@ -298,7 +192,8 @@ function histogram(run: RunRecord, model: Model, id: string, bins: number, width
     all[0]?.sampling === "interval"
       ? "each sample counts once, so the bars are shares of time"
       : "each change counts once, however long it held";
-  return `${svg(f, `Histogram of ${name}`, axes(f, x, y, name) + bars)}<p class="cap">${esc(`${values.length} values from ${all.length} replication(s); ${sampling}.`)}</p>`;
+  const frameMarkup = axes(f, x, y, axesOf?.xTitle ?? name, axesOf?.yTitle);
+  return `${svg(f, `Histogram of ${name}`, frameMarkup + bars)}<p class="cap">${esc(`${values.length} values from ${all.length} replication(s); ${sampling}.`)}</p>`;
 }
 
 function bars(run: RunRecord, model: Model, refs: readonly MetricRef[], width: number): string {
@@ -341,8 +236,6 @@ function bars(run: RunRecord, model: Model, refs: readonly MetricRef[], width: n
   return `${svg(f, `Bars of ${refs.length} metrics`, body + ticksMarkup)}<p class="cap">Bars: mean; line: 95% interval across replications.</p>`;
 }
 
-const note = (text: string) => `<p class="cap">${esc(text)}</p>`;
-
 /** One dashboard as a three-column grid of tiles, each drawn from this run. */
 export function dashboardHtml(run: RunRecord, model: Model, d: Dashboard): string {
   const tiles = d.items.map((item) => {
@@ -356,10 +249,14 @@ export function dashboardHtml(run: RunRecord, model: Model, d: Dashboard): strin
             unitOf(c.metric, run),
           )
         : c.kind === "timePlot"
-          ? timePlot(run, model, c.datasets, width)
+          ? timePlot(run, model, c.datasets, width, item.axes)
           : c.kind === "histogram"
-            ? histogram(run, model, c.dataset, c.bins, width)
-            : bars(run, model, c.metrics, width);
+            ? histogram(run, model, c.dataset, c.bins, width, item.axes)
+            : c.kind === "bar"
+              ? bars(run, model, c.metrics, width)
+              : c.kind === "stacked"
+                ? stacked(run, model, c.datasets, width, item.axes)
+                : scatter(run, model, c.x, c.y, width, item.axes);
     const title = c.kind === "kpi" || item.title === undefined ? "" : `<h4>${esc(item.title)}</h4>`;
     return `<figure class="tile w${item.width}">${title}${content}</figure>`;
   });
