@@ -38,7 +38,7 @@ const OK: Enabled = { ok: true };
 const no = (reason: string): Enabled => ({ ok: false, reason });
 
 /** Whether the open document may be edited: off, with the reason, in viewer mode. */
-export function editing(access: ProjectAccess): Enabled {
+function editing(access: ProjectAccess): Enabled {
   return access.kind === "edit" ? OK : no(t("viewer.editReason"));
 }
 
