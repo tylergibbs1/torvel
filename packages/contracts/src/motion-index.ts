@@ -16,6 +16,8 @@ export class MotionStore {
   outMs = new Float64Array(256);
   /** The slot each stay took inside its object (a rack's address order), -1 none. */
   spot = new Int32Array(256).fill(-1);
+  /** The fleet vehicle a stay rides on (walks' `unit`), -1 for none. */
+  unit = new Int32Array(256);
   /** Bumped by every merge that changed something; readers rebuild their index on change. */
   version = 0;
   /** Walks of resource units merged so far, by walk id (see `MotionWalks`). */
@@ -38,6 +40,7 @@ export class MotionStore {
       this.doneMs[s] = log.doneMs[i] as number;
       this.outMs[s] = log.outMs[i] as number;
       this.spot[s] = log.spot?.[i] ?? -1;
+      this.unit[s] = log.unit?.[i] ?? -1;
       // Stays that were zero-length or ended before every window ever read are never sent:
       // mark the gap so they are never active.
       for (let g = this.count; g < s; g++) this.object[g] = -1;
@@ -58,9 +61,13 @@ export class MotionStore {
     this.inMs = f(this.inMs);
     this.doneMs = f(this.doneMs);
     this.outMs = f(this.outMs);
-    const o = new Int32Array(size);
-    o.set(this.object);
-    this.object = o;
+    const i32 = (a: Int32Array) => {
+      const n = new Int32Array(size);
+      n.set(a);
+      return n;
+    };
+    this.object = i32(this.object);
+    this.unit = i32(this.unit);
     const spot = new Int32Array(size).fill(-1);
     spot.set(this.spot);
     this.spot = spot;
@@ -75,6 +82,16 @@ export interface WalkAt {
   readonly progress: number;
 }
 
+/**
+ * Where one fleet vehicle is at some time: on the way between two places, `progress` along it;
+ * `moving` unless it stands where its last drive ended; `waiting` when it stands part-way along
+ * a way (stopped at a zone another vehicle holds).
+ */
+export interface VehicleAt extends WalkAt {
+  readonly moving: boolean;
+  readonly waiting: boolean;
+}
+
 /** Walks of resource units, dense by walk id; walks start in time order. */
 class WalkStore {
   places: readonly string[] = [];
@@ -85,6 +102,9 @@ class WalkStore {
   readonly endMs: number[] = [];
   readonly fromShare: number[] = [];
   readonly toShare: number[] = [];
+  readonly unit: number[] = [];
+  /** Walk ids of each fleet vehicle ("pool unit"), ascending. */
+  private readonly byUnit = new Map<string, number[]>();
   /** Longest walk merged: how far back a walk still under way at `t` can have started. */
   private longest = 0;
 
@@ -99,6 +119,7 @@ class WalkStore {
         this.endMs.push(0);
         this.fromShare.push(0);
         this.toShare.push(1);
+        this.unit.push(0);
       }
       this.pool[id] = w.pool[i] as number;
       this.from[id] = w.from[i] as number;
@@ -107,8 +128,52 @@ class WalkStore {
       this.endMs[id] = w.endMs[i] as number;
       this.fromShare[id] = w.fromShare?.[i] ?? 0;
       this.toShare[id] = w.toShare?.[i] ?? 1;
+      this.unit[id] = w.unit?.[i] ?? 0;
       this.longest = Math.max(this.longest, (w.endMs[i] as number) - (w.startMs[i] as number));
+      if (this.unit[id] > 0) this.index(`${w.places[w.pool[i] as number]} ${this.unit[id]}`, id);
     }
+  }
+
+  private index(key: string, id: number): void {
+    let ids = this.byUnit.get(key);
+    if (ids === undefined) {
+      ids = [];
+      this.byUnit.set(key, ids);
+    }
+    const last = ids[ids.length - 1];
+    if (last === undefined || last < id) ids.push(id);
+    else if (!ids.includes(id)) {
+      ids.push(id);
+      ids.sort((a, b) => a - b);
+    }
+  }
+
+  /** Where vehicle `unit` of fleet `pool` is at `t`, or null before its first drive. */
+  vehicle(pool: string, unit: number, t: number): VehicleAt | null {
+    const ids = this.byUnit.get(`${pool} ${unit}`);
+    if (ids === undefined) return null;
+    let lo = 0;
+    let hi = ids.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((this.startMs[ids[mid] as number] as number) < t) lo = mid + 1;
+      else hi = mid;
+    }
+    const i = ids[lo - 1];
+    if (i === undefined) return null;
+    const start = this.startMs[i] as number;
+    const end = this.endMs[i] as number;
+    const f0 = this.fromShare[i] as number;
+    const f1 = this.toShare[i] as number;
+    const moving = end > t;
+    return {
+      pool,
+      from: this.places[this.from[i] as number] ?? "",
+      to: this.places[this.to[i] as number] ?? "",
+      progress: moving ? f0 + ((f1 - f0) * (t - start)) / (end - start) : f1,
+      moving,
+      waiting: !moving && f1 > 0 && f1 < 1,
+    };
   }
 
   /** The walks under way at `t` (started before it, not yet arrived), in id order. */

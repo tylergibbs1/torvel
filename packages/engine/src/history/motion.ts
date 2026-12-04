@@ -5,7 +5,7 @@ import {
   type ObjectId,
   TorvelError,
 } from "@torvel/contracts";
-import type { WalkPart } from "../context.ts";
+import { NO_UNIT, type WalkPart } from "../context.ts";
 
 export interface MotionOptions {
   /** Most stays kept; later ones are counted as dropped. About 40 bytes per stay. */
@@ -66,6 +66,8 @@ export class MotionRecorder {
   } = { object: [], unit: [], startMs: [], endMs: [], from: [], to: [] };
   /** Entity id → its open stay. */
   private readonly open = new Map<number, number>();
+  /** Stay → the fleet vehicle it rides on (few: only loads on vehicles). */
+  private readonly rides = new Map<number, number>();
   /** Walks of resource units, in start order (few: one per unit per job). */
   private readonly places: string[] = [];
   private readonly placeIndex = new Map<string, number>();
@@ -77,7 +79,17 @@ export class MotionRecorder {
     endMs: number[];
     fromShare: number[];
     toShare: number[];
-  } = { pool: [], from: [], to: [], startMs: [], endMs: [], fromShare: [], toShare: [] };
+    unit: number[];
+  } = {
+    pool: [],
+    from: [],
+    to: [],
+    startMs: [],
+    endMs: [],
+    fromShare: [],
+    toShare: [],
+    unit: [],
+  };
 
   constructor(objects: readonly ObjectId[], options: MotionOptions) {
     checkMotionOptions(options);
@@ -86,8 +98,8 @@ export class MotionRecorder {
     this.capacity = options.capacity;
   }
 
-  /** `entity` is now inside `objectId` (it left wherever it was). */
-  entered(objectId: ObjectId, entity: number, now: number): void {
+  /** `entity` is now inside `objectId` (it left wherever it was), on fleet vehicle `unit` if any. */
+  entered(objectId: ObjectId, entity: number, now: number, unit: number): void {
     this.close(entity, now);
     if (this.length === this.capacity) {
       this.dropped++;
@@ -102,6 +114,7 @@ export class MotionRecorder {
     this.outMs[s] = OPEN;
     if (this.spot !== null) this.spot[s] = -1;
     this.open.set(entity, s);
+    if (unit !== NO_UNIT) this.rides.set(s, unit);
   }
 
   /** `entity`'s open stay is in slot `spot` of its object. */
@@ -178,14 +191,15 @@ export class MotionRecorder {
     if (s !== undefined) this.doneMs[s] = now;
   }
 
-  /** A unit of `pool` walks `part` of the way from `from` to `to` over `[start, end]`; its id. */
+  /**
+   * A unit of `pool` (fleet vehicle `unit`, 0 for a pool's unit) walks `part` of the way from
+   * `from` to `to` over `[start, end]`; its id.
+   */
   walked(
     pool: string,
     from: string,
     to: string,
-    start: number,
-    end: number,
-    part: WalkPart,
+    how: { start: number; end: number; part: WalkPart; unit: number },
   ): number | null {
     const w = this.walks;
     if (w.startMs.length + this.length >= this.capacity) {
@@ -195,10 +209,11 @@ export class MotionRecorder {
     w.pool.push(this.place(pool));
     w.from.push(this.place(from));
     w.to.push(this.place(to));
-    w.startMs.push(start);
-    w.endMs.push(end);
-    w.fromShare.push(part.fromShare);
-    w.toShare.push(part.toShare);
+    w.startMs.push(how.start);
+    w.endMs.push(how.end);
+    w.fromShare.push(how.part.fromShare);
+    w.toShare.push(how.part.toShare);
+    w.unit.push(how.unit);
     return w.startMs.length - 1;
   }
 
@@ -218,38 +233,39 @@ export class MotionRecorder {
     return this.places.length - 1;
   }
 
-  /** Walks overlapping `[from, to]`. */
+  /**
+   * Walks overlapping `[from, to]`, and each fleet vehicle's last walk before them, which says
+   * where it stands.
+   */
   private walksIn(from: number, to: number): MotionWalks {
     const w = this.walks;
-    const out = {
-      places: [...this.places] as ObjectId[],
-      id: [] as number[],
-      pool: [] as number[],
-      from: [] as number[],
-      to: [] as number[],
-      startMs: [] as number[],
-      endMs: [] as number[],
-      fromShare: [] as number[],
-      toShare: [] as number[],
-    };
+    const ids: number[] = [];
+    const standing = new Map<string, number>();
     for (let i = 0; i < w.startMs.length; i++) {
-      const start = w.startMs[i] as number;
-      const end = w.endMs[i] as number;
-      if (start > to) break;
-      if (end < from) continue;
-      out.id.push(i);
-      out.pool.push(w.pool[i] as number);
-      out.from.push(w.from[i] as number);
-      out.to.push(w.to[i] as number);
-      out.startMs.push(start);
-      out.endMs.push(end);
-      out.fromShare.push(w.fromShare[i] as number);
-      out.toShare.push(w.toShare[i] as number);
+      if ((w.startMs[i] as number) > to) break;
+      if ((w.endMs[i] as number) >= from) ids.push(i);
+      else if ((w.unit[i] as number) > 0) standing.set(`${w.pool[i]} ${w.unit[i]}`, i);
     }
-    // Whole walks need no shares; the columns appear only when some walk covers part of its way.
-    const { fromShare, toShare, ...whole } = out;
-    const partial = fromShare.some((f, i) => f !== 0 || toShare[i] !== 1);
-    return partial ? out : whole;
+    if (standing.size > 0) ids.push(...standing.values());
+    ids.sort((a, b) => a - b);
+    const column = (c: readonly number[]) => ids.map((i) => c[i] as number);
+    const out: MotionWalks = {
+      places: [...this.places] as ObjectId[],
+      id: ids,
+      pool: column(w.pool),
+      from: column(w.from),
+      to: column(w.to),
+      startMs: column(w.startMs),
+      endMs: column(w.endMs),
+    };
+    // Whole walks of pools need neither column; each appears only when some walk needs it.
+    const partial = ids.some((i) => w.fromShare[i] !== 0 || w.toShare[i] !== 1);
+    const vehicles = ids.some((i) => (w.unit[i] as number) > 0);
+    return {
+      ...out,
+      ...(partial ? { fromShare: column(w.fromShare), toShare: column(w.toShare) } : {}),
+      ...(vehicles ? { unit: column(w.unit) } : {}),
+    };
   }
 
   /** `entity` left the system (sink, scrap, drop, consumed by a batch or split). */
@@ -296,6 +312,8 @@ export class MotionRecorder {
       log.outMs.push(b);
       log.spot?.push(this.spot?.[s] ?? -1);
     }
+    if (log.id.some((s) => this.rides.has(s)))
+      log.unit = log.id.map((s) => this.rides.get(s) ?? NO_UNIT);
     return log;
   }
 

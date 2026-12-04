@@ -41,6 +41,9 @@ export interface WalkPart {
 
 export const WHOLE_WALK: WalkPart = { fromShare: 0, toShare: 1 };
 
+/** The motion log's `unit` of a stay on no fleet vehicle. */
+export const NO_UNIT = -1;
+
 export interface SimEvent extends HeapEvent {
   /** Who scheduled the event: marked as changed by it, and named in livelock diagnostics. */
   readonly owner: EventOwner;
@@ -80,8 +83,8 @@ export interface SimContext {
    */
   retire(e: Entity): void;
   record(kind: TraceKind, objectId: ObjectId, entity: Entity | null): void;
-  /** `objectId` took `e` (motion recording); never affects the simulation. */
-  entered(objectId: ObjectId, e: Entity): void;
+  /** `objectId` took `e` (motion recording), on fleet vehicle `unit` if any; never affects the simulation. */
+  entered(objectId: ObjectId, e: Entity, unit?: number): void;
   /** `e` is in slot `spot` of `objectId` (a rack's address order), -1 none (motion recording). */
   placed(objectId: ObjectId, e: Entity, spot: number): void;
   /**
@@ -105,7 +108,14 @@ export interface SimContext {
    * `part` of the way (shares 0..1, the whole way by default). The walk's id, or null when
    * motion is not recorded.
    */
-  walked(pool: ObjectId, from: string, to: string, ticks: number, part?: WalkPart): number | null;
+  walked(
+    pool: ObjectId,
+    from: string,
+    to: string,
+    ticks: number,
+    part?: WalkPart,
+    unit?: number,
+  ): number | null;
   /** Walk `id` ends `ticks` from now, `toShare` of the way along, instead of as recorded. */
   cutWalk(id: number, ticks: number, toShare: number): void;
   /**

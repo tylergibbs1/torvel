@@ -2,7 +2,7 @@ import { Layout, MotionStore, Project } from "@torvel/contracts";
 import { createSimulation, DEFAULT_HISTORY, DEFAULT_MOTION } from "@torvel/engine";
 import { compile } from "@torvel/model";
 import { describe, expect, it } from "vitest";
-import { fleetRedirect } from "../src/reference/fleets.ts";
+import { fleetRedirect, fleetZoneBlocking } from "../src/reference/fleets.ts";
 import { walkAlongAisle, walkToWorkAndBack } from "../src/reference/walking.ts";
 import { walkingPreemptionWait } from "../src/reference/walking-preemption.ts";
 
@@ -65,6 +65,50 @@ describe("walks in the motion log", () => {
     expect(store.walks.at(344_000)).toEqual([
       { pool: "op", from: "station", to: "op", progress: 0.5 },
     ]);
+  });
+});
+
+describe("fleet vehicles in the motion log", () => {
+  it("records each motion between zone waits, by vehicle, and the loads riding on each", () => {
+    const log = motionOf(fleetZoneBlocking, 100_000);
+    const w = log.walks;
+    if (!w?.unit || !w.fromShare) throw new Error("no vehicle walks");
+    const rows = w.id.map((_, i) => [
+      w.places[w.from[i] as number],
+      w.places[w.to[i] as number],
+      w.startMs[i],
+      w.endMs[i],
+      w.fromShare?.[i],
+      w.toShare?.[i],
+      w.unit?.[i],
+    ]);
+    // Vehicle 2 waits at home for n0 until 10.025 s and stops at n1 and n3 (see the fixture).
+    expect(rows).toEqual([
+      ["fleet", "pickup", 0, 20_050, 0, 1, 1],
+      ["fleet", "pickup", 10_025, 20_075, 0, 0.5, 2],
+      ["fleet", "pickup", 20_075, 30_125, 0.5, 1, 2],
+      ["pickup", "dropoff", 50_050, 70_100, 0, 1, 1],
+      ["pickup", "dropoff", 60_125, 70_175, 0, 0.5, 2],
+      ["pickup", "dropoff", 70_175, 80_225, 0.5, 1, 2],
+    ]);
+    const rides = log.id.flatMap((_, i) =>
+      log.objects[log.object[i] as number] === "fleet"
+        ? [[log.entity[i], log.inMs[i], log.unit?.[i]]]
+        : [],
+    );
+    expect(rides).toEqual([
+      [0, 50_050, 1],
+      [1, 60_125, 2],
+    ]);
+    const store = new MotionStore();
+    store.merge(log);
+    expect(store.walks.vehicle("fleet", 2, 25_100)).toMatchObject({ progress: 0.75, moving: true });
+    expect(store.walks.vehicle("fleet", 1, 40_000)).toMatchObject({
+      to: "pickup",
+      progress: 1,
+      moving: false,
+      waiting: false,
+    });
   });
 });
 

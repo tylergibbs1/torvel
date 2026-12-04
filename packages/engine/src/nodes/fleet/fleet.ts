@@ -65,8 +65,8 @@ interface Drive {
   /** Zones taken on this drive and not yet freed. */
   held: EngineZoneSpan[];
   readonly then: () => void;
-  /** The motion log's walk for it, cut short if the vehicle is sent elsewhere. */
-  readonly walk: number | null;
+  /** The motion log's walk for the motion under way, cut short if the vehicle is sent elsewhere. */
+  walk: number | null;
   /** The motion under way: when it started, its profile and the event that ends it. */
   legStart: number;
   profile: Profile | null;
@@ -362,6 +362,7 @@ export class FleetNode extends FlowNode implements Decider {
     v.activity = "loading";
     this.after(job.hauler.loadTicks(job.entity), () => {
       job.hauler.loaded(job.entity);
+      this.ctx.entered(this.id, job.entity, v.number);
       this.loadAt(v, stop, at + 1);
     });
   }
@@ -499,6 +500,7 @@ export class FleetNode extends FlowNode implements Decider {
             sites[w.to] as string,
             secondsToTicks(profile.secondsAt(end)) - secondsToTicks(profile.secondsAt(w.at)),
             { fromShare: w.fromShare, toShare: w.toShare },
+            v.number,
           );
         if (w.at === 0) record();
         else this.after(secondsToTicks(profile.secondsAt(w.at)), record);
@@ -536,9 +538,6 @@ export class FleetNode extends FlowNode implements Decider {
       then();
       return;
     }
-    const ticks = this.emptyTicks[from]?.[to] ?? 0;
-    const sites = this.spec.sites;
-    const walk = this.ctx.walked(this.id, sites[from] as string, sites[to] as string, ticks);
     this.driving.add(this.ctx.now, 1);
     v.drive = {
       from,
@@ -547,7 +546,7 @@ export class FleetNode extends FlowNode implements Decider {
       next: 0,
       held: [],
       then,
-      walk,
+      walk: null,
       legStart: this.ctx.now,
       profile: null,
       arrival: null,
@@ -594,7 +593,18 @@ export class FleetNode extends FlowNode implements Decider {
     d.held = keep;
     d.legStart = this.ctx.now;
     d.profile = profile;
-    d.arrival = this.after(secondsToTicks(profile.seconds), () => {
+    const ticks = secondsToTicks(profile.seconds);
+    const sites = this.spec.sites;
+    const m = route.metres;
+    d.walk = this.ctx.walked(
+      this.id,
+      sites[d.from] as string,
+      sites[d.to] as string,
+      ticks,
+      { fromShare: d.pos / m, toShare: stop / m },
+      v.number,
+    );
+    d.arrival = this.after(ticks, () => {
       d.pos = stop;
       d.next = reach;
       if (!arrives) {

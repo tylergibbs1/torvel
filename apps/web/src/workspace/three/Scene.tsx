@@ -14,6 +14,7 @@ import { floorToWorld } from "./framing.ts";
 import { clay, floorPaint, signalMaterial, withTintGlow } from "./materials.ts";
 import { useMeshPack } from "./mesh-pack.ts";
 import { type Holder, holders, placeAt, poses } from "./motion/place.ts";
+import { vehiclePose, waysOf } from "./motion/vehicles.ts";
 import { pendingRings } from "./pending-outline.ts";
 
 /**
@@ -278,6 +279,9 @@ function useMotionPlacer(doc: ModelDocument) {
     let holdFor: unknown = null;
     const active = activeStays(MAX_MOVING);
     const out = poses(MAX_MOVING);
+    const ways = waysOf(doc);
+    const ride = (fleet: string, unit: number, t: number) =>
+      vehiclePose(doc, motionFeed.store.walks, ways, fleet, unit, t);
     return (now: number) => {
       const store = motionFeed.store;
       const t = playheadMs(now);
@@ -291,7 +295,7 @@ function useMotionPlacer(doc: ModelDocument) {
         builtAt = now;
       }
       if (holdFor !== store.objects) {
-        hold = holders(doc, store.objects, motionFeed.blockOf);
+        hold = holders(doc, store.objects, motionFeed.blockOf, ride);
         holdFor = store.objects;
       }
       placeAt(index, hold, t, active, out);

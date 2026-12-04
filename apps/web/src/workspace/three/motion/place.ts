@@ -4,6 +4,7 @@ import { byKind, type KindTable } from "../../../data/block-kinds.ts";
 import { pathPoints } from "../../../data/geometry.ts";
 import type { Block, Footprint, ModelDocument, XY } from "../../../data/types.ts";
 import { type RackFrame, rackFrame, slotPlace } from "../rack-geometry.ts";
+import { FLEET_VEHICLE, type VehiclePose } from "./vehicles.ts";
 
 /**
  * Where an entity is drawn, from the stays active at the playhead: pure arithmetic on the
@@ -37,7 +38,15 @@ export type Holder =
       readonly structure: RackStructure;
       readonly frame: RackFrame;
     }
+  | {
+      readonly kind: "vehicle";
+      /** Where the fleet's vehicle `unit` is at `t`, null when it cannot be drawn. */
+      readonly at: (unit: number, t: number) => VehiclePose | null;
+    }
   | { readonly kind: "none" };
+
+/** Where a fleet's vehicle is at some time (see `vehiclePose`); null when it cannot be drawn. */
+export type RideAt = (fleet: string, unit: number, t: number) => VehiclePose | null;
 
 /** Gap kept between parts that accumulate on a route, metres. */
 export const ROUTE_PITCH = 0.55;
@@ -52,19 +61,26 @@ export const SURFACE = {
   floor: 0.02,
   /** Deck of the mobile robot that carries parts along a walked aisle. */
   carrier: 0.34,
+  /** Top of a fleet vehicle. */
+  vehicle: FLEET_VEHICLE.high,
 } as const;
 
-/** One holder per engine object (`objects` from the motion log), from the editor document. */
+/**
+ * One holder per engine object (`objects` from the motion log), from the editor document.
+ * Entities in a fleet ride its vehicles, placed by `ride`.
+ */
 export function holders(
   doc: ModelDocument,
   objects: readonly string[],
   blockOf: ReadonlyMap<string, string>,
+  ride: RideAt = () => null,
 ): Holder[] {
   return objects.map((id): Holder => {
     const blockId = blockOf.get(id) ?? id;
     const block = doc.blocks[blockId as keyof typeof doc.blocks];
     const fp = doc.layout.footprints[blockId as keyof typeof doc.layout.footprints];
     if (!block) return { kind: "none" };
+    if (block.kind === "fleet") return { kind: "vehicle", at: (unit, t) => ride(id, unit, t) };
     if (block.kind === "transportLink") {
       const path = doc.layout.paths.find((p) => p.id === block.path);
       if (!path) return fp ? { kind: "grid", fp, top: SURFACE.floor, pitch: GRID_PITCH } : none;
@@ -110,6 +126,7 @@ const HOLDER: KindTable<Block, Holder, [fp: Footprint, infeed: boolean]> = {
   transportLink: noHolder,
   sink: noHolder,
   resourcePool: noHolder,
+  // Entities in a fleet ride its vehicles (placed above).
   fleet: noHolder,
   // Parts waiting for a vehicle, or riding one, show on the transport's own spot.
   fleetTransport: floorGrid,
@@ -182,10 +199,29 @@ export function placeAt(
   let ahead = Number.POSITIVE_INFINITY;
   /** Loads already placed in each slot of the rack being placed. */
   const inSlot = new Map<number, number>();
+  /** Loads placed so far on each vehicle ("object unit"): later ones stack on top. */
+  const aboard = new Map<string, number>();
   for (let i = 0; i < active.count && n < out.x.length; i++) {
     const s = active.stay[i] as number;
     const h = hold[store.object[s] as number];
     if (!h || h.kind === "none") continue;
+    if (h.kind === "vehicle") {
+      const unit = store.unit[s] as number;
+      const pose = h.at(unit, t);
+      if (pose === null) continue;
+      const key = `${store.object[s]} ${unit}`;
+      const below = aboard.get(key) ?? 0;
+      aboard.set(key, below + 1);
+      out.entity[n] = store.entity[s] as number;
+      out.busy[n] = 1;
+      out.carried[n] = 0;
+      out.x[n] = pose.x;
+      out.y[n] = pose.y;
+      out.z[n] = pose.z + SURFACE.vehicle + below * LAYER;
+      out.yaw[n] = pose.yaw;
+      n++;
+      continue;
+    }
     const rank = active.rank[i] as number;
     const done = store.doneMs[s] as number;
     const working = done < 0 || done >= t;

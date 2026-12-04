@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { sampleDocument } from "../src/data/mock/sample-line.ts";
 import type { Block, ModelDocument } from "../src/data/types.ts";
 import { objectId } from "../src/data/types.ts";
+import { defaultBlock } from "../src/state/document-ops.ts";
 import {
   holders,
   type Poses,
@@ -11,6 +12,7 @@ import {
   ROUTE_PITCH,
   SURFACE,
 } from "../src/workspace/three/motion/place.ts";
+import { vehiclePose, waysOf } from "../src/workspace/three/motion/vehicles.ts";
 
 /**
  * The sample line with a Move To on a straight 10 m conveyor at 0.5 m/s between Cutting and
@@ -164,5 +166,64 @@ describe("entity positions from the motion log", () => {
     const last = pick(p, 5);
     expect(first && last && first.x > last.x).toBe(true); // the earliest is nearest the outfeed
     expect(p.count).toBe(6);
+  });
+});
+
+describe("loads on fleet vehicles", () => {
+  // Fleet "agvs" at home (0, 9); vehicle 1 drives Cutting (10, 9) to the buffer (20, 9) over
+  // [0, 10 s) with parts 7 and 8 aboard; vehicle 2 stops halfway at 4 s, waiting for a zone.
+  const fleet = objectId("agvs");
+  const base = lineDoc();
+  const doc: ModelDocument = {
+    ...base,
+    blocks: { ...base.blocks, [fleet]: defaultBlock("fleet", fleet, "AGVs") },
+    layout: {
+      ...base.layout,
+      footprints: { ...base.layout.footprints, [fleet]: { x: 0, y: 9, w: 2, d: 2, rotation: 0 } },
+    },
+  };
+  const log: MotionLog = {
+    fromMs: 0,
+    toMs: 20_000,
+    nowMs: 20_000,
+    complete: true,
+    objects: ["agvs"] as MotionLog["objects"],
+    id: [0, 1],
+    entity: [7, 8],
+    object: [0, 0],
+    inMs: [0, 0],
+    doneMs: [-1, -1],
+    outMs: [-1, -1],
+    unit: [1, 1],
+    walks: {
+      places: ["agvs", "proc_cutting", "queue_buffer"] as MotionLog["objects"],
+      id: [0, 1],
+      pool: [0, 0],
+      from: [1, 1],
+      to: [2, 2],
+      startMs: [0, 0],
+      endMs: [10_000, 4_000],
+      fromShare: [0, 0],
+      toShare: [1, 0.5],
+      unit: [1, 2],
+    },
+  };
+  const st = new MotionStore();
+  st.merge(log);
+  const ways = waysOf(doc);
+  const ride = (f: string, unit: number, t: number) => vehiclePose(doc, st.walks, ways, f, unit, t);
+
+  it("carries every load on its vehicle, stacked on the deck", () => {
+    const out = poses(8);
+    const hold = holders(doc, ["agvs"], new Map(), ride);
+    placeAt(new MotionIndex(st, 10_000), hold, 5_000, activeStays(8), out);
+    expect(pick(out, 7)).toEqual({ x: 15, y: 9, z: SURFACE.vehicle });
+    expect(pick(out, 8)?.z).toBeCloseTo(SURFACE.vehicle + 0.36, 9);
+  });
+
+  it("stands a vehicle stopped part-way, waiting, and one not yet driven at home", () => {
+    expect(ride("agvs", 2, 6_000)).toMatchObject({ x: 15, y: 9, waiting: true });
+    expect(ride("agvs", 1, 12_000)).toMatchObject({ x: 20, waiting: false });
+    expect(ride("agvs", 3, 6_000)).toMatchObject({ x: 0, y: 9, waiting: false });
   });
 });
