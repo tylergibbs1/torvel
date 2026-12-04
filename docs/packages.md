@@ -12,6 +12,7 @@ Core packages never import UI, 3D, Electron or the DOM (`scripts/check-layers.mj
 | `@torvel/pedestrian`  | Social force walkers on floor fields: areas, service lines, counters, density maps, track logs.          |
 | `@torvel/traffic`     | Road traffic: IDM car-following, MOBIL lane changes, signals, gap acceptance, stops, track logs.         |
 | `@torvel/abm`         | Agent-based models: statecharts, populations, messages, grid, continuous and network environments.       |
+| `@torvel/hybrid`      | Runs the process model with SD and agent parts on one clock, joined by couplings (docs/hybrid-time.md).  |
 | `@torvel/experiments` | Replications on a worker pool, confidence intervals, paired comparisons, Holm-adjusted verdicts.         |
 | `@torvel/commands`    | The one command registry behind the GUI, CLI and MCP: sessions, approvals, presence, agent tokens.       |
 | `@torvel/persistence` | Atomic project saves, stored results, crash-recovery copies.                                             |

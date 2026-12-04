@@ -181,3 +181,29 @@ An invented outbreak among 200 people who meet at random: each infected person c
   ]
 }
 ```
+
+## Demand from a system dynamics model drives the production line
+
+The sample production line's raw parts normally arrive on their own schedule. Here demand is a system dynamics parameter of 10 parts an hour, held for the whole 168 h run, so the line should see about 10 × 168 = 1680 arrivals. A Poisson count's standard deviation is its square root, about 41, so one run lands within ±160 of that almost always.
+
+```json
+{
+  "example": "sd-drives-line",
+  "calls": [
+    { "tool": "sample_open", "arguments": { "name": "production-line" } },
+    {
+      "tool": "hybrid_run",
+      "arguments": {
+        "model": {
+          "sd": {
+            "time": { "start": 0, "stop": 168, "dt": 1, "units": "hour" },
+            "parameters": [{ "name": "demand", "value": 10 }]
+          },
+          "couplings": [{ "kind": "arrivals", "source": "src_raw", "rate": "demand" }]
+        }
+      }
+    }
+  ],
+  "check": [{ "path": "runs.0.driven.src_raw", "min": 1520, "max": 1840 }]
+}
+```

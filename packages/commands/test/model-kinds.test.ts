@@ -149,3 +149,28 @@ describe("agent-based commands", () => {
     expect(e.message).toContain("populations.0.type");
   });
 });
+
+describe("hybrid commands", () => {
+  it("run the open project with SD demand driving its source", async () => {
+    const s = session({ agentPolicy: policy(["run", "write"], []) });
+    open.push(s);
+    await ok(s, "sample.open", { name: "production-line" }, AGENT);
+    // Demand: 10 parts an hour for the whole 168 h run, so about 1680 arrivals.
+    const model = {
+      sd: {
+        time: { start: 0, stop: 168, dt: 1, units: "hour" },
+        parameters: [{ name: "demand", value: 10 }],
+      },
+      couplings: [{ kind: "arrivals", source: "src_raw", rate: "demand" }],
+    };
+    expect(await ok(s, "hybrid.validate", { model }, AGENT)).toEqual({ ok: true, issues: [] });
+    type Run = { runs: { driven: { src_raw: number } }[] };
+    const r = await ok<Run>(s, "hybrid.run", { model }, AGENT);
+    const driven = r.runs[0]?.driven.src_raw ?? 0;
+    expect(Math.abs(driven - 1680)).toBeLessThan(4 * Math.sqrt(1680));
+    const bad = { ...model, couplings: [{ kind: "arrivals", source: "nowhere", rate: "demand" }] };
+    const e = await err(s, "hybrid.run", { model: bad }, AGENT);
+    expect(e.code).toBe("validation_failed");
+    expect(e.message).toContain("couplings.0.source");
+  });
+});

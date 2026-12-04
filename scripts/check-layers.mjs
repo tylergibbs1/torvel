@@ -17,6 +17,7 @@ const CORE = [
   "stepper",
   "sd",
   "abm",
+  "hybrid",
 ];
 const FORBIDDEN_MODULE =
   /^(react|react-dom|three|electron)(\/|$)|^@react-three\/|^@torvel\/(ui|web|desktop)(\/|$)/;

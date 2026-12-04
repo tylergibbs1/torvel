@@ -18,6 +18,7 @@ import {
   experimentStudy,
 } from "./commands/experiment.ts";
 import { historyList, historyRedo, historyRevert, historyUndo } from "./commands/history.ts";
+import { hybridRun, hybridValidate } from "./commands/hybrid.ts";
 import { jobCancel, jobStatus } from "./commands/job.ts";
 import {
   modelApply,
@@ -129,6 +130,8 @@ export const COMMANDS: readonly Command[] = [
   sdConvert,
   abmValidate,
   abmRun,
+  hybridValidate,
+  hybridRun,
   catalogList,
   designGet,
   auditList,

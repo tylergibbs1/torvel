@@ -54,7 +54,23 @@ Ties inside a phase go by insertion order (the heap's `seq`), as today. Then:
 
 ## Wiring the DES engine
 
-The engine (`packages/engine`) is not changed by this work. To join a hybrid run it implements `DiscreteCalendar` (`nextTime`, `runInstant`) over its heap and passes itself to `runHybrid` with any continuous parts; its phases already match `HybridPhase` 0–3, which `packages/stepper/test/hybrid.test.ts` asserts. A DES event reads a stock with `SdComponent.get` and changes one with `addToStock` or `setParameter`.
+`packages/hybrid` joins the project's process model to an SD model, an agent model or both. The engine's only change is an opt-in seam (`packages/engine/src/coupling.ts`): `createCoupledSimulation` returns a simulation that reports its next event time, runs one instant (`runThrough`), reads occupancy, and creates arrivals at **driven** sources on demand (`inject`). A driven source never schedules its own arrivals. A sink reports each leaving entity and the entities batched into it (`onLeave`). Without a coupling the engine runs exactly as before, and `packages/hybrid/test/hybrid.test.ts` checks that a process model on the hybrid clock gives bit-identical results.
+
+At each instant `t` the hybrid calendar runs, in order:
+
+1. the engine's own events at `t`;
+2. driven arrivals due at `t`, then the engine again;
+3. the agents' timers, messages and conditions.
+
+It repeats these steps while any part still has work at `t`, up to 1000 rounds, after which it reports a `livelock`. Driven arrivals at `t` enter after the engine's departures at `t`; ties are rare because arrival times are continuous draws.
+
+Couplings (`HybridModel.couplings`):
+
+- **arrivals**: an SD variable is the rate of a source, in entities per SD time unit. Over each SD step `[t, t + h)` the rate is held at its value at `t` and arrivals are Poisson at that rate, drawn from the substream `(seed, source, "sd-arrivals")`. Expected arrivals are therefore `Σ λ(t_k)·h`, the left Riemann sum of `∫λ`, which converges to it as `h` shrinks. A fixture checks this sum by hand at 220 (the integral would be 240).
+- **measure**: at each SD step boundary, the system WIP, one object's occupancy, or the completions per time unit over the step that ended sets an SD parameter. The value is the left limit, before that instant's events.
+- **agentSource**: agents' `release` actions create entities at the source. The releasing agent owns each entity, and when the entity leaves through a sink the agent receives its `onComplete` or `onScrap` message in the same instant. An entity batched into another stays owned; one that is split hands no ownership to its parts.
+
+Not yet coupled: changing a DES capacity during a run, and SD values read by agent conditions.
 
 ## What the workbench needs (not built yet)
 

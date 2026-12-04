@@ -3,7 +3,7 @@ import { z } from "zod";
 /**
  * The kinds of model Torvel runs. A process model is the project's flowchart; system
  * dynamics and agent-based models run through their own commands (packages/sd,
- * packages/abm) and the shared hybrid stepper (docs/hybrid-time.md).
+ * packages/abm), and with the open project through packages/hybrid (docs/hybrid-time.md).
  */
 export const ModelKind = z.enum(["process", "systemDynamics", "agentBased"]);
 export type ModelKind = z.infer<typeof ModelKind>;
@@ -27,11 +27,11 @@ export const MODEL_KINDS = {
   systemDynamics: {
     canvas: "stockAndFlow",
     editor: "pending",
-    commands: ["sd.validate", "sd.run", "sd.convert"],
+    commands: ["sd.validate", "sd.run", "sd.convert", "hybrid.validate", "hybrid.run"],
   },
   agentBased: {
     canvas: "statechart",
     editor: "pending",
-    commands: ["abm.validate", "abm.run"],
+    commands: ["abm.validate", "abm.run", "hybrid.validate", "hybrid.run"],
   },
 } as const satisfies Record<ModelKind, ModelKindInfo>;

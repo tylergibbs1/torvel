@@ -1,5 +1,6 @@
 export type { EntityView } from "./context.ts";
 export { Phase } from "./context.ts";
+export type { CoupledOptions, CoupledSimulation, Coupling } from "./coupling.ts";
 export * as DetMath from "./det-math.ts";
 export type {
   EngineAssignment,
@@ -44,6 +45,7 @@ export {
 } from "./sampling.ts";
 export {
   type CancellationControl,
+  createCoupledSimulation,
   createSimulation,
   DEFAULT_MAX_EVENTS_PER_INSTANT,
   type DecisionPoint,

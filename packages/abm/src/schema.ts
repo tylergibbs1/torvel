@@ -1,3 +1,4 @@
+import { ObjectId } from "@torvel/contracts";
 import { TimeUnitName } from "@torvel/stepper";
 import { z } from "zod";
 
@@ -77,8 +78,21 @@ const Action = z.discriminatedUnion("kind", [
     .strict(),
   /** Grid: jump to a random empty cell. Continuous: jump to a random position. */
   z.object({ kind: z.literal("move") }).strict(),
+  /**
+   * Hybrid runs only: one entity enters the process model at `source`, owned by this
+   * agent. When it leaves through a sink the agent receives `onComplete` or `onScrap`.
+   */
+  z
+    .object({
+      kind: z.literal("release"),
+      source: ObjectId,
+      onComplete: Name.optional(),
+      onScrap: Name.optional(),
+    })
+    .strict(),
 ]);
 export type Action = z.infer<typeof Action>;
+export type ReleaseAction = Extract<Action, { kind: "release" }>;
 
 const Transition = z
   .object({
@@ -188,6 +202,7 @@ export const AbmIssue = z
       "condition_internal",
       "too_many_agents",
       "time",
+      "process",
     ]),
     path: z.string(),
     message: z.string(),

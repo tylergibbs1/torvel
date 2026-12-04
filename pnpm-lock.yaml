@@ -501,6 +501,9 @@ importers:
       '@torvel/fixtures':
         specifier: workspace:*
         version: link:../fixtures
+      '@torvel/hybrid':
+        specifier: workspace:*
+        version: link:../hybrid
       '@torvel/model':
         specifier: workspace:*
         version: link:../model
@@ -559,6 +562,31 @@ importers:
       '@torvel/engine':
         specifier: workspace:*
         version: link:../engine
+      '@torvel/model':
+        specifier: workspace:*
+        version: link:../model
+
+  packages/hybrid:
+    dependencies:
+      '@torvel/abm':
+        specifier: workspace:*
+        version: link:../abm
+      '@torvel/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@torvel/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@torvel/sd':
+        specifier: workspace:*
+        version: link:../sd
+      '@torvel/stepper':
+        specifier: workspace:*
+        version: link:../stepper
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
       '@torvel/model':
         specifier: workspace:*
         version: link:../model

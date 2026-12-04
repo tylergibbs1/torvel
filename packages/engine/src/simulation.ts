@@ -27,6 +27,7 @@ import {
   type SimContext,
   type SimEvent,
 } from "./context.ts";
+import type { CoupledOptions, CoupledSimulation, Coupling } from "./coupling.ts";
 import { DecisionQueue } from "./decisions.ts";
 import type { EngineModel, EngineNode } from "./engine-model.ts";
 import type { Entity } from "./entity.ts";
@@ -188,7 +189,15 @@ export function createSimulation(
 ): DecisionSimulation;
 export function createSimulation(model: EngineModel, options: SimulationOptions): Simulation;
 export function createSimulation(model: EngineModel, options: SimulationOptions): Simulation {
-  return new SimulationImpl(model, options);
+  return new SimulationImpl(model, options, null);
+}
+
+/** A simulation a hybrid run steps instant by instant (see `coupling.ts`). */
+export function createCoupledSimulation(
+  model: EngineModel,
+  options: CoupledOptions,
+): CoupledSimulation {
+  return new SimulationImpl(model, options, options.coupling);
 }
 
 function checkOptions(o: SimulationOptions): void {
@@ -211,7 +220,9 @@ function checkOptions(o: SimulationOptions): void {
   if (o.motion !== undefined) checkMotionOptions(o.motion);
 }
 
-class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext {
+class SimulationImpl
+  implements MotionSimulation, DecisionSimulation, CoupledSimulation, SimContext
+{
   now = 0;
   eventCount = 0;
   finished = false;
@@ -242,10 +253,13 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
   private readonly options: SimulationOptions;
   readonly decisions: DecisionQueue | null;
   private completedBeforeWarmup = 0;
+  private readonly coupling: Coupling | null;
+  private readonly driven: ReadonlyMap<ObjectId, SourceNode>;
 
-  constructor(model: EngineModel, options: SimulationOptions) {
+  constructor(model: EngineModel, options: SimulationOptions, coupling: Coupling | null) {
     this.model = model;
     this.options = options;
+    this.coupling = coupling;
     checkOptions(options);
     this.horizon = options.horizon;
     this.warmup = options.warmup ?? 0;
@@ -262,6 +276,7 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
     this.holdings = new HoldingLedger(this, this.arbiter);
     this.pools = model.pools.map((p) => new PoolRuntime(this, p, this.arbiter));
     this.nodes = model.nodes.map((n, i) => this.buildNode(n, i));
+    this.driven = drivenSources(this.nodes, coupling);
     this.wire();
     this.startObserving(options.observe);
     this.recorder =
@@ -290,7 +305,7 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
   private buildNode(n: EngineNode, index: number): FlowNode {
     switch (n.kind) {
       case "source":
-        return new SourceNode(this, n);
+        return new SourceNode(this, n, this.coupling?.drivenSources.includes(n.id) ?? false);
       case "sink":
         return new SinkNode(this, n);
       case "queue":
@@ -426,6 +441,9 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
   record(kind: TraceKind, objectId: ObjectId, entity: Entity | null): void {
     this.tracer?.record({ timeMs: this.now, kind, objectId, entityId: entity?.id ?? null });
     if (kind === "finish" && entity !== null) this.motionRecorder?.done(entity.id, this.now);
+    if ((kind === "complete" || kind === "scrap") && entity !== null) {
+      this.coupling?.onLeave?.(objectId, kind, withMembers(entity));
+    }
   }
 
   entered(objectId: ObjectId, e: Entity): void {
@@ -570,6 +588,43 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
       );
     }
     this.decisions?.answer(option);
+  }
+
+  // ---------------------------------------------------------------- coupling
+
+  nextEventTime(): number | undefined {
+    for (let ev = this.heap.peek(); ev !== undefined; ev = this.heap.peek()) {
+      if (!ev.cancelled) return ev.time < this.horizon ? ev.time : undefined;
+      this.heap.pop();
+    }
+    return undefined;
+  }
+
+  runThrough(time: number): void {
+    if (time >= this.horizon) {
+      throw new TorvelError(
+        "invalid_input",
+        `cannot run through ${time}: the horizon is ${this.horizon}`,
+      );
+    }
+    this.advanceTo(time);
+    while (this.processNext(time + 1));
+  }
+
+  occupancy(object?: ObjectId): number {
+    if (object === undefined) return this.system.wip.current;
+    const node = this.nodes.find((n) => n.id === object);
+    if (node !== undefined) return node.occupancyNow;
+    const pool = this.pools.find((p) => p.id === object);
+    if (pool !== undefined) return pool.inUseNow;
+    throw new TorvelError("invalid_input", `${object} is not an object of the model`);
+  }
+
+  inject(source: ObjectId): number {
+    const node = this.driven.get(source);
+    if (node === undefined)
+      throw new TorvelError("invalid_input", `${source} is not a driven source`);
+    return node.inject();
   }
 
   runToHorizon(control?: CancellationControl): "completed" | "cancelled" {
@@ -766,4 +821,25 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
   get historyBytes(): number {
     return this.recorder?.bytes ?? 0;
   }
+}
+
+function drivenSources(
+  nodes: readonly FlowNode[],
+  coupling: Coupling | null,
+): ReadonlyMap<ObjectId, SourceNode> {
+  const out = new Map<ObjectId, SourceNode>();
+  for (const id of coupling?.drivenSources ?? []) {
+    const node = nodes.find((n) => n.id === id);
+    if (!(node instanceof SourceNode)) {
+      throw new TorvelError("invalid_input", `driven source ${id} is not a source in the model`);
+    }
+    out.set(id, node);
+  }
+  return out;
+}
+
+function withMembers(e: Entity): number[] {
+  const out = [e.id];
+  for (const m of e.members) out.push(...withMembers(m));
+  return out;
 }

@@ -1,0 +1,21 @@
+{
+  "name": "@torvel/hybrid",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@torvel/abm": "workspace:*",
+    "@torvel/contracts": "workspace:*",
+    "@torvel/engine": "workspace:*",
+    "@torvel/sd": "workspace:*",
+    "@torvel/stepper": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@torvel/model": "workspace:*"
+  }
+}

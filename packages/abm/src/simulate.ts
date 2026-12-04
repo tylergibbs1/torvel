@@ -8,7 +8,7 @@ import {
   TICKS_PER_UNIT,
 } from "@torvel/stepper";
 import { buildSpace, pick, type Space } from "./environment.ts";
-import type { AbmModel, Action, Comparison, Transition } from "./schema.ts";
+import type { AbmModel, Action, Comparison, ReleaseAction, Transition } from "./schema.ts";
 
 /**
  * Runs an agent-based model on the hybrid clock (docs/hybrid-time.md): statechart
@@ -136,12 +136,35 @@ export interface AbmRunOptions {
   readonly agents?: boolean;
 }
 
+/** Hands an agent's `release` action to the process model of a hybrid run. */
+export type ReleaseHook = (agent: number, action: ReleaseAction) => void;
+
+/** An agent-based model as one part of a hybrid run (docs/hybrid-time.md). */
+export interface AbmInstance {
+  /** Agent timers, messages and the condition phase. */
+  readonly calendar: DiscreteCalendar;
+  /** Records state counts every `sampleEvery`. */
+  readonly sampler: ContinuousComponent;
+  /** The model's stop time in ticks. */
+  readonly horizon: number;
+  /** Queues `message` for agent number `agent` at tick `t` (the current instant). */
+  send(agent: number, message: string, t: number): void;
+  /** Closes the books at the horizon; call once, after the run. */
+  finish(agents: boolean): AbmResult;
+}
+
 /** Runs a validated model once (call `validateAbm` first). */
 export function simulateAbm(model: AbmModel, options: AbmRunOptions): AbmResult {
+  const abm = startAbm(model, options.seed, null);
+  runHybrid({ start: 0, until: abm.horizon, calendar: abm.calendar, components: [abm.sampler] });
+  return abm.finish(options.agents ?? false);
+}
+
+/** Builds a validated model's agents at time 0, ready for `runHybrid`. */
+export function startAbm(model: AbmModel, seed: number, release: ReleaseHook | null): AbmInstance {
   const tpu = TICKS_PER_UNIT[model.time.units];
   const horizon = model.time.stop * tpu;
   const types = compileTypes(model);
-  const seed = options.seed;
 
   const agents: Agent[] = [];
   for (const p of model.populations) {
@@ -248,6 +271,9 @@ export function simulateAbm(model: AbmModel, options: AbmRunOptions): AbmResult 
       }
       case "move":
         space.move(a, agent.rng);
+        return;
+      case "release":
+        release?.(a, action);
         return;
       case "send": {
         const n = agents.length;
@@ -396,40 +422,46 @@ export function simulateAbm(model: AbmModel, options: AbmRunOptions): AbmResult 
     enter(a, (agents[a] as Agent).state);
   });
   sample(0);
-  runHybrid({
-    start: 0,
-    until: horizon,
-    calendar,
-    components: [sampler],
-  });
-  now = horizon;
-  for (const agent of agents) {
-    const key = keyOf(agent);
-    stateTime.set(key, (stateTime.get(key) as number) + (now - agent.enteredAt));
-  }
 
-  const final = nest(keys.map((k) => [k, counts.get(k)?.at(-1) ?? 0] as const));
-  const result: AbmResult = {
-    seed,
-    times,
-    counts: nest(counts),
-    final,
-    timeInState: nest([...stateTime].map(([k, v]) => [k, v / tpu] as const)),
-    transitions,
-    messages,
-    hash: hash.toString(16).padStart(8, "0"),
+  const finish = (withAgents: boolean): AbmResult => {
+    now = horizon;
+    for (const agent of agents) {
+      const key = keyOf(agent);
+      stateTime.set(key, (stateTime.get(key) as number) + (now - agent.enteredAt));
+    }
+    const final = nest(keys.map((k) => [k, counts.get(k)?.at(-1) ?? 0] as const));
+    const result: AbmResult = {
+      seed,
+      times,
+      counts: nest(counts),
+      final,
+      timeInState: nest([...stateTime].map(([k, v]) => [k, v / tpu] as const)),
+      transitions,
+      messages,
+      hash: hash.toString(16).padStart(8, "0"),
+    };
+    if (!withAgents) return result;
+    return {
+      ...result,
+      agents: agents.map((agent, a) => ({
+        id: agent.id,
+        type: agent.type.name,
+        state: agent.type.states[agent.state] as string,
+        variables: Object.fromEntries(
+          agent.type.variables.map((v, i) => [v, agent.vars[i] as number]),
+        ),
+        position: space.position(a),
+      })),
+    };
   };
-  if (!options.agents) return result;
   return {
-    ...result,
-    agents: agents.map((agent, a) => ({
-      id: agent.id,
-      type: agent.type.name,
-      state: agent.type.states[agent.state] as string,
-      variables: Object.fromEntries(
-        agent.type.variables.map((v, i) => [v, agent.vars[i] as number]),
-      ),
-      position: space.position(a),
-    })),
+    calendar,
+    sampler,
+    horizon,
+    send(agent, message, t) {
+      now = t;
+      deliver(agent, message);
+    },
+    finish,
   };
 }

@@ -1,6 +1,6 @@
 ---
 name: torvel-dynamics
-description: Build, check and run system dynamics (stock-and-flow) models with the sd tools and agent-based (statechart) models with the abm tools, and judge their numbers. Read this before modelling aggregate feedback (backlogs, markets, epidemics) or populations of interacting individuals.
+description: Build, check and run system dynamics (stock-and-flow) models with the sd tools, agent-based (statechart) models with the abm tools, and either joined to the open project with the hybrid tools, and judge their numbers. Read this before modelling aggregate feedback (backlogs, markets, epidemics) or populations of interacting individuals.
 ---
 
 # System dynamics and agent-based models
@@ -25,5 +25,9 @@ Traps: a loop of auxes and flows with no stock or delay is refused (add a stock 
 4. One run is one sample. Use 10 or more replications and report the mean with its spread. Equal `hash` means identical runs.
 
 Traps: conditions are checked after every instant until none fires, so two conditions that undo each other end in a `livelock` error. Neighbour quantities need an environment other than `none`.
+
+## Joining the process model
+
+`hybrid_run {model: {sd?, abm?, couplings}}` runs them with the open project on one clock. Couplings: `arrivals {source, rate}` (an SD variable sets a source's Poisson rate, held over each step), `measure {measure, parameter}` (WIP, an object's occupancy or the completion rate sets an SD parameter) and `agentSource {source}` (agents `release` entities there and get `onComplete` when they leave). SD and agent `stop` must equal the project's horizon; check with `hybrid_validate`.
 
 `reference.md` has worked examples that Torvel's tests run.

@@ -1,8 +1,12 @@
 import { TICKS_PER_UNIT } from "@torvel/stepper";
 import type { AbmIssue, AbmModel, Action, Quantity, Trigger } from "./schema.ts";
 
-/** Checks the references between parts of a parsed model; empty when it can run. */
-export function validateAbm(model: AbmModel): AbmIssue[] {
+/**
+ * Checks the references between parts of a parsed model; empty when it can run.
+ * `sources` lists the driven sources of the process model in a hybrid run; without
+ * one, a `release` action is an issue.
+ */
+export function validateAbm(model: AbmModel, sources?: readonly string[]): AbmIssue[] {
   const issues: AbmIssue[] = [];
   const issue = (code: AbmIssue["code"], path: string, message: string) =>
     issues.push({ code, path, message });
@@ -54,6 +58,11 @@ export function validateAbm(model: AbmModel): AbmIssue[] {
       }
       if (a.kind === "move" && env !== "grid" && env !== "continuous") {
         issue("environment", path, "move needs a grid or continuous environment");
+      }
+      if (a.kind === "release" && sources === undefined) {
+        issue("process", path, "release needs a process model: run the model with hybrid.run");
+      } else if (a.kind === "release" && !sources?.includes(a.source)) {
+        issue("process", path, `${a.source} is not a driven source of the process model`);
       }
     };
     state(t.initial, `${at}.initial`);
