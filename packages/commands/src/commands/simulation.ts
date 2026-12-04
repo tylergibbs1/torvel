@@ -1,6 +1,7 @@
 import {
   Duration,
   HistoryWindowShape,
+  MAX_SERIES_BUCKETS,
   MotionLog,
   MotionWindowShape,
   PositiveDuration,
@@ -47,6 +48,29 @@ export const simulationStart = defineCommand({
       .describe(
         "Batch only: return after the run finishes. Over MCP the call reports progress and stops the run if cancelled.",
       ),
+    observe: z
+      .object({
+        buckets: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_SERIES_BUCKETS)
+          .optional()
+          .describe(
+            "Record WIP and every object's occupancy in this many equal time buckets (results.series).",
+          ),
+        tallies: z
+          .boolean()
+          .optional()
+          .describe(
+            "Record every cycle time, time in object and queue wait for percentiles and histograms (results.distribution).",
+          ),
+      })
+      .strict()
+      .optional()
+      .describe(
+        "Batch only: keep time series and per-entity distributions for analysis. Off by default; costs memory per replication.",
+      ),
     expect: z
       .array(RunExpectation)
       .max(20)
@@ -73,6 +97,15 @@ export const simulationStart = defineCommand({
       input: { scenario: "two_assemblers", replications: 10, seed: 42, wait: true },
     },
     { title: "Interactive playback", input: { mode: "interactive", seed: 7 } },
+    {
+      title: "Keep series and distributions for a warm-up and percentile study",
+      input: {
+        replications: 5,
+        horizon: { value: 48, unit: "h" },
+        observe: { buckets: 96, tallies: true },
+        wait: true,
+      },
+    },
     {
       title: "Check that throughput reaches 40 per hour",
       input: {
@@ -115,12 +148,18 @@ export const simulationStart = defineCommand({
       );
     }
     checkExpectationRefs(expect, project);
+    if (input.observe !== undefined && input.mode === "interactive") {
+      throw new TorvelError(
+        "invalid_input",
+        "observe applies to batch runs; interactive runs record history (simulation.history) instead.",
+      );
+    }
     if (input.mode === "interactive") {
       const seed = planned.plan.settings.seeds[0] ?? 1;
       const job = startPlaybackJob(session, planned.plan, input.scenario, seed);
       return { jobId: job.status.jobId, status: job.status.status, runId: null };
     }
-    const job = startBatchJob(session, planned.plan, input.scenario, expect);
+    const job = startBatchJob(session, planned.plan, input.scenario, expect, input.observe);
     if (input.wait) await job.done;
     return {
       jobId: job.status.jobId,

@@ -1,5 +1,6 @@
 import type { ObjectState } from "@torvel/contracts";
 import type { Dispatchable, SimContext } from "../context.ts";
+import type { Decider, DecisionRequest } from "../decisions.ts";
 import type { EngineNodeOfKind, EngineRouterRule } from "../engine-model.ts";
 import type { Entity } from "../entity.ts";
 import type { Pcg32 } from "../rng.ts";
@@ -11,9 +12,11 @@ import { FlowNode } from "./flow-node.ts";
  * attribute rules decide once per entity (kept on the entity until it is
  * accepted). Shortest-queue picks the least-loaded target able to accept now
  * (load = entities inside; a queue adds the station it feeds; ties: listed order); if none can, the offering node waits on all
- * targets and the decision is retaken.
+ * targets and the decision is retaken. An external rule asks the simulation's
+ * decision queue and holds the offer until the choice comes back (round-robin
+ * when the simulation has no queue).
  */
-export class RouterNode extends FlowNode {
+export class RouterNode extends FlowNode implements Decider {
   private readonly targets = new Map<number, FlowNode>();
   private nextRoundRobin = 0;
   private readonly rng: Pcg32;
@@ -38,24 +41,37 @@ export class RouterNode extends FlowNode {
     for (const i of RouterNode.targetIndices(this.rule)) this.targets.set(i, resolve(i));
   }
 
+  get options(): readonly FlowNode[] {
+    return RouterNode.targetIndices(this.rule).map((i) => this.targets.get(i) as FlowNode);
+  }
+
+  choose(request: DecisionRequest, option: number): void {
+    const target = RouterNode.targetIndices(this.rule)[option];
+    if (target === undefined) throw new Error(`${this.id}: no option ${option}`);
+    request.entity.routes ??= new Map();
+    request.entity.routes.set(this.index, target);
+    this.ctx.requestDispatch(request.from);
+  }
+
   canAccept(e: Entity): boolean {
     if (this.rule.kind === "shortestQueue") {
       for (const t of this.targets.values()) if (t.canAccept(e)) return true;
       return false;
     }
-    return this.decided(e).canAccept(e);
+    return this.decided(e)?.canAccept(e) ?? false;
   }
 
   /** A router holds nothing and keeps no line: its targets decide. */
   override admits(from: Dispatchable, e: Entity): boolean {
     if (this.rule.kind === "shortestQueue") return this.shortest(from, e) !== null;
-    return this.decided(e).admits(from, e);
+    return this.decided(e, from)?.admits(from, e) ?? false;
   }
 
   protected accept(): void {}
 
   override receive(from: Dispatchable, e: Entity): boolean {
-    const target = this.rule.kind === "shortestQueue" ? this.shortest(from, e) : this.decided(e);
+    const target =
+      this.rule.kind === "shortestQueue" ? this.shortest(from, e) : this.decided(e, from);
     if (target === null || !target.admits(from, e)) {
       this.refuse(from, e);
       return false;
@@ -66,11 +82,14 @@ export class RouterNode extends FlowNode {
     return target.receive(from, e);
   }
 
-  /** The offer waits at the decided target, or at every target for shortest-queue. */
+  /**
+   * The offer waits at the decided target, or at every target for shortest-queue.
+   * An offer waiting for an outside decision is woken when the choice is made.
+   */
   override refuse(from: Dispatchable, e: Entity): void {
     if (this.rule.kind === "shortestQueue")
       for (const t of this.targets.values()) t.refuse(from, e);
-    else this.decided(e).refuse(from, e);
+    else this.decided(e, from)?.refuse(from, e);
   }
 
   private shortest(from: Dispatchable, e: Entity): FlowNode | null {
@@ -81,9 +100,15 @@ export class RouterNode extends FlowNode {
     return best;
   }
 
-  private decided(e: Entity): FlowNode {
+  /** The target chosen for `e`; null while an outside decision is pending (asked for when `from` is known). */
+  private decided(e: Entity, from?: Dispatchable): FlowNode | null {
     let choice = e.routes?.get(this.index);
     if (choice === undefined) {
+      const queue = this.ctx.decisions;
+      if (this.rule.kind === "external" && queue !== null) {
+        if (from !== undefined) queue.ask({ router: this, from, entity: e });
+        return null;
+      }
       choice = this.decide(e);
       e.routes ??= new Map();
       e.routes.set(this.index, choice);
@@ -99,6 +124,7 @@ export class RouterNode extends FlowNode {
       case "probability":
         return r.targets[pickIndex(r.cumulative, this.rng.nextOpen01())] ?? -1;
       case "roundRobin":
+      case "external":
         return r.targets[this.nextRoundRobin++ % r.targets.length] ?? -1;
       case "byAttribute": {
         const attr = r.attributeIndexByType[e.type];

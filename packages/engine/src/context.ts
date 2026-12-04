@@ -1,4 +1,5 @@
 import type { EntityActivity, ObjectId, ObjectState, TraceKind } from "@torvel/contracts";
+import type { DecisionQueue } from "./decisions.ts";
 import type { Entity } from "./entity.ts";
 import type { HeapEvent } from "./heap.ts";
 import type { Pcg32 } from "./rng.ts";
@@ -52,6 +53,8 @@ export interface SimContext {
   /** Schedule one dispatch for `node` at the current time (deduplicated). */
   requestDispatch(node: Dispatchable): void;
   stream(objectId: ObjectId, purpose: string): Pcg32;
+  /** Where external routers ask for decisions; null when no policy is attached (they route round-robin). */
+  readonly decisions: DecisionQueue | null;
   /** New entity with its type's default attributes; counts it into the system. */
   createEntity(type: number, createdAt: number, members?: readonly Entity[]): Entity;
   /** Removes an entity from the system population (sinks, batch inputs, split inputs). */

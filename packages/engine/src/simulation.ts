@@ -1,13 +1,17 @@
 import {
+  type AttributeValue,
   type EntityTypeId,
   type EntityTypeMetrics,
   MAX_SERIES_BUCKETS,
   type MotionLog,
   type ObjectId,
   type ObjectMetrics,
+  type ObservedSeries,
   type ReplicationResult,
   type RunHistory,
   type SimSnapshot,
+  type Sketch,
+  type Tallies,
   TorvelError,
   type Trace,
   type TraceKind,
@@ -23,6 +27,7 @@ import {
   type SimContext,
   type SimEvent,
 } from "./context.ts";
+import { DecisionQueue } from "./decisions.ts";
 import type { EngineModel, EngineNode } from "./engine-model.ts";
 import type { Entity } from "./entity.ts";
 import { EventHeap } from "./heap.ts";
@@ -70,12 +75,52 @@ export interface SimulationOptions {
   readonly traceLimit?: number;
   /** Report time-weighted WIP in this many equal buckets of [warmup, horizon). Default: none. */
   readonly wipBuckets?: number;
+  /** Opt-in observations kept for analysis (results.series, results.distribution). Default: none. */
+  readonly observe?: ObserveOptions;
   /** Livelock bound: events allowed at one instant before failing. */
   readonly maxEventsPerInstant?: number;
   /** Record every object's state history (bounded). Default: not recorded. */
   readonly history?: HistoryOptions;
   /** Record where every entity was over time (bounded). Default: not recorded. */
   readonly motion?: MotionOptions;
+  /** External routers stop the run for an outside decision (`DecisionSimulation`). Default: they route round-robin. */
+  readonly decisions?: boolean;
+}
+
+/** An external router waiting for its choice, as an outside policy sees it. */
+export interface DecisionPoint {
+  readonly routerId: ObjectId;
+  readonly entity: {
+    readonly id: number;
+    readonly type: EntityTypeId;
+    readonly attributes: Readonly<Record<string, AttributeValue>>;
+  };
+  /** The router's targets in rule order; the choice is an index into this list. */
+  readonly options: readonly {
+    readonly objectId: ObjectId;
+    readonly load: number;
+    readonly canAccept: boolean;
+  }[];
+}
+
+/** A simulation created with `decisions: true`: it pauses where an outside policy must choose. */
+export interface DecisionSimulation extends Simulation {
+  /** Runs until an external router needs a choice; null once the horizon is reached. */
+  nextDecision(): DecisionPoint | null;
+  /** Answers the decision `nextDecision` returned with an index into its options. */
+  decide(option: number): void;
+  /** Entities that left through sinks since time 0 (the warm-up does not reset it). */
+  readonly completedTotal: number;
+}
+
+/**
+ * `buckets`: time-weighted mean WIP and flow-object occupancy in this many equal buckets of
+ * [warmup, horizon). `tallies`: per-entity observations (cycle time, time in object, queue wait)
+ * in relative-accuracy sketches. Both only observe: results and traces are unchanged.
+ */
+export interface ObserveOptions {
+  readonly buckets?: number | undefined;
+  readonly tallies?: boolean | undefined;
 }
 
 export interface CancellationControl {
@@ -128,6 +173,10 @@ export function createSimulation(
   model: EngineModel,
   options: SimulationOptions & { readonly history: HistoryOptions },
 ): RecordingSimulation;
+export function createSimulation(
+  model: EngineModel,
+  options: SimulationOptions & { readonly decisions: true },
+): DecisionSimulation;
 export function createSimulation(model: EngineModel, options: SimulationOptions): Simulation;
 export function createSimulation(model: EngineModel, options: SimulationOptions): Simulation {
   return new SimulationImpl(model, options);
@@ -146,11 +195,14 @@ function checkOptions(o: SimulationOptions): void {
   const b = o.wipBuckets;
   if (b !== undefined && (!Number.isInteger(b) || b < 1 || b > MAX_SERIES_BUCKETS))
     bad(`wipBuckets must be an integer in [1, ${MAX_SERIES_BUCKETS}]`);
+  const ob = o.observe?.buckets;
+  if (ob !== undefined && (!Number.isInteger(ob) || ob < 1 || ob > MAX_SERIES_BUCKETS))
+    bad(`observe.buckets must be an integer in [1, ${MAX_SERIES_BUCKETS}]`);
   if (o.history !== undefined) checkHistoryOptions(o.history);
   if (o.motion !== undefined) checkMotionOptions(o.motion);
 }
 
-class SimulationImpl implements MotionSimulation, SimContext {
+class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext {
   now = 0;
   eventCount = 0;
   finished = false;
@@ -167,6 +219,8 @@ class SimulationImpl implements MotionSimulation, SimContext {
   private readonly schedules: ScheduleRuntime[];
   private readonly tracer: TraceRecorder | null;
   private readonly wipSeries: BucketSeries | null;
+  /** Observed WIP then one series per flow node, in node order; null when not observing buckets. */
+  private observed: { wip: BucketSeries; nodes: BucketSeries[] } | null = null;
   private readonly recorder: HistoryRecorder | null;
   private readonly motionRecorder: MotionRecorder | null;
   private readonly maxPerInstant: number;
@@ -176,6 +230,8 @@ class SimulationImpl implements MotionSimulation, SimContext {
 
   private readonly model: EngineModel;
   private readonly options: SimulationOptions;
+  readonly decisions: DecisionQueue | null;
+  private completedBeforeWarmup = 0;
 
   constructor(model: EngineModel, options: SimulationOptions) {
     this.model = model;
@@ -186,6 +242,7 @@ class SimulationImpl implements MotionSimulation, SimContext {
     this.maxPerInstant = options.maxEventsPerInstant ?? DEFAULT_MAX_EVENTS_PER_INSTANT;
     this.tracer = options.traceLimit === undefined ? null : new TraceRecorder(options.traceLimit);
     this.system = new SystemStats(model.entityTypes.length);
+    this.decisions = options.decisions === true ? new DecisionQueue() : null;
     this.wipSeries =
       options.wipBuckets === undefined
         ? null
@@ -195,6 +252,7 @@ class SimulationImpl implements MotionSimulation, SimContext {
     this.pools = model.pools.map((p) => new PoolRuntime(this, p, this.arbiter));
     this.nodes = model.nodes.map((n, i) => this.buildNode(n, i));
     this.wire();
+    this.startObserving(options.observe);
     this.recorder =
       options.history === undefined
         ? null
@@ -354,11 +412,31 @@ class SimulationImpl implements MotionSimulation, SimContext {
     }
   }
 
+  private startObserving(observe: ObserveOptions | undefined): void {
+    const buckets = observe?.buckets;
+    if (buckets !== undefined) {
+      const series = () => new BucketSeries(this.warmup, this.horizon, buckets);
+      this.observed = { wip: series(), nodes: this.nodes.map(series) };
+    }
+    if (observe?.tallies === true) {
+      for (const c of this.system.cycleTime) c.track(MS_TO_S);
+      this.system.queueWait.track(MS_TO_S);
+      for (const n of this.nodes) n.trackTallies(MS_TO_S);
+    }
+  }
+
   private moveClock(t: number): void {
     if (t > this.now) this.recorder?.observe(this.now);
     this.wipSeries?.add(this.now, t, this.system.wip.current);
+    const observed = this.observed;
+    if (observed !== null && t > this.now) {
+      observed.wip.add(this.now, t, this.system.wip.current);
+      for (const [i, n] of this.nodes.entries())
+        observed.nodes[i]?.add(this.now, t, n.occupancyNow);
+    }
     if (!this.warmedUp && t >= this.warmup) {
       this.warmedUp = true;
+      this.completedBeforeWarmup = this.system.completions;
       this.system.reset(this.warmup);
       this.recorder?.countersReset();
       for (const n of this.nodes) n.resetStats(this.warmup);
@@ -405,6 +483,46 @@ class SimulationImpl implements MotionSimulation, SimContext {
     while (this.processNext(limit));
     if (limit === this.horizon) this.finish();
     else this.moveClock(limit);
+  }
+
+  get completedTotal(): number {
+    return this.completedBeforeWarmup + this.system.completions;
+  }
+
+  nextDecision(): DecisionPoint | null {
+    const queue = this.decisions;
+    if (queue === null)
+      throw new TorvelError("internal", "nextDecision needs a simulation created with decisions");
+    while (queue.head === undefined) if (!this.step()) return null;
+    const { router, entity } = queue.head;
+    const type = this.model.entityTypes[entity.type];
+    return {
+      routerId: router.id,
+      entity: {
+        id: entity.id,
+        type: this.typeId(entity.type),
+        attributes: Object.fromEntries(
+          (type?.attributes ?? []).map((a, i) => [a.name, entity.attrs[i] ?? a.default]),
+        ),
+      },
+      options: router.options.map((o) => ({
+        objectId: o.id,
+        load: o.load(),
+        canAccept: o.canAccept(entity),
+      })),
+    };
+  }
+
+  decide(option: number): void {
+    const head = this.decisions?.head;
+    if (head === undefined) throw new TorvelError("invalid_input", "No decision is pending.");
+    if (!Number.isInteger(option) || option < 0 || option >= head.router.options.length) {
+      throw new TorvelError(
+        "invalid_input",
+        `${head.router.id} has ${head.router.options.length} options; the choice must be an index in [0, ${head.router.options.length - 1}].`,
+      );
+    }
+    this.decisions?.answer(option);
   }
 
   runToHorizon(control?: CancellationControl): "completed" | "cancelled" {
@@ -547,7 +665,37 @@ class SimulationImpl implements MotionSimulation, SimContext {
               means: this.wipSeries.means(),
             },
           }),
+      ...(this.observed === null ? {} : { series: this.observedSeries(this.observed) }),
+      ...(this.options.observe?.tallies === true ? { tallies: this.tallies() } : {}),
     };
+  }
+
+  private observedSeries(o: { wip: BucketSeries; nodes: BucketSeries[] }): ObservedSeries {
+    const objects: Record<ObjectId, number[]> = {};
+    this.nodes.forEach((n, i) => {
+      const s = o.nodes[i];
+      if (s) objects[n.id] = s.means();
+    });
+    return {
+      startSeconds: this.warmup * MS_TO_S,
+      bucketSeconds: o.wip.bucketWidth * MS_TO_S,
+      wip: o.wip.means(),
+      objects,
+    };
+  }
+
+  private tallies(): Tallies {
+    const cycleTime: Record<EntityTypeId, Sketch> = {};
+    this.model.entityTypes.forEach((t, i) => {
+      const s = this.system.cycleTime[i]?.sketch();
+      if (s) cycleTime[t.id] = s;
+    });
+    const timeInObject: Record<ObjectId, Sketch> = {};
+    for (const n of this.nodes) {
+      const s = n.timeInSketch();
+      if (s) timeInObject[n.id] = s;
+    }
+    return { cycleTime, timeInObject, queueWait: this.system.queueWait.sketch() };
   }
 
   trace(): Trace | null {

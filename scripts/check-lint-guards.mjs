@@ -36,6 +36,14 @@ const guards = [
     source:
       'export const live = (status: string): boolean =>\n  status === "running" || status === "paused";\n',
   },
+  // ...but two different subjects compared to one status are not a set.
+  {
+    rule: "plugin",
+    message: "Status set written inline",
+    quiet: true,
+    source:
+      'export const anyFailed = (a: { status: string }, b: { status: string }): boolean =>\n  a.status === "failed" || b.status === "failed";\n',
+  },
 ];
 
 const testDirs = ["packages", "apps"].flatMap((group) =>
@@ -45,7 +53,7 @@ const testDirs = ["packages", "apps"].flatMap((group) =>
 );
 
 let failed = false;
-for (const { rule, message, source } of guards) {
+for (const { rule, message, source, quiet = false } of guards) {
   const probes = testDirs.map((dir) => join(dir, PROBE));
   try {
     for (const probe of probes) writeFileSync(probe, source);
@@ -64,8 +72,11 @@ for (const { rule, message, source } of guards) {
       const pattern = message
         ? `${header}[^\\n]*\\n[^\\n]*\\n?[^\\n]*${escapeRegExp(message)}`
         : header;
-      if (!new RegExp(pattern).test(output)) {
-        console.error(`lint guard ${message ?? rule} does not fire in ${probe}`);
+      // A quiet probe proves the rule's precision: it must not fire on this source.
+      if (new RegExp(pattern).test(output) === quiet) {
+        console.error(
+          `lint guard ${message ?? rule} ${quiet ? "fires on a quiet probe" : "does not fire"} in ${probe}`,
+        );
         failed = true;
       }
     }

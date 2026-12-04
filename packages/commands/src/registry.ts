@@ -6,9 +6,16 @@ import {
   agentRevokeToken,
   sessionWhoami,
 } from "./commands/agents.ts";
+import { resultsDistribution, resultsSeries } from "./commands/analysis.ts";
 import { designGet } from "./commands/design.ts";
 import { systemDoctor } from "./commands/doctor.ts";
-import { experimentCancel, experimentRun, experimentStatus } from "./commands/experiment.ts";
+import { envReset, envStep } from "./commands/env.ts";
+import {
+  experimentCancel,
+  experimentRun,
+  experimentStatus,
+  experimentStudy,
+} from "./commands/experiment.ts";
 import { historyList, historyRedo, historyRevert, historyUndo } from "./commands/history.ts";
 import { jobCancel, jobStatus } from "./commands/job.ts";
 import {
@@ -29,6 +36,7 @@ import {
   sampleList,
   sampleOpen,
 } from "./commands/project.ts";
+import { resultsQuery } from "./commands/query.ts";
 import { resultsCompare, resultsExport, resultsGet, resultsList } from "./commands/results.ts";
 import {
   scenarioCreate,
@@ -94,6 +102,7 @@ export const COMMANDS: readonly Command[] = [
   simulationMotion,
   simulationCancel,
   experimentRun,
+  experimentStudy,
   experimentStatus,
   experimentCancel,
   pedestrianRun,
@@ -105,6 +114,11 @@ export const COMMANDS: readonly Command[] = [
   resultsGet,
   resultsCompare,
   resultsExport,
+  resultsSeries,
+  envReset,
+  envStep,
+  resultsDistribution,
+  resultsQuery,
   dataImportCsv,
   catalogList,
   designGet,

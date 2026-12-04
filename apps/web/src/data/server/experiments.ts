@@ -372,6 +372,7 @@ export function toExperimentResults(
       common.length < def.replications
         ? { completed: common.length, planned: def.replications }
         : null,
+    study: result.study ?? null,
   };
 }
 

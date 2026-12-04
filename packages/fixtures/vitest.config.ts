@@ -15,6 +15,15 @@ export const HEAVY = [
   "../../packages/traffic/test/performance.test.ts",
   // Wall-clock budget (10 000 entities placed in under 8 ms): meaningless under parallel load.
   "../../apps/web/test/motion-budget.test.ts",
+  // Monte Carlo check of KN's probability of correct selection: 2000 selections.
+  "../../packages/experiments/test/study-kn.test.ts",
+  // Batch-means coverage on AR(1) processes: about 3 s of pure CPU.
+  "../../packages/experiments/test/batch-means-coverage.test.ts",
+  // Sobol' indices on Ishigami (24 576 evaluations, bootstrap) and the variance split.
+  "../../packages/experiments/test/study-sensitivity.test.ts",
+  // Optimize, calibrate, Monte Carlo and Morris studies against M/M/c answers: about 2 s.
+  "../../packages/experiments/test/study-known.test.ts",
+  "../../packages/experiments/test/study-cmaes-noisy.test.ts",
 ];
 
 export default defineConfig({

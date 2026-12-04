@@ -1,104 +1,28 @@
 import { z } from "zod";
 import { ErrorInfo } from "./errors.ts";
-import { EntityTypeId, ObjectId, ScenarioId, ScenarioRef } from "./ids.ts";
-import { MAX_SERIES_BUCKETS, type StationState } from "./metrics.ts";
+import {
+  Candidate,
+  Constraint,
+  Estimate,
+  MAX_EXPERIMENT_CANDIDATES,
+  MAX_EXPERIMENT_RUNS,
+  MAX_EXPERIMENT_SERIES_POINTS,
+  MetricRef,
+  Objective,
+  PairedDifference,
+  QuantileSet,
+} from "./experiment-terms.ts";
+import { ObjectId, ScenarioRef } from "./ids.ts";
+import { MAX_SERIES_BUCKETS } from "./metrics.ts";
 import { RunManifest, RunStatus, Seed, SeedPolicy } from "./run.ts";
 import { ParameterPatch } from "./scenario.ts";
+import { StudyRecord } from "./study.ts";
 import { Duration, PositiveDuration } from "./units.ts";
 import { ValidationIssue } from "./validation.ts";
 
-/** Most candidates one experiment may evaluate, grid and explicit together. */
-export const MAX_EXPERIMENT_CANDIDATES = 1000;
-/** Most replications one experiment may run across all arms. */
-export const MAX_EXPERIMENT_RUNS = 250_000;
-/** Most WIP series points one experiment may store (runs x buckets). */
-export const MAX_EXPERIMENT_SERIES_POINTS = 2_000_000;
+export * from "./experiment-terms.ts";
 
-export const SYSTEM_METRICS = [
-  "arrivals",
-  "completions",
-  "scrapped",
-  "dropped",
-  "throughputPerHour",
-  "wipMean",
-  "wipMax",
-  "queueWaitMean",
-] as const;
-/** Fraction of the observation window a station spent in each state (processors only). */
-export const STATE_FRACTION_METRICS = {
-  busy: "busyFraction",
-  blocked: "blockedFraction",
-  starved: "starvedFraction",
-  waitingResource: "waitingResourceFraction",
-  down: "downFraction",
-  offShift: "offShiftFraction",
-} as const satisfies Record<StationState, `${string}Fraction`>;
-
-export const OBJECT_METRICS = [
-  ...Object.values(STATE_FRACTION_METRICS),
-  "entered",
-  "exited",
-  "dropped",
-  "occupancyMean",
-  "occupancyMax",
-  "timeInObjectMean",
-  "utilizationCalendar",
-  "utilizationScheduledAvailable",
-] as const;
-export const ENTITY_TYPE_METRICS = ["completed", "cycleTimeMean", "unfinished"] as const;
-
-/** One scalar read from each replication's result. */
-export const MetricRef = z.discriminatedUnion("scope", [
-  z.object({ scope: z.literal("system"), metric: z.enum(SYSTEM_METRICS) }).strict(),
-  z
-    .object({ scope: z.literal("object"), objectId: ObjectId, metric: z.enum(OBJECT_METRICS) })
-    .strict(),
-  z
-    .object({
-      scope: z.literal("entityType"),
-      entityTypeId: EntityTypeId,
-      metric: z.enum(ENTITY_TYPE_METRICS),
-    })
-    .strict(),
-]);
-export type MetricRef = z.infer<typeof MetricRef>;
-
-/** Stable column name of a metric, e.g. `object.proc_cutting.utilizationCalendar`. */
-export function metricKey(ref: MetricRef): string {
-  switch (ref.scope) {
-    case "system":
-      return `system.${ref.metric}`;
-    case "object":
-      return `object.${ref.objectId}.${ref.metric}`;
-    case "entityType":
-      return `entityType.${ref.entityTypeId}.${ref.metric}`;
-  }
-}
-
-export const Objective = z
-  .object({ metric: MetricRef, direction: z.enum(["maximize", "minimize"]) })
-  .strict();
-export type Objective = z.infer<typeof Objective>;
-
-/** Bounds a metric's mean across replications; judged on the mean's 95% interval. */
-export const Constraint = z
-  .object({ metric: MetricRef, op: z.enum(["<=", "<", ">=", ">"]), threshold: z.number().finite() })
-  .strict();
-export type Constraint = z.infer<typeof Constraint>;
-
-/**
- * An alternative: a project scenario plus extra patches. With patches, `id`
- * becomes the id of a derived scenario, so it must not name a project scenario.
- */
-export const Candidate = z
-  .object({
-    id: ScenarioId,
-    label: z.string().trim().min(1).max(120).optional(),
-    scenario: ScenarioRef.default("baseline"),
-    patches: z.array(ParameterPatch).default([]),
-  })
-  .strict();
-export type Candidate = z.infer<typeof Candidate>;
+const finite = z.number().finite();
 
 export const GridFactor = z
   .object({
@@ -240,65 +164,6 @@ export type ExperimentDefinition = z.infer<typeof ExperimentDefinition>;
 export type ExperimentDefinitionInput = z.input<typeof ExperimentDefinition>;
 
 // ------------------------------------------------------------------ results
-
-const finite = z.number().finite();
-
-/** Student-t interval for a mean from independent replications. */
-export const ConfidenceInterval = z
-  .object({
-    level: z.literal(0.95),
-    lower: finite,
-    upper: finite,
-    halfWidth: finite.nonnegative(),
-  })
-  .strict();
-export type ConfidenceInterval = z.infer<typeof ConfidenceInterval>;
-
-/** A mean with a 95% interval, from two or more observations. */
-export const IntervalEstimate = z
-  .object({
-    kind: z.literal("interval"),
-    n: z.number().int().min(2),
-    mean: finite,
-    stdDev: finite.nonnegative(),
-    ci: ConfidenceInterval,
-  })
-  .strict();
-export type IntervalEstimate = z.infer<typeof IntervalEstimate>;
-
-/** A mean with its uncertainty; an interval exists only from two observations on. */
-export const Estimate = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("empty"), n: z.literal(0) }).strict(),
-  z
-    .object({
-      kind: z.literal("insufficient"),
-      n: z.literal(1),
-      mean: finite,
-      reason: z.string(),
-    })
-    .strict(),
-  IntervalEstimate,
-]);
-export type Estimate = z.infer<typeof Estimate>;
-
-export const QuantileSet = z
-  .object({
-    method: z.literal("hyndman-fan-7"),
-    sample: z.literal("replication values"),
-    points: z.array(z.object({ p: z.number().min(0).max(1), value: finite }).strict()),
-  })
-  .strict();
-export type QuantileSet = z.infer<typeof QuantileSet>;
-
-/** Candidate minus baseline, per common seed. */
-export const PairedDifference = z
-  .object({
-    baseline: ScenarioRef,
-    pairs: z.number().int().nonnegative(),
-    estimate: Estimate,
-  })
-  .strict();
-export type PairedDifference = z.infer<typeof PairedDifference>;
 
 /** Family-wise error rate every comparison verdict holds to. */
 export const FAMILY_ALPHA = 0.05;
@@ -537,6 +402,8 @@ export const ExperimentResult = z
       .strict(),
     arms: z.array(ArmResult).min(1),
     ranking: Ranking.nullable(),
+    /** Present when a study (experiment.study) produced this result: its definition and analysis. */
+    study: StudyRecord.optional(),
   })
   .strict();
 export type ExperimentResult = z.infer<typeof ExperimentResult>;

@@ -147,6 +147,52 @@ describe("cli", () => {
     expect(Object.keys(parsed.summary.metrics)).not.toContain("object.sink_shipped.occupancyMean");
   });
 
+  it("runs env.reset / env.step over JSON lines, the same for the same seed and actions", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "torvel-cli-"));
+    await cli("project.save", "--sample", "production-line", "--path", dir);
+    const rule = { kind: "external", to: ["sink_shipped", "delay_rework", "sink_scrap"] };
+    const ops = [{ op: "update_object", id: "router_quality", changes: { rule } }];
+    const applied = await cli(
+      "model.apply",
+      "--project",
+      dir,
+      "--input",
+      JSON.stringify({ ops }),
+      "--save",
+    );
+    expect(applied.code, applied.err).toBe(EXIT.ok);
+    const lines = [
+      '{"op":"step","action":0}',
+      '{"op":"reset","seed":3,"horizon":{"value":2,"unit":"h"}}',
+      '{"op":"step","action":0}',
+      '{"op":"step","action":7}',
+      "not json",
+      '{"op":"step","action":1}',
+    ];
+    const play = async () => {
+      const out: string[] = [];
+      const code = await runCli(["env", dir], {
+        out: (t) => out.push(t),
+        err: () => {},
+        terminal: false,
+        lines: () => lines,
+      });
+      expect(code).toBe(EXIT.ok);
+      return out.map((t) => JSON.parse(t));
+    };
+    const first = await play();
+    expect(first).toHaveLength(lines.length);
+    expect(first[0].error.code).toBe("invalid_input");
+    expect(first[1].observation.decisionPoint).toBe("router_quality");
+    expect(first[1].observation.options).toHaveLength(3);
+    expect(first[2].info.step).toBe(1);
+    expect(first[3].error.code).toBe("invalid_input");
+    expect(first[4].error.code).toBe("invalid_input");
+    expect(first[5].info.step).toBe(2);
+    const strip = (o: { envId?: string }[]) => o.map(({ envId: _, ...rest }) => rest);
+    expect(strip(await play())).toEqual(strip(first));
+  });
+
   it("prints comparisons with units and the paired difference", async () => {
     const dir = await mkdtemp(join(tmpdir(), "torvel-cli-"));
     const file = join(dir, "s.json");

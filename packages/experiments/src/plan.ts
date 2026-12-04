@@ -124,30 +124,7 @@ export function planExperiment(
     scenario: ScenarioRef,
     extra: readonly ParameterPatch[],
     label: string,
-  ): ArmPlan => {
-    const derived =
-      extra.length > 0 && id !== "baseline"
-        ? {
-            ...project,
-            scenarios: [
-              ...project.scenarios,
-              { id, name: label, patches: [...basePatches(scenario), ...extra] },
-            ],
-          }
-        : null;
-    const planned = planRun(derived ?? project, {
-      scenario: derived === null ? scenario : id,
-      settings,
-      ...(layout ? { layout } : {}),
-    });
-    if (!planned.ok) return { ok: false, issues: planned.issues };
-    return {
-      ok: true,
-      engineModel: deepFreeze(planned.plan.engineModel),
-      manifest: planned.plan.manifest,
-      warnings: planned.plan.warnings,
-    };
-  };
+  ): ArmPlan => planArm(project, settings, layout, { id, scenario, patches: extra, label });
 
   // An arm that runs a scenario unchanged is that scenario, so it carries the scenario's name.
   const baseLabel = scenarioName(project, definition.baseline);
@@ -183,6 +160,52 @@ export function planExperiment(
       wipBuckets: definition.wipSeries?.buckets ?? null,
       arms,
     },
+  };
+}
+
+/** An arm to compile: `patches` go on top of `scenario`'s own patches. */
+export interface ArmSpec {
+  readonly id: ScenarioRef;
+  readonly scenario: ScenarioRef;
+  readonly patches: readonly ParameterPatch[];
+  readonly label: string;
+}
+
+/**
+ * Compiles one arm. With patches, `id` names a derived scenario (scenario's patches, then the
+ * arm's), so it must not name a project scenario; the caller checks that.
+ */
+export function planArm(
+  project: Project,
+  settings: RunSettings,
+  layout: Layout | undefined,
+  arm: ArmSpec,
+): ArmPlan {
+  const base =
+    arm.scenario === "baseline"
+      ? []
+      : (project.scenarios.find((s) => s.id === arm.scenario)?.patches ?? []);
+  const derived =
+    arm.patches.length > 0 && arm.id !== "baseline"
+      ? {
+          ...project,
+          scenarios: [
+            ...project.scenarios,
+            { id: arm.id, name: arm.label, patches: [...base, ...arm.patches] },
+          ],
+        }
+      : null;
+  const planned = planRun(derived ?? project, {
+    scenario: derived === null ? arm.scenario : arm.id,
+    settings,
+    ...(layout ? { layout } : {}),
+  });
+  if (!planned.ok) return { ok: false, issues: planned.issues };
+  return {
+    ok: true,
+    engineModel: deepFreeze(planned.plan.engineModel),
+    manifest: planned.plan.manifest,
+    warnings: planned.plan.warnings,
   };
 }
 

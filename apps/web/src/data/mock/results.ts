@@ -157,5 +157,6 @@ export function mockResults(def: ExperimentDefinition): ExperimentResults {
     settings: settingsOfDefinition(def),
     provenance: { revision: null, modelHash: "" },
     partial: null,
+    study: null,
   };
 }

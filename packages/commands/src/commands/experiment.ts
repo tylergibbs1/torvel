@@ -1,4 +1,11 @@
-import { ExperimentDefinition, ExperimentResult, metricKey, TorvelError } from "@torvel/contracts";
+import {
+  ExperimentDefinition,
+  ExperimentResult,
+  type FactorInput,
+  metricKey,
+  StudyDefinition,
+  TorvelError,
+} from "@torvel/contracts";
 import { ExperimentId } from "@torvel/persistence";
 import { z } from "zod";
 import { Alert, ArmExpectation, ExpectationReport } from "../checks.ts";
@@ -7,6 +14,7 @@ import { ConciseExperiment, conciseExperiment } from "../concise.ts";
 import { checkExpectationRefs, expectedMetrics } from "../expect.ts";
 import { isTerminal, type Job, JobStatus } from "../jobs.ts";
 import { startExperimentJob } from "../runner.ts";
+import { startStudyJob } from "../study-runner.ts";
 import { ResponseFormat } from "./shared.ts";
 
 function experimentIdOf(job: Job): ExperimentId {
@@ -112,6 +120,133 @@ export const experimentRun = defineCommand({
       ...(expect.length > 0 && input.wait
         ? { expectation: job.status.expectation, alert: job.status.alert }
         : {}),
+    };
+  },
+});
+
+const THROUGHPUT = { scope: "system", metric: "throughputPerHour" } as const;
+const OPERATORS: FactorInput = {
+  id: "operators",
+  objectId: "pool_operators",
+  path: ["capacity"],
+  domain: { kind: "integer", min: 1, max: 6 },
+};
+const ASSEMBLY_STATIONS: FactorInput = {
+  id: "assembly",
+  objectId: "proc_assembly",
+  path: ["capacity"],
+  domain: { kind: "integer", min: 1, max: 4 },
+};
+const STUDY_RUN = { horizon: { value: 8, unit: "h" }, warmup: { value: 1, unit: "h" } } as const;
+
+export const experimentStudy = defineCommand({
+  name: "experiment.study",
+  title: "Run study",
+  use: "Use when the question is about many parameter values rather than a few named scenarios: sweep ranges, propagate parameter uncertainty, rank parameters by influence, find the best settings, fit parameters to observed data, or run replications until an interval is tight enough.",
+  description:
+    'Runs a study whose design points vary model fields (factors: objectId + path + domain) on top of a scenario, every point with the same seed list (common random numbers). method.kind: "sweep" (grid or Latin hypercube), "monteCarlo" (outer samples of uncertain factors × inner replications; output distribution and parameter-vs-noise variance split), "morris" (elementary-effects screening, μ* with bootstrap CIs), "sobol" (first-order and total indices, Saltelli design N(d+2) points, bootstrap CIs), "optimize" (CMA-ES with margin over continuous and integer factors with constraints, then Kim–Nelson ranking and selection among the best points: probability of correct selection ≥ 1−alpha outside the indifference zone), "calibrate" (ABC population Monte Carlo against observed metric values: approximate posterior, credible intervals, identifiability flag), "precision" (replications until every metric\'s 95% half-width meets a target, Law\'s sequential rule). Stored like an experiment: the result\'s study.statement states method, budget, finding and uncertainty. Returns jobId and experimentId at once; wait: true returns after it finishes. Read with job.status or results.get.',
+  scope: "run",
+  effects: { destructive: false, idempotent: false, openWorld: false },
+  ui: { label: "Run Study", icon: "experiment" },
+  enabled: needsProject,
+  input: {
+    definition: StudyDefinition,
+    wait: z
+      .boolean()
+      .default(false)
+      .describe(
+        "Return after the study finishes. Over MCP the call reports progress and stops the study if cancelled.",
+      ),
+  },
+  job: { cancel: "job.cancel" },
+  output: z
+    .object({
+      jobId: z.string(),
+      experimentId: ExperimentId,
+      status: JobStatus.shape.status,
+      /** Replications planned before adaptive stages (selection, precision) add more. */
+      total: z.number().int(),
+      revision: z.number().int(),
+      workers: z.number().int().positive(),
+      /** The study's finding, when the call waited for it. */
+      statement: z.string().nullable(),
+    })
+    .strict(),
+  examples: [
+    {
+      title: "Cheapest staffing that keeps throughput at 40 per hour",
+      input: {
+        wait: true,
+        definition: {
+          name: "Staffing",
+          ...STUDY_RUN,
+          replications: 5,
+          factors: [OPERATORS, ASSEMBLY_STATIONS],
+          method: {
+            kind: "optimize",
+            objective: {
+              metric: {
+                scope: "object",
+                objectId: "pool_operators",
+                metric: "utilizationCalendar",
+              },
+              direction: "maximize",
+            },
+            constraints: [{ metric: THROUGHPUT, op: ">=", threshold: 40 }],
+            maxPoints: 60,
+            selection: { indifferenceZone: 0.02 },
+          },
+        },
+      },
+    },
+    {
+      title: "Which parameters drive throughput (Morris screening)",
+      input: {
+        definition: {
+          name: "Screening",
+          ...STUDY_RUN,
+          replications: 3,
+          factors: [OPERATORS, ASSEMBLY_STATIONS],
+          method: { kind: "morris", trajectories: 10 },
+          metrics: [THROUGHPUT],
+        },
+      },
+    },
+    {
+      title: "Calibrate the operator count to last month's 42 parts per hour",
+      input: {
+        definition: {
+          name: "Calibration",
+          ...STUDY_RUN,
+          replications: 3,
+          factors: [OPERATORS],
+          method: { kind: "calibrate", targets: [{ metric: THROUGHPUT, observed: 42 }] },
+        },
+      },
+    },
+    {
+      title: "Replications until throughput is known within 2%",
+      input: {
+        definition: {
+          name: "Precision",
+          ...STUDY_RUN,
+          method: { kind: "precision", target: { kind: "relative", value: 0.02 } },
+          metrics: [THROUGHPUT],
+        },
+      },
+    },
+  ],
+  handler: async (input, { session }) => {
+    const job = startStudyJob(session, input.definition);
+    if (input.wait) await job.done;
+    return {
+      jobId: job.status.jobId,
+      experimentId: experimentIdOf(job),
+      status: job.status.status,
+      total: job.status.progress.total,
+      revision: job.revision,
+      workers: session.executor.concurrency,
+      statement: job.experiment?.study?.statement ?? null,
     };
   },
 });

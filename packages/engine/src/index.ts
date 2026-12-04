@@ -45,9 +45,13 @@ export {
   type CancellationControl,
   createSimulation,
   DEFAULT_MAX_EVENTS_PER_INSTANT,
+  type DecisionPoint,
+  type DecisionSimulation,
   type MotionSimulation,
+  type ObserveOptions,
   type RecordingSimulation,
   type Simulation,
   type SimulationOptions,
 } from "./simulation.ts";
+export { SketchRecorder } from "./sketch-recorder.ts";
 export { ENGINE_VERSION } from "./version.ts";

@@ -26,6 +26,8 @@ export interface Io {
    * agent's shell tool), output is JSON as if --json was passed.
    */
   readonly terminal: boolean;
+  /** Standard input as lines, for `torvel env`. */
+  readonly lines?: () => AsyncIterable<string> | Iterable<string>;
 }
 
 export const USAGE = `torvel — run it before you build it.
@@ -40,6 +42,9 @@ Usage:
   torvel skill [<name> [file]]      agent skills (workflows, worked examples, known traps);
                                      no name lists them, file defaults to SKILL.md
   torvel script <file.json> [--json] run a JSON list of {command, input} in one session
+  torvel env <projectDir> | --sample <name>
+                                     JSON lines on stdin: {"op":"reset","seed":1} then
+                                     {"op":"step","action":0}; one JSON reply per line
   torvel mcp [--allow write,run,export] [--connect url --token t]
   torvel mcp setup <claude-code|claude-desktop|cursor|codex> [--root dir] [--connect url]
                                      add Torvel to an agent client's MCP config
@@ -217,6 +222,12 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
     }
     if (args.project) await call(session, "project.open", { path: args.project });
     if (args.sample) await call(session, "sample.open", { name: args.sample });
+    if (name === "env") {
+      if (positionals[0]) await call(session, "project.open", { path: positionals[0] });
+      const { runEnv } = await import("./env.ts");
+      await runEnv(io.lines?.() ?? [], (c, input) => session.dispatch(c, input, CLI), io.out);
+      return EXIT.ok;
+    }
     const output = await call(session, name, args.input);
     if (args.save) await call(session, "project.save", {});
     emit(output);

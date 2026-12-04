@@ -19,6 +19,7 @@ import { KpiCard } from "./KpiCard.tsx";
 import { ResultsDetails } from "./ResultsDetails.tsx";
 import { answerOf, methodNote } from "./reading.ts";
 import { useExperimentResults } from "./results-store.ts";
+import { StudyPanel } from "./StudyPanel.tsx";
 
 export function ResultsView() {
   const results = useExperimentResults();
@@ -174,6 +175,7 @@ function ResultsBody({ results }: { results: ExperimentResults }) {
       <PartialNotice results={results} />
       <NewerRunNotice />
       <StaleNotice results={results} />
+      {results.study && <StudyPanel study={results.study} />}
 
       <KpiCard results={results} kpi={lead} lead />
 

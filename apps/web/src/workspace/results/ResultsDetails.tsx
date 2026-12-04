@@ -10,6 +10,7 @@ import {
 } from "@torvel/ui";
 import { type ReactNode, useMemo, useState } from "react";
 import { type ExperimentResults, UTIL_STATES } from "../../data/types.ts";
+import { fmt } from "../../lib/format.ts";
 import { t } from "../../locales/t.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { SweepHeatmap } from "../experiments/GridHeatmap.tsx";
@@ -22,6 +23,7 @@ import {
 } from "./charts.ts";
 import { useResultsDetails } from "./details-store.ts";
 import { EChart } from "./EChart.tsx";
+import { type WarmupCheck, warmupCheck } from "./warmup.ts";
 
 /** The utilization chart's segments: the measured states, then idle as the rest to 100%. */
 const UTIL_CHART_STATES = [...UTIL_STATES, "idle"] as const;
@@ -104,6 +106,7 @@ export function ResultsDetails({
           {wip && (
             <ChartCard title={t("results.wipTitle")}>
               <EChart label={t("results.wipTitle")} height={220} option={wip} />
+              <WarmupNote check={warmupCheck(results.scenarios[0])} />
             </ChartCard>
           )}
           {means && (
@@ -126,6 +129,20 @@ export function ResultsDetails({
         </section>
       </CollapsibleContent>
     </Collapsible>
+  );
+}
+
+/** Says whether the baseline's WIP had settled when measurement began (MSER-5). */
+function WarmupNote({ check }: { check: WarmupCheck | null }) {
+  if (check === null) return null;
+  return (
+    <p className="text-12 text-pretty text-faint tnum" data-handle={`results:warmup:${check.kind}`}>
+      {check.kind === "settled"
+        ? t("results.warmupSettled")
+        : check.kind === "extend"
+          ? t("results.warmupExtend", { hours: fmt(check.hours, 1) })
+          : t("results.warmupUnsettled")}
+    </p>
   );
 }
 

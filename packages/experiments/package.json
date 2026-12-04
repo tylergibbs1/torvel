@@ -9,7 +9,8 @@
     "./thread-executor": "./src/thread/executor.ts",
     "./verdict": "./src/verdict.ts",
     "./holm": "./src/stats/holm.ts",
-    "./student-t": "./src/stats/student-t.ts"
+    "./student-t": "./src/stats/student-t.ts",
+    "./analysis": "./src/analysis/index.ts"
   },
   "dependencies": {
     "@torvel/contracts": "workspace:*",

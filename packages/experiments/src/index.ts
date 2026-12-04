@@ -46,4 +46,11 @@ export {
   pairedTTestP,
 } from "./stats/holm.ts";
 export { studentTCdf, studentTQuantile } from "./stats/student-t.ts";
+export {
+  type StartStudyResult,
+  type StudyJob,
+  type StudyOptions,
+  type StudyProgress,
+  startStudy,
+} from "./study/run.ts";
 export { type ArmSeries, type Candidate, objectiveVerdict, type VerdictFor } from "./verdict.ts";

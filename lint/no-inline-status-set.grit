@@ -6,7 +6,9 @@ language js
 // (`LIVE` in apps/web/src/state/run-phase.ts) and ask it. Machine modules (`*-phase.ts`,
 // `*-state.ts`, `*-machine.ts`) hold the transition function and may compare statuses directly.
 // See docs/audits/implicit-state.md.
-pattern status_check() {
+// Both comparisons must test the same subject: `a.status === "x" || b.status === "x"` checks two
+// different things and is not a set.
+pattern status_check($subject) {
   or {
     `$subject === $value`,
     `$subject !== $value`
@@ -23,11 +25,11 @@ or {
   `$left || $right`,
   `$left && $right`
 } as $set where {
-  $right <: status_check(),
+  $right <: status_check($subject),
   $left <: or {
-    status_check(),
-    `$_ || $tail` where { $tail <: status_check() },
-    `$_ && $tail` where { $tail <: status_check() }
+    status_check($subject),
+    `$_ || $tail` where { $tail <: status_check($subject) },
+    `$_ && $tail` where { $tail <: status_check($subject) }
   },
   $filename <: not or {
     r".*-phase\.tsx?",
