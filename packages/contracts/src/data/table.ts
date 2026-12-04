@@ -1,21 +1,13 @@
 import { z } from "zod";
-import { ObjectId } from "../ids.ts";
+import { ColumnName, ObjectId, TableId } from "../ids.ts";
 import { Name } from "../objects/common.ts";
 import { TimeUnit } from "../units.ts";
 
 // Typed tables in the model (docs/PARITY.md, Data): columns with a type each, rows of cells
 // checked against them here, at the edge, so the compiler and engine never see a bad cell.
 
-export const TableId = z
-  .string()
-  .regex(/^[a-z][a-z0-9_]{0,63}$/, "Table id must be a lowercase slug (letters, digits, _)")
-  .brand<"TableId">();
-export type TableId = z.infer<typeof TableId>;
-
-export const ColumnName = z
-  .string()
-  .regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/, "Column names are identifiers (letters, digits, _)");
-export type ColumnName = z.infer<typeof ColumnName>;
+// Defined beside the other ids so object families can name a table without importing this file.
+export { ColumnName, TableId } from "../ids.ts";
 
 /** Most rows one table holds: rows are part of the model and hashed with it. */
 export const MAX_TABLE_ROWS = 100_000;

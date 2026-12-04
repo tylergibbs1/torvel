@@ -65,6 +65,47 @@
   ".model.objects/fleetTransport.capacity": {
     "kind": "unbounded"
   },
+  ".model.objects/rack.structure/rack.slotsPerBay": 1,
+  ".model.objects/rack.structure/rack.deep": "single",
+  ".model.objects/rack.structure/floor.stack": 1,
+  ".model.objects/rack.handling.units": 1,
+  ".model.objects/rack.handling.motion": "simultaneous",
+  ".model.objects/rack.handling.handleTime": {
+    "value": 0,
+    "unit": "s"
+  },
+  ".model.objects/rack.putAway": {
+    "kind": "nearest"
+  },
+  ".model.objects/rack.pick": {
+    "kind": "fifo"
+  },
+  ".model.objects/rack.pick/attribute.order": "highestFirst",
+  ".model.objects/pickTour.routing": "sShape",
+  ".model.objects/pickTour.batch": {
+    "size": 1
+  },
+  ".model.objects/pickTour.batch.size": 1,
+  ".model.objects/pickTour.pickers": 1,
+  ".model.objects/pickTour.pickTime": {
+    "value": 0,
+    "unit": "s"
+  },
+  ".model.objects/pickTour.setupTime": {
+    "value": 0,
+    "unit": "s"
+  },
+  ".model.objects/crane.cranes": 1,
+  ".model.objects/crane.motion": "simultaneous",
+  ".model.objects/crane.clearance": {
+    "value": 2,
+    "unit": "m"
+  },
+  ".model.objects/lift.cabin": 1,
+  ".model.objects/lift.doorTime": {
+    "value": 0,
+    "unit": "s"
+  },
   ".model.objects/tableSource.arrivals/trace.assign": [],
   ".model.objects/tableSource.arrivals/rate.per": "h",
   ".model.connections": [],

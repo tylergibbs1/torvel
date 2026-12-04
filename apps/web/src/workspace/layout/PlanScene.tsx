@@ -8,6 +8,7 @@ import type { ModelDocument } from "../../data/types.ts";
 import { FlowRibbons, FootprintTints } from "../three/FieldOverlays.tsx";
 import { floorToWorld, type PlanView } from "../three/framing.ts";
 import { clay } from "../three/materials.ts";
+import { rackFrame, rackPlan } from "../three/rack-geometry.ts";
 import { FloorBase, SceneLights } from "../three/Scene.tsx";
 import { type GridHandle, ShaderGrid } from "../three/ShaderGrid.tsx";
 
@@ -44,7 +45,7 @@ export function PlanCamera({
   return null;
 }
 
-/** The plan's WebGL layer: floor, shared shader grid, paths and flat equipment footprints. */
+/** The plan's WebGL layer: floor, shared shader grid, paths and flat equipment footprints (racks with their faces and bays). */
 export function PlanScene({
   doc,
   theme,
@@ -112,6 +113,18 @@ export function PlanScene({
               transparent
               opacity={0.55}
             />
+            {b.kind === "rack" && (
+              <Line
+                segments
+                points={rackPlan(b.structure, rackFrame(b.structure)).flatMap(
+                  ([x0, z0, x1, z1]) => [[x0, 0.015, z0] as const, [x1, 0.015, z1] as const],
+                )}
+                color={ink}
+                lineWidth={1}
+                transparent
+                opacity={0.45}
+              />
+            )}
           </group>
         );
       })}

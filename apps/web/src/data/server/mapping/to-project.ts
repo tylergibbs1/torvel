@@ -66,6 +66,10 @@ const DEFAULT_HEIGHT: Readonly<Record<BlockKind, number>> = {
   tableSource: 1,
   fleet: 2,
   fleetTransport: 1,
+  rack: 6,
+  pickTour: 1.5,
+  crane: 8,
+  lift: 4,
 };
 
 /**
@@ -631,7 +635,17 @@ const TO_OBJECT: KindTable<Block, Json | null, [draft: ObjectDraft]> = {
     set("unloadTime", block.unloadTime ?? undefined);
     return out;
   },
+  rack: keepContract,
+  pickTour: keepContract,
+  crane: keepContract,
+  lift: keepContract,
 };
+
+/** A storage block is the contract's object already: its fields go back as they are. */
+function keepContract(block: Block, { out }: ObjectDraft): Json {
+  const { id: _id, name: _name, assumptions: _a, note: _note, kind: _kind, ...fields } = block;
+  return Object.assign(out, fields);
+}
 
 /** Breakdowns as exponential times with the editor's means, keeping each unchanged side as modelled. */
 function downtime(

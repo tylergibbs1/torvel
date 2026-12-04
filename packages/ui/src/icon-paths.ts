@@ -268,6 +268,20 @@ export const ICONS = {
     stroke: `${rect(2.5, 3.5, 5, 4)}M1.5 9.5h9v2h-9zM10.5 5.5h4M12.5 3.5l2 2-2 2`,
     fill: `${dot(3.5, 13, 1)}${dot(8.5, 13, 1)}`,
   },
+  // Shelving in bays and levels, a load on one shelf.
+  "block-rack": {
+    stroke: "M2.5 14.5v-13M13.5 14.5v-13M2.5 5h11M2.5 9h11M2.5 13h11",
+    fill: rect(5, 6, 3, 2),
+  },
+  // A walk up one aisle and down the next, ticking off picks.
+  "block-pick-tour": {
+    stroke: "M3 14.5V3.5h5v9h5V1.5",
+    fill: `${dot(3, 7, 1)}${dot(8, 10, 1)}${dot(13, 5, 1)}`,
+  },
+  // A bridge across two rails, with a hook hanging from its trolley.
+  "block-crane": { stroke: "M1.5 14.5v-12h13v12M1.5 4.5h13M8 4.5v5M6.5 9.5h3v2h-3z" },
+  // A cabin in a shaft, with arrows up and down.
+  "block-lift": { stroke: `M3.5 1.5v13M12.5 1.5v13${rect(5.5, 6, 5, 5)}M8 4.5V2.5M7 3.5l1-1 1 1` },
   // Movement
   "move-wall": { stroke: "M2.5 13.5v-11h11M2.5 8.5h5" },
   "move-area": { stroke: rect(2.5, 3.5, 11, 9), dash: "M5.5 8h5" },

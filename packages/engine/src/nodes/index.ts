@@ -5,6 +5,7 @@ import { FLEET_NODES, type FleetFamilyNode } from "./fleet/index.ts";
 import { PROCESS_NODES, type ProcessNode } from "./process/index.ts";
 import { RESOURCES_NODES, type ResourcesNode } from "./resources/index.ts";
 import { SPACE_NODES, type SpaceNode } from "./space/index.ts";
+import { STORAGE_NODES, type StorageNode } from "./storage/index.ts";
 
 // The engine's node families, one folder each, named as in packages/contracts/src/objects.
 // A family adds its folder, its node type to the union and its builders to the table.
@@ -16,6 +17,7 @@ export type EngineNode =
   | SpaceNode
   | ConveyorNode
   | FleetFamilyNode
+  | StorageNode
   | DataNode;
 
 /** Builds each kind's runtime node; a node kind without its builder fails to compile. */
@@ -25,6 +27,7 @@ export const BUILD_NODE: NodeBuilders<EngineNode> = {
   ...SPACE_NODES,
   ...CONVEYOR_NODES,
   ...FLEET_NODES,
+  ...STORAGE_NODES,
   ...DATA_NODES,
 };
 

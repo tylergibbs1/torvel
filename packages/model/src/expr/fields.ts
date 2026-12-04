@@ -78,6 +78,10 @@ export function expressionFields(o: ModelObject, model: Model): ExpressionField[
             },
           ]
         : [];
+    case "rack":
+      return o.putAway.kind === "expression"
+        ? [{ path: ["putAway", "expr"], text: o.putAway.expr, expected: ["number"], entity: true }]
+        : [];
     default:
       return [];
   }

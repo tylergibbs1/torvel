@@ -28,6 +28,10 @@ const BLOCK_ICON: Readonly<Record<BlockKind, IconName>> = {
   measureEnd: "block-measure-end",
   fleet: "block-fleet",
   fleetTransport: "block-fleet-transport",
+  rack: "block-rack",
+  pickTour: "block-pick-tour",
+  crane: "block-crane",
+  lift: "block-lift",
 };
 
 export function BlockIcon({

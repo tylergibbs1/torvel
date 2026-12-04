@@ -47,3 +47,14 @@ export const AttributeName = z
   .string()
   .regex(/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/, "Attribute names are identifiers (letters, digits, _)");
 export type AttributeName = z.infer<typeof AttributeName>;
+
+export const TableId = z
+  .string()
+  .regex(/^[a-z][a-z0-9_]{0,63}$/, "Table id must be a lowercase slug (letters, digits, _)")
+  .brand<"TableId">();
+export type TableId = z.infer<typeof TableId>;
+
+export const ColumnName = z
+  .string()
+  .regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/, "Column names are identifiers (letters, digits, _)");
+export type ColumnName = z.infer<typeof ColumnName>;

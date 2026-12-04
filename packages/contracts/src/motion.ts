@@ -30,6 +30,36 @@ export const MotionWalks = z
 export type MotionWalks = z.infer<typeof MotionWalks>;
 
 /**
+ * Moves of devices (crane bridges with their trolley and hook, lift cabins): move `id[i]` of unit
+ * `unit[i]` of object `objects[object[i]]` (the log's objects) went from (`fromX`, `fromY`,
+ * `fromZ`) to (`toX`, `toY`, `toZ`) over `[startMs[i], endMs[i]]`, in the object's own metres:
+ * along, across, up. Between moves a unit stands where its last move ended.
+ */
+export const MotionDevices = z
+  .object({
+    id: z.array(Index),
+    object: z.array(Index),
+    unit: z.array(Index),
+    startMs: z.array(Ms),
+    endMs: z.array(Ms),
+    fromX: z.array(z.number().finite()),
+    fromY: z.array(z.number().finite()),
+    fromZ: z.array(z.number().finite()),
+    toX: z.array(z.number().finite()),
+    toY: z.array(z.number().finite()),
+    toZ: z.array(z.number().finite()),
+  })
+  .strict()
+  .refine(
+    (d) =>
+      [d.object, d.unit, d.startMs, d.endMs, d.fromX, d.fromY, d.fromZ, d.toX, d.toY, d.toZ].every(
+        (c) => c.length === d.id.length,
+      ),
+    { message: "every device column must have one entry per move" },
+  );
+export type MotionDevices = z.infer<typeof MotionDevices>;
+
+/**
  * Where every entity was, as stays: entity `entity[i]` was inside object
  * `objects[object[i]]` from `inMs[i]` until `outMs[i]` (-1: still there at
  * `nowMs`). `doneMs[i]` is when its timed activity there (processing, travel,
@@ -58,10 +88,17 @@ export const MotionLog = z
     outMs: z.array(MaybeMs),
     /** Walks of resource units; absent when no pool walks. */
     walks: MotionWalks.optional(),
+    /** The slot each stay took inside its object (a rack's address order), -1 none; absent when no object has slots. */
+    spot: z.array(z.number().int().min(-1)).optional(),
+    /** Device moves; absent when no object has devices. */
+    devices: MotionDevices.optional(),
   })
   .strict()
   .refine(
-    (m) => [m.entity, m.object, m.inMs, m.doneMs, m.outMs].every((c) => c.length === m.id.length),
+    (m) =>
+      [m.entity, m.object, m.inMs, m.doneMs, m.outMs, ...(m.spot ? [m.spot] : [])].every(
+        (c) => c.length === m.id.length,
+      ),
     { message: "every column must have one entry per stay" },
   )
   .refine((m) => m.object.every((o) => o < m.objects.length), {

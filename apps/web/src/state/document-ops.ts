@@ -1,4 +1,11 @@
-import { isArrival, isUnitHolder, type Movement, type Table, TableId } from "@torvel/contracts";
+import {
+  ObjectId as ContractObjectId,
+  isArrival,
+  isUnitHolder,
+  type Movement,
+  type Table,
+  TableId,
+} from "@torvel/contracts";
 import { halfExtents } from "../data/geometry.ts";
 import type {
   Block,
@@ -44,6 +51,10 @@ const ID_PREFIX: Record<BlockKind, string> = {
   tableSource: "tsrc",
   fleet: "fleet",
   fleetTransport: "carry",
+  rack: "rack",
+  pickTour: "pick",
+  crane: "crane",
+  lift: "lift",
 };
 
 const FOOTPRINT: Record<BlockKind, { w: number; d: number }> = {
@@ -72,6 +83,11 @@ const FOOTPRINT: Record<BlockKind, { w: number; d: number }> = {
   tableSource: { w: 3, d: 3 },
   fleet: { w: 5, d: 3 },
   fleetTransport: { w: 2, d: 2 },
+  // The default rack's own size: two aisles of 5 m, eight 1.5 m bays.
+  rack: { w: 12, d: 10 },
+  pickTour: { w: 2, d: 2 },
+  crane: { w: 20, d: 10 },
+  lift: { w: 3, d: 3 },
 };
 
 export function slug(s: string): string {
@@ -234,6 +250,68 @@ const DEFAULTS: { readonly [K in BlockKind]: (base: NewBlock) => BlockOfKind<K> 
     capacity: { kind: "unbounded" },
     loadTime: null,
     unloadTime: null,
+  }),
+  rack: (base) => ({
+    ...base,
+    kind: "rack",
+    structure: {
+      kind: "rack",
+      aisles: 2,
+      bays: 8,
+      levels: 4,
+      slotsPerBay: 1,
+      deep: "single",
+      bayWidth: { value: 1.5, unit: "m" },
+      levelHeight: { value: 1.5, unit: "m" },
+      aisleWidth: { value: 3, unit: "m" },
+      faceDepth: { value: 1, unit: "m" },
+    },
+    handling: {
+      units: 1,
+      horizontal: { value: 2, unit: "m/s" },
+      vertical: { value: 0.5, unit: "m/s" },
+      motion: "simultaneous",
+      handleTime: { value: 10, unit: "s" },
+    },
+    putAway: { kind: "nearest" },
+    pick: { kind: "fifo" },
+  }),
+  // Picks on the rack and table named here once they exist; validation names them until then.
+  pickTour: (base) => ({
+    ...base,
+    kind: "pickTour",
+    rack: ContractObjectId.parse("rack"),
+    orderAttribute: "order",
+    lines: {
+      table: TableId.parse("order_lines"),
+      order: "order",
+      aisle: "aisle",
+      bay: "bay",
+    },
+    routing: "sShape",
+    batch: { size: 1 },
+    pickers: 1,
+    speed: { value: 1, unit: "m/s" },
+    pickTime: { value: 10, unit: "s" },
+    setupTime: { value: 0, unit: "s" },
+  }),
+  crane: (base) => ({
+    ...base,
+    kind: "crane",
+    cranes: 1,
+    bridge: { value: 1, unit: "m/s" },
+    trolley: { value: 0.5, unit: "m/s" },
+    hoist: { value: 0.2, unit: "m/s" },
+    lift: { value: 3, unit: "m" },
+    motion: "simultaneous",
+    clearance: { value: 2, unit: "m" },
+  }),
+  lift: (base) => ({
+    ...base,
+    kind: "lift",
+    cabin: 1,
+    speed: { value: 0.5, unit: "m/s" },
+    doorTime: { value: 3, unit: "s" },
   }),
 };
 

@@ -355,7 +355,17 @@ const TO_BLOCK: KindTable<C.ModelObject, Block, [base: BaseFields, ctx: BlockCon
     loadTime: o.loadTime ?? null,
     unloadTime: o.unloadTime ?? null,
   }),
+  rack: (o, base) => ({ ...base, ...contractFields(o), kind: "rack" }),
+  pickTour: (o, base) => ({ ...base, ...contractFields(o), kind: "pickTour" }),
+  crane: (o, base) => ({ ...base, ...contractFields(o), kind: "crane" }),
+  lift: (o, base) => ({ ...base, ...contractFields(o), kind: "lift" }),
 };
+
+/** An object's own fields, without the ones every block carries. */
+function contractFields<O extends C.ModelObject>(o: O): Omit<O, "id" | "name" | "description"> {
+  const { id: _id, name: _name, description: _description, ...rest } = o;
+  return rest;
+}
 
 /** A one-case condition rule is the editor's two-way condition, as its expression text. */
 function whenOf(rule: Extract<C.RouterRule, { kind: "condition" }>): string | null {

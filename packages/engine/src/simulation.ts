@@ -414,6 +414,20 @@ class SimulationImpl
     this.motionRecorder?.entered(objectId, e.id, this.now);
   }
 
+  placed(_objectId: ObjectId, e: Entity, spot: number): void {
+    this.motionRecorder?.placed(e.id, spot);
+  }
+
+  moved(
+    objectId: ObjectId,
+    unit: number,
+    from: readonly [number, number, number],
+    to: readonly [number, number, number],
+    ticks: number,
+  ): void {
+    this.motionRecorder?.moved(objectId, unit, from, to, this.now, this.now + ticks);
+  }
+
   walked(pool: ObjectId, from: string, to: string, ticks: number): void {
     this.motionRecorder?.walked(pool, from, to, this.now, this.now + ticks);
   }

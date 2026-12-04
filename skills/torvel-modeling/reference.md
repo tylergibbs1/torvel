@@ -1086,3 +1086,81 @@ By hand: a forklift needs 2.5² / (2 × 0.8) + 2.5² / (2 × 1) = 7.03 m to reac
   ]
 }
 ```
+
+## A rack that stores and retrieves
+
+A `Rack` stores loads in addressed slots: `structure` is `{"kind": "rack", aisles, bays, levels, slotsPerBay, deep: "single" | "double", bayWidth, levelHeight, aisleWidth, faceDepth}` (shelving on both sides of each aisle) or `{"kind": "floor", aisles, lanes, laneDepth, stack, laneWidth, aisleWidth, loadDepth}` (lanes on the floor). `handling` is the units that store and retrieve: `units`, `horizontal` and `vertical` speeds, `motion` (`simultaneous`: a trip takes the longer of the two axes; `sequential`: their sum) and `handleTime` at the slot. Every trip starts at the I/O point, the front of aisle 1. `putAway` picks the slot (`nearest`, `random`, `class` with ABC shares, `zone` by aisle and level, or an `expression` giving a slot number) and `pick` the load to retrieve (`fifo`, `lifo`, `nearest`, or by attribute); a load becomes ready after its `dwell`. An `Order Picking` object walks the aisles of a rack to pick each order's lines from a table (`routing` `sShape`, `largestGap` or `nearestNeighbour`; `batch` orders per tour). A `Crane` carries from the objects feeding it to the one it feeds under its placed rectangle (one or two on a runway); a `Lift` carries a cabin-full to the level of the object it feeds. The rack's `utilizationCalendar` is the share of handling-unit time on a job and `travelShare` the share spent moving.
+
+Here one aisle has three 2 m bays on one level, both sides: six slots with one-way trips of 1, 1, 3, 3, 5 and 5 s at 1 m/s. A part arrives every 2 minutes and stays 10 minutes.
+
+By hand: five loads are stored when the next one arrives, so the six slots are used in turn and the mean trip is 3 s. Each load takes a store (3 + 5 + 3 s) and a retrieval (3 + 5 + 3 s): 22 s of the unit's time per 120 s, `utilizationCalendar` 0.1833, of which 12 s is moving, `travelShare` 0.1.
+
+```json
+{
+  "example": "rack-store-retrieve",
+  "calls": [
+    { "tool": "project_new", "arguments": { "name": "Rack" } },
+    {
+      "tool": "model_apply",
+      "arguments": {
+        "expectedRevision": "$revision",
+        "ops": [
+          { "op": "add_entity_type", "entityType": { "id": "part", "name": "Part" } },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "src",
+              "kind": "Source",
+              "name": "Goods in",
+              "entityType": "part",
+              "interarrival": { "kind": "constant", "value": 2, "unit": "min" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "rack",
+              "kind": "Rack",
+              "name": "Rack",
+              "structure": {
+                "kind": "rack",
+                "aisles": 1,
+                "bays": 3,
+                "levels": 1,
+                "bayWidth": { "value": 2, "unit": "m" },
+                "levelHeight": { "value": 1.5, "unit": "m" },
+                "aisleWidth": { "value": 3, "unit": "m" },
+                "faceDepth": { "value": 1, "unit": "m" }
+              },
+              "handling": {
+                "horizontal": { "value": 1, "unit": "m/s" },
+                "vertical": { "value": 1, "unit": "m/s" },
+                "handleTime": { "value": 5, "unit": "s" }
+              },
+              "dwell": { "kind": "constant", "value": 10, "unit": "min" }
+            }
+          },
+          { "op": "add_object", "object": { "id": "out", "kind": "Sink", "name": "Goods out" } },
+          { "op": "connect", "from": "src", "to": "rack" },
+          { "op": "connect", "from": "rack", "to": "out" }
+        ]
+      }
+    },
+    {
+      "tool": "simulation_start",
+      "arguments": {
+        "wait": true,
+        "replications": 1,
+        "seed": 1,
+        "horizon": { "value": 8, "unit": "h" },
+        "warmup": { "value": 1, "unit": "h" }
+      }
+    },
+    { "tool": "results_get", "arguments": { "runId": "$runId" } }
+  ],
+  "check": [
+    { "path": "objects.id=rack.metrics.utilizationCalendar.mean", "min": 0.183, "max": 0.1837 },
+    { "path": "objects.id=rack.metrics.travelShare.mean", "min": 0.0998, "max": 0.1002 }
+  ]
+}
+```

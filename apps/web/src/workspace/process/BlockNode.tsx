@@ -1,4 +1,5 @@
 import { isArrival, isUnitHolder } from "@torvel/contracts";
+import { rackCapacity } from "@torvel/model";
 import { cx, FloatingCard, Input, StatusDot } from "@torvel/ui";
 import {
   Handle,
@@ -274,6 +275,10 @@ const LIVE_METRICS: KindTable<Block, ReactNode> = {
   measureEnd: passed,
   fleet: (block) => <PoolMetrics id={block.id} />,
   fleetTransport: (block) => <QueueMetrics id={block.id} />,
+  rack: (block) => <QueueMetrics id={block.id} />,
+  pickTour: passed,
+  crane: passed,
+  lift: passed,
 };
 
 function LiveMetrics({ block }: { block: Block }) {
@@ -406,6 +411,10 @@ const SUMMARY: KindTable<Block, string> = {
   sink: () => t("node.sink"),
   fleet: (block) => t("node.vehicles", { count: block.vehicles }),
   fleetTransport: (block) => (block.fleet === null ? t("node.noFleet") : t("node.byFleet")),
+  rack: (block) => t("node.rackLoads", { count: rackCapacity(block.structure) }),
+  pickTour: (block) => t(`form.pickTour.${block.routing}`),
+  crane: (block) => t("node.cranes", { count: block.cranes }),
+  lift: (block) => t("node.cabin", { count: block.cabin }),
 };
 
 export function summary(block: Block): string {

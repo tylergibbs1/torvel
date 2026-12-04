@@ -9,6 +9,7 @@ import {
   type ValidationIssue,
 } from "@torvel/contracts";
 import { expressionIssues, tableIssues } from "./expr/validate.ts";
+import { floorUse } from "./floor-use.ts";
 import { cycles, type FlowGraph, flowGraph, reachableFrom } from "./graph.ts";
 import { error, warning } from "./issues.ts";
 import { floorBox, resolveTravels, type Travels } from "./space/index.ts";
@@ -623,18 +624,18 @@ function scheduleIssues(model: Model): ValidationIssue[] {
 const CONTACT_M = 0.001;
 
 /**
- * Pairs of placed objects whose floor boxes overlap: two machines on one spot. A transport link
- * runs into what it connects, so a link and its own ends never count.
+ * Pairs of placed objects whose floor boxes overlap: two machines on one spot. What runs into
+ * its own ends or above the floor never counts (floor-use.ts).
  */
 function overlapIssues(model: Model, layout: Layout): ValidationIssue[] {
   const joined = new Set(
     model.connections.flatMap((c) => [`${c.from} ${c.to}`, `${c.to} ${c.from}`]),
   );
   const feeds = (a: ModelObject, b: ModelObject) =>
-    (a.kind === "transportLink" || b.kind === "transportLink") && joined.has(`${a.id} ${b.id}`);
+    (floorUse(a) === "joinsEnds" || floorUse(b) === "joinsEnds") && joined.has(`${a.id} ${b.id}`);
   const placed = model.objects.flatMap((o) => {
     const p = layout.objects[o.id];
-    return p ? [{ o, box: floorBox(p) }] : [];
+    return p && floorUse(o) !== "overhead" ? [{ o, box: floorBox(p) }] : [];
   });
   const issues: ValidationIssue[] = [];
   placed.forEach((a, i) => {

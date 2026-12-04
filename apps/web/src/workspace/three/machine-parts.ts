@@ -3,6 +3,7 @@ import type { SurfaceRole } from "@torvel/ui";
 import { byKind, type KindTable } from "../../data/block-kinds.ts";
 import type { Block } from "../../data/types.ts";
 import type { PackShape } from "./mesh-pack.ts";
+import { BEAM, rackFrame, rackOutline } from "./rack-geometry.ts";
 
 /**
  * Each machine kind as a list of primitive parts in footprint-local metres (x across the
@@ -112,7 +113,46 @@ const PARTS: KindTable<Block, Part[], [w: number, d: number]> = {
   },
   // Where a vehicle loads: a marked spot, nothing stands there.
   fleetTransport: (_b, w, d) => handover(w, d),
+  rack: (block) => rackParts(block),
+  // Where orders start their tour: a marked spot, the picker walks the rack's aisles.
+  pickTour: (_b, w, d) => handover(w, d),
+  // The runway: a column at each corner and a rail along each side; the bridge moves (Devices).
+  crane: (_b, w, d) => [
+    ...corners(w / 2, d / 2).map(([x, z]) =>
+      box("machineShade", [x, CRANE_RAIL / 2, z], [0.3, CRANE_RAIL, 0.3]),
+    ),
+    box("machine", [0, CRANE_RAIL, -d / 2], [w, 0.3, 0.3]),
+    box("machine", [0, CRANE_RAIL, d / 2], [w, 0.3, 0.3]),
+  ],
+  // The shaft: four posts; the cabin moves (Devices).
+  lift: (_b, w, d) =>
+    corners(w / 2.2, d / 2.2).map(([x, z]) =>
+      box("machineShade", [x, LIFT_SHAFT / 2, z], [0.12, LIFT_SHAFT, 0.12]),
+    ),
 };
+
+/** Height of a crane's rails and a lift's shaft, metres. */
+export const CRANE_RAIL = 6;
+const LIFT_SHAFT = 6;
+
+const corners = (x: number, z: number): [number, number][] => [
+  [-x, -z],
+  [x, -z],
+  [-x, z],
+  [x, z],
+];
+
+/** Shelving: uprights and shelf beams on both faces of every aisle; floor lanes are marked out. */
+function rackParts(block: Extract<Block, { kind: "rack" }>): Part[] {
+  const f = rackFrame(block.structure);
+  if (block.structure.kind === "floor")
+    return [box("area", [0, 0.01, 0], [f.length, 0.02, f.depth])];
+  const { posts, beams } = rackOutline(block.structure, f);
+  return [
+    ...posts.map((p) => box("machineShade", [p.x, f.height / 2, p.z], [0.08, f.height, p.d])),
+    ...beams.map((b) => box("machine", [0, b.y - BEAM / 2, b.z], [f.length, BEAM, b.d])),
+  ];
+}
 
 export function machineParts(block: Block, w: number, d: number): Part[] {
   if (onPath(block)) return [];
@@ -280,6 +320,10 @@ const HEIGHT: Readonly<Record<Block["kind"], number>> = {
   measureEnd: 0.05,
   fleet: 1.65,
   fleetTransport: 0.05,
+  rack: 6,
+  pickTour: 0.05,
+  crane: 6.3,
+  lift: 6,
 };
 
 export function machineHeight(block: Block): number {

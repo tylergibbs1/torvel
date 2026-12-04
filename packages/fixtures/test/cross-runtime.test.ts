@@ -250,3 +250,147 @@ it("a conveyor network reproduces its golden", () => {
     "66d4f75582f593211535170af524cba5a10e811c341034fd5761b5fa1c959e9f",
   );
 });
+
+// Wave 8: random arrivals of three classes put away by ABC share and at random, an exponential
+// dwell, a lift to a mezzanine and two cranes sharing one runway, all on seeded streams.
+const STORAGE: ProjectInput = {
+  schemaVersion: 1,
+  name: "storage and lifting",
+  model: {
+    entityTypes: [
+      { id: "load", name: "Load", attributes: { cls: { type: "string", default: "C" } } },
+    ],
+    objects: [
+      {
+        kind: "source",
+        id: "in",
+        name: "In",
+        entityType: "load",
+        interarrival: exponential(40),
+        assign: [
+          {
+            attribute: "cls",
+            value: {
+              kind: "choice",
+              options: [
+                { value: "A", weight: 0.2 },
+                { value: "B", weight: 0.3 },
+                { value: "C", weight: 0.5 },
+              ],
+            },
+          },
+        ],
+      },
+      {
+        kind: "rack",
+        id: "abc",
+        name: "ABC rack",
+        structure: {
+          kind: "rack",
+          aisles: 2,
+          bays: 6,
+          levels: 3,
+          deep: "double",
+          bayWidth: { value: 1.5, unit: "m" },
+          levelHeight: { value: 1.2, unit: "m" },
+          aisleWidth: { value: 3, unit: "m" },
+          faceDepth: { value: 1.2, unit: "m" },
+        },
+        handling: {
+          units: 2,
+          horizontal: { value: 2, unit: "m/s" },
+          vertical: { value: 0.4, unit: "m/s" },
+          handleTime: { value: 6, unit: "s" },
+        },
+        putAway: {
+          kind: "class",
+          attribute: "cls",
+          classes: [
+            { value: "A", share: 0.2 },
+            { value: "B", share: 0.3 },
+            { value: "C", share: 0.5 },
+          ],
+        },
+        dwell: exponential(1200),
+      },
+      {
+        kind: "rack",
+        id: "lanes",
+        name: "Floor lanes",
+        structure: {
+          kind: "floor",
+          aisles: 1,
+          lanes: 4,
+          laneDepth: 3,
+          stack: 2,
+          laneWidth: { value: 1.4, unit: "m" },
+          aisleWidth: { value: 3.5, unit: "m" },
+          loadDepth: { value: 1.2, unit: "m" },
+        },
+        handling: {
+          horizontal: { value: 1.5, unit: "m/s" },
+          vertical: { value: 0.3, unit: "m/s" },
+          motion: "sequential",
+        },
+        putAway: { kind: "random" },
+        pick: { kind: "lifo" },
+        dwell: exponential(300),
+      },
+      {
+        kind: "lift",
+        id: "lift",
+        name: "Lift",
+        cabin: 2,
+        speed: { value: 0.5, unit: "m/s" },
+        doorTime: { value: 3, unit: "s" },
+      },
+      {
+        kind: "crane",
+        id: "cranes",
+        name: "Cranes",
+        cranes: 2,
+        bridge: { value: 1, unit: "m/s" },
+        trolley: { value: 0.5, unit: "m/s" },
+        hoist: { value: 0.25, unit: "m/s" },
+        lift: { value: 1.5, unit: "m" },
+        clearance: { value: 3, unit: "m" },
+      },
+      { kind: "sink", id: "out", name: "Out" },
+    ],
+    connections: [
+      { id: "c1", from: "in", to: "abc" },
+      { id: "c2", from: "abc", to: "lanes" },
+      { id: "c3", from: "lanes", to: "lift" },
+      { id: "c4", from: "lift", to: "cranes" },
+      { id: "c5", from: "cranes", to: "out" },
+    ],
+  },
+  runSettings: { horizon: { value: 8, unit: "h" } },
+};
+
+it("storage and lifting reproduce their golden", () => {
+  const box = { width: 2, depth: 2, height: 1 };
+  const layout = Layout.parse({
+    schemaVersion: 2,
+    units: "m",
+    levels: [{ id: "mezz", name: "Mezzanine", elevation: 4 }],
+    objects: {
+      lanes: { x: 10, y: 10, size: { width: 6, depth: 10, height: 3 } },
+      lift: { x: 20, y: 10, size: box },
+      cranes: { x: 30, y: 10, level: "mezz", size: { width: 30, depth: 10, height: 6 } },
+      out: { x: 42, y: 12, level: "mezz", size: box },
+    },
+  });
+  const planned = planRun(Project.parse(STORAGE), { layout });
+  if (!planned.ok) throw new Error(JSON.stringify(planned.issues));
+  const [rep] = executeRun(planned.plan).outcomes;
+  if (rep?.status !== "completed") throw new Error(JSON.stringify(rep));
+  // About 720 arrivals in 8 h; every crane job spans the runway from the lift (u = 5 m) to the
+  // drop (u = 27 m), so the two cranes always wait for each other: about 70 s a load, 400 in 8 h.
+  expect(rep.result.system.completions).toBeGreaterThan(380);
+  expect(rep.result.system.completions).toBeLessThan(430);
+  expect(rep.result.conservation.balanced).toBe(true);
+  expect(goldenHash(Project.parse(STORAGE), layout)).toBe(
+    "cb65e5b0d58a2aae8cbb4ff19a338d157b0d781d9359cfaa1b6dc59ec30d2ba4",
+  );
+});

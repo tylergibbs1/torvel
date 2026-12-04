@@ -7,6 +7,7 @@ import { FLEET_COMPILERS } from "./fleet.ts";
 import { PROCESS_COMPILERS } from "./process.ts";
 import { RESOURCES_COMPILERS } from "./resources.ts";
 import { SPACE_COMPILERS } from "./space.ts";
+import { STORAGE_COMPILERS } from "./storage.ts";
 
 // One compiler file per object family (packages/contracts/src/objects); a family adds its
 // file and its line below. A flow kind without its compiler fails to compile.
@@ -16,6 +17,7 @@ const COMPILE_NODE: NodeCompilers<FlowObject> = {
   ...SPACE_COMPILERS,
   ...CONVEYOR_COMPILERS,
   ...FLEET_COMPILERS,
+  ...STORAGE_COMPILERS,
   ...DATA_COMPILERS,
 };
 const TABLE: KindTable<FlowObject, EngineNode, [CompileContext]> = COMPILE_NODE;
