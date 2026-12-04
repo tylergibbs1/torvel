@@ -62,6 +62,8 @@ const DEFAULT_HEIGHT: Readonly<Record<BlockKind, number>> = {
   measureStart: 1,
   measureEnd: 1,
   tableSource: 1,
+  fleet: 2,
+  fleetTransport: 1,
 };
 
 /**
@@ -606,6 +608,26 @@ const TO_OBJECT: KindTable<Block, Json | null, [draft: ObjectDraft]> = {
       return null;
     }
     out.starts = block.starts;
+    return out;
+  },
+  fleet: (block, { out, set }) => {
+    out.vehicles = block.vehicles;
+    out.vehicle = block.vehicle;
+    out.guidance = block.guidance;
+    out.dispatch = block.dispatch;
+    out.parking = block.parking;
+    set("battery", block.battery ?? undefined);
+    return out;
+  },
+  fleetTransport: (block, { out, set, ctx }) => {
+    if (block.fleet === null) {
+      ctx.problem(block.id, `${block.name}: choose the fleet that carries before saving.`);
+      return null;
+    }
+    out.fleet = block.fleet;
+    out.capacity = block.capacity;
+    set("loadTime", block.loadTime ?? undefined);
+    set("unloadTime", block.unloadTime ?? undefined);
     return out;
   },
 };

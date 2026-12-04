@@ -1,3 +1,4 @@
+import { isUnitHolder } from "@torvel/contracts";
 import type { ModelDocument, XY } from "../../data/types.ts";
 import { COLUMN_GAP, NODE_W, ROUTER_LABEL_GAP, ROW_STEP } from "./geometry.ts";
 
@@ -11,7 +12,10 @@ export function layeredDiagram(
   doc: Pick<ModelDocument, "order" | "blocks" | "connections">,
 ): Record<string, XY> {
   const ids = doc.order.filter((id) => doc.blocks[id]);
-  const isPool = (id: string) => doc.blocks[id]?.kind === "resourcePool";
+  const isPool = (id: string) => {
+    const b = doc.blocks[id];
+    return b !== undefined && isUnitHolder(b);
+  };
   const flow = ids.filter((id) => !isPool(id));
   const out = new Map<string, { to: string; primary: boolean }[]>();
   const indegree = new Map<string, number>(flow.map((id) => [id, 0]));

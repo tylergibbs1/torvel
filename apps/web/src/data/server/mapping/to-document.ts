@@ -326,6 +326,24 @@ const TO_BLOCK: KindTable<C.ModelObject, Block, [base: BaseFields, ctx: BlockCon
   assign: (o, base) => ({ ...base, kind: "assign", assign: o.assign }),
   measureStart: (_o, base) => ({ ...base, kind: "measureStart" }),
   measureEnd: (o, base) => ({ ...base, kind: "measureEnd", starts: o.starts.map(objectId) }),
+  fleet: (o, base) => ({
+    ...base,
+    kind: "fleet",
+    vehicles: o.vehicles,
+    vehicle: o.vehicle,
+    guidance: o.guidance,
+    dispatch: o.dispatch,
+    parking: o.parking,
+    battery: o.battery ?? null,
+  }),
+  fleetTransport: (o, base) => ({
+    ...base,
+    kind: "fleetTransport",
+    fleet: objectId(o.fleet),
+    capacity: o.capacity,
+    loadTime: o.loadTime ?? null,
+    unloadTime: o.unloadTime ?? null,
+  }),
 };
 
 /**

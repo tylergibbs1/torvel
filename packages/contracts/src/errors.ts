@@ -6,6 +6,8 @@ export const ErrorCode = z.enum([
   "validation_failed",
   "unknown_scenario",
   "livelock",
+  /** Vehicles wait for each other's zones in a cycle; the message names the cycle. */
+  "deadlock",
   /** An expression failed during a run (a negative duration, a value the entity lacks). */
   "expression_failed",
   "cancelled",

@@ -17,6 +17,7 @@ import type {
   FieldExpr,
   TickDistribution,
 } from "@torvel/engine";
+import type { FleetRoutes } from "../fleet/routes.ts";
 import type { FlowGraph } from "../graph.ts";
 import type { Travels } from "../space/index.ts";
 import type { distributionTicks } from "../ticks.ts";
@@ -32,6 +33,8 @@ export interface CompileContext {
   readonly model: Model;
   readonly graph: FlowGraph;
   readonly travels: Travels;
+  /** Each fleet's sites, routes and zones. */
+  readonly fleets: FleetRoutes;
   readonly entityTypes: readonly EngineEntityType[];
   /** Index of the attribute `name` in entity type `type`, or null when the type lacks it. */
   attrIndex(type: number, name: string): number | null;

@@ -1,4 +1,4 @@
-import { isArrival, type Movement, TableId } from "@torvel/contracts";
+import { isArrival, isUnitHolder, type Movement, TableId } from "@torvel/contracts";
 import { halfExtents } from "../data/geometry.ts";
 import type {
   Block,
@@ -42,6 +42,8 @@ const ID_PREFIX: Record<BlockKind, string> = {
   measureStart: "mark",
   measureEnd: "measure",
   tableSource: "tsrc",
+  fleet: "fleet",
+  fleetTransport: "carry",
 };
 
 const FOOTPRINT: Record<BlockKind, { w: number; d: number }> = {
@@ -68,6 +70,8 @@ const FOOTPRINT: Record<BlockKind, { w: number; d: number }> = {
   measureStart: { w: 1.5, d: 1.5 },
   measureEnd: { w: 1.5, d: 1.5 },
   tableSource: { w: 3, d: 3 },
+  fleet: { w: 5, d: 3 },
+  fleetTransport: { w: 2, d: 2 },
 };
 
 export function slug(s: string): string {
@@ -208,6 +212,25 @@ const DEFAULTS: { readonly [K in BlockKind]: (base: NewBlock) => BlockOfKind<K> 
   assign: (base) => ({ ...base, kind: "assign", assign: [] }),
   measureStart: (base) => ({ ...base, kind: "measureStart" }),
   measureEnd: (base) => ({ ...base, kind: "measureEnd", starts: [] }),
+  fleet: (base) => ({
+    ...base,
+    kind: "fleet",
+    vehicles: 2,
+    vehicle: { kind: "preset", preset: "forklift" },
+    guidance: { kind: "free" },
+    dispatch: { kind: "nearestIdle" },
+    parking: "home",
+    battery: null,
+  }),
+  // Carries with the model's fleet once one is chosen; validation names it until then.
+  fleetTransport: (base) => ({
+    ...base,
+    kind: "fleetTransport",
+    fleet: null,
+    capacity: { kind: "unbounded" },
+    loadTime: null,
+    unloadTime: null,
+  }),
 };
 
 export function defaultBlock<K extends BlockKind>(
@@ -417,10 +440,8 @@ export function connect(
   const b = doc.blocks[to];
   if (!a || !b) return { ok: false, reason: "notBlocks" };
   if (from === to) return { ok: false, reason: "self" };
-  if (a.kind === "sink" || a.kind === "resourcePool")
-    return { ok: false, reason: "noOutput", name: a.name };
-  if (isArrival(b) || b.kind === "resourcePool")
-    return { ok: false, reason: "noInput", name: b.name };
+  if (a.kind === "sink" || isUnitHolder(a)) return { ok: false, reason: "noOutput", name: a.name };
+  if (isArrival(b) || isUnitHolder(b)) return { ok: false, reason: "noInput", name: b.name };
   const id = `c_${from}_${fromPort}_${to}`;
   // One connection per output port: the new one replaces the old.
   const connections = doc.connections.filter((c) => !(c.from === from && c.fromPort === fromPort));

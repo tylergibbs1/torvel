@@ -2,22 +2,29 @@ import type { ObjectId } from "@torvel/contracts";
 import type { Dispatchable } from "./context.ts";
 import type { Entity } from "./entity.ts";
 
-/** A router waiting for an outside policy to pick the target of `entity`. */
+/** A router or fleet waiting for an outside policy's choice for `entity`. */
 export interface DecisionRequest {
   readonly router: Decider;
   readonly from: Dispatchable;
   readonly entity: Entity;
 }
 
-/** The router side of a decision: its targets, and how to apply a choice. */
+/**
+ * The side of a decision that applies it: an external router (options: its targets) or a fleet
+ * with external dispatch (options: its vehicles, each with its `vehicle` number).
+ */
 export interface Decider {
   readonly id: ObjectId;
   readonly options: readonly {
     readonly id: ObjectId;
+    /** 1-based vehicle number, when the options are a fleet's vehicles. */
+    readonly vehicle?: number;
     load(): number;
     canAccept(e: Entity): boolean;
   }[];
   choose(request: DecisionRequest, option: number): void;
+  /** Empty drive seconds of a free vehicle to the request's pickup (fleets only). */
+  travelSeconds?(request: DecisionRequest, option: number): number | null;
 }
 
 /** Decisions asked for and not yet made, oldest first; one per router and entity. */

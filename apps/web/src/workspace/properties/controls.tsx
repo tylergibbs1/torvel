@@ -18,6 +18,7 @@ import {
 } from "../../data/distribution.ts";
 import type {
   Block,
+  BlockKind,
   BlockOfKind,
   BomLine,
   Capacity,
@@ -362,6 +363,26 @@ export const blockChoice = (): Control<ObjectId> => ({
     />
   ),
   display: (value, doc) => doc.blocks[value]?.name ?? value,
+});
+
+/** A block of one kind, by name, or none yet (null), which `none` names. */
+export const kindChoice = (kind: BlockKind, none: () => string): Control<ObjectId | null> => ({
+  render: ({ value, onChange, label, handle, doc }) => (
+    <Select<string>
+      aria-label={label}
+      data-handle={handle}
+      value={value ?? NONE}
+      onValueChange={(id) => onChange(id === NONE ? null : (id as ObjectId))}
+      items={[
+        { value: NONE, label: none() },
+        ...doc.order.flatMap((id) => {
+          const b = doc.blocks[id];
+          return b?.kind === kind ? [{ value: id as string, label: b.name }] : [];
+        }),
+      ]}
+    />
+  ),
+  display: (value, doc) => (value === null ? none() : (doc.blocks[value]?.name ?? value)),
 });
 
 const typeName = (doc: ModelDocument, id: string) =>

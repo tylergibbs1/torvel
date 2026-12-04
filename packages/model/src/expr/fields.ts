@@ -67,6 +67,17 @@ export function expressionFields(o: ModelObject, model: Model): ExpressionField[
     case "conveyor":
     case "transfer":
       return [...stationExpressionFields(o), ...divertExpressionFields(o)];
+    case "fleet":
+      return o.dispatch.kind === "expression"
+        ? [
+            {
+              path: ["dispatch", "expr"],
+              text: o.dispatch.expr,
+              expected: ["number"],
+              entity: true,
+            },
+          ]
+        : [];
     default:
       return [];
   }

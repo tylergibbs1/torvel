@@ -31,6 +31,8 @@ export const IssueCode = z.enum([
   "invalid_arrivals",
   "no_route",
   "invalid_conveyor",
+  /** A fleet or Fleet Transport that cannot run: unplaced, unconnected or without its fleet. */
+  "invalid_fleet",
 ]);
 export type IssueCode = z.infer<typeof IssueCode>;
 

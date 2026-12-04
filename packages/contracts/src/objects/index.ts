@@ -3,6 +3,7 @@ import type { ObjectMetric } from "../metric-info.ts";
 import type { ObjectKindLabel } from "./common.ts";
 import { CONVEYOR_FAMILY } from "./conveyor.ts";
 import { DATA_FAMILY } from "./data.ts";
+import { FLEET_FAMILY } from "./fleet.ts";
 import { PROCESS_FAMILY } from "./process.ts";
 import { RESOURCES_FAMILY } from "./resources.ts";
 import { SPACE_FAMILY } from "./space.ts";
@@ -18,6 +19,7 @@ const OBJECT_FAMILIES = {
   resources: RESOURCES_FAMILY,
   space: SPACE_FAMILY,
   conveyor: CONVEYOR_FAMILY,
+  fleet: FLEET_FAMILY,
   data: DATA_FAMILY,
 } as const;
 export type ObjectFamilyName = keyof typeof OBJECT_FAMILIES;
@@ -47,6 +49,14 @@ export type ArrivalObject = ObjectOfKind<"source" | "tableSource">;
 /** Ask this instead of `kind === "source"`, so every object that creates entities is counted. */
 export const isArrival = (o: { readonly kind: ObjectKind }): o is ArrivalObject =>
   o.kind === "source" || o.kind === "tableSource";
+
+/**
+ * Objects that hold units other objects use (a pool's units, a fleet's vehicles). They take no
+ * connections and are not part of the flow graph; ask this instead of naming the kinds.
+ */
+export type UnitHolder = ObjectOfKind<"resourcePool" | "fleet">;
+export const isUnitHolder = (o: { readonly kind: ObjectKind }): o is UnitHolder =>
+  o.kind === "resourcePool" || o.kind === "fleet";
 
 /** Each family's kinds, in palette order. */
 export const OBJECT_FAMILY_KINDS = (Object.keys(OBJECT_FAMILIES) as ObjectFamilyName[]).map(

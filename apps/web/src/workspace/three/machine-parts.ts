@@ -1,3 +1,4 @@
+import { isUnitHolder } from "@torvel/contracts";
 import type { SurfaceRole } from "@torvel/ui";
 import { byKind, type KindTable } from "../../data/block-kinds.ts";
 import type { Block } from "../../data/types.ts";
@@ -101,6 +102,16 @@ const PARTS: KindTable<Block, Part[], [w: number, d: number]> = {
       ? cyl("machine", [0, 0.78, 0], [w * 0.9, 0.12, w * 0.9])
       : box("machine", [0, 0.78, 0], [w * 0.9, 0.12, w * 0.9]),
   ],
+  // Parking bays with the fleet's vehicles standing in them (up to six drawn).
+  fleet: (block, w, d) => {
+    const n = Math.min(6, Math.max(1, block.vehicles));
+    return [
+      box("area", [0, 0.01, 0], [w, 0.02, d]),
+      ...Array.from({ length: n }, (_, i) => vehicle(-w / 2 + (w / (n + 1)) * (i + 1), 0)).flat(),
+    ];
+  },
+  // Where a vehicle loads: a marked spot, nothing stands there.
+  fleetTransport: (_b, w, d) => handover(w, d),
 };
 
 export function machineParts(block: Block, w: number, d: number): Part[] {
@@ -222,6 +233,14 @@ function rollerTable(w: number, d: number): Part[] {
   ];
 }
 
+/** A parked vehicle, facing +z: a low body with a mast at the front; one per fleet vehicle. */
+function vehicle(x: number, z: number): Part[] {
+  return [
+    box("machine", [x, 0.35, z], [0.5, 0.5, 1]),
+    box("machineShade", [x, 1, z + 0.45], [0.4, 1.3, 0.08]),
+  ];
+}
+
 /** A standing operator, 1.75 m: legs, torso, arms, head; one figure per pool unit. */
 function operator(x: number, z: number): Part[] {
   return [
@@ -259,6 +278,8 @@ const HEIGHT: Readonly<Record<Block["kind"], number>> = {
   assign: 0.05,
   measureStart: 0.05,
   measureEnd: 0.05,
+  fleet: 1.65,
+  fleetTransport: 0.05,
 };
 
 export function machineHeight(block: Block): number {
@@ -267,13 +288,13 @@ export function machineHeight(block: Block): number {
 
 /** Where the state light sits (footprint-local); resource pools have none. */
 export function lightPosition(block: Block, w: number, d: number): [number, number, number] | null {
-  if (block.kind === "resourcePool" || onPath(block)) return null;
+  if (isUnitHolder(block) || onPath(block)) return null;
   return [w * 0.38, machineHeight(block) + 0.66, -d * 0.32];
 }
 
 /** The pole under the state light. */
 export function lightPole(block: Block, w: number, d: number): Part | null {
-  if (block.kind === "resourcePool" || onPath(block)) return null;
+  if (isUnitHolder(block) || onPath(block)) return null;
   const h = machineHeight(block) + 0.6;
   return cyl("machineShade", [w * 0.38, h / 2, -d * 0.32], [0.05, h, 0.05]);
 }

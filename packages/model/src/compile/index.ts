@@ -3,6 +3,7 @@ import type { EngineNode } from "@torvel/engine";
 import type { CompileContext, FlowObject, NodeCompilers } from "./context.ts";
 import { CONVEYOR_COMPILERS } from "./conveyor.ts";
 import { DATA_COMPILERS } from "./data.ts";
+import { FLEET_COMPILERS } from "./fleet.ts";
 import { PROCESS_COMPILERS } from "./process.ts";
 import { RESOURCES_COMPILERS } from "./resources.ts";
 import { SPACE_COMPILERS } from "./space.ts";
@@ -14,6 +15,7 @@ const COMPILE_NODE: NodeCompilers<FlowObject> = {
   ...RESOURCES_COMPILERS,
   ...SPACE_COMPILERS,
   ...CONVEYOR_COMPILERS,
+  ...FLEET_COMPILERS,
   ...DATA_COMPILERS,
 };
 const TABLE: KindTable<FlowObject, EngineNode, [CompileContext]> = COMPILE_NODE;

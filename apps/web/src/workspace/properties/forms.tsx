@@ -1,4 +1,15 @@
-import { Batch, ConveyorGap, GateTakt, Processor, ResourcePool, Split } from "@torvel/contracts";
+import {
+  Batch,
+  Battery,
+  ConveyorGap,
+  Fleet,
+  GateTakt,
+  METRES_PER_SECOND_PER_SPEED_UNIT,
+  Processor,
+  ResourcePool,
+  Split,
+  vehicleKinematics,
+} from "@torvel/contracts";
 import type { ReactNode } from "react";
 import type { Distribution } from "../../data/distribution.ts";
 import type {
@@ -27,7 +38,9 @@ import {
   distribution,
   duration,
   entityTypeChoice,
+  type FieldUnit,
   floorPath,
+  kindChoice,
   matchKey,
   type NumberRange,
   number,
@@ -286,6 +299,285 @@ const routeTarget = (b: BlockOfKind<"router">, doc: ModelDocument, port: "outT" 
 };
 
 const percent = (p: number) => Math.round(p * 1000) / 10;
+
+const fleet = fieldsFor<"fleet">();
+const carry = fieldsFor<"fleetTransport">();
+
+const PRESETS = [
+  { value: "forklift", label: () => t("form.fleet.presetForklift") },
+  { value: "agv", label: () => t("form.fleet.presetAgv") },
+  { value: "amr", label: () => t("form.fleet.presetAmr") },
+  { value: "custom", label: () => t("form.fleet.custom") },
+] as const;
+type VehicleChoice = (typeof PRESETS)[number]["value"];
+
+/** A vehicle's numbers in m/s and m/s²: a preset's, or its own. */
+const motionOf = (b: BlockOfKind<"fleet">) => {
+  const k = vehicleKinematics(b.vehicle);
+  return {
+    speed: k.speed.value * METRES_PER_SECOND_PER_SPEED_UNIT[k.speed.unit],
+    acceleration: k.acceleration.value,
+    deceleration: k.deceleration.value,
+  };
+};
+const customVehicle = (m: ReturnType<typeof motionOf>): BlockOfKind<"fleet">["vehicle"] => ({
+  kind: "custom",
+  speed: { value: m.speed, unit: "m/s" },
+  acceleration: { value: m.acceleration, unit: "m/s2" },
+  deceleration: { value: m.deceleration, unit: "m/s2" },
+});
+const ACCELERATION: NumberRange = { integer: false, min: 0.01, max: 20 };
+
+/** The rules the panel can set by itself; priority and expression rules need their text. */
+const DISPATCH = [
+  { value: "nearestIdle", label: () => t("form.fleet.dispatchNearest") },
+  { value: "fifo", label: () => t("form.fleet.dispatchFifo") },
+  { value: "external", label: () => t("form.fleet.dispatchExternal") },
+] as const;
+const simpleDispatch = (b: BlockOfKind<"fleet">) =>
+  DISPATCH.some((o) => o.value === b.dispatch.kind);
+
+/** 5 % a km, charging 50 % an hour, linear to 80 % then tapering; one charger. */
+const NEW_BATTERY: Battery = {
+  usePerKm: 5,
+  chargeRate: 50,
+  taperFrom: 80,
+  rechargeBelow: 20,
+  chargeTo: 90,
+  chargers: 1,
+  initial: 100,
+};
+const batteryOf = (b: BlockOfKind<"fleet">): Battery => b.battery ?? NEW_BATTERY;
+const PERCENT: NumberRange = contractRange(Battery.shape.chargeTo);
+const batteryField = (
+  key: "usePerKm" | "chargeRate" | "rechargeBelow" | "chargeTo",
+  label: () => string,
+  range: NumberRange,
+  unit: FieldUnit,
+) =>
+  fleet({
+    id: `battery.${key}`,
+    label,
+    visible: (b) => b.battery !== null,
+    control: number(range, { unit }),
+    fromModel: (b) => batteryOf(b)[key],
+    toCommand: (value, b) => ({ battery: { ...batteryOf(b), [key]: value } }),
+  });
+
+const FLEET_FORM: readonly SectionSpec<"fleet">[] = [
+  {
+    id: "vehicles",
+    disclosure: "essential",
+    title: () => t("form.fleet.vehicles"),
+    fields: [
+      fleet({
+        id: "vehicles",
+        label: () => t("form.fleet.count"),
+        assumption: "vehicles",
+        control: number(contractRange(Fleet.shape.vehicles), { unit: "unit.vehicles" }),
+        fromModel: (b) => b.vehicles,
+        toCommand: (vehicles) => ({ vehicles }),
+      }),
+      fleet({
+        id: "vehicle",
+        label: () => t("form.fleet.vehicle"),
+        control: choice<VehicleChoice>(PRESETS),
+        fromModel: (b) => (b.vehicle.kind === "preset" ? b.vehicle.preset : "custom"),
+        // Custom starts from the numbers the vehicle has now, so the switch changes nothing yet.
+        toCommand: (v, b) => ({
+          vehicle: v === "custom" ? customVehicle(motionOf(b)) : { kind: "preset", preset: v },
+        }),
+      }),
+      ...(["speed", "acceleration", "deceleration"] as const).map((key) =>
+        fleet({
+          id: `vehicle.${key}`,
+          label: () => t(`form.fleet.${key}`),
+          visible: (b) => b.vehicle.kind === "custom",
+          control:
+            key === "speed"
+              ? number(SPEED, { step: 0.1, unit: "unit.mps" })
+              : number(ACCELERATION, { step: 0.1, unit: "unit.mps2" }),
+          fromModel: (b) => motionOf(b)[key],
+          toCommand: (value, b) => ({ vehicle: customVehicle({ ...motionOf(b), [key]: value }) }),
+        }),
+      ),
+    ],
+  },
+  {
+    id: "dispatch",
+    disclosure: "essential",
+    title: () => t("form.fleet.dispatch"),
+    fields: [
+      fleet({
+        id: "dispatch",
+        label: () => t("form.fleet.rule"),
+        visible: simpleDispatch,
+        hint: (b) =>
+          b.dispatch.kind === "external"
+            ? t("form.fleet.dispatchExternalHint")
+            : t("form.fleet.dispatchHint"),
+        control: choice(DISPATCH),
+        fromModel: (b) =>
+          b.dispatch.kind === "fifo"
+            ? "fifo"
+            : b.dispatch.kind === "external"
+              ? "external"
+              : "nearestIdle",
+        toCommand: (kind) => ({ dispatch: { kind } }),
+      }),
+      fleet({
+        id: "dispatch.rule",
+        label: () => t("form.fleet.rule"),
+        visible: (b) => !simpleDispatch(b),
+        control: choice([
+          { value: "priority", label: () => t("form.fleet.dispatchPriority") },
+          { value: "expression", label: () => t("form.fleet.dispatchExpression") },
+        ]),
+        fromModel: (b) => (b.dispatch.kind === "priority" ? "priority" : "expression"),
+        readOnly: () => t("form.fleet.dispatchByModel"),
+      }),
+    ],
+  },
+  {
+    id: "driving",
+    disclosure: "more",
+    title: () => t("form.fleet.driving"),
+    fields: [
+      fleet({
+        id: "guidance",
+        label: () => t("form.fleet.guidance"),
+        control: choice(
+          [
+            { value: "free", label: () => t("form.fleet.free") },
+            { value: "network", label: () => t("form.fleet.network") },
+          ],
+          "segmented",
+        ),
+        fromModel: (b) => b.guidance.kind,
+        toCommand: (kind) => ({
+          guidance: kind === "network" ? { kind, zoneControl: false } : { kind },
+        }),
+      }),
+      fleet({
+        id: "zoneControl",
+        label: () => t("form.fleet.zoneControl"),
+        hint: () => t("form.fleet.zoneControlHint"),
+        visible: (b) => b.guidance.kind === "network",
+        control: choice(
+          [
+            { value: "off", label: () => t("form.fleet.zoneOff") },
+            { value: "on", label: () => t("form.fleet.zoneOn") },
+          ],
+          "segmented",
+        ),
+        fromModel: (b) => (b.guidance.kind === "network" && b.guidance.zoneControl ? "on" : "off"),
+        toCommand: (z) => ({ guidance: { kind: "network", zoneControl: z === "on" } }),
+      }),
+      fleet({
+        id: "parking",
+        label: () => t("form.fleet.parking"),
+        control: choice(
+          [
+            { value: "home", label: () => t("form.fleet.parkHome") },
+            { value: "stay", label: () => t("form.fleet.parkStay") },
+          ],
+          "segmented",
+        ),
+        fromModel: (b) => b.parking,
+        toCommand: (parking) => ({ parking }),
+      }),
+    ],
+  },
+  {
+    id: "battery",
+    disclosure: "more",
+    title: () => t("form.fleet.battery"),
+    toggle: {
+      fromModel: (b) => b.battery !== null,
+      off: () => t("form.fleet.batteryOff"),
+      toCommand: (on) => ({ battery: on ? NEW_BATTERY : null }),
+    },
+    fields: [
+      batteryField(
+        "usePerKm",
+        () => t("form.fleet.use"),
+        { integer: false, min: 0.01, max: 100 },
+        "unit.percentPerKm",
+      ),
+      batteryField(
+        "chargeRate",
+        () => t("form.fleet.chargeRate"),
+        { integer: false, min: 0.01, max: 10_000 },
+        "unit.percentPerHour",
+      ),
+      batteryField("rechargeBelow", () => t("form.fleet.rechargeBelow"), PERCENT, "unit.percent"),
+      batteryField("chargeTo", () => t("form.fleet.chargeTo"), PERCENT, "unit.percent"),
+      fleet({
+        id: "battery.chargers",
+        label: () => t("form.fleet.chargers"),
+        hint: () => t("form.fleet.chargersHint"),
+        visible: (b) => b.battery !== null,
+        control: number(contractRange(Battery.shape.chargers)),
+        fromModel: (b) => batteryOf(b).chargers,
+        toCommand: (chargers, b) => ({ battery: { ...batteryOf(b), chargers } }),
+      }),
+    ],
+  },
+];
+
+const DEFAULT_HANDLING: Distribution = { kind: "constant", value: 30, unit: "s" };
+
+const FLEET_TRANSPORT_FORM: readonly SectionSpec<"fleetTransport">[] = [
+  {
+    id: "carry",
+    disclosure: "essential",
+    title: () => t("form.fleetTransport.carrying"),
+    fields: [
+      carry({
+        id: "fleet",
+        label: () => t("form.fleetTransport.fleet"),
+        hint: (_b, doc) =>
+          doc.order.some((id) => doc.blocks[id]?.kind === "fleet")
+            ? undefined
+            : t("form.fleetTransport.noFleet"),
+        control: kindChoice("fleet", () => t("form.fleetTransport.fleetNone")),
+        fromModel: (b) => b.fleet,
+        toCommand: (fleet) => ({ fleet }),
+      }),
+      carry({
+        id: "capacity",
+        label: () => t("props.waitingRoom"),
+        control: bounded({ unit: "unit.entities" }),
+        fromModel: (b) => b.capacity,
+        toCommand: (capacity) => ({ capacity }),
+      }),
+    ],
+  },
+  {
+    id: "handling",
+    disclosure: "more",
+    title: () => t("form.fleetTransport.handling"),
+    toggle: {
+      fromModel: (b) => b.loadTime !== null || b.unloadTime !== null,
+      off: () => t("form.fleetTransport.handlingOff"),
+      toCommand: (on) =>
+        on
+          ? { loadTime: DEFAULT_HANDLING, unloadTime: DEFAULT_HANDLING }
+          : { loadTime: null, unloadTime: null },
+    },
+    fields: (["loadTime", "unloadTime"] as const).map((key) =>
+      carry({
+        id: key,
+        label: () => t(`form.fleetTransport.${key}`),
+        assumption: key,
+        visible: (b) => b.loadTime !== null || b.unloadTime !== null,
+        control: distribution(),
+        fromModel: (b) => b[key] ?? DEFAULT_HANDLING,
+        toCommand: (d) => ({ [key]: d }),
+      }),
+    ),
+  },
+];
 
 export type FormRegistry = { readonly [K in BlockKind]: readonly SectionSpec<K>[] };
 
@@ -1228,6 +1520,8 @@ export const FORMS: FormRegistry = {
       ],
     },
   ],
+  fleet: FLEET_FORM,
+  fleetTransport: FLEET_TRANSPORT_FORM,
 };
 
 /** Whether a section renders open: essential, or a "more" section holding a non-default value. */

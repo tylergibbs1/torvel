@@ -1,3 +1,4 @@
+import { isUnitHolder } from "@torvel/contracts";
 import {
   cx,
   Icon,
@@ -174,13 +175,13 @@ function ProjectTree() {
             id: "group:flow",
             label: t("rail.flowchart"),
             selectable: false,
-            children: blocks.filter((b) => b.kind !== "resourcePool").map(toNode),
+            children: blocks.filter((b) => !isUnitHolder(b)).map(toNode),
           },
           {
             id: "group:resources",
             label: t("rail.resources"),
             selectable: false,
-            children: blocks.filter((b) => b.kind === "resourcePool").map(toNode),
+            children: blocks.filter(isUnitHolder).map(toNode),
           },
           {
             id: "group:space",

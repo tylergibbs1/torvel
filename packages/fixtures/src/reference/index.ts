@@ -30,6 +30,15 @@ import {
   failureWaitsForPart,
 } from "./downtime.ts";
 import { assignedDelay, lookupServiceTime } from "./expressions.ts";
+import {
+  fleetBattery,
+  fleetDispatchFifo,
+  fleetDispatchNearest,
+  fleetDispatchPriority,
+  fleetTrapezoid,
+  fleetTriangle,
+  fleetZoneBlocking,
+} from "./fleets.ts";
 import { batchSplit, routing, transportBounded, transportDistance, transportPath } from "./flow.ts";
 import { bottleneck, deterministicLine, warmupReset } from "./lines.ts";
 import { lineSweep, machineRepairLoop, mmckSweep } from "./markov.ts";
@@ -160,6 +169,13 @@ export const REFERENCE_FIXTURES: readonly ReferenceFixture[] = [
   liftToMezzanine,
   moveAlongNetwork,
   ...CONVEYOR_FIXTURES,
+  fleetTrapezoid,
+  fleetTriangle,
+  fleetDispatchNearest,
+  fleetDispatchFifo,
+  fleetDispatchPriority,
+  fleetZoneBlocking,
+  fleetBattery,
   ...lineSweep,
   ...mmckSweep,
 ];

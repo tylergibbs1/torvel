@@ -2,6 +2,7 @@ import { byKind, type KindTable, type ModelObject } from "@torvel/contracts";
 import type { Travels } from "../space/index.ts";
 import { CONVEYOR_CHECKS, CONVEYOR_DURATIONS } from "./conveyor.ts";
 import { DATA_CHECKS, DATA_DURATIONS } from "./data.ts";
+import { FLEET_CHECKS, FLEET_DURATIONS } from "./fleet.ts";
 import { PROCESS_DURATIONS } from "./process.ts";
 import { RESOURCES_DURATIONS } from "./resources.ts";
 import type { FamilyCheck, TimedField } from "./shared.ts";
@@ -15,6 +16,7 @@ const DURATIONS: KindTable<ModelObject, TimedField[], [travels: Travels]> = {
   ...RESOURCES_DURATIONS,
   ...SPACE_DURATIONS,
   ...CONVEYOR_DURATIONS,
+  ...FLEET_DURATIONS,
   ...DATA_DURATIONS,
 };
 
@@ -26,5 +28,6 @@ export const nodeDurations = (o: ModelObject, travels: Travels): TimedField[] =>
 export const FAMILY_CHECKS: readonly FamilyCheck[] = [
   ...SPACE_CHECKS,
   ...CONVEYOR_CHECKS,
+  ...FLEET_CHECKS,
   ...DATA_CHECKS,
 ];

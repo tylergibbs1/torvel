@@ -26,6 +26,8 @@ const BLOCK_ICON: Readonly<Record<BlockKind, IconName>> = {
   assign: "block-assign",
   measureStart: "block-measure-start",
   measureEnd: "block-measure-end",
+  fleet: "block-fleet",
+  fleetTransport: "block-fleet-transport",
 };
 
 export function BlockIcon({

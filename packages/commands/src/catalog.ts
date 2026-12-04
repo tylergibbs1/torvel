@@ -62,26 +62,38 @@ export function catalogSummary(e: CatalogEntry): CatalogSummary {
   return { name, title, use, scope, annotations, enabled };
 }
 
-const schemas = new WeakMap<
-  Command,
-  { input: Record<string, unknown>; output: Record<string, unknown> }
->();
+/**
+ * How a schema used in several places is written: `inline` repeats it (tool definitions, which
+ * cut deep parts by size), `ref` writes it once under `$defs` (one command's full entry, which
+ * would otherwise repeat every distribution and object kind).
+ */
+export type SchemaReuse = "inline" | "ref";
+
+type Schemas = { input: Record<string, unknown>; output: Record<string, unknown> };
+const schemas: Record<SchemaReuse, WeakMap<Command, Schemas>> = {
+  inline: new WeakMap(),
+  ref: new WeakMap(),
+};
 
 /** JSON Schema (draft 2020-12) of a command's input and output, computed once. */
-export function commandSchemas(command: Command) {
-  let s = schemas.get(command);
+export function commandSchemas(command: Command, reused: SchemaReuse = "inline"): Schemas {
+  let s = schemas[reused].get(command);
   if (!s) {
     const json = (schema: z.ZodType, io: "input" | "output") =>
-      z.toJSONSchema(schema, { io, unrepresentable: "any" }) as Record<string, unknown>;
+      z.toJSONSchema(schema, { io, unrepresentable: "any", reused }) as Record<string, unknown>;
     s = { input: json(command.input, "input"), output: json(command.output, "output") };
-    schemas.set(command, s);
+    schemas[reused].set(command, s);
   }
   return s;
 }
 
-export function catalogEntry(command: Command, session: Session): CatalogEntry {
+export function catalogEntry(
+  command: Command,
+  session: Session,
+  reused: SchemaReuse = "inline",
+): CatalogEntry {
   const enabled = command.enabled(session);
-  const { input, output } = commandSchemas(command);
+  const { input, output } = commandSchemas(command, reused);
   return {
     name: command.name,
     title: command.title,
