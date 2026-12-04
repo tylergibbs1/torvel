@@ -20,7 +20,12 @@ export interface DynamicsState {
  */
 export interface DynamicsAccess {
   get(): Promise<DynamicsState>;
-  apply(ops: readonly DynamicsOpInput[]): Promise<readonly HybridIssue[]>;
+  /** One dynamics.apply; the revision it made, for undo. */
+  apply(
+    ops: readonly DynamicsOpInput[],
+  ): Promise<{ readonly revision: number; readonly issues: readonly HybridIssue[] }>;
+  /** Reverts one past transaction (history.revert); returns the revision the revert made. */
+  revert(revision: number): Promise<number>;
   /** Runs the process model with the stored parts once (hybrid.run) and returns its series. */
   run(): Promise<HybridRunView>;
 }

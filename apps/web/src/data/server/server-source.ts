@@ -225,7 +225,16 @@ export class ServerWorkspaceSource implements WorkspaceSource {
         });
         // Keeps the base revision current for the next edit, as model.apply does.
         await this.refresh();
-        return out.issues;
+        return { revision: out.revision, issues: out.issues };
+      }),
+    revert: (revision) =>
+      this.write(async () => {
+        const out = await this.client.call("history.revert", {
+          revision,
+          expectedRevision: this.serverRevision,
+        });
+        await this.refresh();
+        return out.revision;
       }),
     run: () => this.client.call("hybrid.run", {}),
   };

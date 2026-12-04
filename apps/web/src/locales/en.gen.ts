@@ -520,6 +520,8 @@ export const en = {
   "dynamics.trigger.timeoutAfter": "after {after}",
   "dynamics.trigger.whenCondition": "when condition holds",
   "dynamics.unavailable": "Dynamics are not available",
+  "dynamics.undoFailed": "Couldn’t undo the dynamics edit",
+  "dynamics.undoStep": "Dynamics edit",
   "edge.along": "along {path}",
   "edge.branch": "{port} {n}%",
   "edge.timedOut": "Timed out",

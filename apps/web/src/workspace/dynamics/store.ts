@@ -73,11 +73,21 @@ export function followDynamics(): void {
  * Sends one gesture's ops as one dynamics.apply. Throws the server's refusal so the caller can
  * say what went wrong; the reload after the revision event shows the result.
  */
-export async function applyDynamics(ops: readonly DynamicsOpInput[]): Promise<void> {
+export async function applyDynamics(ops: readonly DynamicsOpInput[]): Promise<number | null> {
   const access = source.dynamics;
-  if (access === null || ops.length === 0) return;
-  await access.apply(ops);
+  if (access === null || ops.length === 0) return null;
+  const { revision } = await access.apply(ops);
   await reloadDynamics(access);
+  return revision;
+}
+
+/** Reverts one dynamics transaction and shows the result; the revision the revert made. */
+export async function revertDynamics(revision: number): Promise<number | null> {
+  const access = source.dynamics;
+  if (access === null) return null;
+  const made = await access.revert(revision);
+  await reloadDynamics(access);
+  return made;
 }
 
 export async function runDynamics(): Promise<void> {

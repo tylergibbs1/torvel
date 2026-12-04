@@ -2,15 +2,19 @@ import { Field, Input, NumberInput, useToast } from "@torvel/ui";
 import { useState } from "react";
 import type { DynamicsOpInput } from "../../data/dynamics.ts";
 import { t } from "../../locales/t.ts";
+import { useModelStore } from "../../state/model-store.ts";
 import { applyDynamics } from "./store.ts";
+import { recordDynamicsStep } from "./undo.ts";
 
 /** Sends one gesture's ops, and says so in a toast when the server refuses them. */
 export function useApply(): (ops: readonly DynamicsOpInput[] | null) => Promise<void> {
   const toast = useToast();
+  const store = useModelStore();
   return async (ops) => {
     if (ops === null || ops.length === 0) return;
     try {
-      await applyDynamics(ops);
+      const revision = await applyDynamics(ops);
+      if (revision !== null) recordDynamicsStep(store, revision);
     } catch (e) {
       toast({
         title: t("dynamics.applyFailed"),
