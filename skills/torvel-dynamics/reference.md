@@ -135,3 +135,49 @@ Halving `dt` to 0.125 for the baseline moves `final.Recovered` by less than 1e-6
   ]
 }
 ```
+
+## The same epidemic with individual people
+
+An invented outbreak among 200 people who meet at random: each infected person contacts a random other person at rate 0.3 a day (a susceptible contact becomes infected) and recovers at rate 0.1 a day. The deterministic model predicts that about 94 % are infected in the end (R0 = 3); individual runs scatter around that, so run several seeds and read the mean.
+
+```json
+{
+  "example": "sir-agents",
+  "calls": [
+    {
+      "tool": "abm_run",
+      "arguments": {
+        "replications": 5,
+        "model": {
+          "name": "Outbreak",
+          "time": { "units": "day", "stop": 100, "sampleEvery": 10 },
+          "agentTypes": [
+            {
+              "name": "person",
+              "states": ["S", "I", "R"],
+              "initial": "S",
+              "transitions": [
+                { "from": "S", "to": "I", "trigger": { "kind": "message", "message": "infect" } },
+                {
+                  "from": "I",
+                  "trigger": { "kind": "rate", "rate": 0.3 },
+                  "actions": [{ "kind": "send", "message": "infect", "to": "randomAgent" }]
+                },
+                { "from": "I", "to": "R", "trigger": { "kind": "rate", "rate": 0.1 } }
+              ]
+            }
+          ],
+          "populations": [
+            { "type": "person", "count": 195 },
+            { "type": "person", "count": 5, "state": "I" }
+          ]
+        }
+      }
+    }
+  ],
+  "check": [
+    { "path": "mean.person.R", "min": 175, "max": 196 },
+    { "path": "first.times.10", "equals": 100 }
+  ]
+}
+```

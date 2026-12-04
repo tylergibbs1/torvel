@@ -17,6 +17,9 @@
       "path": "packages/sd"
     },
     {
+      "path": "packages/abm"
+    },
+    {
       "path": "packages/fixtures"
     },
     {

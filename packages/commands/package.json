@@ -21,6 +21,7 @@
     "@torvel/experiments": "workspace:*",
     "@torvel/pedestrian": "workspace:*",
     "@torvel/traffic": "workspace:*",
-    "@torvel/sd": "workspace:*"
+    "@torvel/sd": "workspace:*",
+    "@torvel/abm": "workspace:*"
   }
 }

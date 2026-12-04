@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Command } from "./command.ts";
+import { abmRun, abmValidate } from "./commands/abm.ts";
 import {
   agentCreateToken,
   agentListTokens,
@@ -126,6 +127,8 @@ export const COMMANDS: readonly Command[] = [
   sdValidate,
   sdRun,
   sdConvert,
+  abmValidate,
+  abmRun,
   catalogList,
   designGet,
   auditList,

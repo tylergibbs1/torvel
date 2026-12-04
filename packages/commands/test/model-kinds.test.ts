@@ -94,3 +94,58 @@ describe("system dynamics commands", () => {
     expect(xml).toMatchObject({ ok: false, issues: [{ code: "xmile" }] });
   });
 });
+
+const like = (op: "<" | ">=") => [
+  { quantity: { kind: "similarNeighbors", variable: "group" }, op, value: 0.3 },
+];
+
+const SCHELLING = {
+  time: { units: "day", stop: 20 },
+  environment: { kind: "grid", columns: 10, rows: 10, wrap: true },
+  agentTypes: [
+    {
+      name: "resident",
+      variables: { group: 0 },
+      states: ["happy", "unhappy"],
+      initial: "happy",
+      transitions: [
+        { from: "happy", to: "unhappy", trigger: { kind: "condition", when: like("<") } },
+        { from: "unhappy", to: "happy", trigger: { kind: "condition", when: like(">=") } },
+        { from: "unhappy", trigger: { kind: "timeout", after: 1 }, actions: [{ kind: "move" }] },
+      ],
+    },
+  ],
+  populations: [
+    { type: "resident", count: 40 },
+    { type: "resident", count: 40, variables: { group: 1 } },
+  ],
+};
+
+interface AbmRun {
+  runs: { hash: string }[];
+  mean: Record<string, Record<string, number>>;
+  agents?: unknown[];
+}
+
+describe("agent-based commands", () => {
+  it("validate and run a model for several seeds, reproducibly", async () => {
+    const s = fresh();
+    const check = await ok(s, "abm.validate", { model: SCHELLING }, AGENT);
+    expect(check).toMatchObject({ ok: true, agents: 80 });
+    const input = { model: SCHELLING, replications: 3 };
+    const a = await ok<AbmRun>(s, "abm.run", { ...input, agents: true }, AGENT);
+    const b = await ok<AbmRun>(s, "abm.run", input, AGENT);
+    expect(a.runs.map((r) => r.hash)).toEqual(b.runs.map((r) => r.hash));
+    expect(new Set(a.runs.map((r) => r.hash)).size).toBe(3);
+    expect(a.agents).toHaveLength(80);
+    expect((a.mean.resident?.happy ?? 0) + (a.mean.resident?.unhappy ?? 0)).toBe(80);
+  });
+
+  it("refuses a model with broken references", async () => {
+    const s = fresh();
+    const bad = { ...SCHELLING, populations: [{ type: "tenant", count: 1 }] };
+    const e = await err(s, "abm.run", { model: bad }, AGENT);
+    expect(e.code).toBe("validation_failed");
+    expect(e.message).toContain("populations.0.type");
+  });
+});

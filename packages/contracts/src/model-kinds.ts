@@ -32,6 +32,6 @@ export const MODEL_KINDS = {
   agentBased: {
     canvas: "statechart",
     editor: "pending",
-    commands: [],
+    commands: ["abm.validate", "abm.run"],
   },
 } as const satisfies Record<ModelKind, ModelKindInfo>;

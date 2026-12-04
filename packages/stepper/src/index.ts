@@ -7,4 +7,4 @@ export {
   type HybridStats,
   runHybrid,
 } from "./hybrid.ts";
-export { TICKS_PER_UNIT, timeUnitOf } from "./time-units.ts";
+export { TICKS_PER_UNIT, TimeUnitName, timeUnitOf } from "./time-units.ts";
