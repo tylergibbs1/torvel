@@ -25,7 +25,11 @@ export type BlockKind =
   | "transportLink"
   | "storage"
   | "seize"
-  | "release";
+  | "release"
+  | "gate"
+  | "match"
+  | "assemble"
+  | "unbatch";
 
 export const BLOCK_KINDS = [
   "source",
@@ -41,6 +45,10 @@ export const BLOCK_KINDS = [
   "storage",
   "seize",
   "release",
+  "gate",
+  "match",
+  "assemble",
+  "unbatch",
 ] as const satisfies readonly BlockKind[];
 
 export const BLOCK_LABEL: Readonly<Record<BlockKind, string>> = Object.fromEntries(
@@ -114,6 +122,19 @@ export interface WorkSchedule {
 export interface EntityTypeRef {
   id: string;
   name: string;
+  /** Attribute names, sorted. */
+  attributes: readonly string[];
+}
+
+/** When a Gate is open: on a schedule's shifts (null: none chosen yet), or `count` per `interval`. */
+export type GateControl =
+  | { mode: "schedule"; schedule: string | null }
+  | { mode: "takt"; interval: Duration; count: number };
+
+/** One line of a bill of materials: `quantity` entities of `entityType`. */
+export interface BomLine {
+  entityType: string;
+  quantity: number;
 }
 
 /** Planned stops: one of `duration` (its mean) once `every` has passed since the last one. */
@@ -182,7 +203,23 @@ export type Block =
       kind: "release";
       /** Pools whose units are given back; empty gives back everything the entity holds. */
       pools: readonly ObjectId[];
-    });
+    })
+  | (BlockBase & { kind: "gate"; control: GateControl })
+  | (BlockBase & {
+      kind: "match";
+      /** The two entity types paired (null: not chosen yet). */
+      types: readonly [string | null, string | null];
+      /** Attribute whose values must be equal; null pairs the earliest of each. */
+      key: string | null;
+      capacity: Capacity;
+    })
+  | (BlockBase & {
+      kind: "assemble";
+      parts: readonly BomLine[];
+      /** Entity type of the assembly; null: a new "Assembly" type. */
+      output: string | null;
+    })
+  | (BlockBase & { kind: "unbatch" });
 
 /** What happens to an entity whose units a higher-ranked request takes (see the model contract). */
 export type PreemptionPolicy = "none" | "wait" | "seizeAnyOther" | "terminate";

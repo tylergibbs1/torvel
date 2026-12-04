@@ -176,7 +176,9 @@ describe("object kind labels", () => {
     expect(resolveObjectKind("MoveTo")).toBe("transportLink");
     expect(resolveObjectKind("Select Output")).toBe("router");
     expect(resolveObjectKind("Move To")).toBe("transportLink");
-    expect(resolveObjectKind("unbatch")).toBe("split");
+    expect(resolveObjectKind("unbatch")).toBe("unbatch");
+    expect(resolveObjectKind("Hold")).toBe("gate");
+    expect(resolveObjectKind("combine")).toBe("assemble");
     expect(resolveObjectKind("conveyor belt")).toBeNull();
   });
 

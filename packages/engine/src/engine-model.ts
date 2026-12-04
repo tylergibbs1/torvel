@@ -177,7 +177,28 @@ export type EngineNode =
       Forwarding & {
         /** Pools whose units are given back; null gives back everything. */
         readonly pools: readonly number[] | null;
-      });
+      })
+  | (NodeBase<"gate"> & Forwarding & { readonly control: EngineGateControl })
+  | (NodeBase<"match"> &
+      Forwarding & {
+        /** The two entity types paired, by type index. */
+        readonly types: readonly [number, number];
+        /** The key attribute's index in each of the two types; null: no key. */
+        readonly keys: readonly [number, number] | null;
+        /** Entities of each type inside at most; Infinity when unbounded. */
+        readonly capacity: number;
+      })
+  | (NodeBase<"assemble"> &
+      Forwarding & {
+        readonly parts: readonly { readonly type: number; readonly quantity: number }[];
+        readonly outputType: number;
+      })
+  | (NodeBase<"unbatch"> & Forwarding);
+
+/** See the Gate contract: open with a schedule's shifts, or `count` passes per `interval` ticks. */
+export type EngineGateControl =
+  | { readonly kind: "schedule"; readonly schedule: number }
+  | { readonly kind: "takt"; readonly interval: number; readonly count: number };
 
 /** Units of the pool at index `pool`. */
 export interface EngineNeed {

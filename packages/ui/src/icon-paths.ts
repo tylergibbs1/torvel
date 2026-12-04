@@ -232,6 +232,20 @@ export const ICONS = {
   "block-release": {
     stroke: `${circle(5, 5.5, 1.75)}M2 12.5c0-1.7 1.3-3 3-3s3 1.3 3 3M9.5 8h5M12.5 6l2 2-2 2`,
   },
+  // Two posts with a bar across the way.
+  "block-gate": { stroke: "M3 2.5v11M13 2.5v11M3 6.5h10M3 9.5h10" },
+  // Two arrivals meeting, leaving as a pair.
+  "block-match": {
+    stroke: `${circle(3.5, 4, 1.5)}${circle(3.5, 12, 1.5)}M5 4.5l3.5 3.5L5 11.5M8.5 8h6M12.5 6l2 2-2 2`,
+  },
+  // Small parts into one larger whole.
+  "block-assemble": {
+    stroke: `${rect(1.5, 2, 3, 3)}${rect(1.5, 11, 3, 3)}M4.5 3.5l4 3M4.5 12.5l4-3${rect(8.5, 5, 6, 6)}`,
+  },
+  // One whole back into its parts.
+  "block-unbatch": {
+    stroke: `${rect(1.5, 5, 6, 6)}M7.5 6.5l4-3M7.5 9.5l4 3${rect(11.5, 2, 3, 3)}${rect(11.5, 11, 3, 3)}`,
+  },
   // Movement
   "move-wall": { stroke: "M2.5 13.5v-11h11M2.5 8.5h5" },
   "move-area": { stroke: rect(2.5, 3.5, 11, 9), dash: "M5.5 8h5" },

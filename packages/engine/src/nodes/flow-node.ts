@@ -25,12 +25,15 @@ export const MS_TO_S = 1 / 1000;
  * offers an entity with `downstream.receive(this, e)`. A refusal puts the
  * offer in the node's `WaitList`; refused offers get in by block time (FIFO),
  * before any newcomer, and freed capacity wakes the first in line with a
- * dispatch event (phase 3).
+ * dispatch event (phase 3). An object that takes entities of different types
+ * into separate places (Match, Assemble) keeps one line per place, so a full
+ * place never holds up the others.
  */
 export abstract class FlowNode implements Dispatchable, Observed, Resident {
   dispatchPending = false;
   historySlot = NOT_RECORDED;
-  private readonly waitList: WaitList;
+  /** Refused offers by line (`lineOf`); most objects keep one. */
+  private readonly lines: readonly WaitList[];
   private nextNode: FlowNode | null = null;
   protected entered = 0;
   protected exited = 0;
@@ -44,12 +47,34 @@ export abstract class FlowNode implements Dispatchable, Observed, Resident {
   readonly id: ObjectId;
   readonly kind: ObjectKind;
 
-  constructor(ctx: SimContext, id: ObjectId, kind: ObjectKind, tracksTimeIn: boolean) {
+  constructor(
+    ctx: SimContext,
+    id: ObjectId,
+    kind: ObjectKind,
+    tracksTimeIn: boolean,
+    lineCount = 1,
+  ) {
     this.ctx = ctx;
     this.id = id;
     this.kind = kind;
     this.timeIn = tracksTimeIn ? new SampleAccumulator() : null;
-    this.waitList = new WaitList(ctx);
+    this.lines = Array.from({ length: lineCount }, () => new WaitList(ctx));
+  }
+
+  /** The line `e` waits in when refused: always 0 for an object with one line. */
+  protected lineOf(_e: Entity): number {
+    return 0;
+  }
+
+  private line(e: Entity): WaitList {
+    const line = this.lines[this.lineOf(e)];
+    if (line === undefined) throw new TorvelError("internal", `${this.id}: no line for ${e.id}`);
+    return line;
+  }
+
+  /** Whether an offer of `e` from `from` would not jump its line here. */
+  protected inTurn(from: Dispatchable, e: Entity): boolean {
+    return this.line(e).isTurn(from);
   }
 
   /** Wire the single downstream node (not used by sinks and routers). */
@@ -90,7 +115,7 @@ export abstract class FlowNode implements Dispatchable, Observed, Resident {
 
   /** Whether `from`'s offer of `e` would be taken now: there is room and it is `from`'s turn. */
   admits(from: Dispatchable, e: Entity): boolean {
-    return this.canAccept(e) && this.waitList.isTurn(from);
+    return this.canAccept(e) && this.inTurn(from, e);
   }
 
   receive(from: Dispatchable, e: Entity): boolean {
@@ -110,7 +135,7 @@ export abstract class FlowNode implements Dispatchable, Observed, Resident {
    * so no caller can skip the bookkeeping.
    */
   refuse(from: Dispatchable, e: Entity): void {
-    this.waitList.add(from, e);
+    this.line(e).add(from, e);
     if (!this.canAccept(e)) this.refused(e);
   }
 
@@ -126,9 +151,10 @@ export abstract class FlowNode implements Dispatchable, Observed, Resident {
   /** Hook for nodes that track why they refused (processors waiting for resources). */
   protected refused(_e: Entity): void {}
 
-  /** Room may have freed up: the first offer in line tries again. */
-  protected wakeUpstream(): void {
-    this.waitList.wake();
+  /** Room may have freed up: the first offer in each line (or in line `only`) tries again. */
+  protected wakeUpstream(only?: number): void {
+    if (only !== undefined) this.lines[only]?.wake();
+    else for (const l of this.lines) l.wake();
   }
 
   /** Schedule initial events. */

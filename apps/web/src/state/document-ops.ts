@@ -31,6 +31,10 @@ const ID_PREFIX: Record<BlockKind, string> = {
   storage: "store",
   seize: "seize",
   release: "release",
+  gate: "gate",
+  match: "match",
+  assemble: "asm",
+  unbatch: "unbatch",
 };
 
 const FOOTPRINT: Record<BlockKind, { w: number; d: number }> = {
@@ -47,6 +51,10 @@ const FOOTPRINT: Record<BlockKind, { w: number; d: number }> = {
   storage: { w: 6, d: 2 },
   seize: { w: 2, d: 2 },
   release: { w: 2, d: 2 },
+  gate: { w: 2, d: 1 },
+  match: { w: 2.5, d: 2.5 },
+  assemble: { w: 3, d: 3 },
+  unbatch: { w: 2.5, d: 2.5 },
 };
 
 export function slug(s: string): string {
@@ -134,6 +142,20 @@ const DEFAULTS: { readonly [K in BlockKind]: (base: NewBlock) => BlockOfKind<K> 
     preemption: "none",
   }),
   release: (base) => ({ ...base, kind: "release", pools: [] }),
+  gate: (base) => ({
+    ...base,
+    kind: "gate",
+    control: { mode: "takt", interval: { value: 1, unit: "min" }, count: 1 },
+  }),
+  match: (base) => ({
+    ...base,
+    kind: "match",
+    types: [null, null],
+    key: null,
+    capacity: { kind: "unbounded" },
+  }),
+  assemble: (base) => ({ ...base, kind: "assemble", parts: [], output: null }),
+  unbatch: (base) => ({ ...base, kind: "unbatch" }),
 };
 
 export function defaultBlock<K extends BlockKind>(

@@ -258,6 +258,10 @@ const LIVE_METRICS: KindTable<Block, ReactNode> = {
   storage: passed,
   seize: (block) => <QueueMetrics id={block.id} />,
   release: passed,
+  gate: passed,
+  match: (block) => <QueueMetrics id={block.id} />,
+  assemble: passed,
+  unbatch: passed,
 };
 
 function LiveMetrics({ block }: { block: Block }) {
@@ -355,6 +359,19 @@ const SUMMARY: KindTable<Block, string> = {
     block.pools.length === 0
       ? t("node.releaseAll")
       : t("node.releaseSome", { count: block.pools.length }),
+  gate: (block) =>
+    block.control.mode === "schedule"
+      ? t("node.gateSchedule")
+      : t("node.gateTakt", {
+          n: block.control.count,
+          dist: block.control.interval.value,
+          unit: block.control.interval.unit,
+        }),
+  match: (block) =>
+    block.key === null ? t("node.matchInOrder") : t("node.matchOn", { key: block.key }),
+  assemble: (block) =>
+    t("node.assemble", { count: block.parts.reduce((n, p) => n + p.quantity, 0) }),
+  unbatch: () => t("node.unbatch"),
   sink: () => t("node.sink"),
 };
 

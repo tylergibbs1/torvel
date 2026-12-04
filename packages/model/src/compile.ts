@@ -286,6 +286,52 @@ function toEngineModel(model: Model, lengths: PathLengths): EngineModel {
           next: next(o),
           pools: o.release.kind === "all" ? null : o.release.pools.map(pool),
         };
+      case "gate":
+        return {
+          kind: "gate",
+          id: o.id,
+          next: next(o),
+          control:
+            o.control.kind === "schedule"
+              ? { kind: "schedule", schedule: must(schedule(o.control.schedule), o.id) }
+              : {
+                  kind: "takt",
+                  interval: must(durationTicks(o.control.interval), `${o.id}.control.interval`),
+                  count: o.control.count,
+                },
+        };
+      case "match": {
+        const [first, second] = o.entityTypes;
+        const types = [
+          type(must(first, `${o.id} first type`)),
+          type(must(second, `${o.id} second type`)),
+        ] as const;
+        const key = o.key;
+        return {
+          kind: "match",
+          id: o.id,
+          next: next(o),
+          types,
+          keys:
+            key === undefined
+              ? null
+              : [
+                  must(attrIndex(types[0], key), `${o.id} key ${key}`),
+                  must(attrIndex(types[1], key), `${o.id} key ${key}`),
+                ],
+          capacity: cap(o.capacity),
+        };
+      }
+      case "assemble":
+        return {
+          kind: "assemble",
+          id: o.id,
+          next: next(o),
+          parts: o.parts.map((p) => ({ type: type(p.entityType), quantity: p.quantity })),
+          outputType: type(o.outputEntityType),
+        };
+      case "unbatch":
+        return { kind: "unbatch", id: o.id, next: next(o) };
       default:
         return unreachable(o);
     }

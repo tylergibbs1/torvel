@@ -355,3 +355,93 @@ By hand: 240 parts arrive in 8 h, needing 360 minutes of pressing. The 30 that q
   ]
 }
 ```
+
+## Assemble a kit from parts
+
+A cart is one frame and four wheels. Frames arrive every 4 minutes and wheels every minute; an Assemble collects one of each line of its bill of materials (`parts`), then a fitter works on the cart for 2 minutes. Assembling itself takes no time, so the work is a Service after it.
+
+By hand: one full set every 4 minutes, so 15 carts per hour, and the fitter is busy 2 of every 4 minutes (utilization 0.5).
+
+More on joining and parting: a `Match` pairs two entity types (optionally on an equal `key` attribute) and sends both on; an `Unbatch` takes a batch or an assembly back apart into its members, each with its own creation time. A `Gate` holds entities back until it opens: on a schedule (`{"kind": "schedule", "schedule": "day"}`) or `count` per `interval` (`{"kind": "takt", ...}`).
+
+```json
+{
+  "example": "assemble-kit",
+  "calls": [
+    { "tool": "project_new", "arguments": { "name": "Carts" } },
+    {
+      "tool": "model_apply",
+      "arguments": {
+        "expectedRevision": "$revision",
+        "ops": [
+          { "op": "add_entity_type", "entityType": { "id": "frame", "name": "Frame" } },
+          { "op": "add_entity_type", "entityType": { "id": "wheel", "name": "Wheel" } },
+          { "op": "add_entity_type", "entityType": { "id": "cart", "name": "Cart" } },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "frames",
+              "kind": "Source",
+              "name": "Frames",
+              "entityType": "frame",
+              "interarrival": { "kind": "constant", "value": 4, "unit": "min" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "wheels",
+              "kind": "Source",
+              "name": "Wheels",
+              "entityType": "wheel",
+              "interarrival": { "kind": "constant", "value": 1, "unit": "min" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "kit",
+              "kind": "Assemble",
+              "name": "Kit",
+              "parts": [
+                { "entityType": "frame", "quantity": 1 },
+                { "entityType": "wheel", "quantity": 4 }
+              ],
+              "outputEntityType": "cart"
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "fit",
+              "kind": "Service",
+              "name": "Fit",
+              "processTime": { "kind": "constant", "value": 2, "unit": "min" }
+            }
+          },
+          { "op": "add_object", "object": { "id": "out", "kind": "Sink", "name": "Done" } },
+          { "op": "connect", "from": "frames", "to": "kit" },
+          { "op": "connect", "from": "wheels", "to": "kit" },
+          { "op": "connect", "from": "kit", "to": "fit" },
+          { "op": "connect", "from": "fit", "to": "out" }
+        ]
+      }
+    },
+    {
+      "tool": "simulation_start",
+      "arguments": {
+        "wait": true,
+        "replications": 2,
+        "seed": 1,
+        "horizon": { "value": 8, "unit": "h" },
+        "warmup": { "value": 1, "unit": "h" }
+      }
+    },
+    { "tool": "results_get", "arguments": { "runId": "$runId" } }
+  ],
+  "check": [
+    { "path": "system.throughputPerHour.mean", "min": 14.5, "max": 15.5 },
+    { "path": "objects.id=fit.metrics.utilizationCalendar.mean", "min": 0.49, "max": 0.51 }
+  ]
+}
+```

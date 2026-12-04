@@ -353,6 +353,131 @@ describe("validateProject", () => {
   });
 });
 
+describe("Gate, Match, Assemble and Unbatch", () => {
+  /** Puts `object` between the source and the processor. */
+  const between =
+    (object: NonNullable<NonNullable<ProjectInput["model"]>["objects"]>[number]): Mutator =>
+    (p) => {
+      p.model.entityTypes?.push({
+        id: "lid",
+        name: "Lid",
+        attributes: { size: { type: "string", default: "s" } },
+      });
+      p.model.objects?.push(object);
+      p.model.connections = [
+        { id: "c1", from: "src", to: object.id },
+        { id: "c3", from: object.id, to: "proc" },
+        { id: "c2", from: "proc", to: "exit" },
+      ];
+    };
+
+  it("warns when an entity type reaches a Match or Assemble that does not take it", () => {
+    const issues = issuesAfter(
+      between({
+        kind: "assemble",
+        id: "asm",
+        name: "Asm",
+        parts: [{ entityType: "lid", quantity: 2 }],
+        outputEntityType: "part",
+      }),
+    );
+    expect(issues.find((i) => i.code === "unaccepted_entity_type")).toMatchObject({
+      severity: "warning",
+      objectId: "asm",
+    });
+  });
+
+  it("does not warn after an Unbatch, whose output types are not known", () => {
+    const issues = issuesAfter((p) => {
+      between({ kind: "unbatch", id: "apart", name: "Apart" })(p);
+      p.model.objects?.push({
+        kind: "assemble",
+        id: "asm",
+        name: "Asm",
+        parts: [{ entityType: "lid", quantity: 2 }],
+        outputEntityType: "part",
+      });
+      p.model.connections = [
+        { id: "c1", from: "src", to: "apart" },
+        { id: "c3", from: "apart", to: "asm" },
+        { id: "c4", from: "asm", to: "proc" },
+        { id: "c2", from: "proc", to: "exit" },
+      ];
+    });
+    expect(codes(issues)).not.toContain("warning:unaccepted_entity_type");
+  });
+
+  it.each<[string, Mutator, string]>([
+    [
+      "a match key of different types",
+      between({ kind: "match", id: "m", name: "M", entityTypes: ["part", "lid"], key: "size" }),
+      "error:attribute_mismatch",
+    ],
+    [
+      "a match key one type lacks",
+      between({ kind: "match", id: "m", name: "M", entityTypes: ["part", "lid"], key: "colour" }),
+      "error:attribute_mismatch",
+    ],
+    [
+      "an unknown part type",
+      between({
+        kind: "assemble",
+        id: "asm",
+        name: "Asm",
+        parts: [
+          { entityType: "part", quantity: 1 },
+          { entityType: "axle", quantity: 1 },
+        ],
+        outputEntityType: "part",
+      }),
+      "error:missing_entity_type",
+    ],
+    [
+      "a gate on an unknown schedule",
+      between({
+        kind: "gate",
+        id: "g",
+        name: "G",
+        control: { kind: "schedule", schedule: "night" },
+      }),
+      "error:unknown_reference",
+    ],
+    [
+      "a takt shorter than a tick",
+      between({
+        kind: "gate",
+        id: "g",
+        name: "G",
+        control: { kind: "takt", interval: { value: 0.1, unit: "ms" }, count: 1 },
+      }),
+      "error:zero_duration",
+    ],
+  ])("reports %s", (_name, mutate, code) => {
+    expect(codes(issuesAfter(mutate))).toContain(code);
+  });
+
+  it.each([
+    ["a Match of one type twice", { entityTypes: ["part", "part"] }],
+    [
+      "a bill of materials naming a type twice",
+      {
+        parts: [
+          { entityType: "part", quantity: 1 },
+          { entityType: "part", quantity: 2 },
+        ],
+      },
+    ],
+  ])("refuses %s at parse time", (_name, fields) => {
+    const object =
+      "parts" in fields
+        ? { kind: "assemble", id: "x", name: "X", outputEntityType: "part", ...fields }
+        : { kind: "match", id: "x", name: "X", ...fields };
+    expect(
+      Project.safeParse({ ...base(), model: { ...base().model, objects: [object] } }).success,
+    ).toBe(false);
+  });
+});
+
 describe("Move To along a layout path", () => {
   const pathLayout = (
     paths: { id: string; transportLink: string; points: { x: number; y: number }[] }[],

@@ -1,5 +1,5 @@
 import { applyEdits, EditOpSchema } from "@torvel/commands";
-import { Layout, Project } from "@torvel/contracts";
+import { EntityType, Layout, Project } from "@torvel/contracts";
 import { loadSample, SAMPLE_NAMES } from "@torvel/fixtures";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { sampleDocument } from "../../src/data/mock/sample-line.ts";
@@ -9,6 +9,7 @@ import { diffToOps } from "../../src/data/server/mapping/to-ops.ts";
 import { documentToFiles } from "../../src/data/server/mapping/to-project.ts";
 import type { SampleName } from "../../src/data/server/protocol.ts";
 import type { Block, ModelDocument, ObjectId } from "../../src/data/types.ts";
+import { addBlock } from "../../src/state/document-ops.ts";
 
 const empty: ServerFiles = {
   project: Project.parse({
@@ -258,6 +259,56 @@ describe("editor document ⇄ project files", () => {
     });
     const back = filesToDocument(withSetup).blocks.proc_cutting;
     expect(back?.kind === "processor" && back.setup?.otherwise).toEqual(min(2));
+  });
+
+  it("Gate, Match, Assemble and Unbatch round-trip, and refuse to save while unset", () => {
+    const base = loadSample("production-line");
+    let doc = filesToDocument(base);
+    const type = doc.entityTypes[0]?.id ?? "";
+    const blocks: Block[] = [];
+    for (const kind of ["gate", "match", "assemble", "unbatch"] as const) {
+      const added = addBlock(doc, kind, { x: 0, y: 0 });
+      doc = added.doc;
+      const fresh = doc.blocks[added.id];
+      if (fresh) blocks.push(fresh);
+    }
+    const [gate, match, assemble, unbatch] = blocks;
+    if (gate?.kind !== "gate" || match?.kind !== "match" || assemble?.kind !== "assemble")
+      throw new Error("blocks not added");
+    const unset = documentToFiles(doc, base);
+    expect(unset.ok === false && unset.problems.map((p) => p.object).sort()).toEqual(
+      [assemble.id, match.id].sort(),
+    );
+
+    const set: Block[] = [
+      { ...gate, control: { mode: "takt", interval: { value: 90, unit: "s" }, count: 2 } },
+      { ...match, types: [type, "lid"], key: null, capacity: { kind: "finite", value: 3 } },
+      { ...assemble, parts: [{ entityType: type, quantity: 2 }], output: "lid" },
+    ];
+    if (unbatch) set.push(unbatch);
+    const lid = { id: "lid", name: "Lid", attributes: [] };
+    const files = toFiles(
+      {
+        ...doc,
+        blocks: { ...doc.blocks, ...Object.fromEntries(set.map((b) => [b.id, b])) },
+      },
+      {
+        ...base,
+        project: {
+          ...base.project,
+          model: {
+            ...base.project.model,
+            entityTypes: [
+              ...base.project.model.entityTypes,
+              EntityType.parse({ id: "lid", name: "Lid" }),
+            ],
+          },
+        },
+      },
+    );
+    const back = filesToDocument(files);
+    for (const b of set) expect(back.blocks[b.id]).toEqual(b);
+    expect(back.entityTypes).toContainEqual(lid);
   });
 
   it("reports what the model cannot hold instead of saving it", () => {

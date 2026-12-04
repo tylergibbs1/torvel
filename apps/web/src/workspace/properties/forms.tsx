@@ -1,4 +1,4 @@
-import { Batch, Processor, ResourcePool, Split } from "@torvel/contracts";
+import { Batch, GateTakt, Processor, ResourcePool, Split } from "@torvel/contracts";
 import type { ReactNode } from "react";
 import type { Distribution } from "../../data/distribution.ts";
 import type {
@@ -12,6 +12,7 @@ import type {
 import { t } from "../../locales/t.ts";
 import { defaultBlock } from "../../state/document-ops.ts";
 import {
+  billOfMaterials,
   blockLinks,
   bounded,
   type Control,
@@ -20,7 +21,9 @@ import {
   contractRange,
   distribution,
   duration,
+  entityTypeChoice,
   floorPath,
+  matchKey,
   type NumberRange,
   number,
   poolList,
@@ -228,6 +231,16 @@ const storage = fieldsFor<"storage">();
 const sink = fieldsFor<"sink">();
 const seize = fieldsFor<"seize">();
 const release = fieldsFor<"release">();
+const gate = fieldsFor<"gate">();
+const match = fieldsFor<"match">();
+const assemble = fieldsFor<"assemble">();
+const unbatch = fieldsFor<"unbatch">();
+
+const GATE_MODES = [
+  { value: "takt", label: () => t("props.gateTakt") },
+  { value: "schedule", label: () => t("props.gateSchedule") },
+] as const;
+const DEFAULT_TAKT: Duration = { value: 1, unit: "min" };
 
 const DEFAULT_INTERARRIVAL: Distribution = { kind: "exponential", mean: 60, unit: "s" };
 const DEFAULT_MTBF: Duration = { value: 2, unit: "h" };
@@ -458,7 +471,7 @@ export const FORMS: FormRegistry = {
           id: "schedule",
           label: () => t("props.schedule"),
           hint: () => t("props.scheduleHint"),
-          control: scheduleChoice(),
+          control: scheduleChoice(() => t("props.alwaysOn")),
           fromModel: (b) => b.schedule,
           toCommand: (schedule) => ({ schedule }),
         }),
@@ -575,7 +588,7 @@ export const FORMS: FormRegistry = {
           id: "schedule",
           label: () => t("props.schedule"),
           hint: () => t("props.scheduleHint"),
-          control: scheduleChoice(),
+          control: scheduleChoice(() => t("props.alwaysOn")),
           fromModel: (b) => b.schedule,
           toCommand: (schedule) => ({ schedule }),
         }),
@@ -745,6 +758,142 @@ export const FORMS: FormRegistry = {
           control: poolList(() => t("node.releaseAll")),
           fromModel: (b) => b.pools,
           toCommand: (pools) => ({ pools }),
+        }),
+      ],
+    },
+  ],
+  gate: [
+    {
+      id: "opens",
+      disclosure: "essential",
+      title: () => t("props.gateOpening"),
+      fields: [
+        gate({
+          id: "control.mode",
+          label: () => t("props.gateOpens"),
+          control: choice(GATE_MODES, "segmented"),
+          fromModel: (b) => b.control.mode,
+          toCommand: (mode) => ({
+            control:
+              mode === "schedule"
+                ? { mode, schedule: null }
+                : { mode, interval: DEFAULT_TAKT, count: 1 },
+          }),
+        }),
+        gate({
+          id: "control.schedule",
+          label: () => t("props.schedule"),
+          visible: (b) => b.control.mode === "schedule",
+          control: scheduleChoice(() => t("props.gateScheduleNone")),
+          fromModel: (b) => (b.control.mode === "schedule" ? b.control.schedule : null),
+          toCommand: (schedule) => ({ control: { mode: "schedule", schedule } }),
+        }),
+        gate({
+          id: "control.interval",
+          label: () => t("props.gateInterval"),
+          hint: () => t("props.gateTaktHint"),
+          visible: (b) => b.control.mode === "takt",
+          control: duration(),
+          fromModel: (b) => (b.control.mode === "takt" ? b.control.interval : DEFAULT_TAKT),
+          toCommand: (interval, b) => ({
+            control: {
+              mode: "takt",
+              interval,
+              count: b.control.mode === "takt" ? b.control.count : 1,
+            },
+          }),
+        }),
+        gate({
+          id: "count",
+          label: () => t("props.gateCount"),
+          visible: (b) => b.control.mode === "takt",
+          control: number(contractRange(GateTakt.shape.count), { unit: "unit.entities" }),
+          fromModel: (b) => (b.control.mode === "takt" ? b.control.count : 1),
+          toCommand: (count, b) => ({
+            control: {
+              mode: "takt",
+              count,
+              interval: b.control.mode === "takt" ? b.control.interval : DEFAULT_TAKT,
+            },
+          }),
+        }),
+      ],
+    },
+  ],
+  match: [
+    {
+      id: "pairs",
+      disclosure: "essential",
+      title: () => t("props.matchTypes"),
+      fields: [
+        match({
+          id: "types.0",
+          label: () => t("props.matchFirst"),
+          control: entityTypeChoice(() => t("props.entityTypeNone")),
+          fromModel: (b) => b.types[0],
+          toCommand: (first, b) => ({ types: [first, b.types[1]] }),
+        }),
+        match({
+          id: "types.1",
+          label: () => t("props.matchSecond"),
+          control: entityTypeChoice(() => t("props.entityTypeNone")),
+          fromModel: (b) => b.types[1],
+          toCommand: (second, b) => ({ types: [b.types[0], second] }),
+        }),
+        match({
+          id: "key",
+          label: () => t("props.matchKey"),
+          hint: () => t("props.matchKeyHint"),
+          control: matchKey(),
+          fromModel: (b) => ({ types: b.types, key: b.key }),
+          toCommand: ({ key }) => ({ key }),
+        }),
+        match({
+          id: "capacity",
+          label: () => t("props.matchCapacity"),
+          control: bounded({ unit: "unit.entities" }),
+          fromModel: (b) => b.capacity,
+          toCommand: (capacity) => ({ capacity }),
+        }),
+      ],
+    },
+  ],
+  assemble: [
+    {
+      id: "bom",
+      disclosure: "essential",
+      title: () => t("props.bom"),
+      fields: [
+        assemble({
+          id: "parts",
+          label: () => t("props.bomParts"),
+          hint: (b) => (b.parts.length === 0 ? t("props.bomNone") : t("props.assembleHint")),
+          control: billOfMaterials(),
+          fromModel: (b) => b.parts,
+          toCommand: (parts) => ({ parts }),
+        }),
+        assemble({
+          id: "output",
+          label: () => t("props.assemblyType"),
+          control: entityTypeChoice(() => t("props.assemblyNew")),
+          fromModel: (b) => b.output,
+          toCommand: (output) => ({ output }),
+        }),
+      ],
+    },
+  ],
+  unbatch: [
+    {
+      id: "counts",
+      disclosure: "essential",
+      title: () => t("props.exited"),
+      fields: [
+        unbatch({
+          id: "exited",
+          label: () => t("props.exited"),
+          control: live.exited(),
+          readOnly: () => t("props.countsReason"),
+          fromModel: (b) => b.id,
         }),
       ],
     },

@@ -119,6 +119,10 @@ export const ICON_NAMES = [
   "block-storage",
   "block-seize",
   "block-release",
+  "block-gate",
+  "block-match",
+  "block-assemble",
+  "block-unbatch",
   // Movement: what Layout draws for people and vehicles
   "move-wall",
   "move-area",

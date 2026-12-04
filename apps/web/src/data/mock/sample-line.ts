@@ -172,7 +172,7 @@ export function sampleDocument(): ModelDocument {
     layout,
     movement: {},
     schedules: [],
-    entityTypes: [{ id: "part", name: "Part" }],
+    entityTypes: [{ id: "part", name: "Part", attributes: [] }],
   };
 }
 

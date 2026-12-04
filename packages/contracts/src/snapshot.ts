@@ -85,6 +85,11 @@ export const TraceKind = z.enum([
   "seize",
   "release",
   "preempt",
+  "match",
+  "assemble",
+  "unbatch",
+  "gateOpen",
+  "gateClose",
 ]);
 export type TraceKind = z.infer<typeof TraceKind>;
 

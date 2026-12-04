@@ -13,6 +13,14 @@ import {
   shiftCapacity,
 } from "./calendars.ts";
 import {
+  assembleAndUnbatch,
+  matchByKey,
+  matchLinesPerType,
+  scheduleGate,
+  taktGate,
+  unbatchPassesSingles,
+} from "./combining.ts";
+import {
   availabilityBusyLight,
   availabilityCalendarLight,
   availabilityCalendarSaturated,
@@ -119,6 +127,12 @@ export const REFERENCE_FIXTURES: readonly ReferenceFixture[] = [
   shiftCapacity,
   plannedMaintenance,
   setupMatrix,
+  taktGate,
+  scheduleGate,
+  matchByKey,
+  matchLinesPerType,
+  assembleAndUnbatch,
+  unbatchPassesSingles,
   ...lineSweep,
   ...mmckSweep,
 ];

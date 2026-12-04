@@ -78,6 +78,15 @@ const PARTS: KindTable<Block, Part[], [w: number, d: number]> = {
   // A marked spot on the floor where units are handed over: nothing stands there.
   seize: (_b, w, d) => handover(w, d),
   release: (_b, w, d) => handover(w, d),
+  // Two posts and a bar across the way.
+  gate: (_b, w) => [
+    box("machine", [-w * 0.45, 0.5, 0], [0.1, 1, 0.1]),
+    box("machine", [w * 0.45, 0.5, 0], [0.1, 1, 0.1]),
+    box("machineShade", [0, 0.9, 0], [w * 0.9, 0.08, 0.08]),
+  ],
+  match: generic,
+  assemble: generic,
+  unbatch: generic,
   transportLink: generic,
 };
 
@@ -227,6 +236,10 @@ const HEIGHT: Readonly<Record<Block["kind"], number>> = {
   transportLink: 0.8,
   seize: 0.05,
   release: 0.05,
+  gate: 1,
+  match: 0.8,
+  assemble: 0.8,
+  unbatch: 0.8,
 };
 
 export function machineHeight(block: Block): number {

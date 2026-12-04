@@ -16,6 +16,10 @@ const BLOCK_ICON: Readonly<Record<BlockKind, IconName>> = {
   storage: "block-storage",
   seize: "block-seize",
   release: "block-release",
+  gate: "block-gate",
+  match: "block-match",
+  assemble: "block-assemble",
+  unbatch: "block-unbatch",
 };
 
 export function BlockIcon({

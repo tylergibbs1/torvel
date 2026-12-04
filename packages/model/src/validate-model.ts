@@ -28,6 +28,7 @@ export function validateModel(model: Model, layout?: Layout): ValidationIssue[] 
     ...referenceIssues(model),
     ...routerIssues(model, graph),
     ...attributeIssues(model),
+    ...entityTypeFlowIssues(model, graph),
     ...pathIssues(model, layout),
     ...durationIssues(model, lengths),
     ...zeroDurationCycles(graph, lengths),
@@ -169,8 +170,23 @@ function referenceIssues(model: Model): ValidationIssue[] {
   };
   for (const o of model.objects) {
     if (o.kind === "source") missingType(o, o.entityType, "entityType");
-    if (o.kind === "batch" || o.kind === "split")
+    if (o.kind === "batch" || o.kind === "split" || o.kind === "assemble")
       missingType(o, o.outputEntityType, "outputEntityType");
+    if (o.kind === "match") for (const t of o.entityTypes) missingType(o, t, "entityTypes");
+    if (o.kind === "assemble") for (const p of o.parts) missingType(o, p.entityType, "parts");
+    if (o.kind === "gate" && o.control.kind === "schedule") {
+      usedSchedules.add(o.control.schedule);
+      if (!schedules.has(o.control.schedule))
+        issues.push(
+          error(
+            "unknown_reference",
+            `${label(o)} follows unknown schedule "${o.control.schedule}"`,
+            {
+              objectId: o.id,
+            },
+          ),
+        );
+    }
     if (o.kind === "processor")
       for (const c of o.setup?.changeovers ?? []) {
         missingType(o, c.from, "setup");
@@ -358,6 +374,27 @@ function attributeIssues(model: Model): ValidationIssue[] {
         );
       }
     }
+    if (o.kind === "match" && o.key !== undefined) {
+      const key = o.key;
+      const defs = o.entityTypes.map((t) => types.get(t)?.attributes[key]);
+      const lacking = o.entityTypes.filter((_, i) => defs[i] === undefined);
+      if (lacking.length > 0)
+        issues.push(
+          error(
+            "attribute_mismatch",
+            `${label(o)} matches on "${key}", which ${lacking.map((t) => `"${t}"`).join(" and ")} ${lacking.length === 1 ? "does" : "do"} not define`,
+            { objectId: o.id },
+          ),
+        );
+      else if (defs[0]?.type !== defs[1]?.type)
+        issues.push(
+          error(
+            "attribute_mismatch",
+            `${label(o)} matches on "${key}", which is a number in one type and text in the other`,
+            { objectId: o.id },
+          ),
+        );
+    }
     if (o.kind === "router" && o.rule.kind === "byAttribute") {
       const { attribute, cases } = o.rule;
       const defs = model.entityTypes
@@ -381,6 +418,70 @@ function attributeIssues(model: Model): ValidationIssue[] {
         );
       }
     }
+  }
+  return issues;
+}
+
+/**
+ * The entity types that can reach each object: what sources make, changed by
+ * the objects that make new entities. Null where the types cannot be known
+ * statically (after an Unbatch or a router choosing by attribute), which
+ * silences the check below.
+ */
+function typesReaching(graph: FlowGraph): Map<string, Set<string> | null> {
+  const into = new Map<string, Set<string> | null>();
+  const out = (o: ModelObject, types: Set<string> | null): Set<string> | null => {
+    if (o.kind === "source") return new Set([o.entityType]);
+    if (o.kind === "batch" || o.kind === "split" || o.kind === "assemble")
+      return new Set([o.outputEntityType]);
+    if (o.kind === "unbatch" || (o.kind === "router" && o.rule.kind === "byAttribute")) return null;
+    return types;
+  };
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const [id, o] of graph.nodes) {
+      const sent = out(o, into.get(id) ?? new Set());
+      for (const to of graph.outputs.get(id) ?? []) {
+        const have = into.get(to);
+        if (have === null) continue;
+        if (sent === null) {
+          into.set(to, null);
+          changed = true;
+          continue;
+        }
+        const set = have ?? new Set<string>();
+        const size = set.size;
+        for (const t of sent) set.add(t);
+        if (have === undefined || set.size !== size) changed = true;
+        into.set(to, set);
+      }
+    }
+  }
+  return into;
+}
+
+/** A Match or Assemble refuses entities of other types for good, which then wait forever. */
+function entityTypeFlowIssues(model: Model, graph: FlowGraph): ValidationIssue[] {
+  const reaching = typesReaching(graph);
+  const issues: ValidationIssue[] = [];
+  for (const o of model.objects) {
+    const takes =
+      o.kind === "match"
+        ? new Set<string>(o.entityTypes)
+        : o.kind === "assemble"
+          ? new Set<string>(o.parts.map((p) => p.entityType))
+          : null;
+    const arriving = reaching.get(o.id);
+    if (takes === null || !arriving) continue;
+    const stray = [...arriving].filter((t) => !takes.has(t)).sort();
+    if (stray.length > 0)
+      issues.push(
+        warning(
+          "unaccepted_entity_type",
+          `${label(o)} can receive entity type ${stray.map((t) => `"${t}"`).join(", ")}, which it does not take; such entities would wait in front of it forever`,
+          { objectId: o.id },
+        ),
+      );
   }
   return issues;
 }
@@ -415,6 +516,16 @@ export function nodeDurations(
     }
     case "storage":
       return o.dwell ? [{ field: "dwell", ticks: distributionTicks(o.dwell) }] : [];
+    case "gate": {
+      if (o.control.kind === "schedule") return [];
+      const ticks = durationTicks(o.control.interval);
+      return [
+        {
+          field: "control.interval",
+          ticks: ticks === null ? null : { kind: "constant", ticks },
+        },
+      ];
+    }
     case "sink":
     case "queue":
     case "resourcePool":
@@ -423,6 +534,9 @@ export function nodeDurations(
     case "split":
     case "seize":
     case "release":
+    case "match":
+    case "assemble":
+    case "unbatch":
       return [];
     default:
       return unreachable(o);
@@ -451,7 +565,10 @@ function durationIssues(model: Model, lengths: PathLengths): ValidationIssue[] {
           ),
         );
       } else if (maxTicks(ticks) === 0) {
-        const fatal = o.kind === "source" || field === "downtime.timeBetweenFailures";
+        const fatal =
+          o.kind === "source" ||
+          field === "downtime.timeBetweenFailures" ||
+          field === "control.interval";
         const msg = `${label(o)} ${field} is always 0 ms after rounding to whole ticks`;
         issues.push(
           fatal

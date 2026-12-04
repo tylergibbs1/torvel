@@ -23,6 +23,10 @@ describe("block kind tables", () => {
       storage: (_b, s) => `storage${s}`,
       seize: (b, s) => `seize ${b.preemption}${s}`,
       release: (b, s) => `release ${b.pools.length}${s}`,
+      gate: (b, s) => `gate ${b.control.mode}${s}`,
+      match: (b, s) => `match ${b.key ?? "-"}${s}`,
+      assemble: (b, s) => `assemble ${b.parts.length}${s}`,
+      unbatch: (_b, s) => `unbatch${s}`,
     };
     expect(blocks.map((b) => byKind(table, b, "!"))).toEqual([
       "source interarrival!",
@@ -38,6 +42,10 @@ describe("block kind tables", () => {
       "storage!",
       "seize none!",
       "release 0!",
+      "gate takt!",
+      "match -!",
+      "assemble 0!",
+      "unbatch!",
     ]);
   });
 

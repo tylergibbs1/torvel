@@ -27,6 +27,10 @@
   ".model.objects/release.release": {
     "kind": "all"
   },
+  ".model.objects/gate.control/takt.count": 1,
+  ".model.objects/match.capacity": {
+    "kind": "unbounded"
+  },
   ".model.connections": [],
   ".model.schedules": [],
   ".model.schedules.breaks": [],

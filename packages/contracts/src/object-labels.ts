@@ -75,7 +75,7 @@ export const OBJECT_KIND_LABELS = {
   },
   split: {
     label: "Split",
-    aliases: ["split", "unbatch"],
+    aliases: ["split", "copies"],
     basis: { kind: "precedent", source: "GPSS SPLIT, SIMAN SPLIT" },
   },
   delay: {
@@ -107,6 +107,29 @@ export const OBJECT_KIND_LABELS = {
     basis: {
       kind: "precedent",
       source: "GPSS (1961) RELEASE, SIMAN RELEASE, JaamSim Release, SimPy release",
+    },
+  },
+  gate: {
+    label: "Gate",
+    aliases: ["gate", "hold", "takt"],
+    basis: { kind: "precedent", source: "GPSS (1961) GATE, JaamSim EntityGate" },
+  },
+  match: {
+    label: "Match",
+    aliases: ["match", "pair"],
+    basis: { kind: "precedent", source: "GPSS (1961) MATCH, SIMAN MATCH" },
+  },
+  assemble: {
+    label: "Assemble",
+    aliases: ["assemble", "assembly", "combine", "bom"],
+    basis: { kind: "precedent", source: "GPSS (1961) ASSEMBLE; bill of materials (APICS)" },
+  },
+  unbatch: {
+    label: "Unbatch",
+    aliases: ["unbatch", "separate", "disassemble"],
+    basis: {
+      kind: "precedent",
+      source: "SIMAN SEPARATE (split existing batch); batch/unbatch in batch-process scheduling",
     },
   },
 } as const satisfies Readonly<Record<ObjectKind, ObjectKindLabel>>;

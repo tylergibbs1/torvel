@@ -81,7 +81,11 @@ export function filesToDocument(files: ServerFiles): ModelDocument {
     layout: floorOf(files, visible, connections),
     movement: files.layout.movement ?? {},
     schedules: model.schedules.map(scheduleOf),
-    entityTypes: model.entityTypes.map((t) => ({ id: t.id, name: t.name })),
+    entityTypes: model.entityTypes.map((t) => ({
+      id: t.id,
+      name: t.name,
+      attributes: Object.keys(t.attributes).sort(),
+    })),
   };
 }
 
@@ -251,6 +255,28 @@ const TO_BLOCK: KindTable<C.ModelObject, Block, [base: BaseFields, ctx: BlockCon
     kind: "release",
     pools: o.release.kind === "all" ? [] : o.release.pools.map(objectId),
   }),
+  gate: (o, base) => ({
+    ...base,
+    kind: "gate",
+    control:
+      o.control.kind === "schedule"
+        ? { mode: "schedule", schedule: o.control.schedule }
+        : { mode: "takt", interval: o.control.interval, count: o.control.count },
+  }),
+  match: (o, base) => ({
+    ...base,
+    kind: "match",
+    types: [o.entityTypes[0] ?? null, o.entityTypes[1] ?? null],
+    key: o.key ?? null,
+    capacity: o.capacity,
+  }),
+  assemble: (o, base) => ({
+    ...base,
+    kind: "assemble",
+    parts: o.parts.map((p) => ({ entityType: p.entityType, quantity: p.quantity })),
+    output: o.outputEntityType,
+  }),
+  unbatch: (_o, base) => ({ ...base, kind: "unbatch" }),
 };
 
 /**

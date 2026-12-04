@@ -91,6 +91,10 @@ export const OBJECT_METRICS_BY_KIND = {
   storage: TIMED,
   seize: TIMED,
   release: FLOW,
+  gate: FLOW,
+  match: TIMED,
+  assemble: HOLDS,
+  unbatch: HOLDS,
 } as const satisfies Record<ObjectKind, readonly ObjectMetric[]>;
 
 export function objectMetricApplies(kind: ObjectKind, metric: ObjectMetric): boolean {

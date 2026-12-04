@@ -35,6 +35,7 @@ export type ToFilesResult =
 type Json = Record<string, unknown>;
 
 const DEFAULT_ENTITY = { id: "part", name: "Part" };
+const ASSEMBLY_ENTITY = { id: "assembly", name: "Assembly" };
 const BATCH_ENTITY = { id: "batch", name: "Batch" };
 
 const DEFAULT_HEIGHT: Readonly<Record<BlockKind, number>> = {
@@ -51,6 +52,10 @@ const DEFAULT_HEIGHT: Readonly<Record<BlockKind, number>> = {
   storage: 2.5,
   seize: 1.2,
   release: 1.2,
+  gate: 1.2,
+  match: 1.5,
+  assemble: 1.5,
+  unbatch: 1.5,
 };
 
 /**
@@ -467,6 +472,39 @@ const TO_OBJECT: KindTable<Block, Json | null, [draft: ObjectDraft]> = {
       block.pools.length === 0 ? { kind: "all" } : { kind: "pools", pools: [...block.pools] };
     return out;
   },
+  gate: (block, { out, ctx }) => {
+    const c = block.control;
+    if (c.mode === "schedule" && c.schedule === null) {
+      ctx.problem(block.id, `${block.name}: choose the schedule it opens with before saving.`);
+      return null;
+    }
+    out.control =
+      c.mode === "schedule"
+        ? { kind: "schedule", schedule: c.schedule }
+        : { kind: "takt", interval: c.interval, count: c.count };
+    return out;
+  },
+  match: (block, { out, ctx }) => {
+    const [a, b] = block.types;
+    if (a === null || b === null || a === b) {
+      ctx.problem(block.id, `${block.name}: choose two different entity types before saving.`);
+      return null;
+    }
+    out.entityTypes = [a, b];
+    if (block.key !== null) out.key = block.key;
+    out.capacity = block.capacity;
+    return out;
+  },
+  assemble: (block, { out, ctx }) => {
+    if (block.parts.length === 0) {
+      ctx.problem(block.id, `${block.name}: list the parts it assembles before saving.`);
+      return null;
+    }
+    out.parts = block.parts.map((p) => ({ entityType: p.entityType, quantity: p.quantity }));
+    out.outputEntityType = block.output ?? ctx.needEntity(ASSEMBLY_ENTITY);
+    return out;
+  },
+  unbatch: (_block, { out }) => out,
 };
 
 /** Breakdowns as exponential times with the editor's means, keeping each unchanged side as modelled. */

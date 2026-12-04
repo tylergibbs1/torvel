@@ -43,9 +43,12 @@ import {
   HistoryRecorder,
   type HistoryRequest,
 } from "./history/recorder.ts";
+import { AssembleNode } from "./nodes/assemble.ts";
 import { BatchNode } from "./nodes/batch.ts";
 import { type FlowNode, MS_TO_S } from "./nodes/flow-node.ts";
+import { GateNode } from "./nodes/gate.ts";
 import { HoldingLedger } from "./nodes/holdings.ts";
+import { MatchNode } from "./nodes/match.ts";
 import { PoolRuntime } from "./nodes/pool.ts";
 import { ProcessorNode } from "./nodes/processor.ts";
 import { QueueNode } from "./nodes/queue.ts";
@@ -57,7 +60,7 @@ import { ScheduleRuntime } from "./nodes/schedule.ts";
 import { SeizeNode } from "./nodes/seize.ts";
 import { SinkNode } from "./nodes/sink.ts";
 import { SourceNode } from "./nodes/source.ts";
-import { SplitNode } from "./nodes/split.ts";
+import { SplitNode, UnbatchNode } from "./nodes/split.ts";
 import { TimedBufferNode } from "./nodes/timed-buffer.ts";
 import { type Pcg32, substream } from "./rng.ts";
 import { BucketSeries } from "./stats.ts";
@@ -308,6 +311,14 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
         return new SeizeNode(this, n, this.pools, this.arbiter);
       case "release":
         return new ReleaseNode(this, n, this.pools);
+      case "gate":
+        return new GateNode(this, n);
+      case "match":
+        return new MatchNode(this, n);
+      case "assemble":
+        return new AssembleNode(this, n);
+      case "unbatch":
+        return new UnbatchNode(this, n);
       default:
         return unreachable(n);
     }
@@ -329,6 +340,9 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
       const node = this.nodes[i];
       if (spec.kind === "processor" && node instanceof ProcessorNode && spec.schedule !== null) {
         this.schedules[spec.schedule]?.subscribe(node);
+      }
+      if (spec.kind === "gate" && node instanceof GateNode && spec.control.kind === "schedule") {
+        this.schedules[spec.control.schedule]?.subscribe(node);
       }
     });
     this.model.pools.forEach((spec, i) => {

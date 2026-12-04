@@ -316,6 +316,92 @@ const Release = z
   })
   .strict();
 
+/**
+ * When a Gate lets entities through. `schedule`: open while the schedule is on
+ * shift (closed off shift, in breaks and in dated exceptions). `takt`: lets
+ * at most `count` entities through in each `interval`, counted from time 0;
+ * a pass not used in one interval is not carried over to the next.
+ */
+export const GateTakt = z
+  .object({
+    kind: z.literal("takt"),
+    interval: PositiveDuration,
+    count: z.number().int().min(1).max(1_000_000).default(1),
+  })
+  .strict();
+
+const GateControl = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("schedule"), schedule: ScheduleId }).strict(),
+  GateTakt,
+]);
+export type GateControl = z.infer<typeof GateControl>;
+
+/**
+ * Zero-time, zero-capacity barrier. While closed, entities wait where they
+ * are (in the object before it); while open, an entity passes when the next
+ * object takes it.
+ */
+const Gate = z.object({ ...base, kind: z.literal("gate"), control: GateControl }).strict();
+
+// An array, not a tuple: a tuple's JSON Schema (`prefixItems`) breaks draft-07 tool validators.
+const TwoTypes = z
+  .array(EntityTypeId)
+  .length(2)
+  .refine(([a, b]) => a !== b, "Match pairs two different entity types");
+
+/**
+ * Pairs an entity of the first type with one of the second whose `key`
+ * attribute has the same value (with no key: the earliest of each). Both then
+ * leave, first-type entity first. Up to `capacity` entities of each type wait
+ * inside, matched pairs waiting to leave included.
+ */
+const Match = z
+  .object({
+    ...base,
+    kind: z.literal("match"),
+    entityTypes: TwoTypes,
+    key: AttributeName.optional(),
+    capacity: Capacity.default({ kind: "unbounded" }),
+  })
+  .strict();
+
+const Part = z
+  .object({ entityType: EntityTypeId, quantity: z.number().int().min(1).max(10_000) })
+  .strict();
+
+const BillOfMaterials = z
+  .array(Part)
+  .min(1)
+  .max(32)
+  .refine(
+    (parts) => new Set(parts.map((p) => p.entityType)).size === parts.length,
+    "Each entity type appears once in the bill of materials",
+  );
+
+/**
+ * Collects every part of the bill of materials (`quantity` of each entity
+ * type), then replaces them with one entity of `outputEntityType` that keeps
+ * them as members, created at the oldest part's creation time. Zero time: put
+ * a Service after it for the assembly work. Takes no parts while the
+ * assembly it made waits to leave.
+ */
+const Assemble = z
+  .object({
+    ...base,
+    kind: z.literal("assemble"),
+    parts: BillOfMaterials,
+    outputEntityType: EntityTypeId,
+  })
+  .strict();
+
+/**
+ * Replaces an entity made by a Batch or an Assemble with the members it was
+ * made from, each with its own type, attributes and creation time; the first
+ * keeps the resource units the whole held. An entity made of nothing passes
+ * as it is. Accepts the next entity once every member has left.
+ */
+const Unbatch = z.object({ ...base, kind: z.literal("unbatch") }).strict();
+
 /** Shared units (operators, forklifts, fixtures) that processors acquire. Not a flow node. */
 export const ResourcePool = z
   .object({
@@ -431,6 +517,10 @@ export const ModelObject = z.discriminatedUnion("kind", [
   Storage,
   Seize,
   Release,
+  Gate,
+  Match,
+  Assemble,
+  Unbatch,
 ]);
 export type ModelObject = z.infer<typeof ModelObject>;
 export type ObjectKind = ModelObject["kind"];
@@ -450,6 +540,10 @@ export const OBJECT_KINDS = [
   "storage",
   "seize",
   "release",
+  "gate",
+  "match",
+  "assemble",
+  "unbatch",
 ] as const satisfies readonly ObjectKind[];
 
 export const Connection = z.object({ id: ConnectionId, from: ObjectId, to: ObjectId }).strict();
