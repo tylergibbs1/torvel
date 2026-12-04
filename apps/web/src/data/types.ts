@@ -3,6 +3,8 @@ import {
   type Battery,
   type DispatchRule,
   type EditorPort,
+  type FluidKind,
+  type FluidView,
   type Guidance,
   type Movement,
   OBJECT_KINDS,
@@ -308,13 +310,21 @@ export type Block =
   | (BlockBase & { kind: "pickTour" } & ContractFields<"pickTour">)
   | (BlockBase & { kind: "crane" } & ContractFields<"crane">)
   | (BlockBase & { kind: "jib" } & ContractFields<"jib">)
-  | (BlockBase & { kind: "lift" } & ContractFields<"lift">);
+  | (BlockBase & { kind: "lift" } & ContractFields<"lift">)
+  | FluidBlock;
 
 /** A kind the editor keeps exactly as the contract writes it (the storage family). */
 export type ContractFields<K extends ObjectKind> = Omit<
   ObjectOfKind<K>,
   "id" | "name" | "description" | "kind"
 >;
+
+/** A fluid object's own fields, exactly as the model holds them (contracts objects/fluid.ts). */
+export type FluidSpec<K extends FluidKind> = Omit<
+  ObjectOfKind<K>,
+  "id" | "kind" | "name" | "description"
+>;
+type FluidBlock = { [K in FluidKind]: BlockBase & { kind: K; spec: FluidSpec<K> } }[FluidKind];
 
 /** What happens to an entity whose units a higher-ranked request takes (see the model contract). */
 export type PreemptionPolicy = "none" | "wait" | "seizeAnyOther" | "terminate";
@@ -497,6 +507,8 @@ export interface BlockLive {
   /** Fraction of observed time per state, for utilization breakdown. */
   stateTime: Readonly<Record<BlockState, number>>;
   entered: number;
+  /** A fluid block's level, flow and products now. */
+  fluid?: FluidView;
 }
 
 /**

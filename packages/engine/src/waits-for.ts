@@ -20,7 +20,9 @@ export type Wait =
   /** A zone of a fleet's network, which `on` (another vehicle) holds. */
   | { readonly kind: "zone"; readonly on: WaitsFor; readonly zone: string }
   /** Units of a resource pool, which an entity in `on` holds. */
-  | { readonly kind: "units"; readonly on: WaitsFor; readonly pool: string };
+  | { readonly kind: "units"; readonly on: WaitsFor; readonly pool: string }
+  /** Fluid that `on` (a filler or discharger on the same network) would move by taking its next entity. */
+  | { readonly kind: "fluid"; readonly on: WaitsFor };
 
 /**
  * What a waiter waits for when nothing of its own can move it first (no event it scheduled
@@ -69,6 +71,10 @@ const WORDING: KindTable<Wait, { readonly says: string; readonly remedy: string 
   units: (w) => ({
     says: `units of "${w.pool}", held by ${w.on.label}`,
     remedy: "Add units, or release them before the entities holding them wait for room.",
+  }),
+  fluid: (w) => ({
+    says: `fluid moved by ${w.on.label}`,
+    remedy: "Give a tank more room, add a supply or a drain, or let fewer entities in.",
   }),
 };
 

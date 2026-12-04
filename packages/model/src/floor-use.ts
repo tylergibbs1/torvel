@@ -41,6 +41,15 @@ const FLOOR_USE: KindTable<ModelObject, FloorUse> = {
   crane: () => "overhead",
   jib: () => "overhead",
   lift: solid,
+  bulkSupply: solid,
+  tank: solid,
+  // A pipe or valve runs into the tanks and stations it joins.
+  pipe: () => "joinsEnds",
+  valve: () => "joinsEnds",
+  blender: solid,
+  bulkDrain: solid,
+  filler: solid,
+  discharger: solid,
 };
 
 export const floorUse = (o: ModelObject): FloorUse => byKind(FLOOR_USE, o);

@@ -4,6 +4,7 @@ import type { ObjectKindLabel } from "./common.ts";
 import { CONVEYOR_FAMILY } from "./conveyor.ts";
 import { DATA_FAMILY } from "./data.ts";
 import { FLEET_FAMILY } from "./fleet.ts";
+import { FLUID_FAMILY, type FluidOnlyKind, isFluidOnly } from "./fluid.ts";
 import { PROCESS_FAMILY } from "./process.ts";
 import { RESOURCES_FAMILY } from "./resources.ts";
 import { SPACE_FAMILY } from "./space.ts";
@@ -22,6 +23,7 @@ const OBJECT_FAMILIES = {
   conveyor: CONVEYOR_FAMILY,
   fleet: FLEET_FAMILY,
   storage: STORAGE_FAMILY,
+  fluid: FLUID_FAMILY,
   data: DATA_FAMILY,
 } as const;
 export type ObjectFamilyName = keyof typeof OBJECT_FAMILIES;
@@ -59,6 +61,11 @@ export const isArrival = (o: { readonly kind: ObjectKind }): o is ArrivalObject 
 export type UnitHolder = ObjectOfKind<"resourcePool" | "fleet">;
 export const isUnitHolder = (o: { readonly kind: ObjectKind }): o is UnitHolder =>
   o.kind === "resourcePool" || o.kind === "fleet";
+
+/** Objects that carry only fluid (tanks, pipes, valves...): never entities, not entity flow. */
+export type FluidOnlyObject = ObjectOfKind<FluidOnlyKind>;
+export const isFluidOnlyObject = (o: { readonly kind: ObjectKind }): o is FluidOnlyObject =>
+  isFluidOnly(o);
 
 /** Each family's kinds, in palette order. */
 export const OBJECT_FAMILY_KINDS = (Object.keys(OBJECT_FAMILIES) as ObjectFamilyName[]).map(

@@ -61,6 +61,10 @@ const RECOVERY: Readonly<Record<ErrorCode, Recovery>> = {
     retry: "fix_input",
     next: "The objects, vehicles or units the message names wait for each other round a loop; give the loop an exit or more room, let fewer entities in, add units or vehicles, or for zones make a segment one-way or add a passing place, with model.apply, then run again.",
   },
+  fluid_mixed: {
+    retry: "fix_input",
+    next: "Two products met in the tank or pipe the message names; let it empty first (a threshold that closes a valve), route the second product elsewhere, or blend them with a blender, using model.apply, then run again.",
+  },
   expression_failed: {
     retry: "fix_input",
     next: "An expression in the named field gave a value the run cannot use; read the message, fix the expression or its data with model.apply, and check it with model.validate.",

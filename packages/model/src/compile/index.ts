@@ -4,6 +4,7 @@ import type { CompileContext, FlowObject, NodeCompilers } from "./context.ts";
 import { CONVEYOR_COMPILERS } from "./conveyor.ts";
 import { DATA_COMPILERS } from "./data.ts";
 import { FLEET_COMPILERS } from "./fleet.ts";
+import { FLUID_COMPILERS } from "./fluid.ts";
 import { PROCESS_COMPILERS } from "./process.ts";
 import { RESOURCES_COMPILERS } from "./resources.ts";
 import { SPACE_COMPILERS } from "./space.ts";
@@ -18,6 +19,7 @@ const COMPILE_NODE: NodeCompilers<FlowObject> = {
   ...CONVEYOR_COMPILERS,
   ...FLEET_COMPILERS,
   ...STORAGE_COMPILERS,
+  ...FLUID_COMPILERS,
   ...DATA_COMPILERS,
 };
 const TABLE: KindTable<FlowObject, EngineNode, [CompileContext]> = COMPILE_NODE;

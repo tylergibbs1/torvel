@@ -111,6 +111,17 @@
     "value": 0,
     "unit": "s"
   },
+  ".model.objects/tank.thresholds": [],
+  ".model.objects/tank.thresholds/high.actions": [],
+  ".model.objects/tank.thresholds/low.actions": [],
+  ".model.objects/tank.thresholds/full.actions": [],
+  ".model.objects/tank.thresholds/empty.actions": [],
+  ".model.objects/pipe.priority": 0,
+  ".model.objects/valve.priority": 0,
+  ".model.objects/valve.control": {
+    "kind": "fixed",
+    "opening": 1
+  },
   ".model.objects/tableSource.arrivals/trace.assign": [],
   ".model.objects/tableSource.arrivals/rate.per": "h",
   ".model.connections": [],

@@ -40,6 +40,14 @@ describe("block kind tables", () => {
       crane: (b, s) => `crane ${b.cranes}${s}`,
       jib: (b, s) => `jib ${b.reach.kind}${s}`,
       lift: (b, s) => `lift ${b.cabin}${s}`,
+      bulkSupply: (b, s) => `supply ${b.spec.product}${s}`,
+      tank: (b, s) => `tank ${b.spec.capacity.value}${s}`,
+      pipe: (b, s) => `pipe ${b.spec.priority}${s}`,
+      valve: (b, s) => `valve ${b.spec.control.kind}${s}`,
+      blender: (b, s) => `blender ${b.spec.recipe.length}${s}`,
+      bulkDrain: (_b, s) => `drain${s}`,
+      filler: (b, s) => `filler ${b.spec.amount.value}${s}`,
+      discharger: (b, s) => `discharger ${b.spec.amount.kind}${s}`,
     };
     expect(blocks.map((b) => byKind(table, b, "!"))).toEqual([
       "source interarrival!",
@@ -71,6 +79,14 @@ describe("block kind tables", () => {
       "crane 1!",
       "jib trolley!",
       "lift 1!",
+      "supply water!",
+      "tank 1000!",
+      "pipe 0!",
+      "valve fixed!",
+      "blender 2!",
+      "drain!",
+      "filler 100!",
+      "discharger fixed!",
       "table source rate!",
     ]);
   });

@@ -12,6 +12,7 @@ import { formatDistribution } from "../../distribution.ts";
 import {
   type Assumption,
   type Block,
+  type BlockOfKind,
   type Connection,
   type Divert,
   type FloorLayout,
@@ -361,12 +362,32 @@ const TO_BLOCK: KindTable<C.ModelObject, Block, [base: BaseFields, ctx: BlockCon
   crane: (o, base) => ({ ...base, ...contractFields(o), kind: "crane" }),
   jib: (o, base) => ({ ...base, ...contractFields(o), kind: "jib" }),
   lift: (o, base) => ({ ...base, ...contractFields(o), kind: "lift" }),
+  bulkSupply: fluidBlock,
+  tank: fluidBlock,
+  pipe: fluidBlock,
+  valve: fluidBlock,
+  blender: fluidBlock,
+  bulkDrain: fluidBlock,
+  filler: fluidBlock,
+  discharger: fluidBlock,
 };
 
 /** An object's own fields, without the ones every block carries. */
 function contractFields<O extends C.ModelObject>(o: O): Omit<O, "id" | "name" | "description"> {
   const { id: _id, name: _name, description: _description, ...rest } = o;
   return rest;
+}
+
+/** A fluid object's block carries its fields as they are; the forms edit them in place. */
+function fluidBlock<K extends C.FluidKind>(o: C.ObjectOfKind<K>, base: BaseFields): BlockOfKind<K> {
+  const {
+    id: _id,
+    kind,
+    name: _name,
+    description: _description,
+    ...spec
+  } = o as C.ObjectOfKind<C.FluidKind>;
+  return { ...base, kind, spec } as unknown as BlockOfKind<K>;
 }
 
 /** A one-case condition rule is the editor's two-way condition, as its expression text. */

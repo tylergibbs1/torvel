@@ -46,6 +46,7 @@ import {
   fleetZoneBlocking,
 } from "./fleets.ts";
 import { batchSplit, routing, transportBounded, transportDistance, transportPath } from "./flow.ts";
+import { FLUID_FIXTURES } from "./fluid.ts";
 import { bottleneck, deterministicLine, warmupReset } from "./lines.ts";
 import { lineSweep, machineRepairLoop, mmckSweep } from "./markov.ts";
 import { assignThenCondition, measureStartToEnd } from "./marks.ts";
@@ -192,6 +193,7 @@ export const REFERENCE_FIXTURES: readonly ReferenceFixture[] = [
   fleetZoneBlocking,
   fleetBattery,
   ...STORAGE_FIXTURES,
+  ...FLUID_FIXTURES,
   ...lineSweep,
   ...mmckSweep,
 ];

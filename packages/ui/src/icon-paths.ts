@@ -285,6 +285,16 @@ export const ICONS = {
   "block-crane": { stroke: "M1.5 14.5v-12h13v12M1.5 4.5h13M8 4.5v5M6.5 9.5h3v2h-3z" },
   // A cabin in a shaft, with arrows up and down.
   "block-lift": { stroke: `M3.5 1.5v13M12.5 1.5v13${rect(5.5, 6, 5, 5)}M8 4.5V2.5M7 3.5l1-1 1 1` },
+  // Fluid: a hopper letting out, a vessel with its level, a flanged run, a bow-tie valve on
+  // its stem, two streams joined, a funnel taking in, a sack filled and a sack emptied.
+  "block-bulk-supply": { stroke: "M1.5 2.5h7v6l-3.5 3-3.5-3zM8.5 11.5h6M12.5 9.5l2 2-2 2" },
+  "block-tank": { stroke: `${rect(3.5, 1.5, 9, 12)}M3.5 8.5h9`, fill: "M4 9h8v4h-8z" },
+  "block-pipe": { stroke: "M1.5 5.5h13M1.5 10.5h13M4.5 3.5v9M11.5 3.5v9" },
+  "block-valve": { stroke: "M1.5 4.5v7l12-7v7zM7.5 8V2.5M5.5 2.5h4" },
+  "block-blender": { stroke: "M1.5 2.5h3l4 5-4 5h-3M8.5 7.5h6M12.5 5.5l2 2-2 2" },
+  "block-bulk-drain": { stroke: "M1.5 7.5h5M4.5 5.5l2 2-2 2M7.5 2.5h7l-2 5v6h-2v-6z" },
+  "block-filler": { stroke: `M7.5 1.5v4M5.5 3.5l2 2 2-2${rect(2.5, 7.5, 10, 6)}` },
+  "block-discharger": { stroke: `${rect(2.5, 2.5, 10, 6)}M7.5 8.5v5M5.5 11.5l2 2 2-2` },
   // Movement
   "move-wall": { stroke: "M2.5 13.5v-11h11M2.5 8.5h5" },
   "move-area": { stroke: rect(2.5, 3.5, 11, 9), dash: "M5.5 8h5" },

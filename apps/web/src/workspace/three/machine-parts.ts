@@ -141,6 +141,57 @@ const PARTS: KindTable<Block, Part[], [w: number, d: number]> = {
     corners(w / 2.2, d / 2.2).map(([x, z]) =>
       box("machineShade", [x, LIFT_SHAFT / 2, z], [0.12, LIFT_SHAFT, 0.12]),
     ),
+  // A hopper on a stand.
+  bulkSupply: (_b, w, d) => [
+    cyl("machineShade", [0, 0.45, 0], [Math.min(w, d) * 0.3, 0.9, Math.min(w, d) * 0.3]),
+    box("machine", [0, 1.3, 0], [w * 0.8, 0.8, d * 0.8]),
+  ],
+  // A vessel frame: base, rim and four posts; FluidLevels draws the liquid inside it.
+  tank: (_b, w, d) => {
+    const r = Math.min(w, d) * 0.45;
+    const post = (x: number, z: number) => box("machine", [x, TANK_H / 2, z], [0.08, TANK_H, 0.08]);
+    return [
+      cyl("machineShade", [0, 0.05, 0], [2 * r, 0.1, 2 * r]),
+      cyl("machineShade", [0, TANK_H, 0], [2 * r, 0.06, 2 * r]),
+      post(r * 0.7, r * 0.7),
+      post(-r * 0.7, r * 0.7),
+      post(r * 0.7, -r * 0.7),
+      post(-r * 0.7, -r * 0.7),
+    ];
+  },
+  // A run of pipe on two supports; FluidLevels marks it while fluid flows.
+  pipe: (_b, w, d) => [
+    box("machineShade", [-w * 0.35, PIPE_Y / 2, 0], [0.1, PIPE_Y, Math.min(d, 0.4)]),
+    box("machineShade", [w * 0.35, PIPE_Y / 2, 0], [0.1, PIPE_Y, Math.min(d, 0.4)]),
+    box("machine", [0, PIPE_Y, 0], [w, 0.2, 0.2]),
+  ],
+  // A valve body with its handwheel.
+  valve: (_b, w) => [
+    box("machine", [0, PIPE_Y, 0], [w * 0.6, 0.35, 0.35]),
+    cyl("machineShade", [0, PIPE_Y + 0.25, 0], [0.06, 0.3, 0.06]),
+    cyl("machineShade", [0, PIPE_Y + 0.42, 0], [w * 0.5, 0.05, w * 0.5]),
+  ],
+  // A mixing vessel with its drive on top.
+  blender: (_b, w, d) => [
+    cyl("machine", [0, 0.75, 0], [Math.min(w, d) * 0.7, 1.5, Math.min(w, d) * 0.7]),
+    box("machineShade", [0, 1.65, 0], [0.5, 0.3, 0.5]),
+  ],
+  // A floor funnel.
+  bulkDrain: (_b, w, d) => [
+    cyl("machineShade", [0, 0.3, 0], [Math.min(w, d) * 0.7, 0.6, Math.min(w, d) * 0.7]),
+  ],
+  // A spout over the spot where the entity is filled.
+  filler: (_b, w, d) => [
+    box("area", [0, 0.01, 0], [w, 0.02, d]),
+    box("machineShade", [-w * 0.4, 1.1, 0], [0.12, 2.2, 0.12]),
+    box("machine", [-w * 0.1, 2.1, 0], [w * 0.7, 0.25, 0.3]),
+    cyl("machine", [0.15, 1.8, 0], [0.2, 0.4, 0.2]),
+  ],
+  // A grate the entity empties into.
+  discharger: (_b, w, d) => [
+    box("area", [0, 0.01, 0], [w, 0.02, d]),
+    box("machineShade", [0, 0.06, 0], [w * 0.6, 0.12, d * 0.6]),
+  ],
 };
 
 /** Height of a crane's rails and a lift's shaft, metres. */
@@ -167,6 +218,10 @@ function rackParts(block: Extract<Block, { kind: "rack" }>): Part[] {
     ...beams.map((b) => box("machine", [0, b.y - BEAM / 2, b.z], [f.length, BEAM, b.d])),
   ];
 }
+
+/** Height of a tank's frame and of a pipe's run above the floor, metres. */
+export const TANK_H = 2.4;
+export const PIPE_Y = 0.6;
 
 export function machineParts(block: Block, w: number, d: number): Part[] {
   if (onPath(block)) return [];
@@ -339,6 +394,14 @@ const HEIGHT: Readonly<Record<Block["kind"], number>> = {
   crane: 6.3,
   jib: 5.3,
   lift: 6,
+  bulkSupply: 1.7,
+  tank: TANK_H,
+  pipe: PIPE_Y + 0.1,
+  valve: PIPE_Y + 0.45,
+  blender: 1.8,
+  bulkDrain: 0.6,
+  filler: 2.25,
+  discharger: 0.12,
 };
 
 export function machineHeight(block: Block): number {

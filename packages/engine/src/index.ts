@@ -34,6 +34,7 @@ export {
   type ProbeReader,
   type ProbeTarget,
 } from "./expr/index.ts";
+export type { BaseUnit, EngineFluidSpec } from "./fluid/index.ts";
 export { EventHeap, type HeapEvent } from "./heap.ts";
 export {
   DEFAULT_MOTION,

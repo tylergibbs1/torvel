@@ -35,6 +35,8 @@ export const IssueCode = z.enum([
   "invalid_fleet",
   /** A rack, order picking, crane or lift that cannot run: unplaced, unconnected, a bad table or slot. */
   "invalid_storage",
+  /** A fluid network that cannot run: a loop, a missing input or output, mixed units, a bad recipe. */
+  "invalid_fluid",
 ]);
 export type IssueCode = z.infer<typeof IssueCode>;
 

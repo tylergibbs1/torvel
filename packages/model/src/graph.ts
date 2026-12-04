@@ -1,6 +1,9 @@
-import { isUnitHolder, type Model, type ModelObject } from "@torvel/contracts";
+import { isFluidOnlyObject, isUnitHolder, type Model, type ModelObject } from "@torvel/contracts";
 
-/** Flow topology of a model: objects entities pass through (everything but unit holders). */
+/**
+ * Flow topology of a model: objects entities pass through (everything but unit holders and
+ * objects that carry only fluid; fluid connections are in `packages/model/src/fluid.ts`).
+ */
 export interface FlowGraph {
   readonly nodes: ReadonlyMap<string, ModelObject>;
   readonly outputs: ReadonlyMap<string, readonly string[]>;
@@ -9,7 +12,7 @@ export interface FlowGraph {
 
 export function flowGraph(model: Model): FlowGraph {
   const nodes = new Map<string, ModelObject>();
-  for (const o of model.objects) if (!isUnitHolder(o)) nodes.set(o.id, o);
+  for (const o of model.objects) if (!isUnitHolder(o) && !isFluidOnlyObject(o)) nodes.set(o.id, o);
   const outputs = new Map<string, string[]>([...nodes.keys()].map((k) => [k, []]));
   const inputs = new Map<string, string[]>([...nodes.keys()].map((k) => [k, []]));
   for (const c of model.connections) {

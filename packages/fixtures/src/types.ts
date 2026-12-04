@@ -22,6 +22,15 @@ export interface ObjectExpectation {
   readonly utilizationScheduled?: number;
   /** Share of a moving pool's unit time spent walking. */
   readonly travelShare?: number;
+  /** A fluid object's amounts over the window, in base units (litres or kilograms). */
+  readonly fluid?: {
+    readonly amountIn?: number;
+    readonly amountOut?: number;
+    readonly finalLevel?: number;
+    readonly meanLevel?: number;
+    readonly maxLevel?: number;
+    readonly byProduct?: Readonly<Record<string, number>>;
+  };
 }
 
 /** [timeMs, kind, objectId, entityId] */

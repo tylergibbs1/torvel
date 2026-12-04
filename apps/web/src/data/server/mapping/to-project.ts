@@ -71,6 +71,14 @@ const DEFAULT_HEIGHT: Readonly<Record<BlockKind, number>> = {
   crane: 8,
   jib: 6,
   lift: 4,
+  bulkSupply: 1.5,
+  tank: 3,
+  pipe: 0.4,
+  valve: 0.6,
+  blender: 2.5,
+  bulkDrain: 1,
+  filler: 2.5,
+  discharger: 2,
 };
 
 /**
@@ -642,12 +650,27 @@ const TO_OBJECT: KindTable<Block, Json | null, [draft: ObjectDraft]> = {
   crane: keepContract,
   jib: keepContract,
   lift: keepContract,
+  bulkSupply: fluidObject,
+  tank: fluidObject,
+  pipe: fluidObject,
+  valve: fluidObject,
+  blender: fluidObject,
+  bulkDrain: fluidObject,
+  filler: fluidObject,
+  discharger: fluidObject,
 };
 
 /** A storage block is the contract's object already: its fields go back as they are. */
 function keepContract(block: Block, { out }: ObjectDraft): Json {
   const { id: _id, name: _name, assumptions: _a, note: _note, kind: _kind, ...fields } = block;
   return Object.assign(out, fields);
+}
+
+/** A fluid block's fields are the object's own, so they replace whatever it held. */
+function fluidObject(block: BlockOfKind<C.FluidKind>, { out }: ObjectDraft): Json {
+  for (const key of Object.keys(out))
+    if (!["id", "kind", "name", "description"].includes(key)) delete out[key];
+  return Object.assign(out, block.spec);
 }
 
 /** Breakdowns as exponential times with the editor's means, keeping each unchanged side as modelled. */

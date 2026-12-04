@@ -67,6 +67,21 @@ export const Utilization = z
   .strict();
 export type Utilization = z.infer<typeof Utilization>;
 
+/**
+ * What a fluid object moved over the window, in base units (litres or kilograms). `level` is a
+ * tank's content over time; `byProduct` what a drain or filler took of each product.
+ */
+export const FluidMetrics = z
+  .object({
+    unit: z.enum(["L", "kg"]),
+    amountIn: z.number().finite().nonnegative(),
+    amountOut: z.number().finite().nonnegative(),
+    level: TimeWeightedStat.nullable(),
+    byProduct: z.record(z.string(), z.number().finite().nonnegative()).optional(),
+  })
+  .strict();
+export type FluidMetrics = z.infer<typeof FluidMetrics>;
+
 export const ObjectMetrics = z
   .object({
     kind: z.enum(OBJECT_KINDS),
@@ -84,6 +99,8 @@ export const ObjectMetrics = z
     timedOut: count.default(0),
     /** Seconds since a Measure start, for entities that passed this Measure end (measure ends only). */
     measured: SampleStat.nullable().optional(),
+    /** Fluid objects only. */
+    fluid: FluidMetrics.optional(),
   })
   .strict();
 export type ObjectMetrics = z.infer<typeof ObjectMetrics>;

@@ -27,6 +27,28 @@ export const EntityActivity = z.enum(["held", "waiting", "processing", "blocked"
 export type EntityActivity = z.infer<typeof EntityActivity>;
 
 /**
+ * A fluid object at one instant (docs/simulation-semantics.md, "Fluid and bulk"). Amounts are
+ * base units (litres or kilograms): a tank's content, a pipe's line volume, a filler's or
+ * discharger's amount still to go. `rate` is base units per second through the object (a tank:
+ * in minus out). `slugs` lists a pipe line's products from the outlet back to the inlet, as
+ * shares of the line.
+ */
+export const FluidView = z
+  .object({
+    /** The network's base unit: amounts in it, rates in it per second. */
+    unit: z.enum(["L", "kg"]),
+    amount: z.number().finite().nonnegative(),
+    capacity: z.number().finite().positive().nullable(),
+    rate: z.number().finite(),
+    product: z.string().nullable(),
+    slugs: z
+      .array(z.object({ product: z.string(), share: z.number().min(0).max(1) }).strict())
+      .optional(),
+  })
+  .strict();
+export type FluidView = z.infer<typeof FluidView>;
+
+/**
  * Renderer-facing view of the simulation at one instant. Reading it never
  * changes the simulation. `progress` is the completed fraction of the current
  * timed activity (processing, travel, delay), otherwise null.
@@ -46,6 +68,8 @@ export const SimSnapshot = z
           state: ObjectState,
           occupancy: z.number().int().nonnegative(),
           capacity: z.number().int().positive().nullable(),
+          /** Fluid objects only. */
+          fluid: FluidView.optional(),
         })
         .strict(),
     ),
@@ -100,6 +124,10 @@ export const TraceKind = z.enum([
   /** A fleet's vehicle started charging (object: the fleet; no entity). */
   "chargeStart",
   "chargeEnd",
+  /** A tank crossed one of its level thresholds (no entity). */
+  "threshold",
+  /** A valve's opening changed (no entity). */
+  "valve",
 ]);
 export type TraceKind = z.infer<typeof TraceKind>;
 

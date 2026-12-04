@@ -24,7 +24,7 @@ import {
   type NumberRange,
   number,
 } from "./controls.tsx";
-import { fieldsFor, type SectionSpec } from "./forms.tsx";
+import { fieldsFor, type SectionSpec } from "./form-spec.tsx";
 
 // Properties of the storage family (packages/contracts/src/objects/storage.ts). Rules that read
 // attributes or tables (class and zone put-away, order lines) are set through model.apply.
