@@ -9,7 +9,7 @@ export interface Span {
   readonly end: number;
 }
 
-export const BINARY_OPS = [
+const BINARY_OPS = [
   "or",
   "and",
   "=",

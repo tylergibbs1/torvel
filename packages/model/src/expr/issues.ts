@@ -105,7 +105,7 @@ const ENGLISH: Wording = {
   unknownColumn: (i) => `Table "${i.table}" has no column "${i.column}"${near(i.near)}`,
 };
 
-export function expressionMessage(issue: ExpressionIssue): string {
+function expressionMessage(issue: ExpressionIssue): string {
   return (ENGLISH[issue.code] as (i: ExpressionIssue) => string)(issue);
 }
 

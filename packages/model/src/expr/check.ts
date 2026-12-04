@@ -32,7 +32,7 @@ export function modelScope(model: Model, entity = true): ExprScope {
   };
 }
 
-export const columnType = (c: Column): ExprType =>
+const columnType = (c: Column): ExprType =>
   c.type === "number" ? "number" : c.type === "duration" ? "duration" : "string";
 
 const NUMERIC: readonly ExprType[] = ["number", "duration"];
@@ -259,7 +259,7 @@ export type CheckOutcome =
   | ({ readonly ok: false; readonly message: string } & LocatedIssue);
 
 /** The type of a parsed expression in `scope`, or the first type issue. */
-export function typeExpression(
+function typeExpression(
   expr: Expr,
   scope: ExprScope,
   expected?: readonly ExprType[],

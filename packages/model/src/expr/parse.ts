@@ -1,4 +1,4 @@
-import { EXPRESSION_KEYWORDS, type TimeUnit } from "@torvel/contracts";
+import { EXPRESSION_KEYWORDS, MAX_EXPRESSION_TEXT, type TimeUnit } from "@torvel/contracts";
 import {
   type BinaryOp,
   type Expr,
@@ -11,11 +11,10 @@ import { ExpressionError, type LocatedIssue } from "./issues.ts";
 
 // Tokenizer and precedence-climbing parser for the grammar in docs/expressions.md.
 
-export const MAX_EXPRESSION_LENGTH = 4000;
 export const MAX_EXPRESSION_DEPTH = 64;
 
 /** Time units a number may carry, by every spelling the duration fields accept. */
-export const UNIT_SPELLINGS: Readonly<Record<string, TimeUnit>> = {
+const UNIT_SPELLINGS: Readonly<Record<string, TimeUnit>> = {
   ms: "ms",
   millisecond: "ms",
   milliseconds: "ms",
@@ -313,8 +312,8 @@ export type ParseOutcome =
 /** Parses expression text into a syntax tree, or the first issue with its offset. */
 export function parseExpression(text: string): ParseOutcome {
   try {
-    if (text.length > MAX_EXPRESSION_LENGTH)
-      throw new ExpressionError({ code: "tooLong", max: MAX_EXPRESSION_LENGTH }, 0);
+    if (text.length > MAX_EXPRESSION_TEXT)
+      throw new ExpressionError({ code: "tooLong", max: MAX_EXPRESSION_TEXT }, 0);
     return { ok: true, expr: new Parser(tokenize(text), text.length).top() };
   } catch (err) {
     if (err instanceof ExpressionError) return { ok: false, message: err.message, ...err.located };

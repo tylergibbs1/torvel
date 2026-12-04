@@ -36,7 +36,7 @@ export function printString(value: string): string {
 }
 
 /** A number or text value as an expression; a negative number is a negation. */
-export function printValue(value: number | string): string {
+function printValue(value: number | string): string {
   if (typeof value === "string") return printString(value);
   return value < 0 ? `-${String(-value)}` : String(value);
 }
@@ -62,7 +62,7 @@ export const ConditionText = z.union([ExpressionText, LegacyCondition]).pipe(Exp
  * A time computed per entity: `expr` is a number in `unit` or a duration (`base * 2 min`).
  * Allowed in Delay and Service times, where an entity is there to read.
  */
-export const ExpressionTime = z
+const ExpressionTime = z
   .object({ kind: z.literal("expression"), expr: ExpressionText, unit: TimeUnit })
   .strict();
 export type ExpressionTime = z.infer<typeof ExpressionTime>;

@@ -22,7 +22,7 @@ const isMath = (fn: string): fn is MathFn => (MATH_FNS as readonly string[]).inc
 const isDraw = (fn: string): fn is DrawFn => (DRAW_FNS as readonly string[]).includes(fn);
 
 /** A cell as an expression reads it: durations in milliseconds, everything else as stored. */
-export function cellValue(column: Column, cell: Cell): number | string {
+function cellValue(column: Column, cell: Cell): number | string {
   return column.type === "duration" && typeof cell === "number"
     ? cell * MS_PER_TIME_UNIT[column.unit]
     : cell;

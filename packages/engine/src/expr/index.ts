@@ -90,7 +90,7 @@ export interface FieldExpr {
   readonly where: string;
 }
 
-export function fail(where: string, what: string): never {
+function fail(where: string, what: string): never {
   throw new TorvelError("expression_failed", `${where}: ${what}`);
 }
 
@@ -274,7 +274,7 @@ export function evaluate(e: EngineExpr, env: ExprEnv, where: string): ExprValue 
 }
 
 /** A duration-valued field in whole ticks; a missing, negative or non-finite value fails the run. */
-export function evaluateTicks(f: FieldExpr, env: ExprEnv): number {
+function evaluateTicks(f: FieldExpr, env: ExprEnv): number {
   const v = evaluate(f.expr, env, f.where);
   if (v === MISSING) fail(f.where, "the expression read a value this entity does not have");
   if (typeof v !== "number" || !Number.isFinite(v) || v < 0)
