@@ -3,6 +3,7 @@ import {
   type ExperimentResult,
   type ModelObject,
   metricKey,
+  ObjectId,
   ObjectiveVerdict,
   ScenarioRef,
 } from "@torvel/contracts";
@@ -46,6 +47,9 @@ const UNITS: Readonly<Record<string, string>> = {
   utilizationScheduledAvailable: "fraction",
 };
 
+/** Fluid amounts are in each object's own base unit, read from the run. */
+const FLUID_METRICS = new Set(["amountIn", "amountOut", "levelMean"]);
+
 function value(e: Estimate | undefined, metric: string, unit = UNITS[metric] ?? ""): Value {
   if (e === undefined || e.kind === "empty") return { mean: null, ci95: null, unit };
   if (e.kind === "insufficient") return { mean: sig4(e.mean), ci95: null, unit };
@@ -81,6 +85,10 @@ export const ConciseRun = z
   .strict();
 export type ConciseRun = z.infer<typeof ConciseRun>;
 
+function fluidUnit(run: RunRecord, id: string): string | undefined {
+  return run.replications[0]?.objects[ObjectId.parse(id)]?.fluid?.unit;
+}
+
 /** `objects` names objects of the current model; an object removed since keeps its id as name. */
 export function conciseRun(run: RunRecord, objects: readonly ModelObject[]): ConciseRun {
   const system: Record<string, Value> = {};
@@ -99,7 +107,8 @@ export function conciseRun(run: RunRecord, objects: readonly ModelObject[]): Con
     else if (scope === "object" && rest.length === 2) {
       const id = rest[0] as string;
       const metrics = byObject.get(id) ?? {};
-      metrics[metric] = value(estimate, metric);
+      const fluid = FLUID_METRICS.has(metric) ? fluidUnit(run, id) : undefined;
+      metrics[metric] = value(estimate, metric, fluid);
       byObject.set(id, metrics);
     } else if (scope === "statistic" && rest.length === 2) {
       const id = rest[0] as string;

@@ -1182,3 +1182,82 @@ By hand: five loads are stored when the next one arrives, so the six slots are u
   ]
 }
 ```
+
+## Bags filled from a bulk supply
+
+Fluid and bulk material moves between `Bulk supply`, `Tank`, `Pipe`, `Valve`, `Blender` and `Bulk drain` objects; every fluid connection has a `Pipe` or `Valve` at one end, which caps the rate (`maxRate`, none for no cap). A `Tank` has a `capacity`, an `initial` level and `thresholds` (`high` or `low` at a `level`) whose `actions` set valves' `opening` (0 to 1); a `Valve` may instead follow an expression (`control: {"kind": "expression", "expr": ...}`) read at each fluid event. Rates change only at events and are shared by `priority`, then in proportion to each pipe's `maxRate`, so levels are straight lines and threshold times are exact. A `Filler` takes an entity and fills it with `amount` from its fluid inputs at up to `rate`, then sends it on (`amountAttribute` and `productAttribute` record what went in); a `Discharger` empties each entity's amount into its outputs. Results give each fluid object `amountIn`, `amountOut` and, for a tank, `levelMean`, in its own unit (litres or kilograms).
+
+Here a bag arrives every 2 minutes and the filler puts 1 t of grain in it at up to 20 kg/s, but the chute from the supply carries only 10 kg/s.
+
+By hand: the chute binds, so each bag takes 1000 / 10 = 100 s, `timeInObjectMean` 100 s, and the filler draws 1000 kg every 120 s. Over the 7 h after warm-up that is 210 bags, `amountIn` 210,000 kg.
+
+```json
+{
+  "example": "bulk-bag-filler",
+  "calls": [
+    { "tool": "project_new", "arguments": { "name": "Bag filling" } },
+    {
+      "tool": "model_apply",
+      "arguments": {
+        "expectedRevision": "$revision",
+        "ops": [
+          { "op": "add_entity_type", "entityType": { "id": "bag", "name": "Bag" } },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "bags",
+              "kind": "Source",
+              "name": "Empty bags",
+              "entityType": "bag",
+              "interarrival": { "kind": "constant", "value": 2, "unit": "min" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": { "id": "grain", "kind": "Bulk supply", "name": "Grain", "product": "grain" }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "chute",
+              "kind": "Pipe",
+              "name": "Chute",
+              "maxRate": { "value": 10, "unit": "kg/s" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "fill",
+              "kind": "Filler",
+              "name": "Bag filler",
+              "amount": { "value": 1, "unit": "t" },
+              "rate": { "value": 20, "unit": "kg/s" }
+            }
+          },
+          { "op": "add_object", "object": { "id": "out", "kind": "Sink", "name": "Full bags" } },
+          { "op": "connect", "from": "bags", "to": "fill" },
+          { "op": "connect", "from": "fill", "to": "out" },
+          { "op": "connect", "from": "grain", "to": "chute" },
+          { "op": "connect", "from": "chute", "to": "fill" }
+        ]
+      }
+    },
+    {
+      "tool": "simulation_start",
+      "arguments": {
+        "wait": true,
+        "replications": 1,
+        "seed": 1,
+        "horizon": { "value": 8, "unit": "h" },
+        "warmup": { "value": 1, "unit": "h" }
+      }
+    },
+    { "tool": "results_get", "arguments": { "runId": "$runId" } }
+  ],
+  "check": [
+    { "path": "objects.id=fill.metrics.timeInObjectMean.mean", "min": 99.9, "max": 100.1 },
+    { "path": "objects.id=fill.metrics.amountIn.mean", "min": 209999, "max": 210001 }
+  ]
+}
+```

@@ -219,6 +219,45 @@ export const modelApply = defineEdit({
       },
     },
     {
+      title: "Feed a tank through a pipe; its high level shuts the inlet valve",
+      input: {
+        expectedRevision: 1,
+        ops: [
+          {
+            op: "add_object",
+            object: { kind: "bulkSupply", id: "water", name: "Water", product: "water" },
+          },
+          {
+            op: "add_object",
+            object: {
+              kind: "valve",
+              id: "v_in",
+              name: "Inlet",
+              maxRate: { value: 3, unit: "L/s" },
+            },
+          },
+          {
+            op: "add_object",
+            object: {
+              kind: "tank",
+              id: "t1",
+              name: "Tank",
+              capacity: { value: 100, unit: "L" },
+              thresholds: [
+                {
+                  kind: "high",
+                  level: { value: 80, unit: "L" },
+                  actions: [{ valve: "v_in", opening: 0 }],
+                },
+              ],
+            },
+          },
+          { op: "connect", from: "water", to: "v_in" },
+          { op: "connect", from: "v_in", to: "t1" },
+        ],
+      },
+    },
+    {
       title: "Draw an aisle network with a lift to a mezzanine",
       input: {
         expectedRevision: 1,

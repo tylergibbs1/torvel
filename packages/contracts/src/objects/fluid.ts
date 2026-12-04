@@ -228,7 +228,9 @@ const Discharger = z
   })
   .strict();
 
-const NONE: readonly ObjectMetric[] = [];
+const AMOUNTS: readonly ObjectMetric[] = ["amountIn", "amountOut"];
+const TANK_METRICS: readonly ObjectMetric[] = [...AMOUNTS, "levelMean"];
+const STATION_METRICS: readonly ObjectMetric[] = [...TIMED, ...AMOUNTS];
 
 export const FLUID_FAMILY = objectFamily({
   objects: [BulkSupply, Tank, Pipe, Valve, Blender, BulkDrain, Filler, Discharger],
@@ -279,14 +281,14 @@ export const FLUID_FAMILY = objectFamily({
     },
   },
   metrics: {
-    bulkSupply: NONE,
-    tank: NONE,
-    pipe: NONE,
-    valve: NONE,
-    blender: NONE,
-    bulkDrain: NONE,
-    filler: TIMED,
-    discharger: TIMED,
+    bulkSupply: AMOUNTS,
+    tank: TANK_METRICS,
+    pipe: AMOUNTS,
+    valve: AMOUNTS,
+    blender: AMOUNTS,
+    bulkDrain: AMOUNTS,
+    filler: STATION_METRICS,
+    discharger: STATION_METRICS,
   },
 });
 

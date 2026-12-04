@@ -1,4 +1,12 @@
-import { OBJECT_KIND_LABELS, type ObjectKind } from "@torvel/contracts";
+import {
+  AmountUnit,
+  FlowRateUnit,
+  LengthUnit,
+  OBJECT_KIND_LABELS,
+  type ObjectKind,
+  SpeedUnit,
+  TimeUnit,
+} from "@torvel/contracts";
 import { type PlainMessageId, t } from "../locales/t.ts";
 
 /**
@@ -120,7 +128,15 @@ export function fieldLabel(kind: ObjectKind | undefined, key: string): string {
 /** A number as typed: up to two places, true minus sign. */
 const trimmedNumber = (n: number) => String(Number(n.toFixed(2))).replace("-", "\u2212");
 
-const UNITS = new Set(["ms", "s", "min", "h", "d", "m", "m/s"]);
+/** Every unit a contract quantity carries, so a new one reads as a quantity without an edit here. */
+const UNITS: ReadonlySet<string> = new Set<string>([
+  ...TimeUnit.options,
+  ...LengthUnit.options,
+  ...SpeedUnit.options,
+  ...AmountUnit.options,
+  ...FlowRateUnit.options,
+  "m/s2",
+]);
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 const num = (v: unknown) => (typeof v === "number" ? trimmedNumber(v) : valueText(v, NO_NAMES));

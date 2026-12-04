@@ -13,7 +13,7 @@ import { loadSample } from "@torvel/fixtures";
 import { TooltipProvider } from "@torvel/ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
-import { modelNames } from "../../src/data/human-text.ts";
+import { modelNames, NO_NAMES, valueText } from "../../src/data/human-text.ts";
 import { diffRows } from "../../src/data/server/activity.ts";
 import type { ServerClient } from "../../src/data/server/client.ts";
 import { ServerWorkspaceSource } from "../../src/data/server/server-source.ts";
@@ -68,6 +68,19 @@ function until<T>(subscribe: (l: (v: T) => void) => () => void, ok: (v: T) => bo
 }
 
 describe("model words on screen, never ids", () => {
+  it("reads every contract unit as a quantity, fluid amounts and rates too", () => {
+    // The diff once listed only time, length and speed units, so a tank's capacity read
+    // "value 1500, unit L"; the list now comes from the contract's unit enums.
+    for (const [v, text] of [
+      [{ value: 1500, unit: "L" }, "1500 L"],
+      [{ value: 2, unit: "t" }, "2 t"],
+      [{ value: 4, unit: "L/s" }, "4 L/s"],
+      [{ value: 30, unit: "m/min" }, "30 m/min"],
+      [{ value: 5, unit: "mm" }, "5 mm"],
+    ] as const)
+      expect(valueText(v, NO_NAMES)).toBe(text);
+  });
+
   it("Problems messages for a broken sample name blocks, not ids or contract kinds", async () => {
     const { source, loaded } = await setup();
     const doc = loaded.document;
