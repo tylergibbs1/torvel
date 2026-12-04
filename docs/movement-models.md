@@ -59,7 +59,7 @@ A project draws its movement in `layout.json` under `movement` (`pedestrians`, `
 
 ## Links to the process model
 
-Walkers and vehicles join the process on the hybrid clock through movement couplings in `dynamics.json` (docs/hybrid-time.md): a walker at a service area becomes an entity that seizes a process resource and stands until it leaves; walkers arriving for a shift become a pool's units; vehicles leaving the road network become entities at a source, and entities leaving a sink drive away. `hybrid.run` runs them.
+Walkers and vehicles join the process on the hybrid clock through movement couplings in `dynamics.json` (docs/hybrid-time.md): a walker at a service area becomes an entity that seizes a process resource and stands until it leaves; walkers arriving for a shift become a pool's units; vehicles leaving the road network become entities at a source, and entities leaving a sink drive away. `hybrid.run` runs them. On Layout, the Properties of a service area, a walker source, a road where routes end or a vehicle source set its link.
 
 ## Still needed
 
