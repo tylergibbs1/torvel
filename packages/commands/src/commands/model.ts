@@ -257,6 +257,41 @@ export const modelApply = defineEdit({
         ],
       },
     },
+    {
+      title: "Buffer parts in a double-deep rack that relocates blocking loads",
+      input: {
+        expectedRevision: 1,
+        ops: [
+          {
+            op: "add_object",
+            object: {
+              id: "rack_buffer",
+              name: "Buffer rack",
+              kind: "Rack",
+              structure: {
+                kind: "rack",
+                aisles: 1,
+                bays: 10,
+                levels: 3,
+                deep: "double",
+                bayWidth: { value: 1.2, unit: "m" },
+                levelHeight: { value: 1.5, unit: "m" },
+                aisleWidth: { value: 3, unit: "m" },
+                faceDepth: { value: 1.2, unit: "m" },
+              },
+              handling: {
+                horizontal: { value: 1.5, unit: "m/s" },
+                vertical: { value: 0.5, unit: "m/s" },
+              },
+              blocked: "relocate",
+            },
+          },
+          { op: "disconnect", from: "proc_assembly", to: "proc_inspection" },
+          { op: "connect", from: "proc_assembly", to: "rack_buffer" },
+          { op: "connect", from: "rack_buffer", to: "proc_inspection" },
+        ],
+      },
+    },
   ],
   preview: (input, session) => {
     const files = currentFiles(session);
