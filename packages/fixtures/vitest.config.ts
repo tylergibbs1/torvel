@@ -8,6 +8,8 @@ export const HEAVY = [
   "../../tools/action-matrix/test/matrix.test.ts",
   // Spawns a fresh CLI process (type-stripping its whole import graph) and reads it slowly.
   "../../apps/cli/test/pipe.test.ts",
+  // Monte Carlo check of Holm's family-wise error rate: about a second of pure CPU.
+  "../../packages/experiments/test/holm.test.ts",
 ];
 
 export default defineConfig({
