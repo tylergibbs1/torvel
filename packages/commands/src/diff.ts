@@ -75,6 +75,12 @@ export function diffProjects(before: ProjectFiles, after: ProjectFiles): Semanti
       ...Object.entries(f.layout.objects).map(([id, p]) => [id, p] as const),
       ...f.layout.paths.map((p) => [`path:${p.id}`, p] as const),
       ...(f.layout.editor === undefined ? [] : [["editor", f.layout.editor] as const]),
+      ...(f.layout.movement?.pedestrians === undefined
+        ? []
+        : [["pedestrians", f.layout.movement.pedestrians] as const]),
+      ...(f.layout.movement?.traffic === undefined
+        ? []
+        : [["traffic", f.layout.movement.traffic] as const]),
     ]);
   return {
     entries: [

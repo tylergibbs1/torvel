@@ -18,6 +18,7 @@ import {
   modelInspect,
   modelValidate,
 } from "./commands/model.ts";
+import { movementRun } from "./commands/movement.ts";
 import { pedestrianFundamentalDiagram, pedestrianRun } from "./commands/pedestrian.ts";
 import {
   projectGet,
@@ -96,6 +97,7 @@ export const COMMANDS: readonly Command[] = [
   experimentRun,
   experimentStatus,
   experimentCancel,
+  movementRun,
   pedestrianRun,
   pedestrianFundamentalDiagram,
   trafficRun,

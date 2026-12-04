@@ -1,6 +1,8 @@
 import {
   type FixedStepModel,
   MS_PER_TIME_UNIT,
+  type SignalLight,
+  signalLight,
   type TrackLog,
   TrackRecorder,
 } from "@torvel/contracts";
@@ -561,21 +563,9 @@ export class TrafficSimulation implements FixedStepModel {
     return true;
   }
 
-  private signalState(id: string, road: string): "green" | "amber" | "red" {
+  private signalState(id: string, road: string): SignalLight {
     const sig = this.scenario.signals.find((s) => s.id === id);
-    if (!sig) return "red";
-    const cycle = sig.phases.reduce((t, p) => t + p.green + sig.amber + sig.allRed, 0);
-    let t = (this.nowMs / 1000 - sig.offset) % cycle;
-    if (t < 0) t += cycle;
-    for (const p of sig.phases) {
-      const inPhase = p.roads.includes(road);
-      if (t < p.green) return inPhase ? "green" : "red";
-      t -= p.green;
-      if (t < sig.amber) return inPhase ? "amber" : "red";
-      t -= sig.amber + sig.allRed;
-      if (t < 0) return "red";
-    }
-    return "red";
+    return sig ? signalLight(sig, road, this.nowMs) : "red";
   }
 
   private nextStopOn(v: Vehicle, lane: Lane): CompiledStop | null {

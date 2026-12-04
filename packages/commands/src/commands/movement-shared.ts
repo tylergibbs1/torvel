@@ -22,3 +22,4 @@ export const TrackRequest = z
   })
   .strict()
   .describe("Return each agent's position (mm) every sampleMs; interpolate between frames.");
+export type TrackRequest = z.infer<typeof TrackRequest>;

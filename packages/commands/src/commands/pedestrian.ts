@@ -6,7 +6,7 @@ import { TrackRequest } from "./movement-shared.ts";
 
 const Stat = z.object({ count: z.number(), mean: z.number(), max: z.number() }).strict();
 
-const PedRunResult = z
+export const PedRunResult = z
   .object({
     nowMs: z.number().describe("Model time reached, ms."),
     steps: z.number(),
@@ -121,21 +121,7 @@ export const pedestrianRun = defineCommand({
       },
     },
   ],
-  handler: (input) => {
-    const { track: want } = input;
-    const sim = new PedSimulation(
-      input.scenario,
-      want ? { trackSampleMs: want.sampleMs, trackCapacity: want.maxRows } : {},
-    );
-    const result = sim.run();
-    const { meanPerM2, ...density } = result.density;
-    const track = want ? sim.trackLog(want.fromMs, want.toMs) : null;
-    return {
-      ...result,
-      density: input.densityMap ? { ...density, meanPerM2: [...meanPerM2] } : density,
-      ...(track ? { track } : {}),
-    };
-  },
+  handler: (input) => runPedestrians(input.scenario, input.densityMap, input.track),
 });
 
 export const pedestrianFundamentalDiagram = defineCommand({
@@ -188,3 +174,23 @@ export const pedestrianFundamentalDiagram = defineCommand({
     };
   },
 });
+
+/** Runs a pedestrian scenario to its end; the density grid and track log only when asked. */
+export function runPedestrians(
+  scenario: PedScenario,
+  densityMap: boolean,
+  want: TrackRequest | undefined,
+): z.infer<typeof PedRunResult> {
+  const sim = new PedSimulation(
+    scenario,
+    want ? { trackSampleMs: want.sampleMs, trackCapacity: want.maxRows } : {},
+  );
+  const result = sim.run();
+  const { meanPerM2, ...density } = result.density;
+  const track = want ? sim.trackLog(want.fromMs, want.toMs) : null;
+  return {
+    ...result,
+    density: densityMap ? { ...density, meanPerM2: [...meanPerM2] } : density,
+    ...(track ? { track } : {}),
+  };
+}

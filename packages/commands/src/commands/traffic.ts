@@ -4,7 +4,7 @@ import { z } from "zod";
 import { defineCommand } from "../command.ts";
 import { TrackRequest } from "./movement-shared.ts";
 
-const TrafficRunResult = z
+export const TrafficRunResult = z
   .object({
     nowMs: z.number().describe("Model time reached, ms."),
     steps: z.number(),
@@ -106,14 +106,19 @@ export const trafficRun = defineCommand({
       },
     },
   ],
-  handler: (input) => {
-    const { track: want } = input;
-    const sim = new TrafficSimulation(
-      input.scenario,
-      want ? { trackSampleMs: want.sampleMs, trackCapacity: want.maxRows } : {},
-    );
-    const result = sim.run();
-    const track = want ? sim.trackLog(want.fromMs, want.toMs) : null;
-    return { ...result, ...(track ? { track } : {}) };
-  },
+  handler: (input) => runTraffic(input.scenario, input.track),
 });
+
+/** Runs a traffic scenario to its end; the track log only when asked. */
+export function runTraffic(
+  scenario: TrafficScenario,
+  want: TrackRequest | undefined,
+): z.infer<typeof TrafficRunResult> {
+  const sim = new TrafficSimulation(
+    scenario,
+    want ? { trackSampleMs: want.sampleMs, trackCapacity: want.maxRows } : {},
+  );
+  const result = sim.run();
+  const track = want ? sim.trackLog(want.fromMs, want.toMs) : null;
+  return { ...result, ...(track ? { track } : {}) };
+}
