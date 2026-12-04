@@ -146,8 +146,11 @@ export interface NumericCodec<V> {
   /** ↑/↓ from a value, already clamped to the bounds. */
   step(value: V, delta: number, bounds: { min: number; max: number; step: number }): V;
   equal(a: V, b: V): boolean;
-  /** What assistive tech reads for a value. */
-  aria(value: V): { now?: number; text?: string };
+  /**
+   * What assistive tech reads for a value: `text` always (browsers keep `now` as a 32-bit float,
+   * so 0.2 would be read as 0.20000000298), `now` when the value is a number.
+   */
+  aria(value: V): { now?: number; text: string };
 }
 
 const NUMBER: NumericCodec<number> = {
@@ -155,7 +158,7 @@ const NUMBER: NumericCodec<number> = {
   parse: parseNumber,
   step: (v, delta, b) => clamp(roundStep(v + delta, b.step), b.min, b.max),
   equal: Object.is,
-  aria: (now) => ({ now }),
+  aria: (now) => ({ now, text: String(now) }),
 };
 
 /**
@@ -218,6 +221,10 @@ export function NumericInput<V>({
   const scoped = useScopeReason();
   const locked = disabled || field?.state.kind === "disabled" || scoped !== null;
   const ariaValue = codec.aria(value);
+  const ariaText =
+    ariaValue.now !== undefined && typeof unit === "string"
+      ? `${ariaValue.text} ${unit}`
+      : ariaValue.text;
 
   function commit() {
     if (parsed === null) return;
@@ -260,7 +267,7 @@ export function NumericInput<V>({
           inputMode={integer ? "numeric" : "decimal"}
           role="spinbutton"
           aria-valuenow={ariaValue.now}
-          aria-valuetext={ariaValue.text}
+          aria-valuetext={ariaText}
           aria-valuemin={Number.isFinite(min) ? min : undefined}
           aria-valuemax={Number.isFinite(max) ? max : undefined}
           aria-invalid={parsed === null}

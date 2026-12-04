@@ -25,7 +25,8 @@ const boundedCodec = (unlimited: string): NumericCodec<Bounded> => ({
       : { kind: "finite", value: clamp(roundStep(v.value + delta, b.step), b.min, b.max) },
   equal: (a, b) =>
     a.kind === "unbounded" ? b.kind === "unbounded" : b.kind === "finite" && a.value === b.value,
-  aria: (v) => (v.kind === "unbounded" ? { text: unlimited } : { now: v.value }),
+  aria: (v) =>
+    v.kind === "unbounded" ? { text: unlimited } : { now: v.value, text: String(v.value) },
 });
 
 /**

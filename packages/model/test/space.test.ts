@@ -264,27 +264,68 @@ describe("levels", () => {
 });
 
 describe("free-space walks", () => {
-  it("go round a wall, past its end, on the side with the smaller y", () => {
-    // Wall x = 10 from y = -5 to 5, 0.2 m thick: corners 0.35 m clear of its ends.
-    const r = router({
-      walls: [
-        {
-          id: "w",
-          points: [
-            { x: 10, y: -5 },
-            { x: 10, y: 5 },
-          ],
-          thickness: 0.2,
-        },
-      ],
-    });
+  // Walls grow by half their thickness plus 0.25 m, square to their sides; walks may run along
+  // the grown outline and turn at its corners. Every length below is worked out by hand.
+  const wall = (id: string, thickness: number, ...pts: [number, number][]) => ({
+    id,
+    thickness,
+    points: pts.map(([x, y]) => ({ x, y })),
+  });
+  const leg = (dx: number, dy: number) => Math.sqrt(dx * dx + dy * dy);
+
+  it("go round one thick wall, along its end, on the side with the smaller y", () => {
+    // Wall x = 10, y -5..5, 1 m thick: grown to x 9.25..10.75, y -5.75..5.75. Both ends are
+    // equally far; the tie goes to the smaller y. 2 legs of (9.25, 5.75) and 1.5 m across.
+    const r = router({ walls: [wall("w", 1, [10, -5], [10, 5])] });
     const route = r.route(spot(0, 0), spot(20, 0));
-    const turn = Math.sqrt(9.65 * 9.65 + 5.35 * 5.35);
-    const via = route?.points[1];
-    expect(route?.points).toHaveLength(3);
-    expect(via?.x).toBeCloseTo(9.65, 9);
-    expect(via?.y).toBeCloseTo(-5.35, 9);
-    expect(route?.metres).toBeCloseTo(turn + Math.sqrt(10.35 * 10.35 + 5.35 * 5.35), 9);
+    expect(corners(route)).toEqual([
+      [0, 0],
+      [9.25, -5.75],
+      [10.75, -5.75],
+      [20, 0],
+    ]);
+    expect(route?.metres).toBeCloseTo(2 * leg(9.25, 5.75) + 1.5, 9);
+  });
+
+  it("go through a doorway rather than round the wall", () => {
+    // Wall x = 10 with a 2 m door at y -1..1, 0.2 m thick: the door is clear between
+    // y -0.65 and 0.65. From (0, -10) to (20, -10): up to the door's lower corners and down,
+    // 2 legs of (9.65, 9.35) plus 0.7 m, against 2 legs of (9.65, 10.35) round the far end.
+    const r = router({
+      walls: [wall("low", 0.2, [10, -20], [10, -1]), wall("high", 0.2, [10, 1], [10, 20])],
+    });
+    const route = r.route(spot(0, -10), spot(20, -10));
+    expect(corners(route)).toEqual([
+      [0, -10],
+      [9.65, -0.65],
+      [10.35, -0.65],
+      [20, -10],
+    ]);
+    expect(route?.metres).toBeCloseTo(2 * leg(9.65, 9.35) + 0.7, 9);
+  });
+
+  it("leave a U-shaped corridor by its open end", () => {
+    // U of 0.2 m walls (0,10)-(0,0)-(10,0)-(10,10), from (5,5) inside to (5,-5) outside: out over
+    // the left arm's end (the tie with the right goes to the smaller x), down its outside and
+    // round the bottom corner. Legs (4.65, 5.35), 0.7 m, 10.7 m and (5.35, 4.65).
+    const r = router({ walls: [wall("u", 0.2, [0, 10], [0, 0], [10, 0], [10, 10])] });
+    const route = r.route(spot(5, 5), spot(5, -5));
+    expect(corners(route)).toEqual([
+      [5, 5],
+      [0.35, 10.35],
+      [-0.35, 10.35],
+      [-0.35, -0.35],
+      [5, -5],
+    ]);
+    expect(route?.metres).toBeCloseTo(2 * leg(4.65, 5.35) + 0.7 + 10.7, 9);
+  });
+
+  it("start beside a wall without being shut in by its clearance", () => {
+    // A machine 0.1 m from the wall's face is inside the grown outline; it may still walk away
+    // on its own side, but not through the wall.
+    const r = router({ walls: [wall("w", 0.2, [10, -5], [10, 5])] });
+    expect(r.route(spot(9.8, 0), spot(0, 0))?.metres).toBeCloseTo(9.8, 9);
+    expect(r.route(spot(9.8, 0), spot(20, 0))?.points.length).toBeGreaterThan(2);
   });
 
   it("walk straight when nothing is in the way", () => {
