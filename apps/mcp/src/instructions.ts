@@ -29,7 +29,7 @@ export function instructions(options: {
       : "Typical flow: model_inspect, model_get_object, model_apply with expectedRevision, scenario_create for what-ifs, simulation_start, results_get, experiment_run, history_undo. find_commands {query} searches every command.";
   return [
     "Torvel is a discrete-event simulation workbench for factories and warehouses. Every action is a typed command shared with the app and the CLI.",
-    'Start: for anything beyond one edit, call skill_reference {"skill":"torvel-modeling"} first (workflow, worked examples, known traps); "torvel-experiments" for comparisons, "torvel-reporting" for a bug report.',
+    'Start: for anything beyond one edit, call skill_reference {"skill":"torvel-modeling"} first (workflow, worked examples, known traps); "torvel-experiments" for comparisons, "torvel-movement" for pedestrians or road traffic, "torvel-reporting" for a bug report.',
     tools,
     "Verify, do not assume: model_diff is the dry run of model_apply. model_apply reports newIssues; when an edit introduces validation issues the call is an error with applied: true, so the edit is kept: fix forward, do not resend. simulation_start and experiment_run take expect: [{metric, min?, max?, ciExcludes?}]; a miss is an error that keeps the run.",
     `A wait: true call answers still_running after ${Math.round(options.waitLimitMs / 1000)} s; the job carries on. Do not start it again; call job_status {jobId}.`,
