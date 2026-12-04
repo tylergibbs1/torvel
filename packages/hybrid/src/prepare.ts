@@ -29,6 +29,12 @@ export function prepareHybrid(
     issues.push({ code, path, message });
   const sources = new Set(engine.nodes.filter((n) => n.kind === "source").map((n) => n.id));
   const objects = new Set([...engine.nodes.map((n) => n.id), ...engine.pools.map((p) => p.id)]);
+  const sized = new Set([
+    ...engine.nodes.filter((n) => n.kind === "processor").map((n) => n.id),
+    // Walking units have fixed homes, so a pool with movement keeps its count.
+    ...engine.pools.filter((p) => p.movement === null).map((p) => p.id),
+  ]);
+  const resized: ObjectId[] = [];
 
   let sd: CompiledSd | null = null;
   if (model.sd !== undefined) {
@@ -94,6 +100,18 @@ export function prepareHybrid(
             `${c.measure.object} is not an object of the process model`,
           );
         }
+        return;
+      case "capacity":
+        sdVariable(c.units, `${path}.units`, false);
+        if (!sized.has(c.object))
+          issue(
+            "coupling",
+            `${path}.object`,
+            `${c.object} is not a processor or a resource pool without movement`,
+          );
+        else if (resized.includes(c.object))
+          issue("coupling", `${path}.object`, `${c.object} already has its capacity set`);
+        else resized.push(c.object);
         return;
       case "agentSource":
         drive(c.source, `${path}.source`);

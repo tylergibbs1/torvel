@@ -64,6 +64,7 @@ import { SinkNode } from "./nodes/sink.ts";
 import { SourceNode } from "./nodes/source.ts";
 import { SplitNode, UnbatchNode } from "./nodes/split.ts";
 import { TimedBufferNode } from "./nodes/timed-buffer.ts";
+import { MAX_UNITS } from "./nodes/unit-capacity.ts";
 import { type Pcg32, substream } from "./rng.ts";
 import { BucketSeries } from "./stats.ts";
 import { SystemStats } from "./system-stats.ts";
@@ -618,6 +619,25 @@ class SimulationImpl
     const pool = this.pools.find((p) => p.id === object);
     if (pool !== undefined) return pool.inUseNow;
     throw new TorvelError("invalid_input", `${object} is not an object of the model`);
+  }
+
+  setCapacity(object: ObjectId, units: number, at: number): void {
+    if (!Number.isInteger(units) || units < 1 || units > MAX_UNITS)
+      throw new TorvelError(
+        "invalid_input",
+        `capacity must be a whole number from 1 to ${MAX_UNITS}`,
+      );
+    if (at < this.now)
+      throw new TorvelError("invalid_input", `cannot change capacity at ${at}, before ${this.now}`);
+    const target =
+      this.pools.find((p) => p.id === object && p.resizable) ??
+      this.nodes.find((n): n is ProcessorNode => n.id === object && n instanceof ProcessorNode);
+    if (target === undefined)
+      throw new TorvelError(
+        "invalid_input",
+        `${object} is not a processor or a resource pool whose units stay put`,
+      );
+    this.schedule(at - this.now, Phase.Failure, target, () => target.setCapacity(units));
   }
 
   inject(source: ObjectId): number {

@@ -6,6 +6,7 @@ import { MS_TO_S } from "./flow-node.ts";
 import type { Holding } from "./holdings.ts";
 import type { ResourceArbiter } from "./resource-arbiter.ts";
 import type { ShiftListener } from "./schedule.ts";
+import { UnitCapacity } from "./unit-capacity.ts";
 import { Walks } from "./walks.ts";
 
 /**
@@ -29,6 +30,12 @@ export class PoolRuntime implements ShiftListener, Observed {
   private readonly available = new TimeWeighted(0, 1);
   private readonly dutyUnits: TimeWeighted;
   private readonly walks: Walks | null;
+  /** Units the pool has (a hybrid run may change them); a shift may put fewer on duty. */
+  private readonly units: UnitCapacity;
+  private shift: { readonly on: boolean; readonly capacity: number | null } = {
+    on: true,
+    capacity: null,
+  };
 
   private readonly ctx: SimContext;
   private readonly arbiter: ResourceArbiter;
@@ -41,6 +48,21 @@ export class PoolRuntime implements ShiftListener, Observed {
     this.onDuty = spec.capacity;
     this.dutyUnits = new TimeWeighted(0, spec.capacity);
     this.walks = spec.movement === null ? null : new Walks(spec.movement, spec.capacity);
+    this.units = new UnitCapacity(spec.capacity);
+  }
+
+  /** Whether a hybrid run may change its units: not while units walk (their homes are fixed). */
+  get resizable(): boolean {
+    return this.walks === null;
+  }
+
+  /**
+   * Changes the number of units now. Units in use stay with their holders; past the new
+   * count they are retired when released. Added units are granted to waiting claims at once.
+   */
+  setCapacity(units: number): void {
+    this.units.set(this.ctx.now, units);
+    this.setShift(this.shift.on, this.shift.capacity);
   }
 
   get id() {
@@ -131,7 +153,8 @@ export class PoolRuntime implements ShiftListener, Observed {
   }
 
   setShift(on: boolean, capacity: number | null): void {
-    const duty = on ? (capacity ?? this.spec.capacity) : 0;
+    this.shift = { on, capacity };
+    const duty = on ? (capacity ?? this.units.current) : 0;
     if (duty === this.onDuty) return;
     const was = this.onDuty;
     this.onDuty = duty;
@@ -154,11 +177,12 @@ export class PoolRuntime implements ShiftListener, Observed {
     this.busy.reset(t);
     this.available.reset(t);
     this.dutyUnits.reset(t);
+    this.units.reset(t);
     this.walks?.walking.reset(t);
   }
 
   metrics(now: number, windowMs: number): ObjectMetrics {
-    const cap = this.spec.capacity;
+    const unitMs = this.units.unitMs(now, windowMs);
     const busyMs = this.busy.integral(now);
     const availableMs = this.available.integral(now);
     const dutyMs = this.dutyUnits.integral(now);
@@ -170,15 +194,15 @@ export class PoolRuntime implements ShiftListener, Observed {
       timeInObject: null,
       states: null,
       utilization: {
-        capacity: cap,
+        capacity: this.units.reported(now),
         busyUnitSeconds: busyMs * MS_TO_S,
         availableSeconds: availableMs * MS_TO_S,
-        calendar: windowMs > 0 ? busyMs / (cap * windowMs) : null,
+        calendar: windowMs > 0 ? busyMs / unitMs : null,
         scheduledAvailable: dutyMs > 0 ? busyMs / dutyMs : null,
         ...(this.walks === null
           ? {}
           : {
-              travel: windowMs > 0 ? this.walks.walking.integral(now) / (cap * windowMs) : null,
+              travel: windowMs > 0 ? this.walks.walking.integral(now) / unitMs : null,
             }),
       },
       dropped: 0,

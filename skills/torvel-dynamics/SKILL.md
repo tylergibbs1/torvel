@@ -28,6 +28,6 @@ Traps: conditions are checked after every instant until none fires, so two condi
 
 ## Joining the process model
 
-`hybrid_run {model: {sd?, abm?, couplings}}` runs them with the open project on one clock. Couplings: `arrivals {source, rate}` (an SD variable sets a source's Poisson rate, held over each step), `measure {measure, parameter}` (WIP, an object's occupancy or the completion rate sets an SD parameter) and `agentSource {source}` (agents `release` entities there and get `onComplete` when they leave). Each `stop` must equal the project's horizon; check with `hybrid_validate`.
+`hybrid_run {model: {sd?, abm?, couplings}}` runs them with the open project on one clock. Couplings: `arrivals {source, rate}` (an SD variable sets a source's Poisson rate per step), `measure {measure, parameter}` (WIP, an object's occupancy or the completion rate sets an SD parameter), `capacity {object, units}` (an SD variable sets a processor's slots or a pool's units; work in service finishes) and `agentSource {source}` (agents `release` entities there and get `onComplete` when they leave). Each `stop` must equal the project's horizon; check with `hybrid_validate`.
 
 `reference.md` has worked examples that Torvel's tests run.

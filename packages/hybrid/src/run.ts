@@ -63,6 +63,9 @@ interface Arrival extends HeapEvent {
 
 type ArrivalCoupling = Extract<Coupling, { kind: "arrivals" }>;
 type MeasureCoupling = Extract<Coupling, { kind: "measure" }>;
+type CapacityCoupling = Extract<Coupling, { kind: "capacity" }>;
+
+const MAX_UNITS = 10_000;
 
 /** Runs a prepared hybrid model once. */
 export function runHybridModel(prepared: PreparedHybrid, options: HybridRunOptions): HybridResult {
@@ -129,6 +132,7 @@ export function runHybridModel(prepared: PreparedHybrid, options: HybridRunOptio
     const couplings = model.couplings;
     const driving = couplings.filter((c): c is ArrivalCoupling => c.kind === "arrivals");
     const measures = couplings.filter((c): c is MeasureCoupling => c.kind === "measure");
+    const sizing = couplings.filter((c): c is CapacityCoupling => c.kind === "capacity");
     const streams = new Map(
       driving.map((c) => [c.source, substream(seed, c.source, "sd-arrivals")]),
     );
@@ -151,6 +155,19 @@ export function runHybridModel(prepared: PreparedHybrid, options: HybridRunOptio
         sd.setParameter(c.parameter, value);
       }
       completionsAtStep = completions;
+    };
+    /** Capacities from the SD values at boundary t, applied in the instant's shift phase. */
+    const resize = (t: number) => {
+      for (const c of sizing) {
+        const value = sd.get(c.units);
+        if (!Number.isFinite(value)) {
+          throw new TorvelError(
+            "invalid_input",
+            `the capacity ${c.units} is not a number at time ${t / tpu}`,
+          );
+        }
+        des.setCapacity(c.object, Math.min(MAX_UNITS, Math.max(1, roundHalfEven(value))), t);
+      }
     };
     /** Poisson arrivals over [t, t + h) at the rate held from t (exact for a held rate). */
     const schedule = (t: number) => {
@@ -204,6 +221,7 @@ export function runHybridModel(prepared: PreparedHybrid, options: HybridRunOptio
 
     measure();
     record();
+    resize(0);
     schedule(0);
     components.push({
       id: "sd",
@@ -215,7 +233,10 @@ export function runHybridModel(prepared: PreparedHybrid, options: HybridRunOptio
         measure();
         record();
         const t = k * h;
-        if (t < horizon) schedule(t);
+        if (t < horizon) {
+          resize(t);
+          schedule(t);
+        }
       },
     });
     sdSeries = () => ({

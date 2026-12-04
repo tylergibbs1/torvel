@@ -30,6 +30,11 @@ export interface CoupledSimulation extends Simulation {
   occupancy(object?: ObjectId): number;
   /** Creates one arrival at a driven source now; returns the new entity's id. */
   inject(source: ObjectId): number;
+  /**
+   * Gives a processor or resource pool `units` slots or units from tick `at` (not before
+   * now), as an event in the failure and shift phase. Work in progress is never cut short.
+   */
+  setCapacity(object: ObjectId, units: number, at: number): void;
 }
 
 export type CoupledOptions = SimulationOptions & { readonly coupling: Coupling };

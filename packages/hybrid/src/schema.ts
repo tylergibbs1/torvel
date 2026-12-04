@@ -37,6 +37,12 @@ const Coupling = z.discriminatedUnion("kind", [
    * them until they leave. The source's own interarrival setting is not used.
    */
   z.object({ kind: z.literal("agentSource"), source: ObjectId }).strict(),
+  /**
+   * At every SD step the processor or resource pool `object` gets the SD variable `units`
+   * (rounded half to even, kept within 1..10000) as its slots or units. Work in
+   * progress is never cut short when it drops.
+   */
+  z.object({ kind: z.literal("capacity"), object: ObjectId, units: z.string().min(1) }).strict(),
 ]);
 export type Coupling = z.infer<typeof Coupling>;
 
