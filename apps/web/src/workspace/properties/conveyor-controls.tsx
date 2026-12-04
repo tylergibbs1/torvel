@@ -11,6 +11,7 @@ import {
 } from "@torvel/ui";
 import { useState } from "react";
 import { formatTiming } from "../../data/distribution.ts";
+import { docScope } from "../../data/expression.ts";
 import type { ConveyorStation, Divert, Merge, ModelDocument, ObjectId } from "../../data/types.ts";
 import { trimmed } from "../../lib/format.ts";
 import { t } from "../../locales/t.ts";
@@ -34,7 +35,7 @@ export interface StationsValue {
 const STATION_SPACING = 1;
 
 export const stationList = (): Control<StationsValue> => ({
-  render: ({ value, onChange, handle }) => {
+  render: ({ value, onChange, handle, doc }) => {
     const set = (stations: readonly ConveyorStation[]) => onChange({ ...value, stations });
     const patch = (i: number, p: Partial<ConveyorStation>) =>
       set(value.stations.map((s, j) => (j === i ? { ...s, ...p } : s)));
@@ -76,6 +77,7 @@ export const stationList = (): Control<StationsValue> => ({
                   label={t("props.stationTime", { name })}
                   value={s.time}
                   onChange={(time) => patch(i, { time })}
+                  scope={docScope(doc)}
                 />
               </Field>
               {value.accumulating && (
