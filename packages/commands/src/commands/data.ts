@@ -10,7 +10,7 @@ import {
   TorvelError,
   ValidationIssue,
 } from "@torvel/contracts";
-import { FIT_FAMILIES, fitDistributions } from "@torvel/model";
+import { empiricalOf, FIT_FAMILIES, fitDistributions } from "@torvel/model";
 import {
   ColumnMapping,
   exportTableCsv,
@@ -181,6 +181,9 @@ export const dataFitDistribution = defineCommand({
           .strict(),
       ),
       unfitted: z.array(z.object({ family: z.enum(FIT_FAMILIES), reason: z.string() }).strict()),
+      empirical: Distribution.describe(
+        "The data itself as an empirical distribution (each distinct value, weighted by its count): use it when no family fits.",
+      ),
       method: z.string(),
     })
     .strict(),
@@ -210,8 +213,9 @@ export const dataFitDistribution = defineCommand({
       n: values.length,
       fits,
       unfitted,
+      empirical: empiricalOf(values, unit),
       method:
-        "Maximum likelihood (Law 2015, §6.5; Erlang shape from the gamma MLE, rounded to the likelier integer); ranked by the Kolmogorov-Smirnov D (§6.6.2).",
+        "Maximum likelihood (Law 2015, §6.5; Erlang shape from the gamma MLE, rounded to the likelier integer; triangular end points widened one sample spacing past the extremes, mode by maximum likelihood, Kotz and van Dorp 2004, §1.6); ranked by the Kolmogorov-Smirnov D (§6.6.2).",
     };
   },
 });

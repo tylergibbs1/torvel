@@ -21,7 +21,14 @@ export {
   parseDistributionExpr,
   parseDurationExpr,
 } from "./expressions.ts";
-export { FIT_FAMILIES, type Fit, type FitFamily, fitDistributions, type Unfitted } from "./fit.ts";
+export {
+  empiricalOf,
+  FIT_FAMILIES,
+  type Fit,
+  type FitFamily,
+  fitDistributions,
+  type Unfitted,
+} from "./fit.ts";
 export { baseModelHash, hashModel } from "./hash.ts";
 export { type ParseResult, parseLayout, parseProject } from "./parse.ts";
 export { executeRun, type PlanResult, planRun, type RunOutput, type RunPlan } from "./run.ts";

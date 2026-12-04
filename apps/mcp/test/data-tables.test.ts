@@ -154,6 +154,7 @@ describe("data tools", () => {
       "erlang",
       "exponential",
       "lognormal",
+      "triangular",
       "uniform",
     ]);
     expect(fit.fits.find((f: Json) => f.family === "exponential").distribution).toEqual({
@@ -161,6 +162,7 @@ describe("data tools", () => {
       mean: 5.75 / 3,
       unit: "s",
     });
+    expect(fit.empirical).toEqual({ kind: "empirical", values: [0.5, 1.25, 4], unit: "s" });
     expect(fit.method).toContain("Law");
   });
 });
