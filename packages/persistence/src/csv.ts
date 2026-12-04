@@ -12,6 +12,8 @@ export function parseCsv(text: string, limits = CSV_LIMITS): string[][] {
   let row: string[] = [];
   let field = "";
   let quoted = false;
+  /** Whether the row had a quoted field: `""` alone is a row holding one empty cell. */
+  let rowQuoted = false;
   let i = 0;
   const endField = () => {
     row.push(field);
@@ -22,8 +24,9 @@ export function parseCsv(text: string, limits = CSV_LIMITS): string[][] {
   };
   const endRow = () => {
     endField();
-    if (!(row.length === 1 && row[0] === "")) rows.push(row);
+    if (rowQuoted || !(row.length === 1 && row[0] === "")) rows.push(row);
     row = [];
+    rowQuoted = false;
     if (rows.length > limits.maxRows) {
       throw new TorvelError("too_large", `CSV has more than ${limits.maxRows} rows`);
     }
@@ -42,8 +45,10 @@ export function parseCsv(text: string, limits = CSV_LIMITS): string[][] {
       i++;
       continue;
     }
-    if (c === '"' && field === "") quoted = true;
-    else if (c === ",") endField();
+    if (c === '"' && field === "") {
+      quoted = true;
+      rowQuoted = true;
+    } else if (c === ",") endField();
     else if (c === "\n") endRow();
     else if (c === "\r") {
       if (src[i + 1] === "\n") i++;
