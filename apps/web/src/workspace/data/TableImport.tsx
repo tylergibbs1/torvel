@@ -22,6 +22,7 @@ import {
   guessMapping,
   importedInto,
   previewImport,
+  readFailure,
   readTableFile,
   retype,
   type SourceSheet,
@@ -63,8 +64,7 @@ export function TableImport({
       if (first < 0) throw new Error(t("table.importEmpty"));
       setStep(previewOf(file.name, sheets, first, table));
     } catch (err) {
-      const reason = err instanceof Error ? err.message : String(err);
-      setStep({ kind: "failed", file: file.name, reason });
+      setStep({ kind: "failed", file: file.name, reason: readFailure(err) });
     }
   };
   const picker = (label: string, variant: "primary" | "secondary") => (

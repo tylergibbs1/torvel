@@ -1,5 +1,5 @@
 export { type CompileResult, compile } from "./compile.ts";
-export { CSV_LIMITS, type CsvCell, formatCsv, parseCsv } from "./csv.ts";
+export { type CsvCell, formatCsv, parseCsv } from "./csv.ts";
 export * from "./expr/index.ts";
 export {
   type ExprIssue,
@@ -26,6 +26,13 @@ export {
   type Unfitted,
 } from "./fit.ts";
 export { baseModelHash, hashModel } from "./hash.ts";
+export {
+  checkGrid,
+  checkXlsxArchive,
+  IMPORT_LIMITS,
+  type ImportLimit,
+  ImportLimitError,
+} from "./import-limits.ts";
 export { type ParseResult, parseLayout, parseProject } from "./parse.ts";
 export { executeRun, type PlanResult, planRun, type RunOutput, type RunPlan } from "./run.ts";
 export {

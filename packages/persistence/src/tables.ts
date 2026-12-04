@@ -1,7 +1,12 @@
+import { readFile, stat } from "node:fs/promises";
 import { type Table, TorvelError } from "@torvel/contracts";
 import {
   type ColumnMapping,
+  checkGrid,
+  checkXlsxArchive,
   formatCsv,
+  IMPORT_LIMITS,
+  ImportLimitError,
   importTableGrid,
   parseCsv,
   type TableImport,
@@ -45,6 +50,7 @@ export async function importTableXlsx(
   columns?: readonly ColumnMapping[],
   sheet?: string,
 ): Promise<TableImport> {
+  checkXlsxArchive(bytes);
   let data: SheetData;
   try {
     data =
@@ -58,6 +64,7 @@ export async function importTableXlsx(
       throw new TorvelError("invalid_input", `Not a readable .xlsx workbook: ${err.message}`);
     throw err;
   }
+  checkGrid(data);
   return importTableGrid(
     data.map((row) => row.map(sheetCellText)),
     target,
@@ -68,4 +75,16 @@ export async function importTableXlsx(
 /** The table as CSV: a header of column names, then its rows. */
 export function exportTableCsv(table: Table): string {
   return formatCsv([table.columns.map((c) => c.name), ...table.rows]);
+}
+
+/**
+ * Reads a file to import, refusing one over the import size limit before reading it: CSV and
+ * spreadsheet files are untrusted input (SECURITY.md).
+ */
+export async function readImportFile(path: string): Promise<Buffer> {
+  const info = await stat(path).catch(() => {
+    throw new TorvelError("not_found", `Cannot read ${path}`);
+  });
+  if (info.size > IMPORT_LIMITS.fileBytes) throw new ImportLimitError("fileBytes");
+  return readFile(path);
 }

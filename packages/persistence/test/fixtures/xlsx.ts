@@ -1,10 +1,15 @@
-import { crc32 } from "node:zlib";
+import { crc32, deflateRawSync } from "node:zlib";
 
 // A minimal .xlsx writer for tests, from the published SpreadsheetML part layout (ECMA-376):
 // stored (uncompressed) zip entries, inline strings, and one date style (number format 14).
 // Writing the workbook here keeps the test's input readable instead of a binary fixture.
 
-export type SheetCell = string | number | { readonly date: number };
+/** A formula cell holds its text and, as spreadsheet programs save it, the last value it gave. */
+export type SheetCell =
+  | string
+  | number
+  | { readonly date: number }
+  | { readonly formula: string; readonly cached?: number };
 
 const xml = (s: string) =>
   s
@@ -28,6 +33,8 @@ function sheetXml(rows: readonly (readonly SheetCell[])[]): string {
         if (typeof cell === "string")
           return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xml(cell)}</t></is></c>`;
         if (typeof cell === "number") return `<c r="${ref}"><v>${cell}</v></c>`;
+        if ("formula" in cell)
+          return `<c r="${ref}"><f>${xml(cell.formula)}</f>${cell.cached === undefined ? "" : `<v>${cell.cached}</v>`}</c>`;
         return `<c r="${ref}" s="1"><v>${cell.date}</v></c>`;
       });
       return `<row r="${r + 1}">${cells.join("")}</row>`;
@@ -36,29 +43,44 @@ function sheetXml(rows: readonly (readonly SheetCell[])[]): string {
   return `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData></worksheet>`;
 }
 
-function zip(files: readonly { readonly name: string; readonly data: string }[]): Uint8Array {
+export interface ZipFile {
+  readonly name: string;
+  readonly data: string | Uint8Array;
+  /** Deflate the entry (method 8) instead of storing it. */
+  readonly deflate?: boolean;
+  /** The uncompressed size the zip claims, when it should lie about it. */
+  readonly claimedSize?: number;
+}
+
+/** A zip of `files`, stored or deflated, with sizes as given (a test may make them lie). */
+export function zip(files: readonly ZipFile[]): Uint8Array {
   const local: Buffer[] = [];
   const central: Buffer[] = [];
   let offset = 0;
   for (const f of files) {
     const name = Buffer.from(f.name);
-    const data = Buffer.from(f.data);
-    const crc = crc32(data);
+    const raw = Buffer.from(f.data);
+    const data = f.deflate ? deflateRawSync(raw) : raw;
+    const method = f.deflate ? 8 : 0;
+    const size = f.claimedSize ?? raw.length;
+    const crc = crc32(raw);
     const head = Buffer.alloc(30);
     head.writeUInt32LE(0x04034b50, 0);
     head.writeUInt16LE(20, 4);
+    head.writeUInt16LE(method, 8);
     head.writeUInt32LE(crc, 14);
     head.writeUInt32LE(data.length, 18);
-    head.writeUInt32LE(data.length, 22);
+    head.writeUInt32LE(size, 22);
     head.writeUInt16LE(name.length, 26);
     local.push(head, name, data);
     const entry = Buffer.alloc(46);
     entry.writeUInt32LE(0x02014b50, 0);
     entry.writeUInt16LE(20, 4);
     entry.writeUInt16LE(20, 6);
+    entry.writeUInt16LE(method, 10);
     entry.writeUInt32LE(crc, 16);
     entry.writeUInt32LE(data.length, 20);
-    entry.writeUInt32LE(data.length, 24);
+    entry.writeUInt32LE(size, 24);
     entry.writeUInt16LE(name.length, 28);
     entry.writeUInt32LE(offset, 42);
     central.push(entry, name);
@@ -76,9 +98,10 @@ function zip(files: readonly { readonly name: string; readonly data: string }[])
 
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
-/** A workbook with the given sheets, in order. */
+/** A workbook with the given sheets, in order, and any `extra` parts. */
 export function xlsx(
   sheets: Readonly<Record<string, readonly (readonly SheetCell[])[]>>,
+  extra: readonly ZipFile[] = [],
 ): Uint8Array {
   const names = Object.keys(sheets);
   return zip([
@@ -120,5 +143,6 @@ export function xlsx(
       name: `xl/worksheets/sheet${i + 1}.xml`,
       data: sheetXml(sheets[n] ?? []),
     })),
+    ...extra,
   ]);
 }

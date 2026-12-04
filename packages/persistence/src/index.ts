@@ -73,4 +73,4 @@ export {
   type StoredResult,
   saveResult,
 } from "./runs.ts";
-export { exportTableCsv, importTableCsv, importTableXlsx } from "./tables.ts";
+export { exportTableCsv, importTableCsv, importTableXlsx, readImportFile } from "./tables.ts";

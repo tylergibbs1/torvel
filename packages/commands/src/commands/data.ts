@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import {
   Cell,
   Column,
@@ -16,6 +15,7 @@ import {
   importTableCsv,
   importTableXlsx,
   type ProjectFiles,
+  readImportFile,
   writeFileAtomic,
 } from "@torvel/persistence";
 import { z } from "zod";
@@ -108,9 +108,7 @@ export const dataImportTable = defineEdit({
   ],
   handler: async (input, { session, actor, commit }) => {
     const path = session.resolvePath(actor, input.path);
-    const bytes = await readFile(path).catch(() => {
-      throw new TorvelError("not_found", `Cannot read ${path}`);
-    });
+    const bytes = await readImportFile(path);
     const target = { id: input.id, name: input.name ?? input.id };
     const workbook = path.toLowerCase().endsWith(".xlsx");
     if (!workbook && input.sheet !== undefined)

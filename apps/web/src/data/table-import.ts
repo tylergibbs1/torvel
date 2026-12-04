@@ -1,5 +1,15 @@
 import type { Column, ColumnType, Table, TimeUnit } from "@torvel/contracts";
-import { type ColumnMapping, importTableGrid, parseCsv, type TableImport } from "@torvel/model";
+import {
+  type ColumnMapping,
+  checkGrid,
+  checkXlsxArchive,
+  IMPORT_LIMITS,
+  ImportLimitError,
+  importTableGrid,
+  parseCsv,
+  type TableImport,
+} from "@torvel/model";
+import { t } from "../locales/t.ts";
 
 // Importing a CSV or .xlsx file into a model table from the editor: the file is read here, in
 // the page, and checked by the same importTableGrid the data.import_table command uses, so the
@@ -22,9 +32,14 @@ const sheetText = (cell: unknown): string =>
 
 /** Reads a picked file into sheets: one for a CSV or tab-separated file, each sheet of a workbook. */
 export async function readTableFile(file: File): Promise<SourceSheet[]> {
+  // The file is untrusted input: limits are checked before it is read or unzipped (SECURITY.md).
+  if (file.size > IMPORT_LIMITS.fileBytes) throw new ImportLimitError("fileBytes");
   if (file.name.toLowerCase().endsWith(".xlsx")) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    checkXlsxArchive(bytes);
     const { default: readXlsxFile } = await import("read-excel-file/browser");
-    const sheets = await readXlsxFile(file);
+    const sheets = await readXlsxFile(new Blob([bytes]));
+    for (const s of sheets) checkGrid(s.data);
     return sheets.map((s) => ({ name: s.sheet, grid: s.data.map((r) => r.map(sheetText)) }));
   }
   const text = await file.text();
@@ -36,6 +51,7 @@ export async function readTableFile(file: File): Promise<SourceSheet[]> {
         .filter((l) => l !== "")
         .map((l) => l.split("\t"))
     : parseCsv(text);
+  checkGrid(grid);
   return [{ name: file.name, grid }];
 }
 
@@ -90,4 +106,11 @@ export function previewImport(
 /** `target` with the imported columns and rows; its id, name and description stay. */
 export function importedInto(target: Table, imported: Table): Table {
   return { ...target, columns: imported.columns as Column[], rows: imported.rows };
+}
+
+/** Why a file could not be read, in the catalogue's words for an import limit. */
+export function readFailure(err: unknown): string {
+  if (err instanceof ImportLimitError)
+    return t(`table.limit.${err.limit}`, { max: err.max.toLocaleString() });
+  return err instanceof Error ? err.message : String(err);
 }
