@@ -1,5 +1,5 @@
-import type { RunHistory, SimSnapshot } from "@torvel/contracts";
-import type { HistoryRequest, RecordingSimulation } from "@torvel/engine";
+import type { MotionLog, RunHistory, SimSnapshot } from "@torvel/contracts";
+import type { HistoryRequest, MotionRequest, MotionSimulation } from "@torvel/engine";
 
 /**
  * One interactive replication with a playhead that moves both ways.
@@ -11,12 +11,12 @@ import type { HistoryRequest, RecordingSimulation } from "@torvel/engine";
  * is replaced only once the playhead passes it again.
  */
 export class Playback {
-  private current: RecordingSimulation;
-  private furthest: RecordingSimulation;
+  private current: MotionSimulation;
+  private furthest: MotionSimulation;
   private seeks = 0;
-  private readonly restart: () => RecordingSimulation;
+  private readonly restart: () => MotionSimulation;
 
-  constructor(restart: () => RecordingSimulation) {
+  constructor(restart: () => MotionSimulation) {
     this.restart = restart;
     this.current = restart();
     this.furthest = this.current;
@@ -59,6 +59,11 @@ export class Playback {
   /** History over `[0, furthest time reached)`, which may run past the playhead. */
   history(request: HistoryRequest): RunHistory {
     return this.furthest.history(request);
+  }
+
+  /** Entity stays over `[0, furthest time reached]`, like `history`. */
+  motion(request: MotionRequest): MotionLog {
+    return this.furthest.motion(request);
   }
 
   private track(): void {

@@ -25,6 +25,7 @@ const REQUIRED = [
   "simulation.step",
   "simulation.advance",
   "simulation.history",
+  "simulation.motion",
   "simulation.cancel",
   "experiment.run",
   "experiment.status",

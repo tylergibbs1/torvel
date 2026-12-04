@@ -57,6 +57,8 @@ export interface SimContext {
   /** Removes an entity from the system population (sinks, batch inputs, split inputs). */
   retire(e: Entity): void;
   record(kind: TraceKind, objectId: ObjectId, entity: Entity | null): void;
+  /** `objectId` took `e` (motion recording); never affects the simulation. */
+  entered(objectId: ObjectId, e: Entity): void;
   /**
    * `object`'s state or occupancy may have changed outside an event it owns
    * (events mark their owner already). Lets history recording look only at

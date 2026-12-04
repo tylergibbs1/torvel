@@ -18,6 +18,11 @@ export type {
 } from "./engine-model.ts";
 export { EventHeap, type HeapEvent } from "./heap.ts";
 export {
+  DEFAULT_MOTION,
+  type MotionOptions,
+  type MotionRequest,
+} from "./history/motion.ts";
+export {
   DEFAULT_HISTORY,
   type HistoryOptions,
   type HistoryRequest,
@@ -40,6 +45,7 @@ export {
   type CancellationControl,
   createSimulation,
   DEFAULT_MAX_EVENTS_PER_INSTANT,
+  type MotionSimulation,
   type RecordingSimulation,
   type Simulation,
   type SimulationOptions,

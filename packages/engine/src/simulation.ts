@@ -2,6 +2,7 @@ import {
   type EntityTypeId,
   type EntityTypeMetrics,
   MAX_SERIES_BUCKETS,
+  type MotionLog,
   type ObjectId,
   type ObjectMetrics,
   type ReplicationResult,
@@ -24,6 +25,12 @@ import {
 import type { EngineModel, EngineNode } from "./engine-model.ts";
 import type { Entity } from "./entity.ts";
 import { EventHeap } from "./heap.ts";
+import {
+  checkMotionOptions,
+  type MotionOptions,
+  MotionRecorder,
+  type MotionRequest,
+} from "./history/motion.ts";
 import {
   checkHistoryOptions,
   type HistoryOptions,
@@ -66,6 +73,8 @@ export interface SimulationOptions {
   readonly maxEventsPerInstant?: number;
   /** Record every object's state history (bounded). Default: not recorded. */
   readonly history?: HistoryOptions;
+  /** Record where every entity was over time (bounded). Default: not recorded. */
+  readonly motion?: MotionOptions;
 }
 
 export interface CancellationControl {
@@ -104,6 +113,16 @@ export interface RecordingSimulation extends Simulation {
   readonly historyBytes: number;
 }
 
+/** A simulation created with `history` and `motion`: it can also say where every entity was. */
+export interface MotionSimulation extends RecordingSimulation {
+  /** Entity stays overlapping a window of `[0, now]`. */
+  motion(request: MotionRequest): MotionLog;
+}
+
+export function createSimulation(
+  model: EngineModel,
+  options: SimulationOptions & { readonly history: HistoryOptions; readonly motion: MotionOptions },
+): MotionSimulation;
 export function createSimulation(
   model: EngineModel,
   options: SimulationOptions & { readonly history: HistoryOptions },
@@ -127,9 +146,10 @@ function checkOptions(o: SimulationOptions): void {
   if (b !== undefined && (!Number.isInteger(b) || b < 1 || b > MAX_SERIES_BUCKETS))
     bad(`wipBuckets must be an integer in [1, ${MAX_SERIES_BUCKETS}]`);
   if (o.history !== undefined) checkHistoryOptions(o.history);
+  if (o.motion !== undefined) checkMotionOptions(o.motion);
 }
 
-class SimulationImpl implements RecordingSimulation, SimContext {
+class SimulationImpl implements MotionSimulation, SimContext {
   now = 0;
   eventCount = 0;
   finished = false;
@@ -147,6 +167,7 @@ class SimulationImpl implements RecordingSimulation, SimContext {
   private readonly tracer: TraceRecorder | null;
   private readonly wipSeries: BucketSeries | null;
   private readonly recorder: HistoryRecorder | null;
+  private readonly motionRecorder: MotionRecorder | null;
   private readonly maxPerInstant: number;
   private instant = -1;
   private instantCount = 0;
@@ -184,6 +205,13 @@ class SimulationImpl implements RecordingSimulation, SimContext {
             this.horizon,
             this.warmup,
             options.history,
+          );
+    this.motionRecorder =
+      options.motion === undefined
+        ? null
+        : new MotionRecorder(
+            model.nodes.map((n) => n.id),
+            options.motion,
           );
     for (const s of this.schedules) s.start();
     for (const n of this.nodes) n.start();
@@ -282,12 +310,18 @@ class SimulationImpl implements RecordingSimulation, SimContext {
     };
   }
 
-  retire(_e: Entity): void {
+  retire(e: Entity): void {
     this.system.wip.add(this.now, -1);
+    this.motionRecorder?.close(e.id, this.now);
   }
 
   record(kind: TraceKind, objectId: ObjectId, entity: Entity | null): void {
     this.tracer?.record({ timeMs: this.now, kind, objectId, entityId: entity?.id ?? null });
+    if (kind === "finish" && entity !== null) this.motionRecorder?.done(entity.id, this.now);
+  }
+
+  entered(objectId: ObjectId, e: Entity): void {
+    this.motionRecorder?.entered(objectId, e.id, this.now);
   }
 
   changed(object: Observed): void {
@@ -522,6 +556,13 @@ class SimulationImpl implements RecordingSimulation, SimContext {
       throw new TorvelError("internal", "history() on a simulation created without history");
     }
     return this.recorder.read(request, this.now);
+  }
+
+  motion(request: MotionRequest): MotionLog {
+    if (this.motionRecorder === null) {
+      throw new TorvelError("internal", "motion() on a simulation created without motion");
+    }
+    return this.motionRecorder.read(request, this.now);
   }
 
   get historyBytes(): number {
