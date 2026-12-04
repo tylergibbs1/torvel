@@ -1,0 +1,109 @@
+{
+  "description": "An assembly hall at shift change: the arriving shift badges through two turnstiles, changes at the lockers and walks to the line while the leaving shift goes the other way. The process model is the assembly line both shifts staff.",
+  "model": {
+    "assumptions": [
+      {
+        "id": "a_shift_size",
+        "statement": "120 people arrive and 120 leave within ten minutes either side of the hour.",
+        "status": "estimated",
+        "subject": {
+          "objectId": "src_parts"
+        }
+      }
+    ],
+    "connections": [
+      {
+        "from": "src_parts",
+        "id": "c_src_parts_q_line",
+        "to": "q_line"
+      },
+      {
+        "from": "q_line",
+        "id": "c_q_line_proc_assembly",
+        "to": "proc_assembly"
+      },
+      {
+        "from": "proc_assembly",
+        "id": "c_proc_assembly_sink_done",
+        "to": "sink_done"
+      }
+    ],
+    "entityTypes": [
+      {
+        "attributes": {},
+        "id": "part",
+        "name": "Part"
+      }
+    ],
+    "objects": [
+      {
+        "assign": [],
+        "entityType": "part",
+        "id": "src_parts",
+        "interarrival": {
+          "kind": "exponential",
+          "mean": 2,
+          "unit": "min"
+        },
+        "kind": "source",
+        "name": "Kits",
+        "startAt": {
+          "unit": "s",
+          "value": 0
+        },
+        "whenBlocked": "queueAtSource"
+      },
+      {
+        "capacity": {
+          "kind": "unbounded"
+        },
+        "discipline": "fifo",
+        "id": "q_line",
+        "kind": "queue",
+        "name": "Line buffer"
+      },
+      {
+        "capacity": 4,
+        "id": "proc_assembly",
+        "kind": "processor",
+        "name": "Assembly",
+        "processTime": {
+          "kind": "triangular",
+          "max": 9,
+          "min": 5,
+          "mode": 6,
+          "unit": "min"
+        },
+        "releaseOn": "exit",
+        "resources": []
+      },
+      {
+        "id": "sink_done",
+        "kind": "sink",
+        "name": "Finished"
+      }
+    ],
+    "schedules": []
+  },
+  "name": "Shift change",
+  "runSettings": {
+    "horizon": {
+      "unit": "h",
+      "value": 24
+    },
+    "replications": 5,
+    "seedPolicy": {
+      "baseSeed": 1,
+      "kind": "sequential"
+    },
+    "trace": {
+      "kind": "off"
+    },
+    "warmup": {
+      "unit": "h",
+      "value": 2
+    }
+  },
+  "scenarios": [],
+  "schemaVersion": 1
+}

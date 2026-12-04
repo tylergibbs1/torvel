@@ -1,0 +1,109 @@
+{
+  "description": "Trucks reach a distribution centre through a signalised junction on a public road, stop at the gatehouse and park in the yard; the process model unloads them at two dock doors.",
+  "model": {
+    "assumptions": [
+      {
+        "id": "a_trucks",
+        "statement": "A truck every 12 minutes on average, around the clock.",
+        "status": "estimated",
+        "subject": {
+          "objectId": "src_trucks"
+        }
+      }
+    ],
+    "connections": [
+      {
+        "from": "src_trucks",
+        "id": "c_src_trucks_q_yard",
+        "to": "q_yard"
+      },
+      {
+        "from": "q_yard",
+        "id": "c_q_yard_proc_dock",
+        "to": "proc_dock"
+      },
+      {
+        "from": "proc_dock",
+        "id": "c_proc_dock_sink_away",
+        "to": "sink_away"
+      }
+    ],
+    "entityTypes": [
+      {
+        "attributes": {},
+        "id": "truck",
+        "name": "Truck"
+      }
+    ],
+    "objects": [
+      {
+        "assign": [],
+        "entityType": "truck",
+        "id": "src_trucks",
+        "interarrival": {
+          "kind": "exponential",
+          "mean": 12,
+          "unit": "min"
+        },
+        "kind": "source",
+        "name": "Trucks",
+        "startAt": {
+          "unit": "s",
+          "value": 0
+        },
+        "whenBlocked": "queueAtSource"
+      },
+      {
+        "capacity": {
+          "kind": "unbounded"
+        },
+        "discipline": "fifo",
+        "id": "q_yard",
+        "kind": "queue",
+        "name": "Yard"
+      },
+      {
+        "capacity": 2,
+        "id": "proc_dock",
+        "kind": "processor",
+        "name": "Dock doors",
+        "processTime": {
+          "kind": "triangular",
+          "max": 30,
+          "min": 15,
+          "mode": 20,
+          "unit": "min"
+        },
+        "releaseOn": "exit",
+        "resources": []
+      },
+      {
+        "id": "sink_away",
+        "kind": "sink",
+        "name": "Departed"
+      }
+    ],
+    "schedules": []
+  },
+  "name": "Site entrance",
+  "runSettings": {
+    "horizon": {
+      "unit": "h",
+      "value": 24
+    },
+    "replications": 5,
+    "seedPolicy": {
+      "baseSeed": 1,
+      "kind": "sequential"
+    },
+    "trace": {
+      "kind": "off"
+    },
+    "warmup": {
+      "unit": "h",
+      "value": 2
+    }
+  },
+  "scenarios": [],
+  "schemaVersion": 1
+}

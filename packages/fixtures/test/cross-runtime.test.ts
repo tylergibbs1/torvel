@@ -11,6 +11,8 @@ import { loadSample, type SampleName } from "../src/index.ts";
 const GOLDEN: Record<SampleName, string> = {
   "production-line": "e2081e812c0bcb60f0ec0fe1c1b74000a2752e18c70496dda21b866e099bc2e7",
   warehouse: "b93ee98136d3632417dcab1ffa9776b1835d2e3d297cc42c4f27deea3e035704",
+  "shift-change": "c29c874ef89f50954417a1d7b56dc9188beb88ebfd069113bde4b442539df587",
+  "site-entrance": "fdec082a0a8643688fc3852534350411643c642936eee74e7e030e794a57f2ed",
 };
 
 describe.each(Object.keys(GOLDEN) as SampleName[])("sample %s", (name) => {

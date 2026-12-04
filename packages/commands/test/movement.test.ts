@@ -107,3 +107,42 @@ describe("movement in the project", () => {
     expect(e.code).toBe("invalid_input");
   });
 });
+
+describe("movement samples", () => {
+  it("shift change: both shifts pass, and the changing-room door is the crowded spot", async () => {
+    const s = session();
+    await ok(s, "sample.open", { name: "shift-change" });
+    const out = await ok<{
+      pedestrians: {
+        spawned: number;
+        exited: number;
+        density: { peak: { perM2: number; x: number; y: number } };
+        services: { id: string; served: number }[];
+      };
+    }>(s, "movement.run", { duration: { value: 20, unit: "min" } });
+    const p = out.pedestrians;
+    expect(p.exited).toBe(p.spawned);
+    expect(p.services[0]?.served).toBeGreaterThan(90);
+    // The door in the changing-room wall (x = 12, y 16 to 18) carries both shifts.
+    expect(p.density.peak.perM2).toBeGreaterThanOrEqual(2);
+    expect(Math.abs(p.density.peak.x - 12)).toBeLessThan(3);
+  });
+
+  it("site entrance: the junction clears every cycle and trucks reach the yard", async () => {
+    const s = session();
+    await ok(s, "sample.open", { name: "site-entrance" });
+    const out = await ok<{
+      traffic: {
+        entered: number;
+        exited: number;
+        onNetwork: number;
+        roads: { id: string; spillbackS: number }[];
+        stops: { id: string; served: number }[];
+      };
+    }>(s, "movement.run", { duration: { value: 2, unit: "h" }, seed: 3 });
+    const t = out.traffic;
+    expect(t.entered).toBe(t.exited + t.onNetwork);
+    expect(t.roads.every((r) => r.spillbackS === 0)).toBe(true);
+    expect(t.stops.find((x) => x.id === "yard")?.served).toBeGreaterThan(0);
+  });
+});
