@@ -76,7 +76,7 @@ export interface ModelState {
   /**
    * Records a step the server made outside the document (a dynamics edit) in the same undo
    * history: a copy of the document that names the step. Returns that copy, which undo and
-   * redo recognise (workspace/dynamics/undo.ts).
+   * redo recognise (workspace/server-undo.ts).
    */
   markServerStep(label: string): ModelDocument;
   undo(): void;

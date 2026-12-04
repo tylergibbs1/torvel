@@ -5,8 +5,7 @@ import type { AgentType, DynamicsOpInput } from "../../data/dynamics.ts";
 import { t } from "../../locales/t.ts";
 import { useModelStore } from "../../state/model-store.ts";
 import { shortError } from "../properties/fields.tsx";
-import { applyDynamics } from "./store.ts";
-import { recordDynamicsStep } from "./undo.ts";
+import { applyDynamics, recordDynamicsStep } from "./store.ts";
 
 /** Sends one gesture's ops, and says so in a toast when the server refuses them. */
 export function useApply(): (ops: readonly DynamicsOpInput[] | null) => Promise<void> {

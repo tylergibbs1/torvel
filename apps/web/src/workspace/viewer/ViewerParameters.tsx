@@ -1,9 +1,9 @@
 import type { ViewerParameterState } from "@torvel/contracts";
 import { Button, Field, Icon, NumberInput, Pressable, Section, useToast } from "@torvel/ui";
 import { t } from "../../locales/t.ts";
-import { useRunStatus } from "../../state/run-store.ts";
+import { type RunPhaseKind, useRunPhase } from "../../state/run-phase.ts";
 import { useUi } from "../../state/ui-store.ts";
-import { phaseCopy, type RunPhase, runPhase } from "../run-phase.ts";
+import { runCopy } from "../run-copy.ts";
 import { resetViewer, setViewerValue, useViewer, viewerStore } from "./viewer-store.ts";
 
 /**
@@ -14,7 +14,7 @@ import { resetViewer, setViewerValue, useViewer, viewerStore } from "./viewer-st
  */
 export function ViewerParameters({ objectId }: { objectId?: string }) {
   const scenario = useUi((s) => s.scenario);
-  const phase = runPhase(useRunStatus());
+  const phase = useRunPhase().kind;
   const load = useViewer(scenario, phase);
   const whole = objectId === undefined;
 
@@ -81,7 +81,7 @@ function ParameterRow({
   parameter: p,
 }: {
   scenario: string;
-  phase: RunPhase;
+  phase: RunPhaseKind;
   parameter: ViewerParameterState;
 }) {
   const toast = useToast();
@@ -93,7 +93,7 @@ function ParameterRow({
     <Field
       label={p.label}
       data-handle={`viewer:param:${p.id}`}
-      derived={phaseCopy(phase).parameter(p)}
+      derived={runCopy(phase).parameter(p)}
       {...(p.changed
         ? {
             action: (

@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import { source } from "../../data/source.ts";
-import type { RunPhase } from "../run-phase.ts";
+import type { RunPhaseKind } from "../../state/run-phase.ts";
 
 /** What the panel knows of the open scenario's viewer parameters. */
 export type ViewerLoad =
@@ -72,7 +72,7 @@ export async function resetViewer(scenario: string): Promise<void> {
  * The open scenario's viewer parameters, read again when the scenario changes and when a run
  * starts or ends (what it started with is part of the state).
  */
-export function useViewer(scenario: string, phase: RunPhase): ViewerLoad {
+export function useViewer(scenario: string, phase: RunPhaseKind): ViewerLoad {
   // biome-ignore lint/correctness/useExhaustiveDependencies: a run starting or ending changes what the server reports (lastRun).
   useEffect(() => {
     void loadViewer(scenario);

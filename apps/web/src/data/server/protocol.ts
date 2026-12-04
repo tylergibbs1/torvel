@@ -26,6 +26,7 @@ import {
 } from "@torvel/contracts";
 import { DynamicsDocument, type DynamicsOp, HybridIssue } from "@torvel/hybrid";
 import { z } from "zod";
+import type { ViewerParameterInput } from "../viewer.ts";
 
 /**
  * The slice of the command catalog the workspace calls, with each command's
@@ -218,6 +219,8 @@ export const OUTPUTS = {
   "viewer.set": ViewerState,
   "viewer.reset": z.object({ cleared: z.enum(["one", "all"]) }).strict(),
   "viewer.export_scenario": z.object({ path: z.string() }).loose(),
+  "viewer.allow": z.object({ revision: Revision }).loose(),
+  "viewer.disallow": z.object({ revision: Revision }).loose(),
 } as const;
 
 type Empty = Record<string, never>;
@@ -298,6 +301,8 @@ export interface CommandInputs {
   "viewer.set": { scenario: string; values: Readonly<Record<string, number | null>> };
   "viewer.reset": { scenario?: string };
   "viewer.export_scenario": { from: string; id: string; name: string; path: string };
+  "viewer.allow": { parameter: ViewerParameterInput; expectedRevision: number };
+  "viewer.disallow": { id: string; expectedRevision: number };
 }
 
 export type AgentScope = "read" | "write" | "run" | "export";

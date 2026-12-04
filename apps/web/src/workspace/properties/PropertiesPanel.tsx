@@ -31,6 +31,7 @@ import {
 import { fmt, formatDuration, trimmed } from "../../lib/format.ts";
 import { t } from "../../locales/t.ts";
 import { useDoc, useModel, useModelStore } from "../../state/model-store.ts";
+import { useRunPhase } from "../../state/run-phase.ts";
 import { useBlockLive, useRunStatus } from "../../state/run-store.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { BlockIcon } from "../BlockIcon.tsx";
@@ -40,7 +41,9 @@ import { markupKind, markupName, SpaceProperties } from "../layout/space/SpacePr
 import { parseRef } from "../movement/edit.ts";
 import { MovementProperties } from "../movement/MovementProperties.tsx";
 import { ReadOnlyScope } from "../ReadOnlyScope.tsx";
-import { phaseCopy, runPhase } from "../run-phase.ts";
+import { runCopy } from "../run-copy.ts";
+import { AllowInViewer } from "../viewer/AllowInViewer.tsx";
+import { useFollowViewerRules } from "../viewer/rules-store.ts";
 import { ViewerParameters } from "../viewer/ViewerParameters.tsx";
 import { AssumptionControl } from "./fields.tsx";
 import {
@@ -62,6 +65,7 @@ export function PropertiesPanel() {
   const drawn = selection.length === 1 && selection[0] ? parseRef(selection[0]) : null;
   const marked = selection.length === 1 && selection[0] ? parseSpaceRef(selection[0]) : null;
   const viewing = useModel((s) => s.access.kind === "view") && source.viewer !== null;
+  useFollowViewerRules();
 
   return (
     <aside
@@ -231,10 +235,11 @@ const RUN_WORD: Readonly<Record<Exclude<RunStatus, "ready">, () => string>> = {
  */
 function LiveLine({ block }: { block: Block | null }) {
   const status = useRunStatus();
+  const phase = useRunPhase().kind;
   const access = useModel((s) => s.access.kind);
   if (status === null || status === "ready") return null;
   const live = isLiveStatus(status);
-  const note = phaseCopy(runPhase(status)).runNote(access);
+  const note = runCopy(phase).runNote(access);
   return (
     <div
       className="-mt-1 flex flex-col px-3 pb-1.5 text-12 text-muted-foreground tnum"
@@ -371,16 +376,38 @@ function FormSection<K extends BlockKind>({
   );
 }
 
-/** The field's source (assumption status), or nothing for a field that has none. */
+/**
+ * The row's actions: whether viewers may change it (rows holding one plain number) and its source
+ * (assumption status, for fields that have one).
+ */
 function sourceAction<K extends BlockKind>(
   field: FormField<K>,
   block: BlockOfKind<K>,
   doc: ModelDocument,
   dispatch: (c: BlockUpdateCommand<K>) => void,
 ): ReactNode {
+  const editable = field.readOnlyReason(block, doc) === null;
+  const viewer = field.range !== null && (
+    <AllowInViewer field={field} block={block} doc={doc} editable={editable} />
+  );
+  const assumption = assumptionAction(field, block, editable, dispatch);
+  if (!viewer) return assumption;
+  return (
+    <span className="flex items-center gap-1">
+      {viewer}
+      {assumption}
+    </span>
+  );
+}
+
+function assumptionAction<K extends BlockKind>(
+  field: FormField<K>,
+  block: BlockOfKind<K>,
+  editable: boolean,
+  dispatch: (c: BlockUpdateCommand<K>) => void,
+): ReactNode {
   const key = field.assumption;
   if (key === undefined) return undefined;
-  const editable = field.readOnlyReason(block, doc) === null;
   return (
     <AssumptionControl
       handle={`props:${block.kind}.${field.id}:assumption`}

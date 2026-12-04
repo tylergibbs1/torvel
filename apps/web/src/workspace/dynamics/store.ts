@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { create, type StoreApi } from "zustand";
 import type {
   DynamicsAccess,
   DynamicsOpInput,
@@ -6,6 +6,9 @@ import type {
   HybridRunView,
 } from "../../data/dynamics.ts";
 import { source } from "../../data/source.ts";
+import { t } from "../../locales/t.ts";
+import type { ModelState } from "../../state/model-store.ts";
+import { recordServerStep } from "../server-undo.ts";
 import { useAgentPlayback } from "./agent-playback.ts";
 
 /** What the Dynamics tab shows: the stock-and-flow diagram, the statecharts or the plots. */
@@ -83,12 +86,20 @@ export async function applyDynamics(ops: readonly DynamicsOpInput[]): Promise<nu
 }
 
 /** Reverts one dynamics transaction and shows the result; the revision the revert made. */
-export async function revertDynamics(revision: number): Promise<number | null> {
+async function revertDynamics(revision: number): Promise<number | null> {
   const access = source.dynamics;
   if (access === null) return null;
   const made = await access.revert(revision);
   await reloadDynamics(access);
   return made;
+}
+
+/** Puts a dynamics transaction on the model's undo stack. */
+export function recordDynamicsStep(store: StoreApi<ModelState>, revision: number): void {
+  recordServerStep(store, t("dynamics.undoStep"), revision, {
+    revert: revertDynamics,
+    failed: () => t("dynamics.undoFailed"),
+  });
 }
 
 export async function runDynamics(): Promise<void> {
