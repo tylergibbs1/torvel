@@ -1,6 +1,7 @@
 import type { ObjectId, ObjectMetrics, ObjectState } from "@torvel/contracts";
 import type { EntityView, SimContext } from "../../context.ts";
 import type { Entity } from "../../entity.ts";
+import { either, type Waits } from "../../waits-for.ts";
 import { FlowNode } from "../flow-node.ts";
 import { type Leg, tripTicks, UnitUse } from "./units.ts";
 
@@ -214,6 +215,18 @@ export class CraneNode extends FlowNode {
   protected remove(e: Entity): void {
     const at = this.waiting.findIndex((j) => j.entity === e);
     if (at >= 0) this.waiting.splice(at, 1);
+  }
+
+  /**
+   * Cranes holding a refused load wait for room for it, either one freeing them; a crane still
+   * travelling or hoisting, or none holding, can move.
+   */
+  waitsFor(): Waits {
+    if (this.units.running) return null;
+    const held = this.bridges.flatMap((b) =>
+      b.status.kind === "holding" ? [this.roomFor(b.status.entity)] : [],
+    );
+    return held.length === 0 ? null : either(...held);
   }
 
   state(): ObjectState {

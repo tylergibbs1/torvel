@@ -8,6 +8,7 @@ import { rankOf } from "../../priority.ts";
 import type { Pcg32 } from "../../rng.ts";
 import { roundHalfEven } from "../../rounding.ts";
 import { sampleTicks, type TickDistribution } from "../../sampling.ts";
+import { either, type Waits } from "../../waits-for.ts";
 import { FlowNode } from "../flow-node.ts";
 import { UnitUse } from "./units.ts";
 
@@ -309,6 +310,15 @@ export class RackNode extends FlowNode {
       s.incoming--;
     }
     this.refresh(load.slot);
+  }
+
+  /**
+   * Room frees only when a retrieved load leaves, so a load waiting at the I/O point waits for
+   * room downstream whatever else runs: no retrieval starts behind it, and put-aways and dwells
+   * ending free nothing. With none waiting there, a ready load is retrieved or a dwell is running.
+   */
+  waitsFor(): Waits {
+    return either(this.roomFor(this.outbound.peekFront()?.entity));
   }
 
   state(): ObjectState {
