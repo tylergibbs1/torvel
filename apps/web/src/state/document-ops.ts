@@ -165,6 +165,8 @@ const DEFAULTS: { readonly [K in BlockKind]: (base: NewBlock) => BlockOfKind<K> 
     accumulating: true,
     itemLength: 0.5,
     gap: 0.1,
+    stations: [],
+    merge: { kind: "firstCome" },
     divert: null,
   }),
   transfer: (base) => ({
@@ -173,6 +175,8 @@ const DEFAULTS: { readonly [K in BlockKind]: (base: NewBlock) => BlockOfKind<K> 
     device: "rightAngle",
     passTime: { value: 2, unit: "s" },
     turnTime: { value: 4, unit: "s" },
+    merge: { kind: "firstCome" },
+    divert: null,
   }),
   // Reads a table the CLI or MCP imports (data.import_table); validation names it until then.
   tableSource: (base) => ({
@@ -278,10 +282,14 @@ export function addBlock(
 export function deleteObjects(doc: ModelDocument, ids: readonly string[]): ModelDocument {
   const gone = new Set(ids);
   const movement = removeDrawn(doc.movement, ids);
-  const space = removeSpace(
+  const marked = removeSpace(
     doc.space,
     ids.map(parseSpaceRef).filter((r): r is SpaceRef => r !== null),
   );
+  // A conveyor's belt is its drawing: it goes with the conveyor.
+  const space = marked.belts.some((b) => gone.has(b.id))
+    ? { ...marked, belts: marked.belts.filter((b) => !gone.has(b.id)) }
+    : marked;
   const hit = ids.some((id) => doc.blocks[id]) || doc.connections.some((c) => gone.has(c.id));
   if (!hit)
     return movement === doc.movement && space === doc.space ? doc : { ...doc, movement, space };

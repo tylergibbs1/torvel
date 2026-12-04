@@ -1,4 +1,6 @@
 import { type LevelId, type SpaceMarkup, segmentCorners } from "@torvel/contracts";
+import { beltPolyline } from "../../../data/belt-geometry.ts";
+import { type ObjectId, objectId } from "../../../data/types.ts";
 import type { SpaceRef } from "./edit.ts";
 
 type Pt = readonly [number, number];
@@ -104,4 +106,23 @@ export function hitSpace(
       ),
   );
   return area ? { kind: "area", id: area.id } : null;
+}
+
+/** The conveyor whose belt is drawn under `p` on `level`, the last drawn on top. */
+export function hitBelt(
+  m: SpaceMarkup,
+  level: LevelId | null,
+  p: Pt,
+  slop: number,
+): ObjectId | null {
+  const belt = [...m.belts].reverse().find(
+    (b) =>
+      onLevel(b.level, level) &&
+      polylineDistance(
+        p,
+        beltPolyline(b).map((q): Pt => [q.x, q.y]),
+      ) <=
+        b.width / 2 + slop,
+  );
+  return belt ? objectId(belt.id) : null;
 }

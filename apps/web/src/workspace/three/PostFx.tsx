@@ -15,14 +15,30 @@ import type { QualityTier } from "./frame-policy.ts";
 import { InkEdgesEffect } from "./ink-edges.ts";
 import { outlineStyles } from "./outline-style.ts";
 
+/** The meshes one drawer (machines, one level's belts) asks the outline passes to draw. */
+export interface OutlineTargets {
+  readonly selected: readonly Object3D[];
+  readonly hovered: readonly Object3D[];
+}
+
 /**
- * Meshes the outline passes draw: the selection and the hover. Only these meshes enter the
- * outline masks, so the pass costs the same with 11k entities on the floor as with none.
+ * Meshes the outline passes draw, by drawer: the selection and the hover. Only these meshes
+ * enter the outline masks, so the pass costs the same with 11k entities on the floor as with
+ * none.
  */
-export const useOutlineTargets = create<{
-  selected: readonly Object3D[];
-  hovered: readonly Object3D[];
-}>(() => ({ selected: [], hovered: [] }));
+const useOutlineTargets = create<{ sources: Readonly<Record<string, OutlineTargets>> }>(() => ({
+  sources: {},
+}));
+
+/** Sets what drawer `key` outlines; null takes its meshes out. */
+export function setOutlineTargets(key: string, targets: OutlineTargets | null): void {
+  useOutlineTargets.setState(({ sources }) => {
+    const { [key]: _gone, ...rest } = sources;
+    return { sources: targets ? { ...rest, [key]: targets } : rest };
+  });
+}
+
+const EMPTY: readonly Object3D[] = [];
 
 /**
  * The 3D post stack: SSAO (N8AO) and MSAA on the high tier, FXAA on the low tier; ink edges,
@@ -37,8 +53,14 @@ export function PostFx({
   tier: QualityTier;
   edges: boolean;
 }) {
-  const selected = useOutlineTargets((s) => s.selected);
-  const hovered = useOutlineTargets((s) => s.hovered);
+  const sources = useOutlineTargets((s) => s.sources);
+  const { selected, hovered } = useMemo(() => {
+    const all = Object.values(sources);
+    return {
+      selected: all.length ? all.flatMap((s) => s.selected) : EMPTY,
+      hovered: all.length ? all.flatMap((s) => s.hovered) : EMPTY,
+    };
+  }, [sources]);
   const high = tier === "high";
   const outline = outlineStyles(theme);
   return (

@@ -61,6 +61,10 @@ const RECOVERY: Readonly<Record<ErrorCode, Recovery>> = {
     retry: "fix_input",
     next: "Vehicles of a fleet wait for each other's zones in the cycle the message names; make a segment one-way, add a passing place, or turn off zoneControl with model.apply, then run again.",
   },
+  gridlock: {
+    retry: "fix_input",
+    next: "The belts named wait on each other in a full loop; give the loop an exit (a divert out, a sink) or room (a longer belt, fewer items let in), then run again.",
+  },
   expression_failed: {
     retry: "fix_input",
     next: "An expression in the named field gave a value the run cannot use; read the message, fix the expression or its data with model.apply, and check it with model.validate.",

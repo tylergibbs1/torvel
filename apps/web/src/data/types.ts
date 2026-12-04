@@ -2,7 +2,6 @@ import {
   type AttributeAssignment,
   type Battery,
   type DispatchRule,
-  type DivertRule,
   type EditorPort,
   type Guidance,
   type Movement,
@@ -55,6 +54,35 @@ export interface Assumption {
   /** Free-text provenance, e.g. "Time study, March 2026". */
   source?: string;
 }
+
+/** A stop along a belt: where it stands (metres from the start) and how long each item stays. */
+export interface ConveyorStation {
+  readonly name?: string;
+  readonly position: number;
+  readonly time: Timing;
+  /** On an accumulating belt, whether it holds only its item or halts the belt. */
+  readonly stop: "item" | "belt";
+}
+
+/** Who enters first when several inputs wait (contracts `MergeRule`). */
+export type Merge =
+  | { readonly kind: "firstCome" }
+  | { readonly kind: "priority"; readonly order: readonly ObjectId[] };
+
+/** Which output an item takes (contracts `DivertRule`). */
+export type Divert =
+  | { readonly kind: "roundRobin"; readonly to: readonly ObjectId[] }
+  | {
+      readonly kind: "condition";
+      readonly cases: readonly { readonly when: string; readonly to: ObjectId }[];
+      readonly default: ObjectId;
+    }
+  | {
+      readonly kind: "destination";
+      readonly attribute: string;
+      readonly to: readonly ObjectId[];
+      readonly default: ObjectId;
+    };
 
 export interface ResourceNeed {
   pool: ObjectId;
@@ -196,7 +224,7 @@ export type Block =
       path: string | null;
     })
   | (BlockBase & { kind: "storage"; capacity: Capacity })
-  /** A belt; its stations, merge and divert are edited through the CLI and MCP and kept here. */
+  /** A belt. */
   | (BlockBase & {
       kind: "conveyor";
       /** Metres, or "drawn": the length of the belt drawn for it in Layout. */
@@ -207,14 +235,18 @@ export type Block =
       /** Item length and the gap kept behind it, metres. */
       itemLength: number;
       gap: number;
+      stations: readonly ConveyorStation[];
+      merge: Merge;
       /** How it picks an output when it has several; null with one output. */
-      divert: DivertRule["kind"] | null;
+      divert: Divert | null;
     })
   | (BlockBase & {
       kind: "transfer";
       device: "rightAngle" | "turntable";
       passTime: Duration;
       turnTime: Duration;
+      merge: Merge;
+      divert: Divert | null;
     })
   /** Arrivals from a table; edited through the CLI and MCP (data.*), shown here as is. */
   | (BlockBase & { kind: "tableSource"; arrivals: TableArrivals })

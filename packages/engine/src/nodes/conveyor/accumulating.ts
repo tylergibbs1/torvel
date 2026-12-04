@@ -259,6 +259,10 @@ export class AccumulatingBelt extends BeltNode {
     return this.front?.blocked ?? false;
   }
 
+  protected waitingAtEnd(): BeltItem | null {
+    return this.front?.blocked === true ? this.front.head.item : null;
+  }
+
   /** Takes an item out (preemption scrapping it): its train splits around the gap. */
   protected remove(e: Entity): void {
     let car: Car | null = this.front?.head ?? null;
@@ -269,8 +273,8 @@ export class AccumulatingBelt extends BeltNode {
     for (let c = t.head; c !== car; c = c.behind as Car) index++;
     const at = this.headAt(t) - index * this.belt.pitch;
     if (car.item.station !== null) {
-      car.item.station.cancelled = true;
       if (this.nextStation(car.item)?.stopsBelt) this.halts--;
+      this.cancelStation(car.item);
     }
     if (car.ahead !== null) car.ahead.behind = car.behind;
     if (car.behind !== null) car.behind.ahead = car.ahead;

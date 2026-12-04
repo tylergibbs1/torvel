@@ -35,7 +35,7 @@ export class NonAccumulatingBelt extends BeltNode {
 
   protected tail(): { position: number; moving: boolean } | null {
     const r = this.items.peekBack();
-    return r === undefined ? null : { position: this.position(r), moving: true };
+    return r === undefined ? null : { position: this.position(r), moving: this.isRunning };
   }
 
   protected accept(e: Entity): void {
@@ -104,11 +104,15 @@ export class NonAccumulatingBelt extends BeltNode {
     return this.blocked;
   }
 
+  protected waitingAtEnd(): BeltItem | null {
+    return this.blocked ? (this.items.peekFront()?.item ?? null) : null;
+  }
+
   protected remove(e: Entity): void {
     const r = [...this.items].find((x) => x.item.entity === e);
     if (r === undefined) return;
     if (r.item.station !== null) {
-      r.item.station.cancelled = true;
+      this.cancelStation(r.item);
       this.working--;
     }
     if (this.items.peekFront() === r) this.blocked = false;

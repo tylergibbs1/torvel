@@ -1,5 +1,7 @@
 import type { SpaceMarkup } from "@torvel/contracts";
+import { beltOutline } from "../../../data/belt-geometry.ts";
 import { GESTURE, SELECTION } from "../../canvas/accent.ts";
+import { beltEnds } from "./belt-draw.ts";
 import { parseSpaceRef, type SpaceRef } from "./edit.ts";
 import { segmentsOn } from "./hit.ts";
 import { useSpace } from "./space-store.ts";
@@ -32,8 +34,15 @@ export function SpaceMarks({
   const path = (pts: readonly Pt[]) =>
     pts.map((p, i) => `${i ? "L" : "M"}${x(p)} ${y(p)}`).join("");
   const drawn = segmentsOn(space, level);
+  const wide = tool === "aisle" || tool === "oneWay" || tool === "belt";
+  const cursor = draft.kind === "polyline" ? draft.cursor : null;
+  // With the belt tool in hand, every belt end a new belt can join: a ring, filled under the
+  // pointer when a corner would snap to it.
+  const ends = tool === "belt" ? beltEnds(space, level) : [];
   const oneWay = drawn.filter((s) => s.oneWay);
   const outlines = selection.flatMap((id) => {
+    const belt = space.belts.find((b) => b.id === id && (b.level ?? null) === level);
+    if (belt) return [{ id, pts: beltOutline(belt).map((p): Pt => [p.x, p.y]), closed: true }];
     const ref = parseSpaceRef(id);
     if (!ref) return [];
     const o = outlineOf(space, drawn, level, ref);
@@ -91,8 +100,8 @@ export function SpaceMarks({
             d={path(draft.cursor ? [...draft.points, draft.cursor] : draft.points)}
             fill="none"
             stroke={GESTURE.stroke}
-            strokeWidth={tool === "aisle" || tool === "oneWay" ? Math.max(2, 1.2 * v.s) : 2}
-            strokeOpacity={tool === "aisle" || tool === "oneWay" ? 0.35 : 1}
+            strokeWidth={wide ? Math.max(2, (tool === "belt" ? 0.6 : 1.2) * v.s) : 2}
+            strokeOpacity={wide ? 0.35 : 1}
             strokeDasharray={tool === "scale" ? "4 3" : undefined}
             strokeLinejoin="round"
           />
@@ -101,6 +110,21 @@ export function SpaceMarks({
           ))}
         </>
       )}
+      {ends.map((e) => {
+        const on = cursor != null && cursor[0] === e.at[0] && cursor[1] === e.at[1];
+        return (
+          <circle
+            key={`${e.id}:${e.end}`}
+            data-belt-end={e.end}
+            cx={x(e.at)}
+            cy={y(e.at)}
+            r={on ? 6 : 5}
+            fill={on ? GESTURE.stroke : "none"}
+            stroke={GESTURE.stroke}
+            strokeWidth={1.5}
+          />
+        );
+      })}
       {tool && draft.kind === "drag" && (
         <rect
           x={Math.min(x(draft.from), x(draft.to))}

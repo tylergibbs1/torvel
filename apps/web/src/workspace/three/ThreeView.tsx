@@ -249,7 +249,13 @@ export function ThreeView() {
         <PendingOutlines layout={doc.layout} ids={pendingIds} theme={theme} />
         <Entities doc={doc} theme={theme} />
         <WalkingUnits doc={doc} theme={theme} />
-        <SpaceScene space={doc.space} layout={doc.layout} theme={theme} selection={selection} />
+        <SpaceScene
+          space={doc.space}
+          layout={doc.layout}
+          theme={theme}
+          selection={selection}
+          hovered={hovered}
+        />
         <MovementScene movement={doc.movement} layout={doc.layout} theme={theme} />
         <AgentsLayer layout={doc.layout} theme={theme} />
         <FlowRibbons canvas="scene" doc={doc} theme={theme.appearance} />

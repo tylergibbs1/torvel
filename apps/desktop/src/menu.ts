@@ -179,6 +179,8 @@ const GROUPS = {
     "space.draw.service",
     "space.draw.parking",
     "|",
+    "space.draw.belt",
+    "|",
     "space.level.add",
     "space.importPlan",
     "space.draw.scale",

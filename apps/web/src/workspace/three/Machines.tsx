@@ -22,7 +22,7 @@ import {
   withTintGlow,
 } from "./materials.ts";
 import { type LoadedPack, type PackMesh, packGeometry, useMeshPack } from "./mesh-pack.ts";
-import { useOutlineTargets } from "./PostFx.tsx";
+import { setOutlineTargets } from "./PostFx.tsx";
 
 // BVH raycasting for any mesh R3F still raycasts. Machines are picked by `pick.ts`, not raycast.
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
@@ -211,13 +211,13 @@ export function Machines({
     };
     // Only released machines have their own meshes to outline.
     const own = (id: string) => released.has(id);
-    useOutlineTargets.setState({
+    setOutlineTargets("machines", {
       selected: meshes([...selected].filter(own)),
       hovered: hovered && own(hovered) && !selected.has(hovered) ? meshes([hovered]) : [],
     });
     invalidate();
   }, [selected, hovered, released, invalidate]);
-  useEffect(() => () => useOutlineTargets.setState({ selected: [], hovered: [] }), []);
+  useEffect(() => () => setOutlineTargets("machines", null), []);
 
   return (
     <group>

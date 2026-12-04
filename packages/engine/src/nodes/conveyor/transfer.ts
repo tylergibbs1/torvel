@@ -68,9 +68,18 @@ export class TransferNode extends JunctionNode {
     this.holding = { kind: "moving", entity: e, target, turned, start: this.ctx.now, event };
   }
 
+  /** Holding a finished item its output refused: it waits on nothing else. */
+  stuckOn(): FlowNode | null {
+    return this.holding.kind === "waiting" ? this.holding.target : null;
+  }
+
   override dispatch(): void {
     const h = this.holding;
-    if (h.kind !== "waiting" || !this.forward(h.entity, h.target)) return;
+    if (h.kind !== "waiting") return;
+    if (!this.forward(h.entity, h.target)) {
+      this.checkGridlock();
+      return;
+    }
     if (this.spec.turntable && h.turned) {
       const event = this.ctx.schedule(this.spec.turnTime, Phase.Departure, this, () => this.free());
       this.holding = { kind: "returning", event };

@@ -15,14 +15,16 @@ import type { Distribution } from "../../data/distribution.ts";
 import type {
   BlockKind,
   BlockOfKind,
+  Divert,
   Duration,
   Maintenance,
+  Merge,
   ModelDocument,
   ObjectId,
   PoolMovement,
   QueueTimeout,
 } from "../../data/types.ts";
-import { t } from "../../locales/t.ts";
+import { type PlainMessageId, t } from "../../locales/t.ts";
 import { defaultBlock } from "../../state/document-ops.ts";
 import { assignments, measureStarts, routeCondition } from "./attribute-controls.tsx";
 import {
@@ -48,6 +50,7 @@ import {
   scheduleChoice,
   timing,
 } from "./controls.tsx";
+import { divertRule, mergeRule, stationList } from "./conveyor-controls.tsx";
 import { live } from "./live-controls.tsx";
 
 const PREEMPTION = [
@@ -261,6 +264,69 @@ const unbatch = fieldsFor<"unbatch">();
 const assign = fieldsFor<"assign">();
 const measureStart = fieldsFor<"measureStart">();
 const measureEnd = fieldsFor<"measureEnd">();
+
+/** The objects connected into and out of `id`, in connection order. */
+const inputsOf = (doc: ModelDocument, id: string) =>
+  doc.connections.filter((c) => c.to === id).map((c) => c.from);
+const outputsOf = (doc: ModelDocument, id: string) =>
+  doc.connections.filter((c) => c.from === id).map((c) => c.to);
+
+/** What a conveyor and a transfer share: how waiting inputs merge and items divert. */
+interface Junction {
+  readonly id: ObjectId;
+  readonly merge: Merge;
+  readonly divert: Divert | null;
+}
+
+/**
+ * The merge and divert section of a conveyor or a transfer. `of` and `patch` are identities at
+ * each call (where the kind is known), so the shared fields stay typed without casts.
+ */
+function junctionSection<K extends BlockKind>(
+  field: ReturnType<typeof fieldsFor<K>>,
+  of: (b: BlockOfKind<K>) => Junction,
+  patch: (p: Pick<Junction, "merge"> | Pick<Junction, "divert">) => BlockPatch<K>,
+): SectionSpec<K> {
+  return {
+    id: "junction",
+    disclosure: "more",
+    title: () => t("props.junction"),
+    summary: (b) => {
+      const j = of(b);
+      return j.divert === null ? t(MERGE_LABEL[j.merge.kind]) : t(DIVERT_LABEL[j.divert.kind]);
+    },
+    fields: [
+      field({
+        id: "merge",
+        label: () => t("props.merge"),
+        control: mergeRule(),
+        hint: (b, doc) =>
+          inputsOf(doc, of(b).id).length < 2 ? t("props.mergeOneInput") : t("props.mergeHint"),
+        fromModel: (b, doc) => ({ merge: of(b).merge, inputs: inputsOf(doc, of(b).id) }),
+        toCommand: (v) => patch({ merge: v.merge }),
+      }),
+      field({
+        id: "divert",
+        label: () => t("props.divert"),
+        control: divertRule(),
+        hint: (b, doc) =>
+          outputsOf(doc, of(b).id).length < 2 ? t("props.divertOneOutput") : t("props.divertHint"),
+        fromModel: (b, doc) => ({ divert: of(b).divert, outputs: outputsOf(doc, of(b).id) }),
+        toCommand: (v) => patch({ divert: v.divert }),
+      }),
+    ],
+  };
+}
+
+const MERGE_LABEL = {
+  firstCome: "props.mergeFirstCome",
+  priority: "props.mergePriority",
+} as const satisfies Record<Merge["kind"], PlainMessageId>;
+const DIVERT_LABEL = {
+  roundRobin: "props.divert.roundRobin",
+  condition: "props.divert.condition",
+  destination: "props.divert.destination",
+} as const satisfies Record<Divert["kind"], PlainMessageId>;
 
 const ROUTE_MODES = [
   { value: "chance", label: () => t("props.routeChance") },
@@ -1132,7 +1198,6 @@ export const FORMS: FormRegistry = {
             ],
             "segmented",
           ),
-          hint: () => t("props.beltAgentHint"),
           fromModel: (b) => (b.accumulating ? "accumulating" : "fixed"),
           toCommand: (kind) => ({ accumulating: kind === "accumulating" }),
         }),
@@ -1175,6 +1240,30 @@ export const FORMS: FormRegistry = {
         }),
       ],
     },
+    {
+      id: "stations",
+      disclosure: "more",
+      title: () => t("props.stations"),
+      summary: (b) =>
+        b.stations.length === 0
+          ? t("props.stationsNone")
+          : t("props.stationsCount", { count: b.stations.length }),
+      fields: [
+        conveyor({
+          id: "stations",
+          label: () => t("props.stations"),
+          control: stationList(),
+          hint: (b) => (b.accumulating ? t("props.stationsHint") : t("props.stationsFixedHint")),
+          fromModel: (b) => ({ stations: b.stations, accumulating: b.accumulating }),
+          toCommand: (v) => ({ stations: v.stations }),
+        }),
+      ],
+    },
+    junctionSection(
+      conveyor,
+      (b) => b,
+      (p) => p,
+    ),
   ],
   transfer: [
     {
@@ -1211,6 +1300,11 @@ export const FORMS: FormRegistry = {
         }),
       ],
     },
+    junctionSection(
+      transfer,
+      (b) => b,
+      (p) => p,
+    ),
   ],
   storage: [
     {

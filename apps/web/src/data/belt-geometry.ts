@@ -34,3 +34,23 @@ export function beltPolyline(belt: Pick<Belt, "start" | "heading" | "pieces">, s
   }
   return out;
 }
+
+/** The outline of a belt's running surface, `margin` metres wider each side: a closed polygon. */
+export function beltOutline(
+  belt: Pick<Belt, "start" | "heading" | "pieces" | "width">,
+  margin = 0,
+): XY[] {
+  const line = beltPolyline(belt);
+  const half = belt.width / 2 + margin;
+  const side = (sign: number) =>
+    line.map((p, i) => {
+      const a = line[Math.max(0, i - 1)] ?? p;
+      const b = line[Math.min(line.length - 1, i + 1)] ?? p;
+      const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      return {
+        x: p.x - (sign * half * (b.y - a.y)) / len,
+        y: p.y + (sign * half * (b.x - a.x)) / len,
+      };
+    });
+  return [...side(1), ...side(-1).reverse()];
+}

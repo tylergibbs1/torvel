@@ -5,7 +5,9 @@ import type {
   Block,
   BlockKind,
   BlockOfKind,
+  Divert,
   Duration,
+  Merge,
   ModelDocument,
   WorkSchedule,
 } from "../../types.ts";
@@ -174,8 +176,11 @@ export function documentToFiles(doc: ModelDocument, base: ServerFiles): ToFilesR
   for (const id of doc.order) {
     const block = doc.blocks[id];
     const fp = doc.layout.footprints[id];
-    if (!block || !fp) continue;
     const p = keyed(base.layout.objects)[id];
+    // A belt-drawn conveyor's placement is not shown (to-document): keep it as it was.
+    if (block && !fp && p && doc.space.belts.some((b) => (b.id as string) === id))
+      placements[id] = p;
+    if (!block || !fp) continue;
     placements[id] =
       p && sameJson(footprintOf(p), fp)
         ? p
@@ -516,34 +521,28 @@ const TO_OBJECT: KindTable<Block, Json | null, [draft: ObjectDraft]> = {
     return out;
   },
   storage: capacityOnly,
-  conveyor: (block, { out, prev }) => {
+  conveyor: (block, { out }) => {
     const metres = (value: number) => ({ value, unit: "m" });
     out.length = block.length === "drawn" ? "drawn" : metres(block.length);
     out.speed = { value: block.speed, unit: "m/s" };
     out.itemLength = metres(block.itemLength);
     out.gap = metres(block.gap);
-    const was = prev?.kind === "conveyor" ? prev : undefined;
-    // Stations keep their places and times; only an accumulating belt says what they stop.
-    const stations = (was?.belt.stations ?? []).map((s) => {
-      const { stop, ...rest } = { stop: "item", ...s };
-      return block.accumulating ? { ...rest, stop } : rest;
-    });
+    // Only an accumulating belt says what its stations stop.
+    const stations = block.stations.map(({ stop, position, ...rest }) => ({
+      ...rest,
+      position: metres(position),
+      ...(block.accumulating ? { stop } : {}),
+    }));
     out.belt = { kind: block.accumulating ? "accumulating" : "nonAccumulating", stations };
-    if (was !== undefined) {
-      out.merge = was.merge;
-      if (was.divert !== undefined) out.divert = was.divert;
-    }
+    junctionRules(block, out);
     return out;
   },
   transfer: (block, { out, prev }) => {
     out.device = block.device;
     out.passTime = block.passTime;
     out.turnTime = block.turnTime;
-    if (prev?.kind === "transfer") {
-      out.straight = prev.straight;
-      out.merge = prev.merge;
-      if (prev.divert !== undefined) out.divert = prev.divert;
-    }
+    if (prev?.kind === "transfer") out.straight = prev.straight;
+    junctionRules(block, out);
     return out;
   },
   tableSource: (block, { out, prev, ctx }) => {
@@ -795,4 +794,11 @@ function objectAt(path: readonly PropertyKey[], objects: readonly Json[]): strin
 function priorityDiscipline(prev: C.ModelObject | undefined): C.QueueDiscipline {
   if (prev?.kind === "queue" && typeof prev.discipline === "object") return prev.discipline;
   return { kind: "priority", attribute: "priority", order: "highestFirst" };
+}
+
+/** A conveyor's or transfer's merge and divert, as edited. */
+function junctionRules(block: { merge: Merge; divert: Divert | null }, out: Json): void {
+  out.merge = block.merge;
+  if (block.divert === null) delete out.divert;
+  else out.divert = block.divert;
 }

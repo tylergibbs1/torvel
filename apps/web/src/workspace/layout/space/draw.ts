@@ -13,6 +13,8 @@ type Pt = [number, number];
 export interface SpaceStep {
   readonly draft: Draft;
   readonly edit?: SpaceEdit;
+  /** The corners of a belt drawn: a new conveyor, made by the caller (it edits the model too). */
+  readonly belt?: readonly Pt[];
   readonly measured?: { readonly from: Pt; readonly to: Pt };
 }
 
@@ -77,6 +79,7 @@ export function finish(tool: SpaceTool, draft: Draft, d: Drawing): SpaceStep {
   if (draft.kind !== "polyline" || draft.points.length < 2) return { draft: NONE };
   const points = [...draft.points];
   if (tool === "wall") return { draft: NONE, edit: addWall(d.space, d.level, points) };
+  if (tool === "belt") return { draft: NONE, belt: points };
   if (tool === "aisle" || tool === "oneWay")
     return { draft: NONE, edit: addAisle(d.space, d.level, points, tool === "oneWay") };
   return { draft: NONE };
