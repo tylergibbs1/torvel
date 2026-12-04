@@ -1,4 +1,5 @@
 export { type CompileResult, compile } from "./compile.ts";
+export * from "./expr/index.ts";
 export {
   type ExprIssue,
   type ExprIssueText,
@@ -20,6 +21,7 @@ export {
   parseDistributionExpr,
   parseDurationExpr,
 } from "./expressions.ts";
+export { FIT_FAMILIES, type Fit, type FitFamily, fitDistributions, type Unfitted } from "./fit.ts";
 export { baseModelHash, hashModel } from "./hash.ts";
 export { type ParseResult, parseLayout, parseProject } from "./parse.ts";
 export { PathNetwork, type Spot, spotOf } from "./path-network.ts";

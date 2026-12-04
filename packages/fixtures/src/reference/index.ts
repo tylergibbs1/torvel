@@ -28,6 +28,7 @@ import {
   failureFinishesCurrent,
   failureWaitsForPart,
 } from "./downtime.ts";
+import { assignedDelay, lookupServiceTime } from "./expressions.ts";
 import { batchSplit, routing, transportBounded, transportDistance, transportPath } from "./flow.ts";
 import { bottleneck, deterministicLine, warmupReset } from "./lines.ts";
 import { lineSweep, machineRepairLoop, mmckSweep } from "./markov.ts";
@@ -72,6 +73,7 @@ import {
   seizeAlternatives,
   seizeHoldsAcrossObjects,
 } from "./seize-release.ts";
+import { nhppRateTable, traceArrivals } from "./tables.ts";
 import { seizeWalkingUnits, walkAlongAisle, walkAndStay, walkToWorkAndBack } from "./walking.ts";
 import { walkingPreemptionOnArrival, walkingPreemptionWait } from "./walking-preemption.ts";
 
@@ -131,6 +133,10 @@ export const REFERENCE_FIXTURES: readonly ReferenceFixture[] = [
   shiftCapacity,
   plannedMaintenance,
   setupMatrix,
+  lookupServiceTime,
+  assignedDelay,
+  traceArrivals,
+  nhppRateTable,
   taktGate,
   scheduleGate,
   matchByKey,

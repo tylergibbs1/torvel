@@ -34,6 +34,7 @@ import {
   poolList,
   resources,
   scheduleChoice,
+  timing,
 } from "./controls.tsx";
 import { live } from "./live-controls.tsx";
 
@@ -233,6 +234,7 @@ const batch = fieldsFor<"batch">();
 const split = fieldsFor<"split">();
 const transport = fieldsFor<"transportLink">();
 const storage = fieldsFor<"storage">();
+const tableSource = fieldsFor<"tableSource">();
 const sink = fieldsFor<"sink">();
 const seize = fieldsFor<"seize">();
 const release = fieldsFor<"release">();
@@ -345,7 +347,7 @@ export const FORMS: FormRegistry = {
           id: "duration",
           label: () => t("props.delayTime"),
           assumption: "duration",
-          control: distribution(),
+          control: timing(),
           fromModel: (b) => b.duration,
           toCommand: (duration) => ({ duration }),
         }),
@@ -582,7 +584,7 @@ export const FORMS: FormRegistry = {
           id: "duration",
           label: () => t("props.delayTime"),
           assumption: "duration",
-          control: distribution(),
+          control: timing(),
           fromModel: (b) => b.duration,
           toCommand: (duration) => ({ duration }),
         }),
@@ -796,6 +798,25 @@ export const FORMS: FormRegistry = {
           control: bounded({ unit: "unit.entities" }),
           fromModel: (b) => b.capacity,
           toCommand: (capacity) => ({ capacity }),
+        }),
+      ],
+    },
+  ],
+  tableSource: [
+    {
+      id: "arrivals",
+      disclosure: "essential",
+      title: () => t("props.arrivals"),
+      fields: [
+        tableSource({
+          id: "arrivals.kind",
+          label: () => t("props.definedBy"),
+          control: choice([
+            { value: "trace", label: () => t("form.tableSource.trace") },
+            { value: "rate", label: () => t("props.rate") },
+          ]),
+          fromModel: (b) => b.arrivals.kind,
+          readOnly: (b) => t("form.tableSource.readOnly", { table: b.arrivals.table }),
         }),
       ],
     },

@@ -1,4 +1,4 @@
-import { canonicalJson } from "@torvel/contracts";
+import { canonicalJson, type Model } from "@torvel/contracts";
 import type { ProjectFiles } from "@torvel/persistence";
 import { z } from "zod";
 
@@ -9,6 +9,7 @@ export const DIFF_COLLECTIONS = [
   "connections",
   "schedules",
   "assumptions",
+  "tables",
   "scenarios",
   "layout",
   "dynamics",
@@ -97,14 +98,23 @@ export function diffProjects(before: ProjectFiles, after: ProjectFiles): Semanti
         ? []
         : [["traffic", f.layout.movement.traffic] as const]),
     ]);
+  // Every model field, by name: a field added to Model fails to compile here until the diff
+  // sees it, so an edit to it is never mistaken for "nothing changed" and dropped.
+  const items = (m: Model): { readonly [K in keyof Model]-?: Map<string, unknown> } => ({
+    entityTypes: byId(m.entityTypes),
+    objects: byId(m.objects),
+    connections: byId(m.connections),
+    schedules: byId(m.schedules),
+    assumptions: byId(m.assumptions),
+    tables: byId(m.tables ?? []),
+  });
+  const mb = items(b.model);
+  const ma = items(a.model);
+  const model = (Object.keys(mb) as (keyof Model)[]).flatMap((k) => diffKeyed(k, mb[k], ma[k]));
   return {
     entries: [
       ...diffKeyed("project", projectFields(b), projectFields(a)),
-      ...diffKeyed("entityTypes", byId(b.model.entityTypes), byId(a.model.entityTypes)),
-      ...diffKeyed("objects", byId(b.model.objects), byId(a.model.objects)),
-      ...diffKeyed("connections", byId(b.model.connections), byId(a.model.connections)),
-      ...diffKeyed("schedules", byId(b.model.schedules), byId(a.model.schedules)),
-      ...diffKeyed("assumptions", byId(b.model.assumptions), byId(a.model.assumptions)),
+      ...model,
       ...diffKeyed("scenarios", byId(b.scenarios), byId(a.scenarios)),
       ...diffKeyed("layout", layoutItems(before), layoutItems(after)),
       ...diffKeyed("dynamics", dynamicsItems(before), dynamicsItems(after)),
@@ -177,6 +187,10 @@ const CONTENTS: Readonly<Record<DiffCollection, (record: Json0, model?: DiffMode
   connections: (r) => (isObj(r) ? [`${short(r.from)} → ${short(r.to)}`] : []),
   schedules: fieldsOf([]),
   assumptions: fieldsOf([]),
+  tables: (r) =>
+    isObj(r) && Array.isArray(r.rows) && Array.isArray(r.columns)
+      ? [`${r.columns.length} columns`, `${r.rows.length} rows`]
+      : [],
   scenarios: (r, model) => [
     ...(isObj(r) && Array.isArray(r.patches) ? r.patches : []).flatMap(
       (p) => patchLine(p, model) ?? [],
@@ -194,6 +208,7 @@ const SINGULAR: Readonly<Record<DiffCollection, string>> = {
   connections: "connection",
   schedules: "schedule",
   assumptions: "assumption",
+  tables: "table",
   scenarios: "scenario",
   layout: "layout",
   dynamics: "dynamics part",

@@ -99,6 +99,15 @@ const dynamicsPart: Contents = (record, _names, id) => {
   });
 };
 
+/** A table reads as its size; its cells are too many to list. */
+const tableSize: Contents = (record) =>
+  isRecord(record) && Array.isArray(record.columns) && Array.isArray(record.rows)
+    ? [
+        { field: t("diff.tableColumns"), before: null, after: String(record.columns.length) },
+        { field: t("diff.tableRows"), before: null, after: String(record.rows.length) },
+      ]
+    : [];
+
 export const CONTENTS: Readonly<Record<DiffCollection, Contents>> = {
   project: fields(),
   entityTypes: fields(),
@@ -106,6 +115,7 @@ export const CONTENTS: Readonly<Record<DiffCollection, Contents>> = {
   connections: connection,
   schedules: fields(),
   assumptions: fields(),
+  tables: tableSize,
   scenarios: scenario,
   layout: fields(),
   dynamics: dynamicsPart,

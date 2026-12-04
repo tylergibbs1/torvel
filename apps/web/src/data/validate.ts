@@ -1,15 +1,16 @@
+import { isArrival } from "@torvel/contracts";
 import { t } from "../locales/t.ts";
 import type { Block, ModelDocument, Problem } from "./types.ts";
 import { BLOCK_LABEL } from "./types.ts";
 
-const hasInput = (k: Block["kind"]) => k !== "source" && k !== "resourcePool";
+const hasInput = (b: Block) => !isArrival(b) && b.kind !== "resourcePool";
 const hasOutput = (k: Block["kind"]) => k !== "sink" && k !== "resourcePool";
 
 /** Local stand-in for the server's model.validate. Errors block runs; warnings don't. */
 export function validateDocument(doc: ModelDocument): Problem[] {
   const problems: Problem[] = [];
   const blocks = doc.order.map((id) => doc.blocks[id]).filter((b): b is Block => b !== undefined);
-  if (!blocks.some((b) => b.kind === "source")) {
+  if (!blocks.some(isArrival)) {
     problems.push({
       id: "no-source",
       severity: "error",
@@ -20,7 +21,7 @@ export function validateDocument(doc: ModelDocument): Problem[] {
   for (const b of blocks) {
     const outs = doc.connections.filter((c) => c.from === b.id);
     const ins = doc.connections.filter((c) => c.to === b.id);
-    if (hasInput(b.kind) && ins.length === 0) {
+    if (hasInput(b) && ins.length === 0) {
       problems.push({
         id: `${b.id}:in`,
         severity: "error",

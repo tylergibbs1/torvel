@@ -4,6 +4,7 @@ import {
   METRES_PER_LENGTH_UNIT,
   METRES_PER_SECOND_PER_SPEED_UNIT,
   MS_PER_TIME_UNIT,
+  type Timing,
 } from "@torvel/contracts";
 import {
   cumulativeWeights,
@@ -58,6 +59,11 @@ export function distributionTicks(d: Distribution): TickDistribution | null {
       };
     }
   }
+}
+
+/** A time field's distribution in ticks; `computed` for an expression, known only per entity. */
+export function timingTicks(t: Timing): TickDistribution | "computed" | null {
+  return t.kind === "expression" ? "computed" : distributionTicks(t);
 }
 
 export function travelTicks(t: ResolvedTravel): TickDistribution | null {

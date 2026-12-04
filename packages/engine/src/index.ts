@@ -18,6 +18,19 @@ export type {
   ReleaseOn,
   SourceBlocking,
 } from "./engine-model.ts";
+export {
+  DRAW_FNS,
+  type DrawFn,
+  type EngineExpr,
+  type EngineTiming,
+  type ExprEnv,
+  type ExprValue,
+  evaluate,
+  type FieldExpr,
+  MATH_FNS,
+  type MathFn,
+  MISSING,
+} from "./expr/index.ts";
 export { EventHeap, type HeapEvent } from "./heap.ts";
 export {
   DEFAULT_MOTION,

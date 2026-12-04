@@ -14,9 +14,14 @@ import { useEffect, useState } from "react";
 import {
   type Distribution,
   formatDistribution,
-  meanSeconds,
+  formatTiming,
+  type ReadResult,
   readDistribution,
+  readTiming,
   TIME_UNITS,
+  type TimeUnit,
+  type Timing,
+  timingMeanSeconds,
 } from "../../data/distribution.ts";
 import type { Assumption, AssumptionStatus, Duration } from "../../data/types.ts";
 import { formatDuration } from "../../lib/format.ts";
@@ -44,10 +49,55 @@ export function DistributionField({
   onChange: (d: Distribution) => void;
   label: string;
 }) {
-  const committed = formatDistribution(value);
+  return (
+    <TimeTextField
+      value={value}
+      onChange={onChange}
+      label={label}
+      read={readDistribution}
+      format={formatDistribution}
+    />
+  );
+}
+
+/** A Delay or Service time: a distribution, or an expression computed for each entity. */
+export function TimingField({
+  value,
+  onChange,
+  label,
+}: {
+  value: Timing;
+  onChange: (d: Timing) => void;
+  label: string;
+}) {
+  return (
+    <TimeTextField
+      value={value}
+      onChange={onChange}
+      label={label}
+      read={readTiming}
+      format={formatTiming}
+    />
+  );
+}
+
+function TimeTextField<V extends Timing>({
+  value,
+  onChange,
+  label,
+  read,
+  format,
+}: {
+  value: V;
+  onChange: (d: V) => void;
+  label: string;
+  read: (text: string, unit: TimeUnit) => ReadResult<V>;
+  format: (d: V) => string;
+}) {
+  const committed = format(value);
   const [draft, setDraft] = useState<string | null>(null);
   const text = draft ?? committed;
-  const parsed = readDistribution(text, value.unit);
+  const parsed = read(text, value.unit);
   const report = useFieldControl()?.report;
 
   useEffect(() => {
@@ -55,7 +105,9 @@ export function DistributionField({
       report?.({ kind: "invalid", ...shortError(parsed.error.message) });
       return;
     }
-    const derived = t("field.mean", { value: formatDuration(meanSeconds(parsed.value)) });
+    const mean = timingMeanSeconds(parsed.value);
+    const derived =
+      mean === null ? t("field.computed") : t("field.mean", { value: formatDuration(mean) });
     report?.({ kind: draft !== null && draft !== committed ? "draft" : "idle", derived });
   });
   useEffect(() => () => report?.({ kind: "idle" }), [report]);

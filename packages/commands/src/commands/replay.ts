@@ -19,6 +19,7 @@ import { currentFiles } from "./shared.ts";
 /** How the player draws each kind; a new kind fails to compile here until it has a role. */
 const ROLE: KindTable<ModelObject, ReplayRole> = {
   source: () => "source",
+  tableSource: () => "source",
   sink: () => "sink",
   queue: () => "queue",
   storage: () => "queue",

@@ -1,6 +1,6 @@
 import { diffProjects } from "@torvel/commands";
 import { DIFF_COLLECTIONS } from "@torvel/commands/wire";
-import { Layout, Project } from "@torvel/contracts";
+import { Layout, Project, Table } from "@torvel/contracts";
 import { loadSample } from "@torvel/fixtures";
 import { TooltipProvider } from "@torvel/ui";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -161,8 +161,14 @@ describe("model words on screen, never ids", () => {
   it("every kind of item an agent can add or remove shows what it holds, not just its name", () => {
     const sample = loadSample("production-line");
     // demand-line carries every dynamics part; warehouse has none.
+    const rates = Table.parse({
+      id: "rates",
+      name: "Rates",
+      columns: [{ name: "per_hour", type: "number" }],
+      rows: [[60]],
+    });
     const full = {
-      project: sample.project,
+      project: { ...sample.project, model: { ...sample.project.model, tables: [rates] } },
       layout: sample.layout,
       dynamics: loadSample("demand-line").dynamics,
     };

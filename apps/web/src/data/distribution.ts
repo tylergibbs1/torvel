@@ -1,4 +1,4 @@
-import type { Distribution, TimeUnit } from "@torvel/contracts";
+import type { Distribution, TimeUnit, Timing } from "@torvel/contracts";
 import {
   type ConditionComparison,
   distributionMean,
@@ -6,8 +6,10 @@ import {
   exprMessage,
   formatCondition,
   formatDistribution as formatExpression,
+  formatTiming as formatTimingText,
   parseConditionExpr,
   parseDistributionExpr,
+  parseTimingExpr,
 } from "@torvel/model";
 import { t } from "../locales/t.ts";
 
@@ -17,7 +19,7 @@ import { t } from "../locales/t.ts";
  * `@torvel/model` (also used by the CLI and MCP); this module only words its issues from the
  * message catalogue and adds the editor's previews.
  */
-export type { Distribution, TimeUnit };
+export type { Distribution, TimeUnit, Timing };
 export type DistributionKind = Distribution["kind"];
 
 export const TIME_UNITS: readonly TimeUnit[] = ["ms", "s", "min", "h"];
@@ -34,7 +36,7 @@ export interface ReadError {
   at: number;
 }
 
-export type ReadResult = { ok: true; value: Distribution } | { ok: false; error: ReadError };
+export type ReadResult<V = Distribution> = { ok: true; value: V } | { ok: false; error: ReadError };
 
 /** The parser's issues in the catalogue's words. */
 const ISSUE_TEXT: ExprIssueText = {
@@ -79,6 +81,27 @@ export function readDistribution(text: string, unit: TimeUnit): ReadResult {
   return r.ok
     ? { ok: true, value: r.value }
     : { ok: false, error: { message: exprMessage(r.issue, ISSUE_TEXT), at: r.offset } };
+}
+
+/**
+ * Reads a Delay or Service time: a distribution, or an expression computed per entity
+ * (`base_time * 2`, docs/expressions.md) in `unit`. Expressions are typed by validation.
+ */
+export function readTiming(text: string, unit: TimeUnit): ReadResult<Timing> {
+  const r = parseTimingExpr(text, { defaultUnit: unit });
+  return r.ok
+    ? { ok: true, value: r.value }
+    : { ok: false, error: { message: exprMessage(r.issue, ISSUE_TEXT), at: r.offset } };
+}
+
+/** The field's text for a time: a distribution as `formatDistribution`, an expression as typed. */
+export function formatTiming(d: Timing): string {
+  return formatTimingText(d, { unit: false, precision: 10 });
+}
+
+/** A time's mean in seconds; null for an expression, known only per entity. */
+export function timingMeanSeconds(d: Timing): number | null {
+  return d.kind === "expression" ? null : meanSeconds(d);
 }
 
 export type ConditionRead =

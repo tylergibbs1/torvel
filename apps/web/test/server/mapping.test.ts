@@ -460,7 +460,7 @@ describe("editor document ⇄ project files", () => {
     const saved = files.project.model.objects.find((o) => o.id === (routerId as string));
     expect(saved?.kind === "router" && saved.rule).toMatchObject({
       kind: "condition",
-      cases: [{ when: { attribute, op: ">=", value: 2 }, to: proc }],
+      cases: [{ when: `${attribute} >= 2`, to: proc }],
       default: sink,
     });
     const back = filesToDocument(files);

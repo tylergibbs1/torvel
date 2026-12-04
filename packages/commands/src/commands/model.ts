@@ -41,7 +41,7 @@ export const modelInspect = defineCommand({
   title: "Inspect model",
   use: "Use first to see the model's objects, connections and current revision before reading details or editing.",
   description:
-    'Overview of the open model: every object (id, kind, display label, name), connections, entity types, scenarios, validation counts and the current revision. Start here before editing. Filter by kind with an alias such as "Service".',
+    'Overview of the open model: every object (id, kind, display label, name), connections, entity types, tables (columns and row counts), scenarios, validation counts and the current revision. Start here before editing. Filter by kind with an alias such as "Service".',
   scope: "read",
   ui: { label: "Inspect Model", icon: "tree" },
   enabled: needsProject,
@@ -58,6 +58,16 @@ export const modelInspect = defineCommand({
       ),
       connections: z.array(Connection),
       entityTypes: z.array(z.string()),
+      tables: z.array(
+        z
+          .object({
+            id: z.string(),
+            name: z.string(),
+            columns: z.array(z.string()),
+            rows: z.number().int(),
+          })
+          .strict(),
+      ),
       scenarios: z.array(
         z.object({ id: z.string(), name: z.string(), patches: z.number().int() }).strict(),
       ),
@@ -83,6 +93,12 @@ export const modelInspect = defineCommand({
         .map((o) => ({ id: o.id, kind: o.kind, label: kindLabel(o.kind), name: o.name })),
       connections: model.connections,
       entityTypes: model.entityTypes.map((t) => t.id),
+      tables: (model.tables ?? []).map((t) => ({
+        id: t.id,
+        name: t.name,
+        columns: t.columns.map((c) => `${c.name} (${c.type})`),
+        rows: t.rows.length,
+      })),
       scenarios: scenarios.map((s) => ({ id: s.id, name: s.name, patches: s.patches.length })),
       validation: { ok: v.ok, errors: v.errors, warnings: v.warnings },
     };
@@ -152,7 +168,7 @@ export const modelValidate = defineCommand({
 });
 
 const OPS_DESCRIPTION =
-  'Ops (fields in the schema): add_object (kind takes aliases like "Service"; placement optional), update_object (null removes an optional field), remove_object (with its connections and placement), connect, disconnect (id or from+to), set_parameter, set_layout (null placement removes it), add_entity_type, set_assumptions (replaces that object\'s), set_editor_layout, set_run_settings, set_schedule (adds, or replaces by id), remove_schedule, set_pedestrian_space, set_road_network.';
+  'Ops (fields in the schema): add_object (kind takes aliases like "Service"; placement optional), update_object (null removes an optional field), remove_object (with its connections and placement), connect, disconnect (id or from+to), set_parameter, set_layout (null placement removes it), add_entity_type, set_assumptions (replaces that object\'s), set_editor_layout, set_run_settings, set_schedule (adds, or replaces by id), remove_schedule, set_table (adds, or replaces by id; CSV files go through data.import_table), remove_table, set_pedestrian_space, set_road_network.';
 
 const EXAMPLE_OPS = [
   {

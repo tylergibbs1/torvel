@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ExpressionText } from "../data/expression.ts";
 import { AttributeName, ObjectId } from "../ids.ts";
 import type { ObjectMetric } from "../metric-info.ts";
 
@@ -29,6 +30,12 @@ export const AttributeAssignment = z
             .min(1),
         })
         .strict(),
+      z
+        .object({ kind: z.literal("expression"), expr: ExpressionText })
+        .strict()
+        .describe(
+          "Computed per entity (docs/expressions.md), e.g. weight * 1.2; must give the attribute's type.",
+        ),
     ]),
   })
   .strict();

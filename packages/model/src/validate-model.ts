@@ -1,10 +1,13 @@
-import type {
-  AttributeValue,
-  Layout,
-  Model,
-  ModelObject,
-  ValidationIssue,
+import {
+  type AttributeAssignment,
+  type AttributeValue,
+  isArrival,
+  type Layout,
+  type Model,
+  type ModelObject,
+  type ValidationIssue,
 } from "@torvel/contracts";
+import { expressionIssues, tableIssues } from "./expr/validate.ts";
 import { floorBox } from "./floor.ts";
 import { cycles, type FlowGraph, flowGraph, reachableFrom } from "./graph.ts";
 import { error, warning } from "./issues.ts";
@@ -37,6 +40,8 @@ export function validateModel(model: Model, layout?: Layout): ValidationIssue[] 
     ...durationIssues(model, lengths),
     ...zeroDurationCycles(graph, lengths),
     ...scheduleIssues(model),
+    ...tableIssues(model),
+    ...expressionIssues(model),
     ...FAMILY_CHECKS.flatMap((check) => check(model, { graph, layout })),
     ...(layout ? overlapIssues(model, layout) : []),
   ];
@@ -103,8 +108,10 @@ function connectionIssues(model: Model): ValidationIssue[] {
       bad(`Connection "${c.id}" links resource pool; pools are used by processors, not connected`);
     } else if (from.kind === "sink")
       bad(`Connection "${c.id}" leaves sink "${from.id}"; sinks have no outputs`);
-    else if (to.kind === "source")
-      bad(`Connection "${c.id}" enters source "${to.id}"; sources have no inputs`);
+    else if (isArrival(to))
+      bad(
+        `Connection "${c.id}" enters ${to.kind} "${to.id}"; it creates entities and has no inputs`,
+      );
     else if (c.from === c.to) bad(`Connection "${c.id}" connects "${c.from}" to itself`);
     const key = `${c.from}->${c.to}`;
     if (pairs.has(key)) bad(`"${c.from}" is connected to "${c.to}" more than once`);
@@ -117,7 +124,7 @@ function topologyIssues(graph: FlowGraph): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const sources: string[] = [];
   for (const [id, o] of graph.nodes) {
-    if (o.kind === "source") sources.push(id);
+    if (isArrival(o)) sources.push(id);
     const outs = graph.outputs.get(id)?.length ?? 0;
     if (o.kind === "sink") continue;
     if (outs === 0) {
@@ -173,7 +180,7 @@ function referenceIssues(model: Model): ValidationIssue[] {
     }
   };
   for (const o of model.objects) {
-    if (o.kind === "source") missingType(o, o.entityType, "entityType");
+    if (isArrival(o)) missingType(o, o.entityType, "entityType");
     if (o.kind === "batch" || o.kind === "split" || o.kind === "assemble")
       missingType(o, o.outputEntityType, "outputEntityType");
     if (o.kind === "match") for (const t of o.entityTypes) missingType(o, t, "entityTypes");
@@ -294,6 +301,10 @@ function extraOutputs(o: ModelObject): number {
   return o.kind === "queue" && o.timeout?.kind === "divert" ? 1 : 0;
 }
 
+/** The literal values an assignment can give; none for an expression. */
+const assignedValues = (v: AttributeAssignment["value"]): readonly AttributeValue[] =>
+  v.kind === "fixed" ? [v.value] : v.kind === "choice" ? v.options.map((x) => x.value) : [];
+
 function attributeIssues(model: Model): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const types = new Map(model.entityTypes.map((t) => [t.id as string, t]));
@@ -313,9 +324,8 @@ function attributeIssues(model: Model): ValidationIssue[] {
           );
           continue;
         }
-        const values =
-          a.value.kind === "fixed" ? [a.value.value] : a.value.options.map((x) => x.value);
-        if (values.some((v) => typeOf(v) !== def.type)) {
+        // Expression values are typed by the expression checks (validate/data.ts).
+        if (assignedValues(a.value).some((v) => typeOf(v) !== def.type)) {
           issues.push(
             error(
               "attribute_mismatch",
@@ -371,22 +381,14 @@ function attributeIssues(model: Model): ValidationIssue[] {
           ),
         );
     }
-    const assigned =
-      o.kind === "assign"
-        ? o.assign
-        : o.kind === "router" && o.rule.kind === "condition"
-          ? o.rule.cases.map((c) => ({
-              attribute: c.when.attribute,
-              value: { kind: "fixed" as const, value: c.when.value },
-            }))
-          : [];
+    // Router conditions are expressions, typed by the expression checks (validate/data.ts).
+    const assigned = o.kind === "assign" ? o.assign : [];
     for (const a of assigned) {
       const defs = model.entityTypes
         .map((t) => t.attributes[a.attribute])
         .filter((d) => d !== undefined);
-      const values =
-        a.value.kind === "fixed" ? [a.value.value] : a.value.options.map((x) => x.value);
-      const verb = o.kind === "assign" ? "assigns" : "compares";
+      const values = assignedValues(a.value);
+      const verb = "assigns";
       if (defs.length === 0) {
         issues.push(
           error(
@@ -403,20 +405,6 @@ function attributeIssues(model: Model): ValidationIssue[] {
             { objectId: o.id },
           ),
         );
-      }
-    }
-    if (o.kind === "router" && o.rule.kind === "condition") {
-      for (const { when } of o.rule.cases) {
-        const ordered = when.op !== "=" && when.op !== "!=";
-        if (ordered && typeof when.value !== "number") {
-          issues.push(
-            error(
-              "attribute_mismatch",
-              `${label(o)} compares "${when.attribute}" with ${when.op}, which needs a number`,
-              { objectId: o.id },
-            ),
-          );
-        }
       }
     }
     if (o.kind === "router" && o.rule.kind === "byAttribute") {
@@ -455,7 +443,7 @@ function attributeIssues(model: Model): ValidationIssue[] {
 function typesReaching(graph: FlowGraph): Map<string, Set<string> | null> {
   const into = new Map<string, Set<string> | null>();
   const out = (o: ModelObject, types: Set<string> | null): Set<string> | null => {
-    if (o.kind === "source") return new Set([o.entityType]);
+    if (isArrival(o)) return new Set([o.entityType]);
     if (o.kind === "batch" || o.kind === "split" || o.kind === "assemble")
       return new Set([o.outputEntityType]);
     const byAttribute =
@@ -533,7 +521,7 @@ function durationIssues(model: Model, lengths: PathLengths): ValidationIssue[] {
             { objectId: o.id },
           ),
         );
-      } else if (maxTicks(ticks) === 0) {
+      } else if (ticks !== "computed" && maxTicks(ticks) === 0) {
         const fatal =
           o.kind === "source" ||
           field === "downtime.timeBetweenFailures" ||
@@ -558,7 +546,7 @@ function zeroDurationCycles(graph: FlowGraph, lengths: PathLengths): ValidationI
     nodeDurations(o, lengths)
       // Failures and timeouts do not hold up the entities that pass through.
       .filter((d) => !d.field.startsWith("downtime") && d.field !== "timeout.after")
-      .every((d) => d.ticks !== null && maxTicks(d.ticks) === 0);
+      .every((d) => d.ticks !== null && d.ticks !== "computed" && maxTicks(d.ticks) === 0);
   return cycles(graph)
     .filter((comp) =>
       comp.every((id) => {

@@ -1,5 +1,6 @@
 import type { AttributeValue } from "@torvel/contracts";
 import type { EngineDowntime, EnginePriority } from "../../engine-model.ts";
+import type { EngineTiming, FieldExpr } from "../../expr/index.ts";
 import type { TickDistribution } from "../../sampling.ts";
 import type { Forwarding, NodeBase, NodeBuilders } from "../build.ts";
 import { TimedBufferNode } from "../timed-buffer.ts";
@@ -25,7 +26,9 @@ export type EngineAssignment = {
         readonly kind: "choice";
         readonly values: readonly AttributeValue[];
         readonly cumulative: readonly number[];
-      };
+      }
+    /** Evaluated for the entity; a missing value leaves the attribute as it was. */
+    | { readonly kind: "expression"; readonly field: FieldExpr };
 };
 
 export type EngineRouterRule =
@@ -40,13 +43,8 @@ export type EngineRouterRule =
   | { readonly kind: "external"; readonly targets: readonly number[] }
   | {
       readonly kind: "condition";
-      readonly cases: readonly {
-        /** Attribute index for each entity type (by type index); null if the type lacks it. */
-        readonly attributeIndexByType: readonly (number | null)[];
-        readonly op: "=" | "!=" | "<" | "<=" | ">" | ">=";
-        readonly value: AttributeValue;
-        readonly target: number;
-      }[];
+      /** A case holds when its condition is true (a missing value does not hold). */
+      readonly cases: readonly { readonly when: FieldExpr; readonly target: number }[];
       readonly defaultTarget: number;
     }
   | {
@@ -96,11 +94,11 @@ export type ProcessNode =
         } | null;
       })
   | (NodeBase<"delay"> &
-      Forwarding & { readonly duration: TickDistribution; readonly capacity: number })
+      Forwarding & { readonly duration: EngineTiming; readonly capacity: number })
   | (NodeBase<"processor"> &
       Forwarding & {
         readonly slots: number;
-        readonly processTime: TickDistribution;
+        readonly processTime: EngineTiming;
         readonly resources: readonly { readonly pool: number; readonly quantity: number }[];
         readonly schedule: number | null;
         readonly downtime: EngineDowntime | null;

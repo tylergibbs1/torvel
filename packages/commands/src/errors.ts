@@ -57,6 +57,10 @@ const RECOVERY: Readonly<Record<ErrorCode, Recovery>> = {
     retry: "fix_input",
     next: "The model loops without advancing time; check routing and zero-duration cycles with model.validate.",
   },
+  expression_failed: {
+    retry: "fix_input",
+    next: "An expression in the named field gave a value the run cannot use; read the message, fix the expression or its data with model.apply, and check it with model.validate.",
+  },
   cancelled: {
     retry: "stop",
     next: "The job was cancelled; start it again if it is still wanted.",

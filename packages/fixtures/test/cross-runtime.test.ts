@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import type { Project } from "@torvel/contracts";
+import { Project, type ProjectInput } from "@torvel/contracts";
 import { executeRun, planRun } from "@torvel/model";
 import { describe, expect, it } from "vitest";
-import { loadSample, type SampleName } from "../src/index.ts";
+import { loadSample, REFERENCE_FIXTURES, type SampleName } from "../src/index.ts";
 
 // Same seed ⇒ same bits, on Node (V8) and Bun (JavaScriptCore) alike. CI runs
 // the suite under both runtimes, so a golden that only one of them produces
@@ -60,4 +60,71 @@ it("shift-change without its crew link reproduces the golden from before the lin
   expect(goldenHash(unlinked)).toBe(
     "4b2c76b9bc88e9702d90c495530e3091c5bb90a7eff158dd8defc1f6201bf6b6",
   );
+});
+
+// Wave 2: rate-table arrivals (thinning) and expressions with random draws, seed 42.
+const STOCHASTIC_EXPRESSIONS: ProjectInput = {
+  schemaVersion: 1,
+  name: "expression draws",
+  model: {
+    entityTypes: [{ id: "part", name: "Part", attributes: { w: { type: "number", default: 0 } } }],
+    objects: [
+      {
+        kind: "source",
+        id: "src",
+        name: "Source",
+        entityType: "part",
+        interarrival: { kind: "exponential", mean: 1, unit: "s" },
+      },
+      {
+        kind: "assign",
+        id: "weigh",
+        name: "Weigh",
+        assign: [{ attribute: "w", value: { kind: "expression", expr: "uniform(1, 3)" } }],
+      },
+      { kind: "queue", id: "q", name: "Queue", capacity: { kind: "unbounded" } },
+      {
+        kind: "processor",
+        id: "p",
+        name: "Station",
+        processTime: {
+          kind: "expression",
+          expr: "w * 0.2 s + triangular(0.1, 0.2, 0.4) * 1 s",
+          unit: "s",
+        },
+      },
+      {
+        kind: "router",
+        id: "r",
+        name: "Heavy?",
+        rule: { kind: "condition", cases: [{ when: "w > 2", to: "heavy" }], default: "light" },
+      },
+      { kind: "sink", id: "heavy", name: "Heavy" },
+      { kind: "sink", id: "light", name: "Light" },
+    ],
+    connections: [
+      { id: "c1", from: "src", to: "weigh" },
+      { id: "c2", from: "weigh", to: "q" },
+      { id: "c3", from: "q", to: "p" },
+      { id: "c4", from: "p", to: "r" },
+      { id: "c5", from: "r", to: "heavy" },
+      { id: "c6", from: "r", to: "light" },
+    ],
+  },
+  runSettings: { horizon: { value: 2, unit: "h" } },
+};
+
+const nhpp = REFERENCE_FIXTURES.find((f) => f.id === "nhpp-rate-table")?.project;
+
+it.each([
+  ["rate-table arrivals", nhpp, "b44a331af3e50ae61d5a05e518b571be5b350c78ffe018bf85ca2e7b3e6cbfa1"],
+  [
+    "expression draws",
+    STOCHASTIC_EXPRESSIONS,
+    "1a3f93b2a654bc6bc8b23f080d203fabf2693300b9b80621993e19ed3270c090",
+  ],
+])("%s reproduce their golden replications for seed 42", (_name, input, golden) => {
+  const project = Project.parse(input);
+  const horizon = { value: 24, unit: "h" } as const;
+  expect(goldenHash({ ...project, runSettings: { ...project.runSettings, horizon } })).toBe(golden);
 });

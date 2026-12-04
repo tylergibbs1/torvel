@@ -6,11 +6,15 @@ import {
   type Project,
   type ScenarioRef,
   type Speed,
+  type TimeUnit,
+  TorvelError,
   type ValidationIssue,
 } from "@torvel/contracts";
-import type { EngineEntityType, EngineModel, EngineMovement } from "@torvel/engine";
+import type { EngineEntityType, EngineModel, EngineMovement, FieldExpr } from "@torvel/engine";
 import { type CompileContext, must } from "./compile/context.ts";
 import { compileNode } from "./compile/index.ts";
+import { checkExpression, modelScope } from "./expr/check.ts";
+import { type Lowering, lowerExpression, lowerTiming } from "./expr/lower.ts";
 import { flowGraph } from "./graph.ts";
 import { hashModel } from "./hash.ts";
 import { type PathLengths, pathLengths, resolvePaths } from "./paths.ts";
@@ -92,6 +96,24 @@ function toEngineModel(
     end: must(durationTicks(i.end), `${what} end`),
   });
 
+  const lowering: Lowering = {
+    scope: modelScope(model),
+    attrIndexByType: (name) => entityTypes.map((_, t) => attrIndex(t, name)),
+  };
+  /** Validation has typed every field, so a parse or type issue here is a compiler bug. */
+  const lowerField = (text: string, where: string, unit?: TimeUnit): FieldExpr => {
+    const checked = checkExpression(text, lowering.scope, ["number", "duration", "string", "bool"]);
+    if (!checked.ok) throw new TorvelError("internal", `compile: ${where}: ${checked.message}`);
+    const { expr, type } = checked;
+    return {
+      where,
+      expr:
+        unit !== undefined && (type === "number" || type === "duration")
+          ? lowerTiming(expr, type, unit, lowering)
+          : lowerExpression(expr, lowering),
+    };
+  };
+
   const cx: CompileContext = {
     model,
     graph,
@@ -101,6 +123,11 @@ function toEngineModel(
     node,
     next: (o) => node(must(graph.outputs.get(o.id)?.[0], `${o.id} has no output`)),
     dist: (d, what) => must(distributionTicks(d), what),
+    timing: (t, what) =>
+      t.kind === "expression"
+        ? { kind: "expression", field: lowerField(t.expr, what, t.unit) }
+        : must(distributionTicks(t), what),
+    expr: (text, where) => lowerField(text, where),
     cap: (c) => (c.kind === "finite" ? c.value : Number.POSITIVE_INFINITY),
     type: (id) => must(typeIndex.get(id), `unknown entity type ${id}`),
     pool: (id) => must(poolIndex.get(id), `unknown pool ${id}`),

@@ -73,3 +73,4 @@ export {
   type StoredResult,
   saveResult,
 } from "./runs.ts";
+export { ColumnMapping, exportTableCsv, importTableCsv, type TableImport } from "./tables.ts";

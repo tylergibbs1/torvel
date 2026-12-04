@@ -37,6 +37,7 @@ const SUBJECT: Readonly<Record<Diff["entries"][number]["collection"], DiffSubjec
   objects: "block",
   connections: "connection",
   schedules: "schedule",
+  tables: "table",
   assumptions: "assumption",
   scenarios: "scenario",
   layout: "layout",

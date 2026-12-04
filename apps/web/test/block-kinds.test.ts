@@ -11,6 +11,7 @@ describe("block kind tables", () => {
   it("runs the entry for the block's own kind, with the extra arguments", () => {
     const table: KindTable<Block, string, [suffix: string]> = {
       source: (b, s) => `source ${b.arrivals.mode}${s}`,
+      tableSource: (b, s) => `table source ${b.arrivals.kind}${s}`,
       sink: (_b, s) => `sink${s}`,
       queue: (b, s) => `queue ${b.discipline}${s}`,
       delay: (_b, s) => `delay${s}`,
@@ -52,6 +53,7 @@ describe("block kind tables", () => {
       "release 0!",
       "move!",
       "storage!",
+      "table source rate!",
     ]);
   });
 
@@ -59,6 +61,7 @@ describe("block kind tables", () => {
     // @ts-expect-error: no entry for storage, so adding a kind is a compile error at every table.
     const partial: KindTable<Block, number> = {
       source: () => 0,
+      tableSource: () => 0,
       sink: () => 0,
       queue: () => 0,
       delay: () => 0,

@@ -5,6 +5,8 @@ import {
   OBJECT_KINDS,
   type ObjectKind,
   type StudyRecord,
+  type TableArrivals,
+  type Timing,
 } from "@torvel/contracts";
 import type { BlockState, Bounded } from "@torvel/ui";
 import { t } from "../locales/t.ts";
@@ -158,10 +160,10 @@ export type Block =
       /** How long an entity waits before it leaves, or moves on through the timeout port. */
       timeout: QueueTimeout | null;
     })
-  | (BlockBase & { kind: "delay"; duration: Distribution; capacity: Capacity })
+  | (BlockBase & { kind: "delay"; duration: Timing; capacity: Capacity })
   | (BlockBase & {
       kind: "processor";
-      duration: Distribution;
+      duration: Timing;
       servers: number;
       queueCapacity: Capacity;
       resources: readonly ResourceNeed[];
@@ -194,6 +196,8 @@ export type Block =
       path: string | null;
     })
   | (BlockBase & { kind: "storage"; capacity: Capacity })
+  /** Arrivals from a table; edited through the CLI and MCP (data.*), shown here as is. */
+  | (BlockBase & { kind: "tableSource"; arrivals: TableArrivals })
   | (BlockBase & {
       kind: "seize";
       /** The preferred set; further alternative sets live in the model and are kept. */
@@ -468,6 +472,7 @@ export type DiffSubject =
   | "entityType"
   | "schedule"
   | "assumption"
+  | "table"
   | "scenario"
   | "layout"
   | "dynamics"

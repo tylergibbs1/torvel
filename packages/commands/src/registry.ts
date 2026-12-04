@@ -8,6 +8,7 @@ import {
   sessionWhoami,
 } from "./commands/agents.ts";
 import { resultsDistribution, resultsSeries } from "./commands/analysis.ts";
+import { dataExportTable, dataFitDistribution, dataImportTable } from "./commands/data.ts";
 import { designGet } from "./commands/design.ts";
 import { systemDoctor } from "./commands/doctor.ts";
 import { dynamicsApply, dynamicsGet } from "./commands/dynamics.ts";
@@ -133,6 +134,9 @@ export const COMMANDS: readonly Command[] = [
   resultsDistribution,
   resultsQuery,
   dataImportCsv,
+  dataImportTable,
+  dataExportTable,
+  dataFitDistribution,
   sdValidate,
   sdRun,
   sdConvert,

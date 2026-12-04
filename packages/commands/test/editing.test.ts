@@ -1,4 +1,4 @@
-import { canonicalJson, Layout, Project } from "@torvel/contracts";
+import { canonicalJson, Layout, Project, Table } from "@torvel/contracts";
 import { loadSample } from "@torvel/fixtures";
 import { describe, expect, it } from "vitest";
 import { DIFF_COLLECTIONS } from "../src/diff.ts";
@@ -13,7 +13,25 @@ async function sample() {
   return s;
 }
 
+const RATES = Table.parse({
+  id: "rates",
+  name: "Rates",
+  columns: [{ name: "per_hour", type: "number" }],
+  rows: [[60], [240]],
+});
+
 describe("transactions", () => {
+  it("count a change to a table alone as a change (it was dropped as 'nothing changed')", () => {
+    const files = loadSample("production-line");
+    const withTable = {
+      ...files,
+      project: { ...files.project, model: { ...files.project.model, tables: [RATES] } },
+    };
+    expect(diffProjects(files, withTable).entries).toMatchObject([
+      { collection: "tables", id: "rates", change: "added" },
+    ]);
+  });
+
   it("undo/redo restore the exact semantic model", async () => {
     const s = await sample();
     const states = [docText(s)];
@@ -152,9 +170,10 @@ describe("transactions", () => {
   });
 
   it("describes every kind of added or removed item by what it holds, not just its name", () => {
-    const { project, layout } = loadSample("production-line");
+    const sample = loadSample("production-line");
+    const project = { ...sample.project, model: { ...sample.project.model, tables: [RATES] } };
     // demand-line carries every dynamics part; warehouse has none.
-    const full = { project, layout, dynamics: loadSample("demand-line").dynamics };
+    const full = { project, layout: sample.layout, dynamics: loadSample("demand-line").dynamics };
     const empty = {
       project: Project.parse({
         schemaVersion: 1,

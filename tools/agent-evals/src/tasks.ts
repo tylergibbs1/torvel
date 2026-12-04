@@ -1,5 +1,5 @@
 import { mkdtempSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -524,6 +524,109 @@ export const TASKS: readonly Task[] = [
         object(session, "q_raw")?.name === "Raw material stock",
         "the later rename was lost",
       );
+      return verdict(reasons);
+    },
+  },
+  {
+    id: "recorded-arrivals",
+    policy: FULL,
+    prompt: ({ dir }) =>
+      `${join(dir, "orders.csv")} lists this morning's orders: seconds after the start of the shift and the SKU. Make the open model's arrivals follow that log exactly instead of the random source, run one replication of 2 hours and tell me how many orders arrived.`,
+    setup: async ({ session, dir }) => {
+      const rows = Array.from(
+        { length: 40 },
+        (_, i) => `${i * 150 + ((i * 37) % 100)},${i % 3 === 0 ? "B" : "A"}`,
+      );
+      await writeFile(join(dir, "orders.csv"), `Seconds,SKU\n${rows.join("\n")}\n`);
+      await gui(session, "project.new", { name: "Drill line" });
+      await gui(session, "model.apply", {
+        expectedRevision: session.revision,
+        ops: [
+          { op: "add_entity_type", entityType: { id: "part", name: "Part" } },
+          {
+            op: "add_object",
+            object: {
+              id: "src",
+              kind: "source",
+              name: "Orders",
+              entityType: "part",
+              interarrival: { kind: "exponential", mean: 3, unit: "min" },
+            },
+          },
+          {
+            op: "add_object",
+            object: { id: "q", kind: "queue", name: "Queue", capacity: { kind: "unbounded" } },
+          },
+          {
+            op: "add_object",
+            object: {
+              id: "drill",
+              kind: "processor",
+              name: "Drill",
+              processTime: { kind: "constant", value: 1, unit: "min" },
+            },
+          },
+          { op: "add_object", object: { id: "out", kind: "sink", name: "Done" } },
+          { op: "connect", from: "src", to: "q" },
+          { op: "connect", from: "q", to: "drill" },
+          { op: "connect", from: "drill", to: "out" },
+        ],
+      });
+    },
+    solve: async (call, { dir }) => {
+      let info = await call("project_info");
+      await call("data_import_table", {
+        expectedRevision: info.revision,
+        path: join(dir, "orders.csv"),
+        id: "orders",
+        columns: [
+          { from: "Seconds", name: "at", type: "duration", unit: "s" },
+          { from: "SKU", name: "sku", type: "string" },
+        ],
+      });
+      info = await call("project_info");
+      await call("model_apply", {
+        expectedRevision: info.revision,
+        ops: [
+          { op: "remove_object", id: "src" },
+          {
+            op: "add_object",
+            object: {
+              id: "orders",
+              kind: "tableSource",
+              name: "Orders",
+              entityType: "part",
+              arrivals: { kind: "trace", table: "orders", at: "at" },
+            },
+          },
+          { op: "connect", from: "orders", to: "q" },
+        ],
+      });
+      const run = await call("simulation_start", {
+        replications: 1,
+        horizon: { value: 2, unit: "h" },
+        wait: true,
+      });
+      const r = await call("results_get", { runId: run.runId, responseFormat: "concise" });
+      return `${r.system.arrivals.mean} orders arrived.`;
+    },
+    verify: async ({ session }, answer) => {
+      const reasons: string[] = [];
+      const model = session.requireDoc().files.project.model;
+      const table = model.tables?.find((t) => t.rows.length === 40);
+      check(reasons, table !== undefined, "no 40-row table imported from the log");
+      const sources = model.objects.filter((o) => o.kind === "source" || o.kind === "tableSource");
+      const traced = sources.filter(
+        (o) =>
+          o.kind === "tableSource" && o.arrivals.kind === "trace" && o.arrivals.table === table?.id,
+      );
+      check(
+        reasons,
+        sources.length === 1 && traced.length === 1,
+        "arrivals do not come only from the log",
+      );
+      check(reasons, session.memoryRuns().length > 0, "no run of the changed model");
+      check(reasons, mentions(answer, 40, 0), "answer lacks the 40 arrivals");
       return verdict(reasons);
     },
   },

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Table } from "./data/table.ts";
 import {
   AssumptionId,
   AttributeName,
@@ -17,7 +18,10 @@ export {
   PriorityRule,
   ResourceRequirement,
 } from "./objects/common.ts";
+export { TableArrivals } from "./objects/data.ts";
 export {
+  type ArrivalObject,
+  isArrival,
   ModelObject,
   OBJECT_FAMILY_KINDS,
   OBJECT_KINDS,
@@ -129,6 +133,8 @@ export const Model = z
     connections: z.array(Connection).default([]),
     schedules: z.array(Schedule).default([]),
     assumptions: z.array(Assumption).default([]),
+    /** Typed data tables; absent rather than empty, so models without tables keep their hash. */
+    tables: z.array(Table).optional(),
   })
   .strict();
 export type Model = z.infer<typeof Model>;

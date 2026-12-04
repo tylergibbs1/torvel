@@ -14,6 +14,8 @@ import {
   resolveObjectKind,
   Schedule,
   ScheduleId,
+  Table,
+  TableId,
   TorvelError,
   type ValidationIssue,
 } from "@torvel/contracts";
@@ -107,6 +109,9 @@ export const EditOp = z.discriminatedUnion("op", [
   /** Adds the schedule, or replaces the one with its id. */
   z.object({ op: z.literal("set_schedule"), schedule: Schedule }).strict(),
   z.object({ op: z.literal("remove_schedule"), id: ScheduleId }).strict(),
+  /** Adds a table, or replaces the one with its id. Large tables come from data.import_table. */
+  z.object({ op: z.literal("set_table"), table: Table }).strict(),
+  z.object({ op: z.literal("remove_table"), id: TableId }).strict(),
   z
     .object({
       op: z.literal("set_pedestrian_space"),
@@ -288,6 +293,22 @@ export function applyEdits<F extends Pick<ProjectFiles, "project" | "layout">>(
           throw new OpError(`no schedule "${op.id}"`);
         }
         model.schedules = schedules.filter((s) => s.id !== op.id);
+        return;
+      }
+      case "set_table": {
+        const tables = (model.tables ?? []) as { id: string }[];
+        const at = tables.findIndex((t) => t.id === op.table.id);
+        if (at === -1) tables.push(op.table);
+        else tables[at] = op.table;
+        model.tables = tables;
+        return;
+      }
+      case "remove_table": {
+        const tables = (model.tables ?? []) as { id: string }[];
+        if (!tables.some((t) => t.id === op.id)) throw new OpError(`no table "${op.id}"`);
+        const rest = tables.filter((t) => t.id !== op.id);
+        if (rest.length === 0) delete model.tables;
+        else model.tables = rest;
         return;
       }
       case "set_pedestrian_space":

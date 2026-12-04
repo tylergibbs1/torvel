@@ -1,3 +1,4 @@
+import { isArrival } from "@torvel/contracts";
 import { cx, FloatingCard, Input, StatusDot } from "@torvel/ui";
 import {
   Handle,
@@ -9,7 +10,7 @@ import {
 } from "@xyflow/react";
 import { memo, type ReactNode, type RefObject, useMemo, useRef, useState } from "react";
 import { byKind, type KindTable } from "../../data/block-kinds.ts";
-import { formatDistribution } from "../../data/distribution.ts";
+import { formatTiming } from "../../data/distribution.ts";
 import { conditionText } from "../../data/route-condition.ts";
 import { BLOCK_LABEL, type Block, type BlockOfKind } from "../../data/types.ts";
 import { t } from "../../locales/t.ts";
@@ -41,7 +42,7 @@ export const BlockNode = memo(function BlockNode({ data, selected }: NodeProps<B
   const pending = usePendingBlockIds().has(block.id);
   const [hovered, setHovered] = useState(false);
   const isPool = block.kind === "resourcePool";
-  const hasIn = block.kind !== "source" && !isPool;
+  const hasIn = !isArrival(block) && !isPool;
   const hasOut = block.kind !== "sink" && !isPool;
   const interaction = useInteraction("process");
   const detailShown = detailCardShown({ hovered, selected, renaming }, interaction);
@@ -253,6 +254,7 @@ const LIVE_METRICS: KindTable<Block, ReactNode> = {
   queue: (block) => <QueueMetrics id={block.id} />,
   resourcePool: (block) => <PoolMetrics id={block.id} />,
   source: passed,
+  tableSource: passed,
   sink: passed,
   delay: passed,
   router: passed,
@@ -334,18 +336,22 @@ function QueueBar({ value }: { value: number }) {
 }
 
 const duration = (block: BlockOfKind<"processor" | "delay">) =>
-  t("node.dist", { dist: formatDistribution(block.duration), unit: block.duration.unit });
+  t("node.dist", { dist: formatTiming(block.duration), unit: block.duration.unit });
 const capacity = (block: BlockOfKind<"queue" | "storage">) =>
   block.capacity.kind === "unbounded"
     ? t("node.capacityInf")
     : t("node.capacity", { n: block.capacity.value });
 
 const SUMMARY: KindTable<Block, string> = {
+  tableSource: (block) =>
+    t(block.arrivals.kind === "trace" ? "node.traceTable" : "node.rateTable", {
+      table: block.arrivals.table,
+    }),
   source: (block) =>
     block.arrivals.mode === "rate"
       ? t("node.perHour", { n: block.arrivals.perHour })
       : t("node.every", {
-          dist: formatDistribution(block.arrivals.time),
+          dist: formatTiming(block.arrivals.time),
           unit: block.arrivals.time.unit,
         }),
   processor: duration,

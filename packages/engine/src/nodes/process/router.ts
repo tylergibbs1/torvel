@@ -3,32 +3,10 @@ import type { Dispatchable, SimContext } from "../../context.ts";
 import type { Decider, DecisionRequest } from "../../decisions.ts";
 import type { EngineNodeOfKind, EngineRouterRule } from "../../engine-model.ts";
 import type { Entity } from "../../entity.ts";
+import { holds } from "../../expr/index.ts";
 import type { Pcg32 } from "../../rng.ts";
 import { pickIndex } from "../../sampling.ts";
 import { FlowNode, holdsNothing } from "../flow-node.ts";
-
-type ConditionCase = Extract<EngineRouterRule, { kind: "condition" }>["cases"][number];
-
-/** Whether `e` satisfies the case; never when its type lacks the attribute. */
-function holds(c: ConditionCase, e: Entity): boolean {
-  const at = c.attributeIndexByType[e.type];
-  const v = at === null || at === undefined ? undefined : e.attrs[at];
-  if (v === undefined) return false;
-  switch (c.op) {
-    case "=":
-      return v === c.value;
-    case "!=":
-      return v !== c.value;
-    case "<":
-      return v < c.value;
-    case "<=":
-      return v <= c.value;
-    case ">":
-      return v > c.value;
-    case ">=":
-      return v >= c.value;
-  }
-}
 
 /**
  * Zero-time, zero-capacity decision point. Probability, round-robin and
@@ -154,8 +132,10 @@ export class RouterNode extends FlowNode implements Decider {
         const value = attr === null || attr === undefined ? undefined : e.attrs[attr];
         return r.cases.find((c) => c.equals === value)?.target ?? r.defaultTarget;
       }
-      case "condition":
-        return r.cases.find((c) => holds(c, e))?.target ?? r.defaultTarget;
+      case "condition": {
+        const env = { entity: e, now: this.ctx.now, rng: this.rng };
+        return r.cases.find((c) => holds(c.when, env))?.target ?? r.defaultTarget;
+      }
       case "shortestQueue":
         return -1;
     }

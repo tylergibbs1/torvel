@@ -57,6 +57,7 @@ const generic = (_b: Block, w: number, d: number): Part[] => [
 const PARTS: KindTable<Block, Part[], [w: number, d: number]> = {
   processor: (_b, w, d) => machiningCell(w, d),
   source: (_b, w, d) => dock(w, d, true),
+  tableSource: (_b, w, d) => dock(w, d, true),
   sink: (_b, w, d) => dock(w, d, false),
   queue: (_b, w, d) => rollerTable(w, d),
   storage: (_b, w, d) => rollerTable(w, d),
@@ -229,6 +230,7 @@ function operator(x: number, z: number): Part[] {
 const HEIGHT: Readonly<Record<Block["kind"], number>> = {
   processor: 1.86,
   source: 2.8,
+  tableSource: 2.8,
   sink: 2.8,
   router: 0.75,
   resourcePool: 1.74,
