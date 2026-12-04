@@ -117,10 +117,8 @@ const Tank = z
     ...base,
     kind: z.literal("tank"),
     capacity: PositiveAmount,
-    initial: Amount.optional().describe("What the tank holds at the start; empty when left out."),
-    product: ProductName.optional().describe(
-      "What the tank holds at the start; required when it starts with content.",
-    ),
+    initial: Amount.optional().describe("Start content; empty if left out."),
+    product: ProductName.optional().describe("Product of the start content."),
     thresholds: z.array(TankThreshold).max(32).default([]),
   })
   .strict();
@@ -139,7 +137,7 @@ const Pipe = z
       .object({ volume: PositiveAmount, product: ProductName })
       .strict()
       .optional()
-      .describe("The pipe's content and the product it starts full of; left out, it holds none."),
+      .describe("Starts full of this product; empty if left out."),
   })
   .strict();
 
@@ -149,9 +147,7 @@ const ValveControl = z.discriminatedUnion("kind", [
   z
     .object({ kind: z.literal("expression"), expr: ExpressionText })
     .strict()
-    .describe(
-      "A number from 0 to 1 without an entity (docs/expressions.md), evaluated whenever rates are recomputed.",
-    ),
+    .describe("0 to 1, no entity (docs/expressions.md); read when rates change."),
 ]);
 
 const Valve = z
@@ -169,7 +165,7 @@ const BulkSupply = z
     ...base,
     kind: z.literal("bulkSupply"),
     product: ProductName,
-    rate: FlowRate.optional().describe("Most it can send; unlimited when left out."),
+    rate: FlowRate.optional().describe("Unlimited if left out."),
   })
   .strict();
 
@@ -177,7 +173,7 @@ const BulkDrain = z
   .object({
     ...base,
     kind: z.literal("bulkDrain"),
-    rate: FlowRate.optional().describe("Most it can take; unlimited when left out."),
+    rate: FlowRate.optional().describe("Unlimited if left out."),
   })
   .strict();
 
@@ -190,7 +186,7 @@ const Blender = z
       .array(z.object({ input: ObjectId, parts: z.number().finite().positive() }).strict())
       .min(2)
       .max(16)
-      .describe("Each input pipe or valve and its parts of the output."),
+      .describe("Parts per input pipe or valve."),
     maxRate: FlowRate.optional(),
   })
   .strict();
@@ -202,12 +198,8 @@ const Filler = z
     kind: z.literal("filler"),
     amount: PositiveAmount,
     rate: FlowRate,
-    amountAttribute: AttributeName.optional().describe(
-      "Number attribute set to the amount filled, in the amount's unit.",
-    ),
-    productAttribute: AttributeName.optional().describe(
-      "Text attribute set to the product filled.",
-    ),
+    amountAttribute: AttributeName.optional().describe("Set to the amount filled."),
+    productAttribute: AttributeName.optional().describe("Set to the product filled."),
   })
   .strict();
 

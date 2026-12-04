@@ -219,14 +219,10 @@ export const modelApply = defineEdit({
       },
     },
     {
-      title: "Feed a tank through a pipe; its high level shuts the inlet valve",
+      title: "A tank's high level shuts its inlet valve",
       input: {
         expectedRevision: 1,
         ops: [
-          {
-            op: "add_object",
-            object: { kind: "bulkSupply", id: "water", name: "Water", product: "water" },
-          },
           {
             op: "add_object",
             object: {
@@ -252,7 +248,6 @@ export const modelApply = defineEdit({
               ],
             },
           },
-          { op: "connect", from: "water", to: "v_in" },
           { op: "connect", from: "v_in", to: "t1" },
         ],
       },
