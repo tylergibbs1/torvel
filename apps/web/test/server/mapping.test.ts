@@ -1,5 +1,5 @@
 import { applyEdits, EditOpSchema } from "@torvel/commands";
-import { EntityType, Layout, Project } from "@torvel/contracts";
+import { boundPaths, EntityType, Layout, Project } from "@torvel/contracts";
 import { loadSample, SAMPLE_NAMES } from "@torvel/fixtures";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { sampleDocument } from "../../src/data/mock/sample-line.ts";
@@ -68,7 +68,7 @@ describe("editor document ⇄ project files", () => {
     expect(files.project.model.objects.find((o) => o.id === "move_belt")).toMatchObject({
       travel: { kind: "path", path: "path_conveyor", speed: { value: 2, unit: "m/s" } },
     });
-    expect(files.layout.paths).toContainEqual(
+    expect(boundPaths(files.layout)).toContainEqual(
       expect.objectContaining({ id: "path_conveyor", transportLink: move.id }),
     );
     expect(filesToDocument(files).blocks[move.id]).toMatchObject({ path: "path_conveyor" });
@@ -114,7 +114,7 @@ describe("editor document ⇄ project files", () => {
       const back = toFiles(filesToDocument(base), base);
       expect(back.project).toEqual(base.project);
       expect(back.layout.objects).toEqual(base.layout.objects);
-      expect(back.layout.paths).toEqual(base.layout.paths);
+      expect(back.layout.networks).toEqual(base.layout.networks);
       expect(back.layout.movement).toEqual(base.layout.movement);
       // Only the editor's presentation is new.
       expect(diffToOps(base, back).map((o) => o.op)).toEqual(["set_editor_layout"]);

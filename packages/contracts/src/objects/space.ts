@@ -10,8 +10,13 @@ import { base, FAMILIAR_NAME, objectFamily, TIMED } from "./common.ts";
 export const Travel = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("time"), time: Distribution }).strict(),
   z.object({ kind: z.literal("distance"), distance: Length, speed: Speed }).strict(),
-  /** Follows the layout path `path` at `speed`; its drawn length sets the distance. */
+  /** Follows the network segment `path` at `speed`; its drawn length sets the distance. */
   z.object({ kind: z.literal("path"), path: PathId, speed: Speed }).strict(),
+  /**
+   * Takes the shortest route along the layout's networks from the object that feeds this
+   * Move To to the one it feeds, at `speed` (capped by speed limits on the way).
+   */
+  z.object({ kind: z.literal("network"), speed: Speed }).strict(),
 ]);
 export type Travel = z.infer<typeof Travel>;
 

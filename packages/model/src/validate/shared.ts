@@ -9,7 +9,7 @@ import type {
 } from "@torvel/contracts";
 import type { TickDistribution } from "@torvel/engine";
 import type { FlowGraph } from "../graph.ts";
-import type { PathLengths } from "../paths.ts";
+import type { Travels } from "../space/index.ts";
 
 /**
  * A timed parameter converted to ticks; null when it cannot be represented, `computed` when an
@@ -24,7 +24,7 @@ export interface TimedField {
 export type FamilyDurations<F extends ObjectFamilyName> = KindTable<
   ObjectOfFamily<F>,
   TimedField[],
-  [lengths: PathLengths]
+  [travels: Travels]
 >;
 
 export const label = (o: ModelObject): string => `${o.kind} "${o.id}"`;

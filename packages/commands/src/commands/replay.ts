@@ -1,4 +1,5 @@
 import {
+  boundPaths,
   byKind,
   type KindTable,
   type Layout,
@@ -56,7 +57,7 @@ function floorOf(layout: Layout, objects: readonly ReplayObject[]): ReplayData["
     // Half the diagonal bounds the footprint at any rotation.
     if (p) add(p.x, p.y, Math.sqrt(p.width * p.width + p.depth * p.depth) / 2);
   }
-  for (const path of layout.paths) for (const pt of path.points) add(pt.x, pt.y);
+  for (const path of boundPaths(layout)) for (const pt of path.points) add(pt.x, pt.y);
   for (const a of layout.editor?.areas ?? []) {
     add(a.x, a.y);
     add(a.x + a.width, a.y + a.depth);
@@ -152,7 +153,7 @@ function replayOf(
     toMs,
     floor: floorOf(layout, objects),
     objects,
-    paths: layout.paths.flatMap((p) => {
+    paths: boundPaths(layout).flatMap((p) => {
       const o = index.get(p.transportLink);
       return o === undefined ? [] : [{ object: o, points: p.points }];
     }),

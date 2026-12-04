@@ -1,6 +1,12 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { type Layout, type Project, TorvelError } from "@torvel/contracts";
+import {
+  emptyLayout,
+  LAYOUT_SCHEMA_VERSION,
+  type Layout,
+  type Project,
+  TorvelError,
+} from "@torvel/contracts";
 import { DynamicsDocument, emptyDynamics, isEmptyDynamics } from "@torvel/hybrid";
 import { parseLayout, parseProject } from "@torvel/model";
 import { type FileContent, writeFilesAtomic } from "./atomic-write.ts";
@@ -14,7 +20,6 @@ export const LAYOUT_FILE = "layout.json";
 const DYNAMICS_FILE = "dynamics.json";
 export const ASSETS_DIR = "assets";
 export const RUNS_DIR = "runs";
-const LAYOUT_SCHEMA_VERSION = 1;
 
 /** The documents that make up a project's content. */
 export interface ProjectFiles {
@@ -29,9 +34,7 @@ export interface LoadedProject extends ProjectFiles {
   readonly migratedFrom: number | null;
 }
 
-export function emptyLayout(): Layout {
-  return { schemaVersion: 1, units: "m", objects: {}, paths: [] };
-}
+export { emptyLayout };
 
 /** Parses already-read raw documents (migrating the project) into typed project files. */
 export function parseProjectFiles(

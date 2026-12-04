@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ExperimentDefinition, ExperimentResult } from "./experiment.ts";
-import { Layout } from "./layout.ts";
+import { Layout } from "./layout/index.ts";
 import { ReplicationResult } from "./metrics.ts";
 import { Project } from "./project.ts";
 import { RunManifest, RunSettings } from "./run.ts";

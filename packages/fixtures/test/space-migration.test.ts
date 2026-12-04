@@ -1,4 +1,4 @@
-import { Layout, Project } from "@torvel/contracts";
+import { Layout, Project, type ScenarioRef } from "@torvel/contracts";
 import { compile } from "@torvel/model";
 import { describe, expect, it } from "vitest";
 import {
@@ -95,7 +95,7 @@ export const LADDER = {
  * distances, so an unchanged snapshot proves that old projects migrate with identical results.
  * This snapshot must never change.
  */
-function hashOf(project: unknown, layout: unknown, scenario?: string): string {
+function hashOf(project: unknown, layout: unknown, scenario?: ScenarioRef): string {
   const compiled = compile(Project.parse(project), {
     layout: Layout.parse(layout),
     ...(scenario === undefined ? {} : { scenario }),
@@ -113,7 +113,7 @@ describe("old floor layouts", () => {
       for (const s of project.scenarios) hashes[`${name}/${s.id}`] = hashOf(project, layout, s.id);
     }
     for (const f of REFERENCE_FIXTURES) {
-      if (f.kind !== "deterministic" || f.layout === undefined) continue;
+      if (f.kind !== "deterministic" || f.layout?.schemaVersion !== 1) continue;
       hashes[f.id] = hashOf(f.project, f.layout);
     }
     hashes.ladder = hashOf(LADDER.project, LADDER.layout);

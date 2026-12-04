@@ -4,6 +4,7 @@ import {
   type Movement,
   OBJECT_KINDS,
   type ObjectKind,
+  type SpaceMarkup,
   type StudyRecord,
   type TableArrivals,
   type Timing,
@@ -267,6 +268,8 @@ export interface Footprint {
   w: number;
   d: number;
   rotation: number;
+  /** The level it stands on; absent for the ground floor. */
+  level?: string;
 }
 
 export interface FloorPath {
@@ -307,6 +310,8 @@ export interface ModelDocument {
   layout: FloorLayout;
   /** Pedestrian space and road network on the floor (layout.movement); either may be absent. */
   movement: Movement;
+  /** Levels, networks, walls, semantic areas and floor-plan underlays (layout markup). */
+  space: SpaceMarkup;
   schedules: readonly WorkSchedule[];
   /** Entity types, read-only here: the axes of a changeover table. */
   entityTypes: readonly EntityTypeRef[];

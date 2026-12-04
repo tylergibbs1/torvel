@@ -1,5 +1,5 @@
 import type * as C from "@torvel/contracts";
-import { Layout, Project } from "@torvel/contracts";
+import { boundPaths, Layout, Project, withBoundPaths } from "@torvel/contracts";
 import { byKind, type KindTable } from "../../block-kinds.ts";
 import type {
   Block,
@@ -179,6 +179,7 @@ export function documentToFiles(doc: ModelDocument, base: ServerFiles): ToFilesR
             x: fp.x,
             y: fp.y,
             rotation: fp.rotation,
+            ...(fp.level === undefined ? {} : { level: fp.level }),
             size: {
               width: fp.w,
               depth: fp.d,
@@ -209,7 +210,11 @@ export function documentToFiles(doc: ModelDocument, base: ServerFiles): ToFilesR
     ...baseLayout,
     ...(drawn ? { movement: doc.movement } : {}),
     objects: placements,
-    paths: followedPaths(doc, base.layout.paths, links),
+    levels: doc.space.levels,
+    networks: withBoundPaths(doc.space.networks, followedPaths(doc, boundPaths(doc.space), links)),
+    walls: doc.space.walls,
+    areas: doc.space.areas,
+    underlays: doc.space.underlays,
     editor: {
       floor: { width: doc.layout.width, depth: doc.layout.depth },
       diagram: Object.fromEntries(
@@ -273,10 +278,10 @@ interface ObjectContext {
  */
 function followedPaths(
   doc: ModelDocument,
-  base: readonly C.LayoutPath[],
+  base: readonly C.BoundPath[],
   links: ReadonlySet<unknown>,
-): Json[] {
-  const drawn = new Map<string, Json>();
+): C.BoundPath[] {
+  const drawn = new Map<string, C.BoundPath>();
   for (const block of Object.values(doc.blocks)) {
     if (block?.kind !== "transportLink" || block.path === null) continue;
     const floor = doc.layout.paths.find((p) => p.id === block.path);
@@ -284,8 +289,8 @@ function followedPaths(
     const to = floor && doc.layout.footprints[floor.to];
     if (!floor || !from || !to) continue;
     drawn.set(floor.id, {
-      id: floor.id,
-      transportLink: block.id,
+      id: floor.id as C.PathId,
+      transportLink: block.id as string as C.ObjectId,
       points: [
         { x: from.x, y: from.y },
         ...floor.via.map((q) => ({ x: q.x, y: q.y })),

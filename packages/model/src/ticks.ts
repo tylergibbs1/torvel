@@ -12,7 +12,7 @@ import {
   roundHalfEven,
   type TickDistribution,
 } from "@torvel/engine";
-import type { ResolvedTravel } from "./paths.ts";
+import type { ResolvedTravel } from "./space/index.ts";
 
 /**
  * Unit conversion to ticks (1 tick = 1 ms) happens only here. Durations are

@@ -1,5 +1,5 @@
 import type * as C from "@torvel/contracts";
-import { canonicalJson } from "@torvel/contracts";
+import { canonicalJson, markupEntries, markupEntryId } from "@torvel/contracts";
 import type { z } from "zod";
 import type { EditOpInput } from "../protocol.ts";
 import { keyed, type ServerFiles } from "./shared.ts";
@@ -94,6 +94,7 @@ export function diffToOps(before: ServerFiles, after: ServerFiles): EditOpInput[
     ops.push({ op: "set_pedestrian_space", space: now?.pedestrians ?? null });
   if (!same(was?.traffic, now?.traffic))
     ops.push({ op: "set_road_network", network: now?.traffic ?? null });
+  ops.push(...markupOps(before.layout, after.layout));
   if (!same(before.layout.editor, after.layout.editor)) {
     ops.push({ op: "set_editor_layout", editor: after.layout.editor ?? null });
   }
@@ -114,4 +115,24 @@ function objectChanges(before: C.ModelObject, after: C.ModelObject): Record<stri
     if (!same(b[key], next)) out[key] = next === undefined ? null : next;
   }
   return out;
+}
+
+/** Levels, networks, walls, areas and underlays that changed: removed ones, then the rest set. */
+function markupOps(before: C.Layout, after: C.Layout): EditOpInput[] {
+  const was = new Map(markupEntries(before));
+  const now = new Map(markupEntries(after));
+  const ops: EditOpInput[] = [];
+  for (const id of was.keys()) {
+    const entry = markupEntryId(id);
+    if (entry && !now.has(id)) ops.push({ op: "remove_markup", kind: entry.kind, id: entry.key });
+  }
+  for (const [id, value] of now) {
+    const entry = markupEntryId(id);
+    if (entry && !same(was.get(id), value))
+      ops.push({
+        op: "set_markup",
+        item: { kind: entry.kind, [entry.kind]: value } as C.MarkupItem,
+      });
+  }
+  return ops;
 }

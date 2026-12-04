@@ -1,51 +1,59 @@
-import { type Layout, type Model, polylineLength, type ValidationIssue } from "@torvel/contracts";
+import {
+  boundPaths,
+  type Layout,
+  type Model,
+  polylineLength,
+  type ValidationIssue,
+} from "@torvel/contracts";
 import { error, warning } from "../issues.ts";
-import { resolveTravel } from "../paths.ts";
+import { intersectsWall, resolveTravel, type TravelProblem, type Travels } from "../space/index.ts";
 import { distributionTicks, travelTicks } from "../ticks.ts";
 import { type FamilyCheck, type FamilyCheckInput, type FamilyDurations, label } from "./shared.ts";
 
 // Checks of the space family (packages/contracts/src/objects/space.ts).
 
 export const SPACE_DURATIONS: FamilyDurations<"space"> = {
-  transportLink: (o, lengths) => {
-    // A missing path is reported by pathIssues.
-    const travel = resolveTravel(o.travel, lengths);
+  transportLink: (o, travels) => {
+    // Unresolved travel is reported by travelIssues.
+    const travel = resolveTravel(o, travels);
     return travel ? [{ field: "travel", ticks: travelTicks(travel) }] : [];
   },
   storage: (o) => (o.dwell ? [{ field: "dwell", ticks: distributionTicks(o.dwell) }] : []),
 };
 
-/** Every path a Move To follows exists in the layout and is drawn for that link. */
-export function pathIssues(model: Model, layout: Layout | undefined): ValidationIssue[] {
-  const issues: ValidationIssue[] = [];
-  for (const o of model.objects) {
-    if (o.kind !== "transportLink" || o.travel.kind !== "path") continue;
-    const id = o.travel.path;
-    const path = layout?.paths.find((p) => p.id === id);
-    if (!path) {
-      issues.push(
-        error(
-          "missing_path",
-          layout
-            ? `${label(o)} follows path "${id}", which is not in the layout`
-            : `${label(o)} follows path "${id}" but no layout was given`,
-          { objectId: o.id },
-        ),
-      );
-    } else if (path.transportLink !== o.id) {
-      issues.push(
-        error(
-          "missing_path",
-          `${label(o)} follows path "${id}", which is drawn for "${path.transportLink}"`,
-          { objectId: o.id },
-        ),
-      );
-    }
+function problemText(name: string, p: TravelProblem): string {
+  switch (p.kind) {
+    case "noLayout":
+      return p.path === null
+        ? `${name} travels along the network but no layout was given`
+        : `${name} follows path "${p.path}" but no layout was given`;
+    case "noPath":
+      return `${name} follows path "${p.path}", which is not in the layout`;
+    case "otherLink":
+      return `${name} follows path "${p.path}", which is drawn for "${p.link}"`;
+    case "ends":
+      return `${name} travels along the network, so it needs one object feeding it and one it feeds (it has ${p.inputs} and ${p.outputs})`;
+    case "unplaced":
+      return `${name} travels along the network from or to "${p.object}", which is not placed on the floor plan`;
+    case "noRoute":
+      return `No network joins "${p.from}" to "${p.to}" for ${name}; draw a network between them, or connect their levels with a lift or ramp`;
   }
-  return issues;
 }
 
-/** Layout entries name model objects, and paths are bound to Move To objects of the same length. */
+/** Every Move To that follows a path or the networks can be timed. */
+export function travelIssues(model: Model, travels: Travels): ValidationIssue[] {
+  return model.objects.flatMap((o) => {
+    const r = travels.get(o.id);
+    if (!r || r.ok) return [];
+    const code = r.problem.kind === "noRoute" ? "no_route" : "missing_path";
+    return [error(code, problemText(label(o), r.problem), { objectId: o.id, path: ["travel"] })];
+  });
+}
+
+/**
+ * Layout entries name model objects, paths are bound to Move To objects of the same length,
+ * and network segments do not run through walls.
+ */
 function layoutIssues(model: Model, { layout }: FamilyCheckInput): ValidationIssue[] {
   if (layout === undefined) return [];
   const issues: ValidationIssue[] = [];
@@ -56,7 +64,7 @@ function layoutIssues(model: Model, { layout }: FamilyCheckInput): ValidationIss
         warning("layout_mismatch", `Layout places unknown object "${id}"`, { objectId: id }),
       );
   }
-  for (const p of layout.paths) {
+  for (const p of boundPaths(layout)) {
     const link = byId.get(p.transportLink);
     if (link?.kind !== "transportLink") {
       issues.push(
@@ -82,7 +90,24 @@ function layoutIssues(model: Model, { layout }: FamilyCheckInput): ValidationIss
       );
     }
   }
-  return issues;
+  return [...issues, ...wallCrossings(layout)];
+}
+
+/** A segment drawn through a wall is walked through it: likely a missing door. */
+function wallCrossings(layout: Layout): ValidationIssue[] {
+  return layout.networks.flatMap((n) =>
+    n.segments.flatMap((s) => {
+      const wall = intersectsWall(layout, n, s);
+      return wall === null
+        ? []
+        : [
+            warning(
+              "layout_mismatch",
+              `Segment "${s.id}" of network "${n.name || n.id}" runs through wall "${wall}"; movers pass through it as drawn`,
+            ),
+          ];
+    }),
+  );
 }
 
 export const SPACE_CHECKS: readonly FamilyCheck[] = [layoutIssues];

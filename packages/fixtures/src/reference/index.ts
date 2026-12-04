@@ -35,6 +35,7 @@ import { lineSweep, machineRepairLoop, mmckSweep } from "./markov.ts";
 import { assignThenCondition, measureStartToEnd } from "./marks.ts";
 import { mek1Erlang, mg1Lognormal } from "./mg1.ts";
 import { mm1 } from "./mm1.ts";
+import { liftToMezzanine, moveAlongNetwork, networkTieBreak, networkWalk } from "./networks.ts";
 import {
   erlangBLoss,
   mm1kDrop,
@@ -153,6 +154,10 @@ export const REFERENCE_FIXTURES: readonly ReferenceFixture[] = [
   seizeWalkingUnits,
   walkingPreemptionWait,
   walkingPreemptionOnArrival,
+  networkWalk,
+  networkTieBreak,
+  liftToMezzanine,
+  moveAlongNetwork,
   ...lineSweep,
   ...mmckSweep,
 ];

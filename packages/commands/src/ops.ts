@@ -1,10 +1,15 @@
 import {
   Assumption,
+  boundPaths,
   ConnectionId,
   EditorLayout,
   EntityType,
+  hasMarkup,
   Layout,
+  MARKUP_KINDS,
+  MarkupItem,
   ModelObject,
+  type Network,
   ObjectId,
   PedestrianSpace,
   Placement,
@@ -14,10 +19,14 @@ import {
   resolveObjectKind,
   Schedule,
   ScheduleId,
+  type SpaceMarkup,
+  setMarkup,
   Table,
   TableId,
   TorvelError,
   type ValidationIssue,
+  withBoundPaths,
+  withMarkup,
 } from "@torvel/contracts";
 import type { ProjectFiles } from "@torvel/persistence";
 import { z } from "zod";
@@ -126,6 +135,21 @@ export const EditOp = z.discriminatedUnion("op", [
       network: RoadNetwork.nullable(),
     })
     .strict(),
+  z
+    .object({
+      op: z.literal("set_markup"),
+      /** A level, network, wall, area or underlay; replaces the one with its id (an underlay, its level's). */
+      item: MarkupItem,
+    })
+    .strict(),
+  z
+    .object({
+      op: z.literal("remove_markup"),
+      kind: z.enum(MARKUP_KINDS),
+      /** The item's id; for an underlay, its level id, or "ground". */
+      id: z.string().min(1).max(64),
+    })
+    .strict(),
 ]);
 export type EditOp = z.infer<typeof EditOp>;
 
@@ -133,10 +157,8 @@ export const EditOps = z.array(EditOp).min(1).max(500);
 
 type Draft = {
   project: { model: Record<string, unknown[]> } & Record<string, unknown>;
-  layout: { objects: Record<string, unknown>; paths: { transportLink: string }[] } & Record<
-    string,
-    unknown
-  >;
+  layout: { objects: Record<string, unknown>; networks: Network[] } & SpaceMarkup &
+    Record<string, unknown>;
 };
 
 type DraftObject = Record<string, unknown> & { id: string };
@@ -204,7 +226,10 @@ export function applyEdits<F extends Pick<ProjectFiles, "project" | "layout">>(
           if (c && (c.from === op.id || c.to === op.id)) connections.splice(k, 1);
         }
         delete draft.layout.objects[op.id];
-        draft.layout.paths = draft.layout.paths.filter((p) => p.transportLink !== op.id);
+        draft.layout.networks = withBoundPaths(
+          draft.layout.networks,
+          boundPaths(draft.layout).filter((p) => p.transportLink !== op.id),
+        );
         return;
       }
       case "connect": {
@@ -320,6 +345,16 @@ export function applyEdits<F extends Pick<ProjectFiles, "project" | "layout">>(
         else movement[key] = value;
         if (Object.keys(movement).length === 0) delete draft.layout.movement;
         else draft.layout.movement = movement;
+        return;
+      }
+      case "set_markup": {
+        draft.layout = setMarkup(draft.layout, op.item);
+        return;
+      }
+      case "remove_markup": {
+        if (!hasMarkup(draft.layout, op.kind, op.id))
+          throw new OpError(`no ${op.kind} "${op.id}" in the layout`);
+        draft.layout = withMarkup(draft.layout, op.kind, op.id, undefined);
         return;
       }
     }

@@ -17,12 +17,17 @@ import { checkExpression, modelScope } from "./expr/check.ts";
 import { type Lowering, lowerExpression, lowerTiming } from "./expr/lower.ts";
 import { flowGraph } from "./graph.ts";
 import { hashModel } from "./hash.ts";
-import { type PathLengths, pathLengths, resolvePaths } from "./paths.ts";
 import { applyScenario } from "./scenario.ts";
 import { sha256Hex } from "./sha256.ts";
+import {
+  resolvePaths,
+  resolveTravels,
+  type Travels,
+  type WalkDistances,
+  walkDistances,
+} from "./space/index.ts";
 import { distributionTicks, durationTicks, travelTicks } from "./ticks.ts";
 import { validateModel } from "./validate-model.ts";
-import { type WalkDistances, walkDistances } from "./walks.ts";
 
 export type CompileResult =
   | {
@@ -49,12 +54,12 @@ export function compile(
   if (!applied.ok) return { ok: false, issues: applied.issues };
   const issues = validateModel(applied.model, options.layout);
   if (issues.some((i) => i.severity === "error")) return { ok: false, issues };
-  const lengths = pathLengths(options.layout);
-  const walks = walkDistances(applied.model, options.layout);
-  const resolved = resolvePaths(applied.model, lengths);
+  const travels = resolveTravels(applied.model, options.layout, flowGraph(applied.model));
+  const walks = walkDistances(applied.model, options.layout).byPool;
+  const resolved = resolvePaths(applied.model, travels);
   return {
     ok: true,
-    engineModel: toEngineModel(applied.model, lengths, walks),
+    engineModel: toEngineModel(applied.model, travels, walks),
     model: applied.model,
     // Walking distances come from the layout, so moving the floor plan changes the hash.
     modelHash:
@@ -67,7 +72,7 @@ export function compile(
 
 function toEngineModel(
   model: Model,
-  lengths: PathLengths,
+  travels: Travels,
   walks: ReadonlyMap<string, WalkDistances>,
 ): EngineModel {
   const graph = flowGraph(model);
@@ -117,7 +122,7 @@ function toEngineModel(
   const cx: CompileContext = {
     model,
     graph,
-    lengths,
+    travels,
     entityTypes,
     attrIndex,
     node,
@@ -170,8 +175,11 @@ function movement(
   const w = must(walks.get(pool), `${pool} placements`);
   return {
     sites: w.sites,
-    ticks: w.metres.map((row) =>
-      row.map((metres) => {
+    ticks: w.metres.map((row, i) =>
+      row.map((metres, j) => {
+        const seconds = w.seconds?.[i]?.[j];
+        if (seconds !== undefined)
+          return must(durationTicks({ value: seconds, unit: "s" }), `${pool} walk`);
         const t = travelTicks({
           kind: "distance",
           distance: { value: metres, unit: "m" },

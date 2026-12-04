@@ -24,7 +24,6 @@ export {
 export { FIT_FAMILIES, type Fit, type FitFamily, fitDistributions, type Unfitted } from "./fit.ts";
 export { baseModelHash, hashModel } from "./hash.ts";
 export { type ParseResult, parseLayout, parseProject } from "./parse.ts";
-export { PathNetwork, type Spot, spotOf } from "./path-network.ts";
 export { executeRun, type PlanResult, planRun, type RunOutput, type RunPlan } from "./run.ts";
 export {
   type ResolvedRunSettings,
@@ -38,6 +37,7 @@ export {
   scenarioName,
 } from "./scenario.ts";
 export { sha256Hex } from "./sha256.ts";
+export { type Route, type RoutePoint, Router, type Spot, spotOf } from "./space/index.ts";
 export { distributionTicks, durationTicks, travelTicks } from "./ticks.ts";
 export { validateModel } from "./validate-model.ts";
 export { type ValidationReport, validateProject } from "./validate-project.ts";

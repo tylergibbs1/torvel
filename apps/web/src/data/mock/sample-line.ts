@@ -174,6 +174,7 @@ export function sampleDocument(): ModelDocument {
     diagram,
     layout,
     movement: {},
+    space: { levels: [], networks: [], walls: [], areas: [], underlays: [] },
     schedules: [],
     entityTypes: [{ id: "part", name: "Part", attributes: [], numbers: [] }],
   };

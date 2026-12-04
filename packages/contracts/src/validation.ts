@@ -29,6 +29,7 @@ export const IssueCode = z.enum([
   "moving_resource",
   "invalid_expression",
   "invalid_arrivals",
+  "no_route",
 ]);
 export type IssueCode = z.infer<typeof IssueCode>;
 
