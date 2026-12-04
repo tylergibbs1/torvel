@@ -201,6 +201,8 @@ describe("fleet golden", () => {
       if (r.status === "completed") expect(r.result.conservation.balanced).toBe(true);
     }
     const hash = createHash("sha256").update(JSON.stringify(reps)).digest("hex");
-    expect(hash).toBe("894843b63f82358305b3f0695793dc8ab8c0d61aecf06203a8c305a77f6ff7e9");
+    // Changed when zoned fleets began sending vehicles on their way home to new pickups
+    // (fleetRedirectZones); with that rule off the old hash, 894843b6…, comes back.
+    expect(hash).toBe("0db624d91eeaa347117551b65c87abbba2086cf7c455be9a8668f8b4e5997056");
   });
 });

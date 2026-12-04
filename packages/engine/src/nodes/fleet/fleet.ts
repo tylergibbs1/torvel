@@ -18,7 +18,7 @@ import { FlowNode, holdsNothing, MS_TO_S } from "../flow-node.ts";
 import { chargeSeconds } from "./battery.ts";
 import type { EngineZoneSpan } from "./index.ts";
 import { Profile, secondsToTicks, sliceStretches } from "./kinematics.ts";
-import { type TurnWalk, turnTo } from "./turn.ts";
+import { type TurnLeg, turnTo } from "./turn.ts";
 import { Zones } from "./zones.ts";
 
 /** What a Fleet Transport asks of its fleet, and is told back. */
@@ -56,22 +56,43 @@ type Activity =
   | "waitingCharger"
   | "charging";
 
-/** A drive under way: how far along its route the vehicle stands and which zone it meets next. */
+/** What a drive follows from rest to rest: a route between two sites, or one motion of a turn. */
+interface Course extends TurnLeg {
+  readonly metres: number;
+}
+
+/** A drive under way: how far along its course the vehicle stands and which zone it meets next. */
 interface Drive {
-  readonly from: number;
+  /** The sites of the route it drives; null for a turn, which is never sent elsewhere. */
+  readonly between: { readonly from: number; readonly to: number } | null;
   readonly to: number;
+  course: Course;
+  /** Courses still to follow after this one: a turn's way on after its way back. */
+  rest: readonly Course[];
+  /** Metres the battery pays for when the drive ends. */
+  readonly metres: number;
   pos: number;
   next: number;
-  /** Zones taken on this drive and not yet freed. */
+  /** Zones taken on this drive and not yet being left. */
   held: EngineZoneSpan[];
+  /** Zones being left: each is freed by its event, when the vehicle reaches the zone's end. */
+  leaving: { readonly span: EngineZoneSpan; readonly event: SimEvent }[];
+  /** Zones kept from a drive given up; freed on this drive's first motion unless it takes them. */
+  carried: number[];
   readonly then: () => void;
   /** The motion log's walk for the motion under way, cut short if the vehicle is sent elsewhere. */
   walk: number | null;
-  /** The motion under way: when it started, its profile and the event that ends it. */
+  /** The motion under way: when it started, from where, its profile and the event that ends it. */
   legStart: number;
+  legFrom: number;
   profile: Profile | null;
   arrival: SimEvent | null;
 }
+
+/** A drive along a route between two sites: one a vehicle may be sent elsewhere from. */
+type RouteDrive = Drive & { readonly between: NonNullable<Drive["between"]> };
+
+const onRoute = (d: Drive): d is RouteDrive => d.between !== null;
 
 /** A place a vehicle on a job stops at, and the loads it picks up or drops off there, in order. */
 interface Stop {
@@ -304,7 +325,7 @@ export class FleetNode extends FlowNode implements Decider {
     const cost = (v: Vehicle) =>
       this.spec.dispatch.kind === "fifo"
         ? v.freeSince
-        : v.drive !== null
+        : this.turnable(v)
           ? this.turnTicks(v.drive, job.hauler.pickup)
           : (this.emptyTicks[v.site]?.[job.hauler.pickup] ?? 0);
     for (const v of free.slice(1)) if (cost(v) < cost(best)) best = v;
@@ -451,103 +472,124 @@ export class FleetNode extends FlowNode implements Decider {
     return this.ctx.schedule(ticks, Phase.Departure, this, then);
   }
 
-  /** Whether `v` may be sent elsewhere on its way: driving home to park, with no zones to keep. */
-  private turnable(v: Vehicle): boolean {
-    return v.activity === "parking" && v.drive !== null && this.spec.zones.length === 0;
+  /** The route from site `from` to `to` as a course, drawn as one walk between them. */
+  private courseOf(from: number, to: number): Course {
+    const r = this.spec.routes[from]?.[to];
+    if (r === undefined) throw new TorvelError("internal", `${this.id}: no route ${from}-${to}`);
+    return { ...r, walks: [{ from, to, fromShare: 0, toShare: 1, at: 0 }] };
+  }
+
+  /**
+   * Whether `v` may be sent elsewhere on its way: driving home to park along a route, not
+   * stopped waiting for a zone.
+   */
+  private turnable(v: Vehicle): v is Vehicle & { drive: RouteDrive } {
+    return (
+      v.activity === "parking" && v.drive !== null && onRoute(v.drive) && v.waitingFor === null
+    );
   }
 
   /** Where a vehicle on drive `d` would stop if it braked now: metres along, and braking ticks. */
   private stopping(d: Drive): { at: number; ticks: number } {
-    const route = this.spec.routes[d.from]?.[d.to];
-    const now = d.profile?.stateAt((this.ctx.now - d.legStart) / 1000) ?? { metres: 0, speed: 0 };
+    if (d.profile === null) return { at: d.pos, ticks: 0 };
+    const now = d.profile.stateAt((this.ctx.now - d.legStart) / 1000);
     const b = this.spec.kinematics.deceleration;
     return {
-      at: Math.min(route?.metres ?? 0, now.metres + (now.speed * now.speed) / (2 * b)),
+      at: Math.min(d.course.metres, d.legFrom + now.metres + (now.speed * now.speed) / (2 * b)),
       ticks: secondsToTicks(now.speed / b),
     };
   }
 
   /** Ticks for a turnable vehicle on drive `d` to stop and reach site `to`. */
-  private turnTicks(d: Drive, to: number): number {
+  private turnTicks(d: RouteDrive, to: number): number {
     const stop = this.stopping(d);
-    const t = turnTo(this.spec.routes, d.from, d.to, to, stop.at);
+    const t = turnTo(this.spec.routes, d.between.from, d.between.to, to, stop.at);
     const k = this.spec.kinematics;
-    return (
-      stop.ticks + secondsToTicks(new Profile(t.back, k).seconds + new Profile(t.ahead, k).seconds)
-    );
+    const back = t.back === null ? 0 : new Profile(t.back.stretches, k).seconds;
+    return stop.ticks + secondsToTicks(back + new Profile(t.ahead.stretches, k).seconds);
   }
 
   /**
    * `v`, driving home, brakes to a stop and drives to site `to` by `turnTo`: backwards first if
-   * it turns round (from rest to rest), then on in one profile.
+   * it turns round, then on, each motion under zone control like any drive. Once stopped it
+   * frees every zone it holds for the way home but the ones it stands in; those it keeps until
+   * its first motion, which frees them unless the new way takes them too.
    */
-  private redirect(v: Vehicle, d: Drive, to: number, then: () => void): void {
+  private redirect(v: Vehicle, d: RouteDrive, to: number, then: () => void): void {
     const stop = this.stopping(d);
-    const route = this.spec.routes[d.from]?.[d.to];
-    const turn = turnTo(this.spec.routes, d.from, d.to, to, stop.at);
+    const turn = turnTo(this.spec.routes, d.between.from, d.between.to, to, stop.at);
     if (d.arrival) d.arrival.cancelled = true;
-    if (d.walk !== null) this.ctx.cutWalk(d.walk, stop.ticks, stop.at / (route?.metres || 1));
-    v.drive = null;
-    const k = this.spec.kinematics;
-    const sites = this.spec.sites;
-    const walk = (profile: Profile, walks: readonly TurnWalk[]) => {
-      for (const [i, w] of walks.entries()) {
-        const end = walks[i + 1]?.at ?? profile.metres;
-        const record = () =>
-          this.ctx.walked(
-            this.id,
-            sites[w.from] as string,
-            sites[w.to] as string,
-            secondsToTicks(profile.secondsAt(end)) - secondsToTicks(profile.secondsAt(w.at)),
-            { fromShare: w.fromShare, toShare: w.toShare },
-            v.number,
-          );
-        if (w.at === 0) record();
-        else this.after(secondsToTicks(profile.secondsAt(w.at)), record);
-      }
-    };
-    const ahead = () => {
-      const p = new Profile(turn.ahead, k);
-      walk(p, turn.aheadWalks);
-      this.after(secondsToTicks(p.seconds), () =>
-        this.arrive(v, { to, then }, stop.at + turn.metres),
-      );
+    if (d.walk !== null && d.profile !== null)
+      this.ctx.cutWalk(d.walk, stop.ticks, stop.at / (d.course.metres || 1));
+    for (const l of d.leaving) l.event.cancelled = true;
+    const held = [...d.held, ...d.leaving.map((l) => l.span)];
+    const standsIn = (z: EngineZoneSpan) => z.at < stop.at && stop.at < z.until;
+    const course = (leg: TurnLeg): Course => ({
+      ...leg,
+      metres: leg.stretches.reduce((m, s) => m + s.metres, 0),
+    });
+    const [first, ...rest] = [...(turn.back === null ? [] : [turn.back]), turn.ahead].map(course);
+    v.drive = {
+      between: null,
+      to,
+      course: first as Course,
+      rest,
+      metres: stop.at + turn.metres,
+      pos: 0,
+      next: 0,
+      held: [],
+      leaving: [],
+      carried: held.filter(standsIn).map((z) => z.zone),
+      then,
+      walk: null,
+      legStart: this.ctx.now,
+      legFrom: 0,
+      profile: null,
+      arrival: null,
     };
     this.after(stop.ticks, () => {
-      if (turn.back.length === 0) {
-        ahead();
-        return;
-      }
-      const p = new Profile(turn.back, k);
-      walk(p, turn.backWalks);
-      this.after(secondsToTicks(p.seconds), ahead);
+      for (const z of held) if (!standsIn(z)) this.freeZone(z.zone);
+      this.leg(v);
     });
+  }
+
+  /** Frees `zone`; the vehicle waiting first for it moves on. */
+  private freeZone(zone: number): void {
+    const next = this.zones.release(zone);
+    if (next !== null) this.leg(next);
   }
 
   /** `v` drives from where it stands to site `to`, then `then`. */
   private go(v: Vehicle, to: number, then: () => void): void {
     if (v.drive !== null) {
+      // Only a turnable vehicle is dispatched while it drives (`dispatch`).
+      if (!onRoute(v.drive))
+        throw new TorvelError("internal", `${this.id}: vehicle ${v.number} sent off a turn`);
       this.redirect(v, v.drive, to, then);
       return;
     }
     const from = v.site;
-    const route = this.spec.routes[from]?.[to];
-    if (route === undefined)
-      throw new TorvelError("internal", `${this.id}: no route ${from}-${to}`);
-    if (from === to || route.metres === 0) {
+    const course = this.courseOf(from, to);
+    if (from === to || course.metres === 0) {
       then();
       return;
     }
     this.driving.add(this.ctx.now, 1);
     v.drive = {
-      from,
+      between: { from, to },
       to,
+      course,
+      rest: [],
+      metres: course.metres,
       pos: 0,
       next: 0,
       held: [],
+      leaving: [],
+      carried: [],
       then,
       walk: null,
       legStart: this.ctx.now,
+      legFrom: 0,
       profile: null,
       arrival: null,
     };
@@ -555,15 +597,14 @@ export class FleetNode extends FlowNode implements Decider {
   }
 
   /**
-   * One motion from rest to rest: through every zone ahead that `v` can take now, to its
-   * destination or to the edge of the first zone another vehicle holds, where it waits.
+   * One motion from rest to rest: through every zone ahead that `v` can take now, to the end of
+   * its course or to the edge of the first zone another vehicle holds, where it waits.
    */
   private leg(v: Vehicle): void {
     const d = v.drive;
     if (d === null) return;
-    const route = this.spec.routes[d.from]?.[d.to];
-    if (route === undefined) return;
-    const zones = route.zones;
+    const c = d.course;
+    const zones = c.zones;
     let reach = d.next;
     for (let z = zones[reach]; z !== undefined && this.zones.take(z.zone, v); z = zones[reach]) {
       d.held.push(z);
@@ -574,9 +615,11 @@ export class FleetNode extends FlowNode implements Decider {
       this.zones.wait(blocked.zone, v);
       return;
     }
+    for (const z of d.carried) if (!d.held.some((h) => h.zone === z)) this.freeZone(z);
+    d.carried = [];
     const arrives = blocked === undefined;
-    const stop = blocked === undefined ? route.metres : blocked.at;
-    const profile = new Profile(sliceStretches(route.stretches, d.pos, stop), this.spec.kinematics);
+    const stop = blocked === undefined ? c.metres : blocked.at;
+    const profile = new Profile(sliceStretches(c.stretches, d.pos, stop), this.spec.kinematics);
     // A zone is freed when the vehicle reaches its end; one ending where the vehicle stops to
     // wait stays held until it moves on.
     const keep: EngineZoneSpan[] = [];
@@ -585,42 +628,76 @@ export class FleetNode extends FlowNode implements Decider {
         keep.push(z);
         continue;
       }
-      this.after(secondsToTicks(profile.secondsAt(z.until - d.pos)), () => {
-        const next = this.zones.release(z.zone);
-        if (next !== null) this.leg(next);
-      });
+      const left = {
+        span: z,
+        event: this.after(secondsToTicks(profile.secondsAt(z.until - d.pos)), () => {
+          d.leaving = d.leaving.filter((l) => l !== left);
+          this.freeZone(z.zone);
+        }),
+      };
+      d.leaving.push(left);
     }
     d.held = keep;
     d.legStart = this.ctx.now;
+    d.legFrom = d.pos;
     d.profile = profile;
-    const ticks = secondsToTicks(profile.seconds);
-    const sites = this.spec.sites;
-    const m = route.metres;
-    d.walk = this.ctx.walked(
-      this.id,
-      sites[d.from] as string,
-      sites[d.to] as string,
-      ticks,
-      { fromShare: d.pos / m, toShare: stop / m },
-      v.number,
-    );
-    d.arrival = this.after(ticks, () => {
+    d.walk = this.walkLeg(v, d, profile, stop);
+    d.arrival = this.after(secondsToTicks(profile.seconds), () => {
       d.pos = stop;
       d.next = reach;
-      if (!arrives) {
+      d.profile = null;
+      const [following, ...rest] = d.rest;
+      if (arrives && following !== undefined) {
+        d.course = following;
+        d.rest = rest;
+        d.pos = 0;
+        d.next = 0;
+      }
+      if (!arrives || following !== undefined) {
         this.leg(v);
         return;
       }
-      this.arrive(v, d, route.metres);
+      this.arrive(v, d);
     });
   }
 
-  private arrive(v: Vehicle, d: Pick<Drive, "to" | "then">, metres: number): void {
+  /**
+   * Records the motion from `d.pos` to `stop` in the motion log: a walk for each part of the
+   * course it covers, over the share of that part's way. Returns the walk starting now.
+   */
+  private walkLeg(v: Vehicle, d: Drive, profile: Profile, stop: number): number | null {
+    const sites = this.spec.sites;
+    const walks = d.course.walks;
+    const ticksAt = (x: number) => secondsToTicks(profile.secondsAt(x - d.pos));
+    let now: number | null = null;
+    for (const [i, w] of walks.entries()) {
+      const end = walks[i + 1]?.at ?? d.course.metres;
+      const lo = Math.max(d.pos, w.at);
+      const hi = Math.min(stop, end);
+      if (hi <= lo) continue;
+      const share = (x: number) =>
+        w.fromShare + ((w.toShare - w.fromShare) * (x - w.at)) / (end - w.at);
+      const record = () =>
+        this.ctx.walked(
+          this.id,
+          sites[w.from] as string,
+          sites[w.to] as string,
+          ticksAt(hi) - ticksAt(lo),
+          { fromShare: share(lo), toShare: share(hi) },
+          v.number,
+        );
+      if (lo === d.pos) now = record();
+      else this.after(ticksAt(lo), record);
+    }
+    return now;
+  }
+
+  private arrive(v: Vehicle, d: Drive): void {
     v.drive = null;
     v.site = d.to;
     this.driving.add(this.ctx.now, -1);
     const b = this.spec.battery;
-    if (b !== null) v.level = Math.max(0, v.level - metres * b.usePerMetre);
+    if (b !== null) v.level = Math.max(0, v.level - d.metres * b.usePerMetre);
     d.then();
   }
 

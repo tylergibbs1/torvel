@@ -481,6 +481,95 @@ export const fleetRedirect: ReferenceFixture = {
   },
 };
 
+/** A zone area across the x axis from `x0` to `x1`. */
+const band = (id: string, x0: number, x1: number) => ({
+  id,
+  name: id,
+  polygon: [
+    { x: x0, y: -3 },
+    { x: x1, y: -3 },
+    { x: x1, y: 3 },
+    { x: x0, y: 3 },
+  ],
+  rule: { kind: "zone" as const },
+});
+
+/**
+ * Redirect under zone control: fleetRedirect's two jobs, a second vehicle, zone areas "near"
+ * (x 2..8) and "mid" (x 15..25), and a third part at P3(14,0) for D3(50,0) at 41 s. Vehicle 1
+ * leaves D1 for home at 30.1 s holding both zones ahead. Sent to P2 at 40 s, it stops at 40.05 s
+ * 9.9 m along, at x = 20.1 inside "mid": it frees "near", which it had not reached, keeps "mid",
+ * and loads at P2 at 40.2 s as before. Vehicle 2, at home, takes P3's part at 41 s through
+ * "near": 14 m, loaded at 55.05 s; by then vehicle 1 has left "mid" (at x = 25, 45.2 s), so the
+ * 36 m to D3 run unbroken: unloaded at 91.1 s. Were "near" kept, vehicle 2 would wait for it.
+ */
+export const fleetRedirectZones: ReferenceFixture = {
+  id: "fleet-redirect-zones",
+  title: "A vehicle sent elsewhere under zone control frees the zones it took on its way home",
+  kind: "deterministic",
+  project: project(
+    "fleet redirect zones",
+    {
+      entityTypes: PRIO,
+      objects: [
+        {
+          kind: "fleet",
+          id: "fleet",
+          name: "Fleet",
+          vehicles: 2,
+          vehicle: BRISK,
+          guidance: { kind: "free", zoneControl: true },
+        },
+        ...[1, 2, 3].flatMap((n) => [
+          {
+            kind: "source",
+            id: `p${n}`,
+            name: `P${n}`,
+            entityType: "part",
+            interarrival: constant(1000),
+            startAt: seconds(n === 1 ? 0 : n === 2 ? 40 : 41),
+            maxArrivals: 1,
+          },
+          { kind: "fleetTransport", id: `t${n}`, name: `T${n}`, fleet: "fleet" },
+          { kind: "sink", id: `d${n}`, name: `D${n}` },
+        ]),
+      ],
+      connections: [
+        ...chain("p1", "t1", "d1"),
+        ...chain("p2", "t2", "d2"),
+        ...chain("p3", "t3", "d3"),
+      ],
+    } as NonNullable<ProjectInput["model"]>,
+    { horizon: seconds(120), trace: TRACE },
+  ),
+  layout: {
+    ...floor({
+      fleet: at(0),
+      p1: at(10),
+      d1: at(30),
+      p2: at(20),
+      d2: at(40),
+      p3: at(14),
+      d3: at(50),
+    }),
+    areas: [band("near", 2, 8), band("mid", 15, 25)],
+  },
+  expected: {
+    completions: 3,
+    trace: {
+      kinds: ["load", "unload"],
+      rows: [
+        [10050, "load", "t1", 0],
+        [30100, "unload", "t1", 0],
+        [40200, "load", "t2", 1],
+        [55050, "load", "t3", 2],
+        [60250, "unload", "t2", 1],
+        [91100, "unload", "t3", 2],
+      ],
+    },
+  },
+};
+
 /**
  * Zone control in free space: a zone area spans x = 8..12 across the straight 20 m drive from
  * P(0,0) to D(20,0); home is at P and two vehicles carry. Part 0 at 0 s: vehicle 1 takes the
