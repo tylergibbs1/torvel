@@ -130,9 +130,13 @@ export function elideDeepSchemas(schema: unknown, command: string, budget = NEST
         k,
         k === "properties" && typeof v === "object" && v !== null
           ? Object.fromEntries(Object.entries(v).map(([p, s]) => [p, walk(s, hops + 1)]))
-          : // Shared definitions (a schema with a meta id) are referenced from deep fields.
+          : // Shared definitions (a schema with a meta id) are referenced from deep fields. A
+            // registry (metric names) grows with the product and is defined once, so its own
+            // fields stay exact whatever its size; the core listing collapses it before this.
             k === "$defs" && typeof v === "object" && v !== null
-            ? Object.fromEntries(Object.entries(v).map(([p, s]) => [p, walk(s, 2)]))
+            ? Object.fromEntries(
+                Object.entries(v).map(([p, s]) => [p, walk(s, isRegistry(s) ? 0 : 2)]),
+              )
             : walk(v, hops),
       ]),
     );
@@ -217,3 +221,6 @@ export function toolAnnotations(entry: CatalogEntry) {
     openWorldHint: entry.annotations.openWorld,
   };
 }
+
+const isRegistry = (s: unknown) =>
+  typeof s === "object" && s !== null && (s as Record<string, unknown>)["x-registry"] === true;
