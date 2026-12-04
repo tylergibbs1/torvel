@@ -254,7 +254,7 @@ function Areas({
           key={s.id}
           geometry={s.g}
           color={selected.has(s.id) ? theme.outline.occluded : s.color}
-          opacity={0.32}
+          opacity={theme.space.areaOpacity}
         />
       ))}
     </>

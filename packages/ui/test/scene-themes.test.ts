@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import { RAMPS } from "../src/ramps.ts";
 import { inkColorFor, luma, SCENE_THEMES } from "../src/scene-themes.ts";
 import { colors } from "../src/tokens.ts";
-import { composite, deltaE, hue, hueDistance } from "./color.ts";
+import { composite, deltaE, hue, hueDistance, parseColor } from "./color.ts";
+
+/** `#rrggbb` at opacity `a`, as `composite` reads it. */
+const withAlpha = (hex: string, a: number) => {
+  const [r, g, b] = parseColor(hex);
+  return `rgb(${r} ${g} ${b} / ${a})`;
+};
 
 describe("scene themes", () => {
   for (const [name, theme] of Object.entries(SCENE_THEMES)) {
@@ -32,6 +38,9 @@ describe("scene themes", () => {
         "movement.vehicle": theme.movement.vehicle,
         ...Object.fromEntries(
           Object.entries(theme.movement.area).map(([k, hex]) => [`movement.area.${k}`, hex]),
+        ),
+        ...Object.fromEntries(
+          Object.entries(theme.space.area).map(([k, hex]) => [`space.area.${k}`, hex]),
         ),
         ...Object.fromEntries(
           Object.entries(theme.movement.signal).map(([k, hex]) => [`movement.signal.${k}`, hex]),
@@ -72,6 +81,18 @@ describe("scene themes", () => {
       expect(
         deltaE(composite(theme.movement.roadEdge), composite(theme.ground)),
       ).toBeGreaterThanOrEqual(25);
+    });
+  }
+
+  // Area rules (no-go, speed limit, service, parking, traffic zone) are washes over the floor;
+  // each must read as its own colour against the ground, painted at the theme's opacity.
+  for (const [name, theme] of Object.entries(SCENE_THEMES)) {
+    it(`${name}: tints every area rule well apart from the ground`, () => {
+      const ground = composite(theme.ground);
+      for (const [role, hex] of Object.entries(theme.space.area)) {
+        const wash = composite(theme.ground, withAlpha(hex, theme.space.areaOpacity));
+        expect(deltaE(wash, ground), role).toBeGreaterThanOrEqual(15);
+      }
     });
   }
 

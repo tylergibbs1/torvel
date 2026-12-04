@@ -73,6 +73,8 @@ export interface SceneTheme {
     readonly belt: string;
     readonly beltFrame: string;
     readonly area: Readonly<Record<SpaceAreaRole, string>>;
+    /** How strongly an area rule tints the floor under it. */
+    readonly areaOpacity: number;
   };
 }
 
@@ -147,12 +149,13 @@ export const SCENE_THEMES: Readonly<Record<ThemeName, SceneTheme>> = {
       belt: "#2b2b30",
       beltFrame: "#8f949c",
       area: {
-        noGo: "#a04a44",
+        noGo: "#b0504a",
         speedLimit: "#b08d3c",
         service: "#4f86b8",
         parking: "#7d8a96",
-        zone: "#8a6bb8",
+        zone: "#3f9a94",
       },
+      areaOpacity: 0.45,
     },
   },
   light: {
@@ -210,8 +213,9 @@ export const SCENE_THEMES: Readonly<Record<ThemeName, SceneTheme>> = {
         speedLimit: "#9c7a2a",
         service: "#3b72a6",
         parking: "#66727e",
-        zone: "#7656a3",
+        zone: "#2a8580",
       },
+      areaOpacity: 0.45,
     },
   },
 };
