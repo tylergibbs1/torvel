@@ -16,7 +16,11 @@ import type { Playback } from "./playback.ts";
 export const JobKind = z.enum(["simulation", "playback", "experiment"]);
 export type JobKind = z.infer<typeof JobKind>;
 
-export const JobState = z.enum(["queued", "running", "completed", "cancelled", "failed"]);
+/**
+ * `ended` is a playback at its horizon: still open, so a seek back runs it again and cancel
+ * closes it. The three after it are final.
+ */
+export const JobState = z.enum(["queued", "running", "ended", "completed", "cancelled", "failed"]);
 export type JobState = z.infer<typeof JobState>;
 
 export const ArmProgress = z
@@ -99,13 +103,14 @@ export interface Job {
 
 /**
  * Every move a job's status may make. A batch run or experiment goes queued → running → one end,
- * and a queued one may also be cancelled or fail before it starts. An interactive playback stays
- * running until it is closed: reaching the horizon is `snapshot.finished`, not an end, because a
- * seek can still take it back. An end is final: a late report after a cancel changes nothing.
+ * and a queued one may also be cancelled or fail before it starts. An interactive playback moves
+ * between running and ended (at the horizon; a seek back runs it again) until it is closed or
+ * fails. An end is final: a late report after a cancel changes nothing.
  */
 const BATCH: { readonly [S in JobState]: readonly JobState[] } = {
   queued: ["running", "cancelled", "failed"],
   running: ["completed", "cancelled", "failed"],
+  ended: [],
   completed: [],
   cancelled: [],
   failed: [],
@@ -113,7 +118,12 @@ const BATCH: { readonly [S in JobState]: readonly JobState[] } = {
 const NEXT: { readonly [K in JobKind]: { readonly [S in JobState]: readonly JobState[] } } = {
   simulation: BATCH,
   experiment: BATCH,
-  playback: { ...BATCH, queued: [], running: ["cancelled", "failed"] },
+  playback: {
+    ...BATCH,
+    queued: [],
+    running: ["ended", "cancelled", "failed"],
+    ended: ["running", "cancelled", "failed"],
+  },
 };
 
 /** The status after asking a `kind` job to move `from` to `to`, or null when that is not allowed. */
@@ -121,7 +131,17 @@ export function jobTransition(kind: JobKind, from: JobState, to: JobState): JobS
   return NEXT[kind][from].includes(to) ? to : null;
 }
 
-export const isTerminal = (s: JobState) => BATCH[s].length === 0;
+const TERMINAL: { readonly [S in JobState]: boolean } = {
+  queued: false,
+  running: false,
+  ended: false,
+  completed: true,
+  cancelled: true,
+  failed: true,
+};
+
+/** True once a job is over for good: completed, cancelled or failed. */
+export const isTerminal = (s: JobState) => TERMINAL[s];
 
 /** What a job reports while it runs; its status moves only through `JobTable.transition`. */
 export type JobPatch = Partial<Omit<JobStatus, "jobId" | "kind" | "status">>;

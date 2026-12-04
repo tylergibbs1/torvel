@@ -11,7 +11,13 @@ import {
   type PlayheadEvent,
 } from "../src/workspace/timeline/playhead-machine.ts";
 import { FIT } from "../src/workspace/timeline/time-window.ts";
-import { pause, playReverse, timelineStore } from "../src/workspace/timeline/timeline-store.ts";
+import {
+  pause,
+  playForward,
+  playPause,
+  playReverse,
+  timelineStore,
+} from "../src/workspace/timeline/timeline-store.ts";
 
 const frame = (status: Exclude<RunStatus, "failed">, time = 3600): RunFrame => ({
   status,
@@ -111,4 +117,19 @@ describe("reverse play", () => {
       ).toEqual([]);
     },
   );
+});
+
+describe("play on an ended run", () => {
+  it.each([
+    ["play/pause", playPause],
+    ["play forward", playForward],
+  ] as const)("%s plays it again from the start, as Run does", (_name, play) => {
+    // Regression: Play stayed enabled on a run at its horizon but did nothing.
+    const resume = vi.spyOn(source, "resumeRun").mockImplementation(() => {});
+    push(frame("completed", 28_800));
+    vi.advanceTimersByTime(200);
+    play();
+    expect(vi.mocked(source.seekRun)).toHaveBeenLastCalledWith(0);
+    expect(resume).toHaveBeenCalledTimes(1);
+  });
 });

@@ -16,7 +16,7 @@ import { z } from "zod";
 import { Alert, ExpectationReport, RunExpectation } from "../checks.ts";
 import { defineCommand, needsProject } from "../command.ts";
 import { checkExpectationRefs } from "../expect.ts";
-import { isTerminal, type Job, JobStatus, playbackStatus } from "../jobs.ts";
+import { isTerminal, type Job, type JobState, JobStatus, playbackStatus } from "../jobs.ts";
 import type { Playback as PlaybackRun } from "../playback.ts";
 import { startBatchJob, startPlaybackJob } from "../runner.ts";
 import type { Session } from "../session.ts";
@@ -138,7 +138,7 @@ export const simulationStatus = defineCommand({
   title: "Job status",
   use: "Use after simulation.start without wait to poll progress and get the runId when done.",
   description:
-    "Status, progress and run ids of a simulation, playback or experiment job. Poll a batch run until status is completed, cancelled or failed; a playback stays running until cancelled (its snapshot says finished at the horizon).",
+    "Status, progress and run ids of a simulation, playback or experiment job. Poll a batch run until status is completed, cancelled or failed; a playback is running, or ended at its horizon (a seek back runs it again; still open until cancelled).",
   scope: "read",
   // Agents use job.status / job.cancel, which cover every kind of job.
   actors: ["gui", "cli"],
@@ -203,7 +203,10 @@ function playback(session: Session, jobId: string): PlaybackJob {
 function publish(session: Session, job: PlaybackJob) {
   const snapshot = job.playback.snapshot();
   const epoch = job.playback.epoch;
-  session.jobs.update(job, playbackStatus(snapshot));
+  // At the horizon the playback is ended; a seek back runs it again. Same state: just progress.
+  const at: JobState = snapshot.finished ? "ended" : "running";
+  if (at === job.status.status) session.jobs.update(job, playbackStatus(snapshot));
+  else session.jobs.transition(job, at, playbackStatus(snapshot));
   session.emitSnapshot({ type: "run.snapshot", jobId: job.status.jobId, snapshot, epoch });
   return { job: job.status, snapshot, epoch };
 }
@@ -213,7 +216,7 @@ export const simulationStep = defineCommand({
   title: "Step simulation",
   use: "Use in an interactive playback to process a few events at a time and inspect the state.",
   description:
-    "Processes the next `count` events of an interactive playback and returns the engine snapshot (clock, object states, entities).",
+    "Processes the next `count` events of an interactive playback and returns the engine snapshot (clock, object states, entities) and the job. At the horizon there is nothing left to process and the job is ended.",
   scope: "run",
   effects: { destructive: false, idempotent: false, openWorld: false },
   ui: { label: "Step", icon: "step-forward", toolbar: { group: "run", order: 2 } },
@@ -232,7 +235,7 @@ export const simulationAdvance = defineCommand({
   title: "Advance simulation",
   use: "Use in an interactive playback to move the clock forward by a duration, or to any time.",
   description:
-    "Moves an interactive playback to an absolute time (toMs) or forward by a duration (byMs), capped at the horizon, and returns the snapshot. A toMs earlier than now seeks back: the run is replayed from the start with the same seed, so the state at a time is always the same, and the epoch goes up.",
+    "Moves an interactive playback to an absolute time (toMs) or forward by a duration (byMs), capped at the horizon, and returns the snapshot. At the horizon the job is ended; a toMs earlier than now runs it again. Seeking back: the run is replayed from the start with the same seed, so the state at a time is always the same, and the epoch goes up.",
   scope: "run",
   effects: { destructive: false, idempotent: false, openWorld: false },
   ui: { label: "Advance", icon: "fast-forward", toolbar: { group: "run", order: 3 } },

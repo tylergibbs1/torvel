@@ -3,6 +3,7 @@ import {
   agentError,
   type CatalogEntry,
   type CommandResult,
+  isTerminal,
   type JobStatus,
   ViewImage,
 } from "@torvel/commands";
@@ -65,8 +66,6 @@ const sleep = (ms: number, signal: AbortSignal) =>
       resolve();
     }
   });
-
-const TERMINAL = new Set(["completed", "cancelled", "failed"]);
 
 /**
  * Runs the call; when the agent's scope needs approval, tells the client it
@@ -167,7 +166,7 @@ async function callJob(
         job.progress.total,
       );
     }
-    if (TERMINAL.has(job.status)) {
+    if (isTerminal(job.status)) {
       ctx.inFlight.delete(key);
       if (job.status === "failed" && job.error) return { ok: false, error: job.error };
       return {

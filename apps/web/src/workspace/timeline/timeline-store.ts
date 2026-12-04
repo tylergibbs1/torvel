@@ -256,12 +256,24 @@ export function pause(): void {
   if (useRun.getState().slow?.status === "running") source.pauseRun();
 }
 
+/**
+ * Play on a run that ended at its horizon plays it again from the start, as Run does. Sent to the
+ * source directly (not through the scrub seeker), so the seek is queued before the resume.
+ */
+function replay(): void {
+  stopReverse();
+  timelineStore.setState({ scrubMs: null });
+  source.seekRun(0);
+  source.resumeRun();
+}
+
 /** L: play forward; again while playing: faster. */
 export function playForward(): void {
   const status = useRun.getState().slow?.status ?? null;
   stopReverse();
   if (status === "running") useRun.getState().setSpeed(faster(useRun.getState().speed));
   else if (status === "paused") source.resumeRun();
+  else if (status === "completed") replay();
 }
 
 /** J: play backward from the playhead; again while reversing: faster. */
@@ -280,6 +292,7 @@ export function playPause(): void {
   const status = useRun.getState().slow?.status ?? null;
   if (status === "running" || isReversing()) pause();
   else if (status === "paused") source.resumeRun();
+  else if (status === "completed") replay();
 }
 
 /** Seek to the start of the run (Home). */

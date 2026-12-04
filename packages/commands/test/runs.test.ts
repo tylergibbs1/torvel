@@ -162,6 +162,7 @@ describe("job lifecycle", () => {
     const batch: { readonly [S in JobState]: readonly JobState[] } = {
       queued: ["running", "cancelled", "failed"],
       running: ends,
+      ended: [],
       completed: [],
       cancelled: [],
       failed: [],
@@ -170,8 +171,14 @@ describe("job lifecycle", () => {
       {
         simulation: batch,
         experiment: batch,
-        // A playback is only ever closed or broken; the horizon is not an end.
-        playback: { ...batch, queued: [], running: ["cancelled", "failed"] },
+        // A playback reaches the horizon (ended) and a seek back runs it again; only closing it or
+        // a failure ends the job.
+        playback: {
+          ...batch,
+          queued: [],
+          running: ["ended", "cancelled", "failed"],
+          ended: ["running", "cancelled", "failed"],
+        },
       };
     const states = Object.keys(batch) as JobState[];
     for (const kind of Object.keys(allowed) as JobKind[]) {

@@ -61,7 +61,7 @@ export {
 export { DoctorReport } from "./doctor/index.ts";
 export { type AgentError, agentError, type Recovery, type Retry, recoveryFor } from "./errors.ts";
 export { type SessionEvent, SessionEvent as SessionEventSchema } from "./events.ts";
-export { type JobStatus, JobStatus as JobStatusSchema } from "./jobs.ts";
+export { isTerminal, type JobStatus, JobStatus as JobStatusSchema } from "./jobs.ts";
 export {
   type ClientEnv,
   type ConfiguredEntry,

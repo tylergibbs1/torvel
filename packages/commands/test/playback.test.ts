@@ -32,22 +32,24 @@ describe("interactive playback: seek and history", () => {
     expect(early.epoch).toBe(2);
   });
 
-  it("stays open after reaching the horizon: a seek back moves it and cancel still closes it", async () => {
+  it("ends at the horizon as its own state: a seek back runs it again and cancel still closes it", async () => {
     // Regression: reaching the horizon made the job "completed", a terminal state, while seeks
     // still moved the playback. Its time froze at the horizon and cancel could not close it.
+    // Then it stayed "running" with only snapshot.finished saying it had ended.
     const { s, jobId } = await playback();
     const end = await ok<Played & { job: JobStatus }>(s, "simulation.advance", {
       jobId,
       toMs: 10 ** 12,
     });
-    expect(end.snapshot.finished).toBe(true);
-    expect(end.job.status).toBe("running");
+    expect(end.job.status).toBe("ended");
+    const stepped = await ok<Played & { job: JobStatus }>(s, "simulation.step", { jobId });
+    expect(stepped.job.status).toBe("ended");
     const back = await ok<Played & { job: JobStatus }>(s, "simulation.advance", {
       jobId,
       toMs: 600_000,
     });
     expect(back.job.timeMs).toBe(600_000);
-    expect(back.snapshot.finished).toBe(false);
+    expect(back.job.status).toBe("running");
     expect((await ok<JobStatus>(s, "simulation.cancel", { jobId })).status).toBe("cancelled");
   });
 

@@ -828,7 +828,8 @@ export class ServerWorkspaceSource implements WorkspaceSource {
         mergeMotion(log);
       }
       run.projector.accept(out.snapshot, out.epoch);
-      if (out.snapshot.finished) {
+      // The job says when the playback ended at its horizon; the GUI shows that as completed.
+      if (out.job.status === "ended") {
         run.state = { status: "completed" };
         run.cancelFrame?.();
         run.cancelFrame = null;
