@@ -56,6 +56,18 @@ describe("thread executor", () => {
     expect(JSON.stringify(result).length).toBeLessThan(250_000);
   }, 60_000);
 
+  // A replication's live heap stays near 20 MB, but V8's default young generation promoted its
+  // short-lived objects in batches big enough to cross a tight old-generation cap, and Node
+  // terminates a worker at the first sign of that, before a full collection would free them.
+  it("completes every replication with eight workers under a 32 MB heap cap", async () => {
+    const definition = lineDefinition({
+      horizon: { value: 168, unit: "h" },
+      warmup: { value: 24, unit: "h" },
+      replications: 50,
+    });
+    await run(definition, threads({ size: 8, maxOldGenerationSizeMb: 32 }));
+  }, 60_000);
+
   it("returns control within 2 s of cancellation", async () => {
     const definition = lineDefinition({ horizon: { value: 200_000, unit: "h" }, replications: 8 });
     const { executor, inFlight } = withInFlight(threads({ size: 2 }));

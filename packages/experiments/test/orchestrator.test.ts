@@ -13,7 +13,14 @@ import {
   summaryCsv,
   upgradeResult,
 } from "../src/index.ts";
-import { ASSEMBLY_UTIL, lineDefinition, productionLine, run, THROUGHPUT } from "./helpers.ts";
+import {
+  ASSEMBLY_UTIL,
+  lineDefinition,
+  productionLine,
+  run,
+  runExpectingFailures,
+  THROUGHPUT,
+} from "./helpers.ts";
 
 const HOLM_3 = { method: "holm", alpha: 0.05, size: 3 };
 
@@ -147,7 +154,7 @@ describe("startExperiment (in-process)", () => {
             }
           : inner.run(task, signal),
     };
-    const result = await run(lineDefinition({ replications: 3 }), flaky);
+    const result = await runExpectingFailures(lineDefinition({ replications: 3 }), flaky);
     expect(result.status).toBe("completedWithErrors");
     const arm = result.arms.find((a) => a.id === "faster_repair");
     expect(arm?.status).toBe("failed");
@@ -164,7 +171,7 @@ describe("startExperiment (in-process)", () => {
       close: async () => {},
       run: () => Promise.reject(new Error("boom")),
     };
-    const result = await run(lineDefinition({ replications: 2 }), crashing);
+    const result = await runExpectingFailures(lineDefinition({ replications: 2 }), crashing);
     const record = result.arms[0]?.replications[0];
     expect(record).toMatchObject({
       status: "failed",
