@@ -6,7 +6,12 @@ import {
   Seed,
   TorvelError,
 } from "@torvel/contracts";
-import { createSimulation, type DecisionPoint, type DecisionSimulation } from "@torvel/engine";
+import {
+  asksPolicy,
+  createSimulation,
+  type DecisionPoint,
+  type DecisionSimulation,
+} from "@torvel/engine";
 import { planRun } from "@torvel/model";
 import { z } from "zod";
 import { defineCommand, needsProject } from "../command.ts";
@@ -30,7 +35,10 @@ let nextId = 1;
 const Observation = z
   .object({
     timeSeconds: z.number(),
-    decisionPoint: ObjectId.describe("The external router asking."),
+    kind: z
+      .enum(["route", "dispatch"])
+      .describe("route: an external router picks a target; dispatch: a fleet picks a vehicle."),
+    decisionPoint: ObjectId.describe("The external router, or the fleet, asking."),
     entity: z
       .object({
         id: z.number().int(),
@@ -47,11 +55,23 @@ const Observation = z
               .number()
               .int()
               .describe("Entities inside the target (a queue adds its station)."),
-            canAccept: z.boolean(),
+            canAccept: z
+              .boolean()
+              .describe(
+                "The target has room now, or the vehicle is free (a busy one takes the job next).",
+              ),
+            vehicle: z.number().int().optional().describe("Dispatch: the vehicle's number."),
+            travelSeconds: z
+              .number()
+              .nullable()
+              .optional()
+              .describe("Dispatch: empty drive time to the pickup; null while it is busy."),
           })
           .strict(),
       )
-      .describe("Targets in rule order; the action is an index into this list."),
+      .describe(
+        "Targets in rule order, or the fleet's vehicles; the action is an index into this list.",
+      ),
     wip: z.number().int().describe("Entities in the system now."),
   })
   .strict();
@@ -81,6 +101,7 @@ function observe(env: Env, envId: string, reward: number) {
       ? null
       : {
           timeSeconds: env.sim.now / 1000,
+          kind: p.kind,
           decisionPoint: p.routerId,
           entity: { id: p.entity.id, type: p.entity.type, attributes: { ...p.entity.attributes } },
           options: p.options.map((o) => ({ ...o })),
@@ -106,9 +127,9 @@ function advance(env: Env): number {
 export const envReset = defineCommand({
   name: "env.reset",
   title: "Reset environment",
-  use: "Use to train or test a routing policy: start an episode that stops at every external router decision.",
+  use: "Use to train or test a routing or dispatch policy: start an episode that stops at every external router or fleet decision.",
   description:
-    'Starts a Gym-style episode of one scenario: one replication from time 0 with this seed (no warm-up), run until the first external router (rule kind "external") needs a target, and returns that observation. Answer with env.step. The same seed and the same actions give the same episode. Ordinary runs route external routers round-robin.',
+    'Starts a Gym-style episode of one scenario: one replication from time 0 with this seed (no warm-up), run until the first external router (rule kind "external") needs a target or a fleet with dispatch kind "external" needs a vehicle, and returns that observation. Answer with env.step. The same seed and the same actions give the same episode. Ordinary runs route external routers round-robin and dispatch external fleets to the nearest idle vehicle.',
   scope: "run",
   effects: { destructive: false, idempotent: false, openWorld: false },
   ui: { label: "Reset Environment", icon: "play" },
@@ -136,10 +157,10 @@ export const envReset = defineCommand({
       );
     }
     const model = planned.plan.engineModel;
-    if (!model.nodes.some((n) => n.kind === "router" && n.rule.kind === "external")) {
+    if (!model.nodes.some(asksPolicy)) {
       throw new TorvelError(
         "invalid_input",
-        'The model has no decision point: give a router the rule {kind: "external", to: [...]} first.',
+        'The model has no decision point: give a router the rule {kind: "external", to: [...]}, or a fleet dispatch {kind: "external"}, first.',
       );
     }
     const horizonMs = planned.plan.settings.horizon;
@@ -159,7 +180,7 @@ export const envStep = defineCommand({
   title: "Step environment",
   use: "Use after env.reset to send the policy's choice and get the next decision.",
   description:
-    "Routes the waiting entity to options[action] of the last observation, runs to the next decision and returns it with the reward since the previous one (entities completed). After done, start again with env.reset.",
+    "Sends the waiting entity to options[action] of the last observation (a target, or a vehicle: a busy one takes the job when it is free), runs to the next decision and returns it with the reward since the previous one (entities completed). After done, start again with env.reset.",
   scope: "run",
   effects: { destructive: false, idempotent: false, openWorld: false },
   ui: { label: "Step Environment", icon: "step-forward" },

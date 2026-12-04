@@ -4,6 +4,8 @@ A router with the rule `{"kind": "external", "to": [...]}` is a decision point. 
 
 The observation carries the clock (`timeSeconds`), the entity (`type`, `attributes`), the work in the system (`wip`), and per option its `load` (entities inside, a queue adding the station it feeds) and whether it `canAccept` now. Choosing an option that cannot accept is allowed: the entity waits in front of it, holding up the line behind it.
 
+A fleet with `"dispatch": {"kind": "external"}` is a decision point too: `observation.kind` is `"dispatch"`, `decisionPoint` the fleet, and each option one vehicle with its `vehicle` number, `canAccept` (free now) and `travelSeconds` (empty drive to the pickup, `null` while busy). Choosing a busy vehicle hands it the request when it is free. In ordinary runs such a fleet sends the nearest idle vehicle. Observations from routers have `kind` `"route"`.
+
 From a shell, `torvel env <projectDir>` (or `--sample <name>`) runs the same loop over JSON lines: write `{"op":"reset","seed":1}` and then one `{"op":"step","action":0}` per decision, and read one JSON reply per line. A training script can drive it through a pipe.
 
 ## Worked example: send each part to a free station

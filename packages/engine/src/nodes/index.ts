@@ -27,3 +27,12 @@ export const BUILD_NODE: NodeBuilders<EngineNode> = {
   ...FLEET_NODES,
   ...DATA_NODES,
 };
+
+/**
+ * Whether `node` stops a decision run (`decisions: true`) for an outside policy's choice: an
+ * external router picks a target, a fleet with external dispatch a vehicle. env.reset asks this,
+ * so a new kind of decision point is one change here.
+ */
+export const asksPolicy = (node: EngineNode): boolean =>
+  (node.kind === "router" && node.rule.kind === "external") ||
+  (node.kind === "fleet" && node.dispatch.kind === "external");

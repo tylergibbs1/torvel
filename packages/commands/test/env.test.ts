@@ -5,8 +5,15 @@ interface Step {
   envId: string;
   observation: {
     timeSeconds: number;
+    kind: "route" | "dispatch";
     decisionPoint: string;
-    options: { objectId: string; load: number; canAccept: boolean }[];
+    options: {
+      objectId: string;
+      load: number;
+      canAccept: boolean;
+      vehicle?: number;
+      travelSeconds?: number | null;
+    }[];
   } | null;
   reward: number;
   done: boolean;
@@ -79,6 +86,89 @@ const freeFirst: Policy = (o) => {
   const free = o.options.findIndex((x) => x.canAccept);
   return Math.max(0, free);
 };
+
+/**
+ * Two AGVs at home (0,0) with external dispatch carry a part a minute from the pickup (10,0) to
+ * the drop-off (20,0). An AGV (1 m/s, 0.25 and 0.5 m/s²) needs 2 + 1 m to speed up and brake,
+ * so 10 m takes 1/0.25 + 1/0.5 + (10 - 3)/1 = 13 s.
+ */
+async function twoAgvs() {
+  const s = session();
+  await ok(s, "project.new", { name: "Two AGVs" });
+  const at = (objectId: string, x: number) => ({
+    op: "set_layout",
+    objectId,
+    placement: { x, y: 0, size: { width: 2, depth: 2, height: 1 } },
+  });
+  await ok(s, "model.apply", {
+    expectedRevision: s.revision,
+    ops: [
+      { op: "add_entity_type", entityType: { id: "part", name: "Part" } },
+      {
+        op: "add_object",
+        object: {
+          id: "agvs",
+          kind: "fleet",
+          name: "AGVs",
+          vehicles: 2,
+          vehicle: { kind: "preset", preset: "agv" },
+          dispatch: { kind: "external" },
+        },
+      },
+      {
+        op: "add_object",
+        object: {
+          id: "src",
+          kind: "source",
+          name: "Pickup",
+          entityType: "part",
+          interarrival: { kind: "constant", value: 1, unit: "min" },
+        },
+      },
+      {
+        op: "add_object",
+        object: { id: "carry", kind: "fleetTransport", name: "Carry", fleet: "agvs" },
+      },
+      { op: "add_object", object: { id: "out", kind: "sink", name: "Drop-off" } },
+      { op: "connect", from: "src", to: "carry" },
+      { op: "connect", from: "carry", to: "out" },
+      at("agvs", 0),
+      at("src", 10),
+      at("out", 20),
+    ],
+  });
+  return s;
+}
+
+describe("env with fleet dispatch", () => {
+  it("stops at each request with the fleet's vehicles and their empty drive times", async () => {
+    const s = await twoAgvs();
+    const first = await ok<Step>(s, "env.reset", { seed: 1, horizon: { value: 1, unit: "h" } });
+    expect(first.observation).toMatchObject({
+      kind: "dispatch",
+      decisionPoint: "agvs",
+      options: [
+        { objectId: "agvs", vehicle: 1, travelSeconds: 13, canAccept: true },
+        { objectId: "agvs", vehicle: 2, travelSeconds: 13, canAccept: true },
+      ],
+    });
+    // Vehicle 2 carries it (13 s out, 13 s loaded) and is home again at 26 + 23 = 49 s.
+    const second = await ok<Step>(s, "env.step", { envId: first.envId, action: 1 });
+    expect(second.observation?.timeSeconds).toBe(60);
+    expect(second.observation?.options.map((o) => o.travelSeconds)).toEqual([13, 13]);
+  });
+
+  it("plays the same episode for the same actions, and counts every part carried", async () => {
+    const s = await twoAgvs();
+    const strip = (t: Step[]) => t.map(({ envId: _, ...rest }) => rest);
+    const a = strip(await episode(s, 1, () => 0));
+    expect(strip(await episode(s, 1, () => 0))).toEqual(a);
+    // One part a minute for 4 h; the last ones are still on their way at the horizon.
+    const last = a.at(-1);
+    expect(last?.info.completed).toBeGreaterThanOrEqual(238);
+    expect(a.reduce((n, t) => n + t.reward, 0)).toBe(last?.info.completed);
+  });
+});
 
 describe("env.reset / env.step", () => {
   it("stops at each decision with the router's options", async () => {
