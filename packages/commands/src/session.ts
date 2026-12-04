@@ -53,10 +53,18 @@ import { suggestingErrors, unknownCommandMessage } from "./suggest.ts";
 import { ViewCaptures } from "./view.ts";
 import type { WorkspaceSnapshot } from "./workspace.ts";
 
+/**
+ * "edit": the usual. "view": the project is open read-only: every edit command is refused
+ * (defineEdit composes the check into its `enabled`, so no spec can drop it), project.save is
+ * refused, and results stay in memory, so a viewer session never writes to the project folder.
+ */
+export type DocumentAccess = "edit" | "view";
+
 export interface OpenDocument {
   readonly files: ProjectFiles;
   /** Project directory, or null until first saved. */
   readonly dir: string | null;
+  readonly access: DocumentAccess;
 }
 
 export type CommandResult =
@@ -543,7 +551,7 @@ export class Session {
   async markSaved(dir: string, files: ProjectFiles): Promise<void> {
     await this.autosaver?.cancel();
     if (this.doc && this.doc.files === files) {
-      this.doc = { files, dir };
+      this.doc = { files, dir, access: this.doc.access };
       this.savedFiles = files;
     }
     await this.recoveryStore?.clear(dir);
@@ -652,7 +660,7 @@ export class Session {
   }
 
   private async store(id: ResultId, manifest: unknown, summary: unknown): Promise<string | null> {
-    const dir = this.doc?.dir;
+    const dir = this.doc?.access === "edit" ? this.doc.dir : null;
     if (!dir || this.storedIn.get(id) === dir) return null;
     try {
       await saveResult(dir, { id, manifest, summary }, this.retention);

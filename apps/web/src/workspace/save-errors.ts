@@ -44,6 +44,8 @@ const PROBLEM: Readonly<Record<ErrorCode | TransportCode, SaveProblem>> = {
   still_running: "other",
   // Only view.capture reports it, never a save.
   no_view: "other",
+  // A viewer-mode project refuses saves; there is no folder problem to fix.
+  read_only: "other",
   bad_response: "other",
 };
 

@@ -104,6 +104,7 @@ export {
 export {
   type CommandResult,
   type DispatchOptions,
+  type DocumentAccess,
   type OpenDocument,
   type Registry,
   Session,

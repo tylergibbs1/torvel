@@ -48,4 +48,5 @@ export const EXIT_CODE_FOR: Readonly<Record<ErrorCode, number>> = {
   check_failed: EXIT.validation,
   still_running: EXIT.run,
   no_view: EXIT.notFound,
+  read_only: EXIT.refused,
 };
