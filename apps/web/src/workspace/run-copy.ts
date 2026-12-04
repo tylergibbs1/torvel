@@ -11,30 +11,55 @@ interface RunCopy {
    * what-if row says itself which value the run kept.
    */
   readonly runNote: (access: ProjectAccess["kind"]) => string | null;
-  /** A what-if parameter's helper line. */
-  readonly parameter: (p: ViewerParameterState) => string;
+  /**
+   * A what-if parameter's helper line: where its saved value comes from ("Project: 2", or the
+   * scenario's own), then its bounds, or the value the current or last run started with when the
+   * next run will differ.
+   */
+  readonly parameter: (p: ViewerParameterState, scenarioName: string) => string;
+  /** The value a what-if parameter's own form field shows: what the run going now uses. */
+  readonly inRun: (p: ViewerParameterState) => number | null;
 }
 
-/** Changed from saved: what it was; else its bounds. */
-function resting(p: ViewerParameterState): string {
-  if (p.changed) return t("viewer.params.saved", { value: p.saved ?? "—" });
-  const bounds = { min: p.range.min, max: p.range.max };
-  return t(p.range.integer ? "viewer.params.rangeWhole" : "viewer.params.range", bounds);
+function line(p: ViewerParameterState, scenarioName: string, detail: string): string {
+  const value = p.saved ?? "—";
+  const ref =
+    p.savedIn === "scenario"
+      ? t("viewer.params.refScenario", { scenario: scenarioName, value })
+      : t("viewer.params.refProject", { value });
+  return t("viewer.params.line", { ref, detail });
 }
+
+const bounds = (p: ViewerParameterState) =>
+  t(p.range.integer ? "viewer.params.rangeWhole" : "viewer.params.range", {
+    min: p.range.min,
+    max: p.range.max,
+  });
+
+const resting = (p: ViewerParameterState, scenarioName: string) => line(p, scenarioName, bounds(p));
 
 /** The run kept the value it started with; say so when the next one will differ. */
 const versusRun =
-  (key: "viewer.params.thisRun" | "viewer.params.lastRun") => (p: ViewerParameterState) =>
+  (key: "viewer.params.thisRun" | "viewer.params.lastRun") =>
+  (p: ViewerParameterState, scenarioName: string) =>
     p.lastRun !== null && p.value !== null && p.lastRun !== p.value
-      ? t(key, { ran: p.lastRun, next: p.value })
-      : resting(p);
+      ? line(p, scenarioName, t(key, { ran: p.lastRun }))
+      : resting(p, scenarioName);
 
-const IDLE: RunCopy = { runNote: () => null, parameter: resting };
+const next = (p: ViewerParameterState) => p.value;
+const ran = (p: ViewerParameterState) => p.lastRun ?? p.value;
+
+const IDLE: RunCopy = { runNote: () => null, parameter: resting, inRun: next };
 const GOING: RunCopy = {
   runNote: (access) => (access === "edit" ? t("props.live.nextRun") : null),
   parameter: versusRun("viewer.params.thisRun"),
+  inRun: ran,
 };
-const OVER: RunCopy = { runNote: () => null, parameter: versusRun("viewer.params.lastRun") };
+const OVER: RunCopy = {
+  runNote: () => null,
+  parameter: versusRun("viewer.params.lastRun"),
+  inRun: next,
+};
 
 /** The copy for each run phase; a new phase fails to compile until it has its own. */
 const COPY: { readonly [K in RunPhaseKind]: RunCopy } = {

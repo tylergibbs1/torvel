@@ -16,6 +16,7 @@ import {
 } from "@torvel/ui";
 import { type ReactNode, useState } from "react";
 import { travelSeconds } from "../../data/geometry.ts";
+import { modelField } from "../../data/server/mapping/shared.ts";
 import { source } from "../../data/source.ts";
 import { isLiveStatus } from "../../data/status-sets.ts";
 import {
@@ -45,6 +46,7 @@ import { runCopy } from "../run-copy.ts";
 import { AllowInViewer } from "../viewer/AllowInViewer.tsx";
 import { useFollowViewerRules } from "../viewer/rules-store.ts";
 import { ViewerParameters } from "../viewer/ViewerParameters.tsx";
+import { useWhatIf } from "../viewer/viewer-store.ts";
 import { AssumptionControl } from "./fields.tsx";
 import {
   applyPatch,
@@ -442,6 +444,24 @@ function PropertyRow<K extends BlockKind>({
   labelHidden: boolean;
   dispatch: (c: BlockUpdateCommand<K>) => void;
 }) {
+  const viewing = useModel((s) => s.access.kind === "view");
+  const whatIf = useWhatIf(block.id, modelField(block.kind, field.id));
+  const phase = useRunPhase().kind;
+  if (viewing && whatIf !== null) {
+    // Read-only, a parameter a viewer may change lives in What-if parameters; its own row only
+    // says so, with the value the run going now (or the next) uses, never the project's.
+    const value = runCopy(phase).inRun(whatIf) ?? "—";
+    return (
+      <Field
+        label={field.label()}
+        {...(labelHidden ? { labelHidden: true as const } : {})}
+        state={{ kind: "readOnly", reason: t("viewer.params.fieldReason") }}
+        data-handle={`props:${block.kind}.${field.id}:row`}
+      >
+        {t("viewer.params.fieldValue", { value })}
+      </Field>
+    );
+  }
   const reason = field.readOnlyReason(block, doc);
   const state: FieldState = reason ? { kind: "readOnly", reason } : { kind: "editable" };
   const derived = field.derived(block, doc);

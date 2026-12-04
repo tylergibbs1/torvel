@@ -73,6 +73,11 @@ export const ViewerParameterState = z
     path: z.array(z.string()),
     range: ViewerRange,
     saved: z.number().nullable().describe("The value in the saved project, in this scenario."),
+    savedIn: z
+      .enum(["project", "scenario"])
+      .describe(
+        "Where the saved value comes from: the project itself, or the scenario's own change to this field.",
+      ),
     value: z.number().nullable().describe("The value runs use now: the viewer's, else saved."),
     changed: z.boolean(),
     lastRun: z

@@ -206,7 +206,7 @@ describe("Allow in viewer in Properties", () => {
     expect(store.getState().history.past.length).toBe(2);
   });
 
-  it("read-only, shows an allowed field's bounds as text and offers nothing to change", async () => {
+  it("read-only, leaves an allowed field's bounds to What-if parameters", async () => {
     const rules = fakeRules();
     await rules.allow({
       id: "operators",
@@ -216,8 +216,9 @@ describe("Allow in viewer in Properties", () => {
       range: { kind: "number", min: 1, max: 6, integer: true },
     });
     renderPool({ kind: "view", dir: "/p" });
-    const text = await screen.findByText(t("viewer.allow.chip", { min: 1, max: 6 }));
-    expect(text.tagName).toBe("SPAN");
+    await screen.findByText(t("props.title"), { exact: false }).catch(() => null);
+    await act(async () => {});
+    expect(screen.queryByText(t("viewer.allow.chip", { min: 1, max: 6 }))).toBeNull();
     expect(screen.queryByRole("button", { name: t("viewer.allow.add") })).toBeNull();
   });
 });

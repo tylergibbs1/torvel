@@ -1,6 +1,7 @@
 import type { ViewerParameterState } from "@torvel/contracts";
 import { Button, Field, Icon, NumberInput, Pressable, Section, useToast } from "@torvel/ui";
 import { t } from "../../locales/t.ts";
+import { useModel } from "../../state/model-store.ts";
 import { type RunPhaseKind, useRunPhase } from "../../state/run-phase.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { runCopy } from "../run-copy.ts";
@@ -85,6 +86,9 @@ function ParameterRow({
   parameter: ViewerParameterState;
 }) {
   const toast = useToast();
+  const scenarioName = useModel(
+    (s) => s.project.scenarios.find((x) => x.id === scenario)?.name ?? scenario,
+  );
   const set = async (value: number | null) => {
     const refused = await setViewerValue(scenario, p.id, value);
     if (refused !== null) toast({ title: t("viewer.params.refused"), description: refused });
@@ -93,7 +97,7 @@ function ParameterRow({
     <Field
       label={p.label}
       data-handle={`viewer:param:${p.id}`}
-      derived={runCopy(phase).parameter(p)}
+      derived={runCopy(phase).parameter(p, scenarioName)}
       {...(p.changed
         ? {
             action: (

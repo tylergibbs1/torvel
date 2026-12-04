@@ -12,7 +12,11 @@ import {
   ViewerState,
   viewerParameterApplies,
 } from "@torvel/contracts";
-import { validateViewerParameters, viewerParameterValue } from "@torvel/model";
+import {
+  scenarioSetsParameter,
+  validateViewerParameters,
+  viewerParameterValue,
+} from "@torvel/model";
 import { type ProjectFiles, writeFileAtomic } from "@torvel/persistence";
 import { z } from "zod";
 import { defineCommand, defineEdit, type Enabled, needsProject } from "../command.ts";
@@ -59,6 +63,7 @@ function stateOf(session: Session, scenario: ScenarioRef): z.output<typeof Viewe
           path: p.path,
           range: p.range,
           saved,
+          savedIn: scenarioSetsParameter(project, p, scenario) ? "scenario" : "project",
           value: set ?? saved,
           changed: set !== undefined,
           lastRun: ran === null ? null : (ran.get(p.id) ?? saved),

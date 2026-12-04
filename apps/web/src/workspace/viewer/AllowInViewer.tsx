@@ -47,9 +47,10 @@ export function AllowInViewer<K extends BlockKind>({
   const load = useViewerRules();
   const owner = useModel((s) => s.access.kind === "edit");
   const handle = `props:${block.kind}.${field.id}:viewer`;
-  if (load.kind === "loading") return null;
+  // Read-only, What-if parameters shows what a viewer may change; the row says nothing more.
+  if (load.kind === "loading" || !owner) return null;
   if (load.kind === "failed") {
-    return editable && owner ? (
+    return editable ? (
       <IconButton
         size="sm"
         data-reveal
@@ -68,7 +69,7 @@ export function AllowInViewer<K extends BlockKind>({
     (p) => p.objectId === target.objectId && p.path.join(".") === target.path.join("."),
   );
   const bounds = rule && { min: rule.range.min, max: rule.range.max };
-  if (!editable || !owner) {
+  if (!editable) {
     return bounds ? (
       <span className="text-12 leading-4 text-muted-foreground" data-handle={handle}>
         {t("viewer.allow.chip", bounds)}
