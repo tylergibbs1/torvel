@@ -116,7 +116,7 @@ export const experimentRun = defineCommand({
       status: job.status.status,
       total: job.status.progress.total,
       revision: job.revision,
-      workers: session.executor.concurrency,
+      workers: session.experimentExecutor.concurrency,
       ...(expect.length > 0 && input.wait
         ? { expectation: job.status.expectation, alert: job.status.alert }
         : {}),
@@ -245,7 +245,7 @@ export const experimentStudy = defineCommand({
       status: job.status.status,
       total: job.status.progress.total,
       revision: job.revision,
-      workers: session.executor.concurrency,
+      workers: session.experimentExecutor.concurrency,
       statement: job.experiment?.study?.statement ?? null,
     };
   },

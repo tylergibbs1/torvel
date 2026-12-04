@@ -159,6 +159,7 @@ export class PointRunner {
         {
           arm: planned.id,
           model: planned.plan.engineModel,
+          source: planned.plan.source,
           replication,
           seed,
           horizon: this.o.horizon,

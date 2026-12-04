@@ -124,10 +124,12 @@ describe("thread executor", () => {
 });
 
 describe("dependency rule", () => {
-  it("keeps Node-only imports in src/thread", () => {
+  // Node-only code lives behind its own export (./thread-executor, ./remote), never the index the
+  // browser bundles reach.
+  it("keeps Node-only imports in src/thread and src/remote", () => {
     const src = join(import.meta.dirname, "..", "src");
     const files = readdirSync(src, { recursive: true, encoding: "utf8" }).filter(
-      (f) => f.endsWith(".ts") && !f.startsWith("thread"),
+      (f) => f.endsWith(".ts") && !f.startsWith("thread") && !f.startsWith("remote"),
     );
     expect(files.length).toBeGreaterThan(5);
     for (const f of files) {

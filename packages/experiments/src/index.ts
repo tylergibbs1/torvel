@@ -5,6 +5,7 @@ export {
   createInProcessExecutor,
   defaultConcurrency,
   executeTask,
+  type LocalTask,
   type ReplicationExecutor,
   type ReplicationTask,
 } from "./executor.ts";
@@ -22,6 +23,8 @@ export {
 } from "./orchestrator.ts";
 export {
   type ArmPlan,
+  type ArmSource,
+  type ArmSpec,
   type ExperimentPlan,
   type ExperimentPlanResult,
   type PlannedArm,

@@ -42,6 +42,7 @@ import { JobTable } from "./jobs.ts";
 import { checkRoot, resolveUserPath } from "./paths.ts";
 import type { PresenceGate } from "./presence.ts";
 import { PresenceCommand, type PresenceLevel } from "./presence-wire.ts";
+import { RemoteWorkers } from "./remote-workers.ts";
 import {
   ExperimentManifest,
   type ExperimentRecord,
@@ -180,6 +181,8 @@ export class Session {
   readonly recoveryStore: RecoveryStore | null;
   readonly recent: RecentProjects | null;
   readonly agentTokens = new AgentTokens();
+  /** Remote workers experiments and studies run on (workers.connect); none: they run here. */
+  readonly workers = new RemoteWorkers();
   /** Policy for MCP actors without a token-bound policy (local stdio sessions). */
   agentPolicy: PermissionPolicy;
   /** What the GUI last said the user is looking at (workspace.publish / workspace.get). */
@@ -249,6 +252,11 @@ export class Session {
    */
   flushAutosave(): Promise<void> {
     return this.autosaver?.flush() ?? Promise.resolve();
+  }
+
+  /** Where the next experiment or study runs: the remote workers, else this process. */
+  get experimentExecutor(): ReplicationExecutor {
+    return this.workers.executorOr(this.executor);
   }
 
   get revision(): number {

@@ -18,7 +18,7 @@ export function startStudyJob(session: Session, definition: StudyDefinition): Jo
     project,
     layout,
     definition,
-    executor: session.executor,
+    executor: session.experimentExecutor,
     onProgress: (p) => {
       if (job)
         session.jobs.update(job, {
@@ -46,7 +46,7 @@ export function startStudyJob(session: Session, definition: StudyDefinition): Jo
     null,
     {
       experimentId,
-      workers: session.executor.concurrency,
+      workers: session.experimentExecutor.concurrency,
       settings: {
         replications,
         horizon: definition.horizon,

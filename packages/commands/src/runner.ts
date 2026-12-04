@@ -134,7 +134,7 @@ export function startExperimentJob(
     project,
     layout,
     definition,
-    executor: session.executor,
+    executor: session.experimentExecutor,
     onEvent: (e) => {
       if (job && e.type === "replication")
         session.jobs.update(job, { progress: progressOf(e.tally) });
@@ -157,7 +157,7 @@ export function startExperimentJob(
     null,
     {
       experimentId,
-      workers: session.executor.concurrency,
+      workers: session.experimentExecutor.concurrency,
       settings: {
         replications: definition.replications,
         horizon: definition.horizon,

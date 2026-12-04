@@ -1,13 +1,15 @@
 import type { ReplicationRecord, ScenarioRef } from "@torvel/contracts";
 import { type EngineModel, runReplication } from "@torvel/engine";
 import { readMetric } from "./metrics.ts";
-import type { TrackedMetric } from "./plan.ts";
+import type { ArmSource, TrackedMetric } from "./plan.ts";
 
 /** One replication of one arm. `model` is an immutable compiled snapshot. */
 export interface ReplicationTask {
   /** The arm this replication belongs to. Executors cache `model` by identity, never by arm. */
   readonly arm: ScenarioRef;
   readonly model: EngineModel;
+  /** What `model` was compiled from; only executors on other machines read it. */
+  readonly source: ArmSource;
   readonly replication: number;
   readonly seed: number;
   readonly horizon: number;
@@ -32,8 +34,11 @@ export interface ReplicationExecutor {
 /** Events between cancellation checks inside a replication. */
 const CANCEL_CHECK_EVERY = 1_000;
 
+/** A task as this process runs it: the compiled model, without its source. */
+export type LocalTask = Omit<ReplicationTask, "source">;
+
 /** Runs a task on the current thread and keeps only the tracked metric values. */
-export function executeTask(task: ReplicationTask, isCancelled: () => boolean): ReplicationRecord {
+export function executeTask(task: LocalTask, isCancelled: () => boolean): ReplicationRecord {
   const { replication, seed } = task;
   try {
     const outcome = runReplication(

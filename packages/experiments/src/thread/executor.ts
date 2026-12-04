@@ -135,7 +135,8 @@ export function createThreadExecutor(options: ThreadExecutorOptions = {}): Repli
         slot.worker.on("message", onMessage).on("error", onError).on("exit", onExit);
         signal.addEventListener("abort", onAbort, { once: true });
         Atomics.store(slot.cancelFlag, 0, 0);
-        const { model, ...rest } = task;
+        // The source stays here: a worker thread runs the compiled model it already holds.
+        const { model, source: _source, ...rest } = task;
         const request: RunRequest = {
           taskId,
           task: rest,

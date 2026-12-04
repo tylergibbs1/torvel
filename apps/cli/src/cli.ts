@@ -49,6 +49,8 @@ Usage:
   torvel mcp setup <claude-code|claude-desktop|cursor|codex> [--root dir] [--connect url]
                                      add Torvel to an agent client's MCP config
   torvel serve [server options]     local HTTP/WebSocket server for the GUI
+  torvel worker --key-file <file>   run replications for remote coordinators (workers.connect);
+                                     torvel worker key <file> makes the key; see torvel worker --help
 
 Commands are the registry's (see \`torvel catalog\`), e.g. model.validate, model.apply, simulation.start.
 Flags become input fields (--expected-revision 3 → expectedRevision: 3; values are JSON when they parse).
@@ -131,6 +133,10 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
     return EXIT.ok;
   }
   if (first === "skill") return runSkill(rest, io);
+  if (first === "worker") {
+    const { runWorker } = await import("./worker.ts");
+    return runWorker(rest, io);
+  }
   if (first === "serve") {
     const { main } = await import("@torvel/server/main");
     await main(rest);

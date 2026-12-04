@@ -22,11 +22,24 @@ export interface TrackedMetric {
   readonly ref: MetricRef;
 }
 
+/**
+ * What an arm was compiled from: documents and data only. A remote worker compiles the same
+ * model from it (remote/), so nothing but the model document crosses to another machine.
+ */
+export interface ArmSource {
+  readonly project: Project;
+  readonly layout: Layout | null;
+  readonly settings: RunSettings;
+  readonly arm: ArmSpec;
+}
+
 export type ArmPlan =
   | {
       readonly ok: true;
       /** Deep-frozen: shared by every replication of the arm. */
       readonly engineModel: EngineModel;
+      /** One object per arm: executors may cache by its identity. */
+      readonly source: ArmSource;
       readonly manifest: RunManifest;
       readonly warnings: readonly ValidationIssue[];
     }
@@ -204,6 +217,7 @@ export function planArm(
   return {
     ok: true,
     engineModel: deepFreeze(planned.plan.engineModel),
+    source: Object.freeze({ project, layout: layout ?? null, settings, arm: { ...arm } }),
     manifest: planned.plan.manifest,
     warnings: planned.plan.warnings,
   };

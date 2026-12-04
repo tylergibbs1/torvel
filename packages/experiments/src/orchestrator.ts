@@ -131,6 +131,7 @@ async function drive(
           task: {
             arm: a.id,
             model: a.plan.engineModel,
+            source: a.plan.source,
             replication,
             seed,
             horizon: plan.horizon,
