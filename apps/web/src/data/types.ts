@@ -1,5 +1,6 @@
 import {
   type AttributeAssignment,
+  type DivertRule,
   type EditorPort,
   type Movement,
   OBJECT_KINDS,
@@ -197,6 +198,26 @@ export type Block =
       path: string | null;
     })
   | (BlockBase & { kind: "storage"; capacity: Capacity })
+  /** A belt; its stations, merge and divert are edited through the CLI and MCP and kept here. */
+  | (BlockBase & {
+      kind: "conveyor";
+      /** Metres, or "drawn": the length of the belt drawn for it in Layout. */
+      length: number | "drawn";
+      /** m/s */
+      speed: number;
+      accumulating: boolean;
+      /** Item length and the gap kept behind it, metres. */
+      itemLength: number;
+      gap: number;
+      /** How it picks an output when it has several; null with one output. */
+      divert: DivertRule["kind"] | null;
+    })
+  | (BlockBase & {
+      kind: "transfer";
+      device: "rightAngle" | "turntable";
+      passTime: Duration;
+      turnTime: Duration;
+    })
   /** Arrivals from a table; edited through the CLI and MCP (data.*), shown here as is. */
   | (BlockBase & { kind: "tableSource"; arrivals: TableArrivals })
   | (BlockBase & {

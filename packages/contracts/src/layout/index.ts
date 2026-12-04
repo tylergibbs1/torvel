@@ -10,6 +10,7 @@ import {
   SPACE_MARKUP,
 } from "./space.ts";
 
+export * from "./belt.ts";
 export * from "./items.ts";
 export * from "./space.ts";
 export * from "./underlay.ts";
@@ -163,6 +164,7 @@ export function emptyLayout(): Layout {
     walls: [],
     areas: [],
     underlays: [],
+    belts: [],
   };
 }
 

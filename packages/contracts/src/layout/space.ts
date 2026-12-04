@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ObjectId, PathId } from "../ids.ts";
 import { Speed } from "../units.ts";
+import { Belt } from "./belt.ts";
 
 // Space markup on the floor: levels, networks, walls, semantic areas and floor-plan underlays.
 // Rules for how movers use them are in docs/simulation-semantics.md ("Space markup").
@@ -177,6 +178,7 @@ export const SPACE_MARKUP = {
   walls: z.array(Wall).max(10_000).default([]),
   areas: z.array(SpaceArea).max(10_000).default([]),
   underlays: z.array(Underlay).max(65).default([]),
+  belts: z.array(Belt).max(10_000).default([]),
 };
 
 export interface SpaceMarkup {
@@ -185,6 +187,7 @@ export interface SpaceMarkup {
   readonly walls: readonly Wall[];
   readonly areas: readonly SpaceArea[];
   readonly underlays: readonly Underlay[];
+  readonly belts: readonly Belt[];
 }
 
 /** Every broken reference or duplicate id in the markup, as zod issues. */
@@ -210,6 +213,7 @@ export function checkSpaceMarkup(m: SpaceMarkup, ctx: z.RefinementCtx): void {
   unique(m.networks, "Network", "networks");
   unique(m.walls, "Wall", "walls");
   unique(m.areas, "Area", "areas");
+  unique(m.belts, "Belt", "belts");
   const segments = new Set<string>();
   m.networks.forEach((n, ni) => {
     const nodes = new Map<string, NetworkNode>();
@@ -237,6 +241,9 @@ export function checkSpaceMarkup(m: SpaceMarkup, ctx: z.RefinementCtx): void {
   });
   m.areas.forEach((a, i) => {
     known(a.level, ["areas", i, "level"]);
+  });
+  m.belts.forEach((b, i) => {
+    known(b.level, ["belts", i, "level"]);
   });
   const floors = new Set<string>();
   m.underlays.forEach((u, i) => {

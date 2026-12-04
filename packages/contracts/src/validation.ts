@@ -30,6 +30,7 @@ export const IssueCode = z.enum([
   "invalid_expression",
   "invalid_arrivals",
   "no_route",
+  "invalid_conveyor",
 ]);
 export type IssueCode = z.infer<typeof IssueCode>;
 

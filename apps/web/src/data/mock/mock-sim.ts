@@ -254,6 +254,8 @@ export class MockSim {
     batch: (b, r) => this.pushOut(b.id, r.queue, "out"),
     split: (b, r) => this.pushOut(b.id, r.queue, "out"),
     transportLink: (b, r) => this.pushOut(b.id, r.queue, "out"),
+    conveyor: (b, r) => this.pushOut(b.id, r.queue, "out"),
+    transfer: (b, r) => this.pushOut(b.id, r.queue, "out"),
     seize: (b, r) => this.pushOut(b.id, r.queue, "out"),
     release: (b, r) => this.pushOut(b.id, r.queue, "out"),
     gate: (b, r) => this.pushOut(b.id, r.queue, "out"),
@@ -436,6 +438,9 @@ export class MockSim {
     storage: (b, _r, load) => belowCapacity(b, load),
     delay: (b, _r, load) => belowCapacity(b, load),
     transportLink: (b, _r, load) => belowCapacity(b, load),
+    // The preview treats a belt as a few items deep and a transfer as one.
+    conveyor: (_b, _r, load) => load < 4,
+    transfer: (_b, _r, load) => load < 1,
     seize: (b, _r, load) => belowCapacity(b, load),
     release: () => true,
     gate: () => true,
@@ -508,6 +513,8 @@ export class MockSim {
     batch: (_b, _r, recent) => (recent ? "busy" : "idle"),
     split: (_b, _r, recent) => (recent ? "busy" : "idle"),
     transportLink: (_b, _r, recent) => (recent ? "busy" : "idle"),
+    conveyor: (_b, _r, recent) => (recent ? "busy" : "idle"),
+    transfer: (_b, _r, recent) => (recent ? "busy" : "idle"),
   };
 
   private expDuration(d: { value: number; unit: "ms" | "s" | "min" | "h" }): number {
@@ -540,6 +547,8 @@ const CAPACITY: KindTable<Block, number | null> = {
   storage: finite,
   delay: finite,
   transportLink: finite,
+  conveyor: () => 4,
+  transfer: () => 1,
   seize: finite,
   release: uncapped,
   gate: uncapped,

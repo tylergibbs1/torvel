@@ -1,4 +1,5 @@
 import type { Model, ModelObject, Timing } from "@torvel/contracts";
+import { divertExpressionFields, stationExpressionFields } from "../validate/conveyor.ts";
 import type { ExprType } from "./issues.ts";
 
 // Every field of a model that holds expression text, with the types it takes. Validation checks
@@ -63,6 +64,9 @@ export function expressionFields(o: ModelObject, model: Model): ExpressionField[
       return timing(o.duration, "duration");
     case "processor":
       return timing(o.processTime, "processTime");
+    case "conveyor":
+    case "transfer":
+      return [...stationExpressionFields(o), ...divertExpressionFields(o)];
     default:
       return [];
   }

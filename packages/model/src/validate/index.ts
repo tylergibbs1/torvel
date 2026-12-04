@@ -1,5 +1,6 @@
 import { byKind, type KindTable, type ModelObject } from "@torvel/contracts";
 import type { Travels } from "../space/index.ts";
+import { CONVEYOR_CHECKS, CONVEYOR_DURATIONS } from "./conveyor.ts";
 import { DATA_CHECKS, DATA_DURATIONS } from "./data.ts";
 import { PROCESS_DURATIONS } from "./process.ts";
 import { RESOURCES_DURATIONS } from "./resources.ts";
@@ -13,6 +14,7 @@ const DURATIONS: KindTable<ModelObject, TimedField[], [travels: Travels]> = {
   ...PROCESS_DURATIONS,
   ...RESOURCES_DURATIONS,
   ...SPACE_DURATIONS,
+  ...CONVEYOR_DURATIONS,
   ...DATA_DURATIONS,
 };
 
@@ -21,4 +23,8 @@ export const nodeDurations = (o: ModelObject, travels: Travels): TimedField[] =>
   byKind(DURATIONS, o, travels);
 
 /** Each family's own checks, run after the shared ones and before the floor-overlap check. */
-export const FAMILY_CHECKS: readonly FamilyCheck[] = [...SPACE_CHECKS, ...DATA_CHECKS];
+export const FAMILY_CHECKS: readonly FamilyCheck[] = [
+  ...SPACE_CHECKS,
+  ...CONVEYOR_CHECKS,
+  ...DATA_CHECKS,
+];

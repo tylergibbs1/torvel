@@ -225,6 +225,13 @@ export const ICONS = {
     fill: dot(3, 12.5, 1.5),
   },
   "block-storage": { stroke: "M2.5 1.5v13M13.5 1.5v13M2.5 5.5h11M2.5 9.5h11M2.5 13.5h11" },
+  // A belt round two pulleys carrying a case.
+  "block-conveyor": {
+    stroke: `${rect(6.5, 3.5, 3, 3)}M3.5 7.5h9M3.5 12.5h9`,
+    fill: `${dot(3.5, 10, 1.25)}${dot(12.5, 10, 1.25)}`,
+  },
+  // A square table turning a case through a right angle.
+  "block-transfer": { stroke: `${rect(1.5, 1.5, 13, 13)}M5.5 11.5v-6h5M8.5 3.5l2 2-2 2` },
   // A unit (head and shoulders) taken in from the left, or handed back to the right.
   "block-seize": {
     stroke: `M1.5 8h5M4.5 6l2 2-2 2${circle(11, 5.5, 1.75)}M8 12.5c0-1.7 1.3-3 3-3s3 1.3 3 3`,

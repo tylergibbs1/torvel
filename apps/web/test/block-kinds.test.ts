@@ -22,6 +22,8 @@ describe("block kind tables", () => {
       split: (b, s) => `split ${b.copies}${s}`,
       transportLink: (_b, s) => `move${s}`,
       storage: (_b, s) => `storage${s}`,
+      conveyor: (b, s) => `conveyor ${b.speed}${s}`,
+      transfer: (b, s) => `transfer ${b.device}${s}`,
       seize: (b, s) => `seize ${b.preemption}${s}`,
       release: (b, s) => `release ${b.pools.length}${s}`,
       gate: (b, s) => `gate ${b.control.mode}${s}`,
@@ -53,6 +55,8 @@ describe("block kind tables", () => {
       "release 0!",
       "move!",
       "storage!",
+      "conveyor 0.5!",
+      "transfer rightAngle!",
       "table source rate!",
     ]);
   });

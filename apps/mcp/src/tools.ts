@@ -130,7 +130,10 @@ export function elideDeepSchemas(schema: unknown, command: string, budget = NEST
         k,
         k === "properties" && typeof v === "object" && v !== null
           ? Object.fromEntries(Object.entries(v).map(([p, s]) => [p, walk(s, hops + 1)]))
-          : walk(v, hops),
+          : // Shared definitions (a schema with a meta id) are referenced from deep fields.
+            k === "$defs" && typeof v === "object" && v !== null
+            ? Object.fromEntries(Object.entries(v).map(([p, s]) => [p, walk(s, 2)]))
+            : walk(v, hops),
       ]),
     );
   };

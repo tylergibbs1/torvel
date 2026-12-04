@@ -12,6 +12,7 @@ import { cycles, type FlowGraph, flowGraph, reachableFrom } from "./graph.ts";
 import { error, warning } from "./issues.ts";
 import { floorBox, resolveTravels, type Travels } from "./space/index.ts";
 import { durationTicks, maxTicks } from "./ticks.ts";
+import { divertOutputs } from "./validate/conveyor.ts";
 import { FAMILY_CHECKS, nodeDurations } from "./validate/index.ts";
 import { routerIssues, timeoutIssues } from "./validate/process.ts";
 import { movementIssues } from "./validate/resources.ts";
@@ -297,7 +298,7 @@ function referenceIssues(model: Model): ValidationIssue[] {
 
 /** Outputs an object has besides its main one: a queue's divert target. */
 function extraOutputs(o: ModelObject): number {
-  return o.kind === "queue" && o.timeout?.kind === "divert" ? 1 : 0;
+  return o.kind === "queue" && o.timeout?.kind === "divert" ? 1 : divertOutputs(o);
 }
 
 /** The literal values an assignment can give; none for an expression. */

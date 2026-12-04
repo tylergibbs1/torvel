@@ -3,10 +3,12 @@ import type { LevelId, SpaceMarkup, Underlay, Wall } from "@torvel/contracts";
 import type { SceneTheme } from "@torvel/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { beltPolyline } from "../../../data/belt-geometry.ts";
 import { elevationOf } from "../../../data/space.ts";
 import type { FloorLayout } from "../../../data/types.ts";
 import { polygonGeometry, ribbonGeometry, segments, type ToWorld } from "../../movement/mesh.ts";
 import { floorToWorld } from "../../three/framing.ts";
+import { SURFACE } from "../../three/motion/place.ts";
 import { spaceRefId } from "./edit.ts";
 import { AISLE_HALF, segmentsOn } from "./hit.ts";
 import { usePlanPicture } from "./plan-image.ts";
@@ -14,7 +16,9 @@ import { usePlanPicture } from "./plan-image.ts";
 type Pt = readonly [number, number];
 
 /** Heights above a floor, metres: drawn surfaces stack without fighting. */
-const Y = { plan: 0.004, area: 0.016, aisle: 0.024, mark: 0.04 } as const;
+const Y = { plan: 0.004, area: 0.016, aisle: 0.024, mark: 0.04, belt: 0.05 } as const;
+/** Belt frame showing past each side of the running surface, metres. */
+const BELT_FRAME = 0.08;
 /** A lift shaft's side, metres. */
 const SHAFT = 1.6;
 
@@ -71,6 +75,14 @@ export function SpaceScene({
             ))}
           <Areas space={space} level={level} world={world} theme={theme} selected={selected} />
           <Aisles space={space} level={level} world={world} theme={theme} selected={selected} />
+          <Belts
+            space={space}
+            level={level}
+            world={world}
+            theme={theme}
+            selected={selected}
+            flat={flat}
+          />
           <Walls
             walls={space.walls.filter((w) => (w.level ?? null) === level)}
             world={world}
@@ -466,6 +478,70 @@ function Shafts({
             roughness={0.8}
           />
         </mesh>
+      ))}
+    </>
+  );
+}
+
+/**
+ * Conveyor belts drawn in Layout: the frame, then the running surface on it. Items ride the
+ * same centre line (three/motion/place.ts), so what moves follows what is drawn; in 3D the belt
+ * runs at the height items ride at.
+ */
+function Belts({
+  space,
+  level,
+  world,
+  theme,
+  selected,
+  flat,
+}: {
+  space: SpaceMarkup;
+  level: LevelId | null;
+  world: ToWorld;
+  theme: SceneTheme;
+  selected: ReadonlySet<string>;
+  flat: boolean;
+}) {
+  const y = flat ? Y.belt : SURFACE.conveyor - 0.01;
+  const shapes = useMemo(
+    () =>
+      space.belts
+        .filter((b) => (b.level ?? null) === level)
+        .flatMap((b) => {
+          const line = beltPolyline(b).map((p): Pt => [p.x, p.y]);
+          return [
+            {
+              key: `${b.id}:frame`,
+              id: b.id,
+              g: ribbonGeometry(line, b.width + 2 * BELT_FRAME, world, y - 0.004),
+              frame: true,
+            },
+            {
+              key: b.id,
+              id: b.id,
+              g: ribbonGeometry(line, b.width, world, y),
+              frame: false,
+            },
+          ];
+        }),
+    [space, level, world, y],
+  );
+  return (
+    <>
+      {shapes.map((s) => (
+        <Flat
+          key={s.key}
+          geometry={s.g}
+          color={
+            selected.has(s.id) && s.frame
+              ? theme.outline.occluded
+              : s.frame
+                ? theme.space.beltFrame
+                : theme.space.belt
+          }
+          opacity={1}
+        />
       ))}
     </>
   );

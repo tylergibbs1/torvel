@@ -50,6 +50,8 @@ const DEFAULT_HEIGHT: Readonly<Record<BlockKind, number>> = {
   split: 1.5,
   transportLink: 0.8,
   storage: 2.5,
+  conveyor: 0.8,
+  transfer: 0.8,
   seize: 1.2,
   release: 1.2,
   gate: 1.2,
@@ -215,6 +217,7 @@ export function documentToFiles(doc: ModelDocument, base: ServerFiles): ToFilesR
     walls: doc.space.walls,
     areas: doc.space.areas,
     underlays: doc.space.underlays,
+    belts: doc.space.belts,
     editor: {
       floor: { width: doc.layout.width, depth: doc.layout.depth },
       diagram: Object.fromEntries(
@@ -509,6 +512,36 @@ const TO_OBJECT: KindTable<Block, Json | null, [draft: ObjectDraft]> = {
     return out;
   },
   storage: capacityOnly,
+  conveyor: (block, { out, prev }) => {
+    const metres = (value: number) => ({ value, unit: "m" });
+    out.length = block.length === "drawn" ? "drawn" : metres(block.length);
+    out.speed = { value: block.speed, unit: "m/s" };
+    out.itemLength = metres(block.itemLength);
+    out.gap = metres(block.gap);
+    const was = prev?.kind === "conveyor" ? prev : undefined;
+    // Stations keep their places and times; only an accumulating belt says what they stop.
+    const stations = (was?.belt.stations ?? []).map((s) => {
+      const { stop, ...rest } = { stop: "item", ...s };
+      return block.accumulating ? { ...rest, stop } : rest;
+    });
+    out.belt = { kind: block.accumulating ? "accumulating" : "nonAccumulating", stations };
+    if (was !== undefined) {
+      out.merge = was.merge;
+      if (was.divert !== undefined) out.divert = was.divert;
+    }
+    return out;
+  },
+  transfer: (block, { out, prev }) => {
+    out.device = block.device;
+    out.passTime = block.passTime;
+    out.turnTime = block.turnTime;
+    if (prev?.kind === "transfer") {
+      out.straight = prev.straight;
+      out.merge = prev.merge;
+      if (prev.divert !== undefined) out.divert = prev.divert;
+    }
+    return out;
+  },
   tableSource: (block, { out, prev, ctx }) => {
     out.arrivals = block.arrivals;
     out.entityType =

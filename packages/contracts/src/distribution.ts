@@ -119,14 +119,16 @@ export const EmpiricalDistribution = z
     path: ["weights"],
   });
 
-export const Distribution = z.discriminatedUnion("kind", [
-  ConstantDistribution,
-  UniformDistribution,
-  TriangularDistribution,
-  ExponentialDistribution,
-  LognormalInput,
-  ErlangDistribution,
-  EmpiricalDistribution,
-]);
+export const Distribution = z
+  .discriminatedUnion("kind", [
+    ConstantDistribution,
+    UniformDistribution,
+    TriangularDistribution,
+    ExponentialDistribution,
+    LognormalInput,
+    ErlangDistribution,
+    EmpiricalDistribution,
+  ])
+  .meta({ id: "Distribution" });
 export type Distribution = z.infer<typeof Distribution>;
 export type DistributionKind = Distribution["kind"];

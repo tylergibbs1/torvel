@@ -131,6 +131,21 @@ describe("tool calls", () => {
     expect(body(r).commands[0].name).toBe("model.apply");
   });
 
+  it("serve every command's full schema within one read, as the elided definitions promise", async () => {
+    const { client } = await withSample();
+    const { tools } = await client.listTools();
+    const all = await client.callTool({
+      name: "catalog_list",
+      arguments: { responseFormat: "concise" },
+    });
+    const names: string[] = body(all).commands.map((c: { name: string }) => c.name);
+    expect(names.length).toBeGreaterThan(tools.length / 2);
+    for (const name of names) {
+      const r = await client.callTool({ name: "catalog_list", arguments: { name } });
+      expect(r.isError, `${name}: ${JSON.stringify(r.content).slice(0, 200)}`).not.toBe(true);
+    }
+  });
+
   it("return errors that say how to recover, in tool names", async () => {
     const { client, session } = await withSample();
     const stale = await client.callTool({

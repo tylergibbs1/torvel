@@ -38,7 +38,7 @@ export class RouterNode extends FlowNode implements Decider {
       : rule.targets;
   }
 
-  connectTargets(resolve: (nodeIndex: number) => FlowNode): void {
+  override connectTargets(resolve: (nodeIndex: number) => FlowNode): void {
     for (const i of RouterNode.targetIndices(this.rule)) this.targets.set(i, resolve(i));
   }
 
