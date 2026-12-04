@@ -37,6 +37,7 @@ export function SceneDock({ interactive }: { interactive: boolean }) {
         <DockCommand commands={commands} id="camera.fitScene" />
         <DockCommand commands={commands} id="camera.frameSelection" />
         <DockSeparator />
+        <DockCommand commands={commands} id="movement.run" />
         <ColourByMenu canvas="scene" />
         <DockCommand commands={commands} id="view.labels" active={labels} />
         <DockCommand commands={commands} id="view.quality" active={tier === "high"} />

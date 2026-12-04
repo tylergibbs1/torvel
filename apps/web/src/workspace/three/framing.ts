@@ -1,3 +1,4 @@
+import type { Movement } from "@torvel/contracts";
 import type { FloorLayout, Footprint, XY } from "../../data/types.ts";
 
 /**
@@ -48,6 +49,32 @@ export function footprintBounds(
     maxY = Math.max(maxY, fp.y + hd);
   }
   return minX === Infinity ? null : { minX, minY, maxX, maxY };
+}
+
+/**
+ * Bounds of everything in the scene: the footprints and what is drawn for people and vehicles
+ * (walls, areas, roads); null when there is nothing.
+ */
+export function sceneBounds(
+  footprints: Readonly<Record<string, Footprint>>,
+  movement: Movement,
+): Bounds | null {
+  const points = [
+    ...(movement.pedestrians?.walls.flat() ?? []),
+    ...(movement.pedestrians?.areas.flatMap((a) => a.polygon) ?? []),
+    ...(movement.pedestrians?.sources.flatMap((s) => s.polygon) ?? []),
+    ...(movement.traffic?.roads.flatMap((x) => x.points) ?? []),
+  ];
+  const fp = footprintBounds(footprints);
+  if (points.length === 0) return fp;
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  return {
+    minX: Math.min(fp?.minX ?? Infinity, ...xs),
+    minY: Math.min(fp?.minY ?? Infinity, ...ys),
+    maxX: Math.max(fp?.maxX ?? -Infinity, ...xs),
+    maxY: Math.max(fp?.maxY ?? -Infinity, ...ys),
+  };
 }
 
 /** The whole floor as bounds, for fitting an empty or sparse scene. */

@@ -15,6 +15,9 @@ import { footprintCommands } from "./canvas/footprint-commands.ts";
 import { showsShortcutHud, spatialCommands } from "./canvas/spatial-commands.ts";
 import { useSpatial } from "./canvas/spatial-store.ts";
 import { type CommandId, KEYMAPS } from "./keymap.ts";
+import { movementCommands } from "./movement/commands.ts";
+import { useMovement } from "./movement/movement-store.ts";
+import { hasDrawnMovement } from "./movement/run.ts";
 import { newFromSample, newProject, startOpen, startSaveAs } from "./project-actions.ts";
 import { saveProject } from "./save.ts";
 import { timelineCommands } from "./timeline/commands.ts";
@@ -82,6 +85,10 @@ export function useCommands(): readonly CommandSpec[] {
   const copied = useClipboard((s) => s.copied);
   const problems = useProblems((s) => s.problems);
   const errors = useMemo(() => problems.filter((p) => p.severity === "error"), [problems]);
+  const drawnMovement = useModel((s) => hasDrawnMovement(s.history.present));
+  const tool = useMovement((s) => s.tool);
+  const density = useMovement((s) => s.density);
+  const movementRun = useMovement((s) => s.playback.kind);
 
   return useMemo(() => {
     const ui = () => useUi.getState();
@@ -462,6 +469,15 @@ export function useCommands(): readonly CommandSpec[] {
         store,
       }),
       ...timelineCommands(status, timelineView, connection),
+      ...movementCommands({
+        doc: () => model().history.present,
+        tab,
+        tool,
+        drawn: drawnMovement,
+        running: movementRun === "running",
+        density,
+        hasRun: movementRun === "ready",
+      }),
     ];
     return list.map((c) => ({
       ...c,
@@ -487,6 +503,10 @@ export function useCommands(): readonly CommandSpec[] {
     dockTab,
     timelineView,
     connection,
+    drawnMovement,
+    tool,
+    density,
+    movementRun,
   ]);
 }
 

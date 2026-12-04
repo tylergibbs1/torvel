@@ -225,6 +225,32 @@ export const ICONS = {
     fill: dot(3, 12.5, 1.5),
   },
   "block-storage": { stroke: "M2.5 1.5v13M13.5 1.5v13M2.5 5.5h11M2.5 9.5h11M2.5 13.5h11" },
+  // Movement
+  "move-wall": { stroke: "M2.5 13.5v-11h11M2.5 8.5h5" },
+  "move-area": { stroke: rect(2.5, 3.5, 11, 9), dash: "M5.5 8h5" },
+  "move-exit": { stroke: "M9.5 2.5h-7v11h7M6.5 8h8M12 5.5 14.5 8 12 10.5" },
+  "move-wait": { stroke: `${rect(2.5, 2.5, 11, 11)}M8 5v3l2 1.5` },
+  "move-service": {
+    stroke: "M1.5 10.5h13M10.5 10.5v-6h4",
+    fill: `${dot(3, 7.5)}${dot(5.5, 7.5)}${dot(8, 7.5)}`,
+  },
+  "move-walkers": {
+    stroke: `${circle(5, 4, 1.5)}${circle(11, 4, 1.5)}M3 14.5v-4.5h4v4.5M9 14.5v-4.5h4v4.5`,
+  },
+  "move-counter": { stroke: "M8 1.5v13M3.5 5.5 6 8l-2.5 2.5M12.5 5.5 10 8l2.5 2.5" },
+  "move-road": { stroke: "M2.5 14.5l3-13M13.5 14.5l-3-13", dash: "M8 2.5v11" },
+  "move-signal": {
+    stroke: `${rect(5.5, 1.5, 5, 12)}M8 13.5v1`,
+    fill: `${dot(8, 4)}${dot(8, 7.5)}${dot(8, 11)}`,
+  },
+  "move-vehicles": {
+    stroke: `M1.5 11.5v-4l2-3.5h7l3 3.5h1v4zM1.5 7.5h13`,
+    fill: `${dot(4.5, 11.5, 1)}${dot(11.5, 11.5, 1)}`,
+  },
+  "move-density": {
+    stroke: rect(1.5, 1.5, 13, 13),
+    fill: `${rect(3, 3, 3, 3)}${rect(6.5, 6.5, 3, 3)}${rect(10, 10, 3, 3)}${rect(10, 3, 3, 3)}`,
+  },
 } as const satisfies Record<IconName, IconDef>;
 
 export { ICON_NAMES, type IconName };

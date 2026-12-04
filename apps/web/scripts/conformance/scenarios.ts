@@ -461,6 +461,22 @@ const APP_STATES: readonly Scenario[] = [
     steps: [{ do: "wait", ms: 1500 }],
     layout: true,
   }),
+  app("layout-draw-menu", "Layout", "open", {
+    tab: "layout",
+    steps: [
+      { do: "wait", ms: 1000 },
+      { do: "click", target: h("plan:draw") },
+      { do: "wait", ms: 300 },
+    ],
+  }),
+  app("layout-run-movement-disabled", "Layout", "disabled", {
+    tab: "layout",
+    steps: [
+      { do: "wait", ms: 1000 },
+      { do: "hover", target: h("dock:movement.run") },
+      { do: "wait", ms: 600 },
+    ],
+  }),
   app("3d", "3D", "idle", { tab: "3d", steps: [{ do: "wait", ms: 2500 }] }),
   app("experiments", "Experiments: setup", "idle", { tab: "experiments", layout: true }),
   app("experiments-running", "Experiments: progress", "run", {

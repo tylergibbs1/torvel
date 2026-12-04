@@ -26,6 +26,9 @@ import { effectiveTier, useSpatial } from "../canvas/spatial-store.ts";
 import { ColourLegend } from "../colour-by/ColourBy.tsx";
 import { findCommand, useCommands } from "../commands.tsx";
 import { runCommand } from "../dispatch.ts";
+import { PlaybackCard } from "../movement/MovementOverlays.tsx";
+import { MovementScene } from "../movement/MovementScene.tsx";
+import { usePlaying } from "../movement/movement-store.ts";
 import { animateRevision, useAgentFx } from "./agent-fx.ts";
 import { CameraRig } from "./CameraRig.tsx";
 import { FlowRibbons } from "./FieldOverlays.tsx";
@@ -93,6 +96,7 @@ export function ThreeView() {
   const rig = useLabelRig();
 
   const hovered = interaction.kind === "hovering" ? interaction.id : null;
+  const playing = usePlaying();
   const pendingIds = usePendingBlockIds();
   const moving = interaction.kind === "moving" ? interaction.ids : null;
   const selected = useMemo(
@@ -213,7 +217,7 @@ export function ThreeView() {
       >
         <FrameDriver
           running={running}
-          animating={hovered !== null || agentIds.length > 0}
+          animating={hovered !== null || agentIds.length > 0 || playing}
           tier={tier}
         />
         <FrameTimings ends={SCENE_TIMINGS} />
@@ -233,6 +237,7 @@ export function ThreeView() {
         />
         <PendingOutlines layout={doc.layout} ids={pendingIds} theme={theme} />
         <Entities doc={doc} theme={theme} />
+        <MovementScene movement={doc.movement} layout={doc.layout} theme={theme} />
         <FlowRibbons canvas="scene" doc={doc} theme={theme.appearance} />
         <LabelProjector
           doc={doc}
@@ -245,6 +250,7 @@ export function ThreeView() {
         <CameraRig
           layout={doc.layout}
           footprints={doc.layout.footprints}
+          movement={doc.movement}
           projection={projection}
           sync={split}
           onDrag={onDrag}
@@ -268,6 +274,7 @@ export function ThreeView() {
             <HoverPill canvas="scene" doc={doc} />
             <SnapChip canvas="scene" />
             <ToolHint canvas="scene" />
+            {!split && <PlaybackCard commands={commands} />}
             <ShortcutHud canvas="scene" />
             {/* In split view the stage draws one legend and one dock for both panes. */}
             {!split && <ColourLegend canvas="scene" doc={doc} />}

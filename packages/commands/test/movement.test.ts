@@ -109,7 +109,7 @@ describe("movement in the project", () => {
 });
 
 describe("movement samples", () => {
-  it("shift change: both shifts pass, and the changing-room door is the crowded spot", async () => {
+  it("shift change: both shifts pass, and the changing room is the crowded spot", async () => {
     const s = session();
     await ok(s, "sample.open", { name: "shift-change" });
     const out = await ok<{
@@ -123,9 +123,11 @@ describe("movement samples", () => {
     const p = out.pedestrians;
     expect(p.exited).toBe(p.spawned);
     expect(p.services[0]?.served).toBeGreaterThan(90);
-    // The door in the changing-room wall (x = 12, y 16 to 18) carries both shifts.
+    // Both shifts change at the lockers (x 19 to 25) and pass its door (x 26, y 20 to 22).
     expect(p.density.peak.perM2).toBeGreaterThanOrEqual(2);
-    expect(Math.abs(p.density.peak.x - 12)).toBeLessThan(3);
+    expect(p.density.peak.x).toBeGreaterThan(18);
+    expect(p.density.peak.x).toBeLessThan(28);
+    expect(p.density.peak.y).toBeGreaterThan(15);
   });
 
   it("site entrance: the junction clears every cycle and trucks reach the yard", async () => {

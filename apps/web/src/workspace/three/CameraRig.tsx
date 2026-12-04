@@ -5,6 +5,7 @@ import {
   PerspectiveCamera,
 } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
+import type { Movement } from "@torvel/contracts";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import * as THREE from "three";
 import type { FloorLayout } from "../../data/types.ts";
@@ -20,6 +21,7 @@ import {
   orbitQuarter,
   perspectiveViewWidth,
   SCENE_VIEW,
+  sceneBounds,
   sceneFit,
   topViewPolar,
   worldToFloor,
@@ -51,12 +53,14 @@ interface Pose {
 export function CameraRig({
   layout,
   footprints,
+  movement,
   projection,
   sync,
   onDrag,
 }: {
   layout: FloorLayout;
   footprints: FloorLayout["footprints"];
+  movement: Movement;
   projection: Projection;
   sync: boolean;
   onDrag(dragging: boolean): void;
@@ -76,8 +80,8 @@ export function CameraRig({
   const publishRaf = useRef(0);
   const sizeRef = useRef(size);
   sizeRef.current = size;
-  const layoutRef = useRef({ layout, footprints });
-  layoutRef.current = { layout, footprints };
+  const layoutRef = useRef({ layout, footprints, movement });
+  layoutRef.current = { layout, footprints, movement };
   const syncRef = useRef(sync);
   syncRef.current = sync;
 
@@ -97,8 +101,8 @@ export function CameraRig({
     const c = controls.current;
     if (!c) return;
     followsScene.current = bounds === null;
-    const { layout: l, footprints: f } = layoutRef.current;
-    const b = bounds ?? footprintBounds(f) ?? floorBounds(l);
+    const { layout: l, footprints: f, movement: m } = layoutRef.current;
+    const b = bounds ?? sceneBounds(f, m) ?? floorBounds(l);
     const { width, height } = sizeRef.current;
     const { center, fit } = sceneFit(l, b, {
       azimuth: c.azimuthAngle,

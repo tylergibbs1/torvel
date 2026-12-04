@@ -62,6 +62,7 @@ const CHECKBOX: ReadonlySet<CommandId> = new Set([
   "view.minimap",
   "view.timeline",
   "timeline.follow",
+  "movement.density",
 ]);
 
 const GROUPS = {
@@ -147,6 +148,22 @@ const GROUPS = {
     "timeline.panBack",
     "timeline.panForward",
     "timeline.follow",
+    "|",
+    "movement.run",
+    "movement.density",
+  ],
+  draw: [
+    "movement.draw.wall",
+    "movement.draw.goal",
+    "movement.draw.wait",
+    "movement.draw.service",
+    "movement.draw.exit",
+    "movement.draw.walkers",
+    "movement.draw.counter",
+    "|",
+    "movement.draw.road",
+    "movement.draw.signal",
+    "movement.draw.vehicles",
   ],
   help: ["view.connectAgent", "|", "view.shortcuts"],
 } as const satisfies Readonly<Record<string, readonly (CommandId | "|")[]>>;
@@ -258,6 +275,7 @@ export function menuTemplate(o: MenuOptions): MenuItemConstructorOptions[] {
       ],
     },
     { label: "Run", submenu: group(GROUPS.run) },
+    { label: "Draw", submenu: group(GROUPS.draw) },
     ...(o.isMac ? [{ role: "windowMenu" as const }] : []),
     {
       role: "help",

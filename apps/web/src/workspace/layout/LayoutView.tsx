@@ -61,6 +61,11 @@ import { ColourByMenu, ColourLegend } from "../colour-by/ColourBy.tsx";
 import { useColourMode } from "../colour-by/live.ts";
 import { useCommands } from "../commands.tsx";
 import { DRAG_MIME } from "../LeftRail.tsx";
+import { MovementMarks } from "../movement/MovementMarks.tsx";
+import { DrawHint, DrawMenu, PlaybackCard } from "../movement/MovementOverlays.tsx";
+import { MovementScene } from "../movement/MovementScene.tsx";
+import { useMovement, usePlaying } from "../movement/movement-store.ts";
+import { useDrawing } from "../movement/useDrawing.ts";
 import { FrameDriver } from "../three/FrameDriver.tsx";
 import { FrameTimings } from "../three/FrameTimings.tsx";
 import {
@@ -73,6 +78,7 @@ import {
   type PlanView,
   planCenter,
   planFromCenter,
+  sceneBounds,
   zoomPlanAt,
 } from "../three/framing.ts";
 import { Entities } from "../three/Scene.tsx";
@@ -82,6 +88,7 @@ import { FootprintHandles } from "./FootprintHandles.tsx";
 import { type FloorLabelPlan, planFloorLabels } from "./floor-labels.ts";
 import { LABEL_FONT } from "./labels.ts";
 import { PlanCamera, PlanScene } from "./PlanScene.tsx";
+import { rulerTicks } from "./rulers.ts";
 import { beginTransform, type TransformGrip } from "./transform-gesture.ts";
 
 /** Travel-time preview for every path-bound connection touching `id`. */
@@ -246,7 +253,13 @@ export function LayoutView() {
         const s = { w: sizeRef.current.w, h: sizeRef.current.h };
         const l = store.getState().history.present.layout;
         if (cmd.type === "fit-scene")
-          navigate(fitPlan(footprintBounds(l.footprints) ?? floorBounds(l), s));
+          navigate(
+            fitPlan(
+              sceneBounds(l.footprints, store.getState().history.present.movement) ??
+                floorBounds(l),
+              s,
+            ),
+          );
         else if (cmd.type === "frame-selection" || cmd.type === "frame-ids") {
           const b = footprintBounds(l.footprints, cmd.ids);
           if (b) navigate(fitPlan(b, s, 120));
@@ -275,6 +288,9 @@ export function LayoutView() {
   }, []);
 
   const v = view ?? { s: 20, tx: 0, ty: 0 };
+  const drawing = useDrawing(store, v.s);
+  const playing = usePlaying();
+  const tool = useMovement((s) => s.tool);
   const sx = (x: number) => v.tx + x * v.s;
   const sy = (y: number) => v.ty + y * v.s;
   const local = (clientX: number, clientY: number) => {
@@ -306,6 +322,10 @@ export function LayoutView() {
       return;
     }
     if (e.button !== 0) return;
+    if (drawing.down(at, e.altKey)) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
     const id = footprintAt(committed.layout.footprints, committed.order, at);
     if (id) {
       moveBefore.current = { id, before: boundTravel(committed, id) };
@@ -323,6 +343,7 @@ export function LayoutView() {
       });
       return;
     }
+    if (drawing.select(at, e.shiftKey || e.metaKey || e.ctrlKey)) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     if (!e.shiftKey) useUi.getState().select([]);
     dispatch("plan", { type: "press-empty", at });
@@ -336,6 +357,7 @@ export function LayoutView() {
     }
     const at = toFloor(e.clientX, e.clientY);
     grid.setCursor(at.x - layout.width / 2, at.y - layout.depth / 2);
+    if (drawing.move(at, e.altKey)) return;
     const s = useSpatial.getState().interaction.plan;
     if (s.kind === "box-select") dispatch("plan", { type: "drag", at, ids: [] });
     else if (s.kind === "idle" || s.kind === "hovering")
@@ -351,6 +373,7 @@ export function LayoutView() {
       dispatch("plan", { type: "camera-end" });
       return;
     }
+    if (drawing.up()) return;
     const s = useSpatial.getState().interaction.plan;
     if (s.kind === "box-select") {
       const ids = footprintsIn(committed.layout.footprints, committed.order, s.from, s.to);
@@ -468,13 +491,14 @@ export function LayoutView() {
     >
       <div className="pointer-events-none absolute inset-0">
         <Canvas frameloop="never" dpr={[1, 2]} flat gl={{ antialias: true, stencil: false }}>
-          <FrameDriver running={running} animating={false} tier="high" />
+          <FrameDriver running={running} animating={playing} tier="high" />
           <FrameTimings ends={LAYOUT_TIMINGS} />
           <color attach="background" args={[theme.background]} />
           <OrthographicCamera makeDefault position={[0, 80, 0]} />
           <PlanCamera view={v} size={size} layout={layout} grid={grid} />
           <PlanScene doc={doc} theme={theme} grid={grid} />
           <Entities doc={doc} theme={theme} flat />
+          <MovementScene movement={doc.movement} layout={layout} theme={theme} flat />
         </Canvas>
       </div>
       {view && size.w > 0 && (
@@ -488,11 +512,13 @@ export function LayoutView() {
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
+          onDoubleClick={() => drawing.doubleClick()}
           onPointerLeave={() => dispatch("plan", { type: "hover", id: null })}
           onContextMenu={(e) => e.preventDefault()}
           className="absolute inset-0 block touch-none"
-          style={{ cursor: space.current ? "grab" : policy.cursor }}
+          style={{ cursor: space.current ? "grab" : tool ? "crosshair" : policy.cursor }}
         >
+          <MovementMarks movement={doc.movement} v={v} selection={selection} labels={labelsOn} />
           {doc.order.map((id) => {
             const fp = layout.footprints[id];
             if (!fp) return null;
@@ -613,6 +639,8 @@ export function LayoutView() {
               />
             )}
             <ToolHint canvas="plan" />
+            <DrawHint />
+            <PlaybackCard commands={commands} />
             <ShortcutHud canvas="plan" />
             {!split && (
               <div className={`transition-opacity duration-150 ${visibilityClass(policy.chrome)}`}>
@@ -658,6 +686,9 @@ export function LayoutView() {
                   <DockCommand commands={commands} id="view.zoomIn" />
                   <DockCommand commands={commands} id="camera.fitScene" />
                   <DockCommand commands={commands} id="camera.frameSelection" />
+                  <DockSeparator />
+                  <DrawMenu commands={commands} />
+                  <DockCommand commands={commands} id="movement.run" />
                   <DockSeparator />
                   <ColourByMenu canvas="plan" />
                   <DockCommand commands={commands} id="view.labels" active={labelsOn} />
@@ -722,8 +753,8 @@ function Rulers({
   size: { w: number; h: number };
   layout: ModelDocument["layout"];
 }) {
-  const xs = Array.from({ length: Math.floor(layout.width / 5) + 1 }, (_, i) => i * 5);
-  const ys = Array.from({ length: Math.floor(layout.depth / 5) + 1 }, (_, i) => i * 5);
+  const xs = rulerTicks(layout.width, v.s);
+  const ys = rulerTicks(layout.depth, v.s);
   return (
     <g className="pointer-events-none font-mono" fontSize={LABEL_FONT} fill="var(--text-faint)">
       <rect x={0} y={0} width={size.w} height={18} fill="var(--bg)" opacity={0.85} />
