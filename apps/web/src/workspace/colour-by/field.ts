@@ -90,7 +90,7 @@ const SERVING: ReadonlySet<BlockKind> = new Set([
   "split",
   "transportLink",
 ]);
-const BUFFERS: ReadonlySet<BlockKind> = new Set(["queue", "storage"]);
+const BUFFERS: ReadonlySet<BlockKind> = new Set(["queue", "storage", "seize"]);
 /** Blocks that hold parts in transit: the floor's flow shows on them when there are no paths. */
 const CARRIERS: ReadonlySet<BlockKind> = new Set([...BUFFERS, "transportLink"]);
 

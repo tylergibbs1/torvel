@@ -256,6 +256,8 @@ const LIVE_METRICS: KindTable<Block, ReactNode> = {
   split: passed,
   transportLink: passed,
   storage: passed,
+  seize: (block) => <QueueMetrics id={block.id} />,
+  release: passed,
 };
 
 function LiveMetrics({ block }: { block: Block }) {
@@ -348,6 +350,11 @@ const SUMMARY: KindTable<Block, string> = {
   batch: (block) => t("node.batch", { n: block.size }),
   split: (block) => t("node.split", { count: block.copies }),
   transportLink: (block) => t("node.speed", { n: block.speed }),
+  seize: (block) => t("node.seize", { count: block.resources.reduce((n, r) => n + r.quantity, 0) }),
+  release: (block) =>
+    block.pools.length === 0
+      ? t("node.releaseAll")
+      : t("node.releaseSome", { count: block.pools.length }),
   sink: () => t("node.sink"),
 };
 

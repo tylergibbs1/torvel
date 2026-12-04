@@ -17,6 +17,15 @@
   ".model.objects/processor.downtime.preemption": "resume",
   ".model.objects/processor.releaseOn": "exit",
   ".model.objects/processor.resourcePriority.order": "highestFirst",
+  ".model.objects/seize.resourceSets": [],
+  ".model.objects/seize.capacity": {
+    "kind": "unbounded"
+  },
+  ".model.objects/seize.priority.order": "highestFirst",
+  ".model.objects/seize.preemption": "none",
+  ".model.objects/release.release": {
+    "kind": "all"
+  },
   ".model.connections": [],
   ".model.schedules": [],
   ".model.assumptions": [],

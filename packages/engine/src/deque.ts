@@ -42,6 +42,19 @@ export class Deque<T> {
     return item;
   }
 
+  /** Removes the first occurrence of `item`, keeping the order of the rest. O(n). */
+  remove(item: T): boolean {
+    const items = [...this];
+    const at = items.indexOf(item);
+    if (at < 0) return false;
+    items.splice(at, 1);
+    this.buf = new Array(this.buf.length);
+    this.head = 0;
+    this.len = 0;
+    for (const x of items) this.pushBack(x);
+    return true;
+  }
+
   *[Symbol.iterator](): Generator<T> {
     for (let i = 0; i < this.len; i++) {
       yield this.buf[(this.head + i) & (this.buf.length - 1)] as T;

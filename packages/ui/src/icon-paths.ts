@@ -225,6 +225,13 @@ export const ICONS = {
     fill: dot(3, 12.5, 1.5),
   },
   "block-storage": { stroke: "M2.5 1.5v13M13.5 1.5v13M2.5 5.5h11M2.5 9.5h11M2.5 13.5h11" },
+  // A unit (head and shoulders) taken in from the left, or handed back to the right.
+  "block-seize": {
+    stroke: `M1.5 8h5M4.5 6l2 2-2 2${circle(11, 5.5, 1.75)}M8 12.5c0-1.7 1.3-3 3-3s3 1.3 3 3`,
+  },
+  "block-release": {
+    stroke: `${circle(5, 5.5, 1.75)}M2 12.5c0-1.7 1.3-3 3-3s3 1.3 3 3M9.5 8h5M12.5 6l2 2-2 2`,
+  },
   // Movement
   "move-wall": { stroke: "M2.5 13.5v-11h11M2.5 8.5h5" },
   "move-area": { stroke: rect(2.5, 3.5, 11, 9), dash: "M5.5 8h5" },

@@ -96,6 +96,7 @@ function toEngineModel(model: Model, lengths: PathLengths): EngineModel {
   const cap = (c: { kind: "finite"; value: number } | { kind: "unbounded" }) =>
     c.kind === "finite" ? c.value : Number.POSITIVE_INFINITY;
   const type = (id: string) => must(typeIndex.get(id), `unknown entity type ${id}`);
+  const pool = (id: string) => must(poolIndex.get(id), `unknown pool ${id}`);
   const schedule = (id: string | undefined) =>
     id === undefined ? null : must(scheduleIndex.get(id), `unknown schedule ${id}`);
 
@@ -177,10 +178,7 @@ function toEngineModel(model: Model, lengths: PathLengths): EngineModel {
           next: next(o),
           slots: o.capacity,
           processTime: dist(o.processTime, `${o.id}.processTime`),
-          resources: o.resources.map((r) => ({
-            pool: must(poolIndex.get(r.pool), `unknown pool ${r.pool}`),
-            quantity: r.quantity,
-          })),
+          resources: o.resources.map((r) => ({ pool: pool(r.pool), quantity: r.quantity })),
           schedule: schedule(o.schedule),
           downtime: o.downtime
             ? {
@@ -237,6 +235,25 @@ function toEngineModel(model: Model, lengths: PathLengths): EngineModel {
           next: next(o),
           dwell: o.dwell ? dist(o.dwell, `${o.id}.dwell`) : null,
           capacity: cap(o.capacity),
+        };
+      case "seize":
+        return {
+          kind: "seize",
+          id: o.id,
+          next: next(o),
+          capacity: cap(o.capacity),
+          sets: o.resourceSets.map((set) =>
+            set.map((r) => ({ pool: pool(r.pool), quantity: r.quantity })),
+          ),
+          priority: o.priority === undefined ? null : priority(o.priority),
+          preemption: o.preemption,
+        };
+      case "release":
+        return {
+          kind: "release",
+          id: o.id,
+          next: next(o),
+          pools: o.release.kind === "all" ? null : o.release.pools.map(pool),
         };
       default:
         return unreachable(o);

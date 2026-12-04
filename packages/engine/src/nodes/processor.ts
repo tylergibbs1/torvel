@@ -188,23 +188,58 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
   breakDown(preempt: boolean): void {
     const now = this.ctx.now;
     this.claim.withdraw();
-    if (preempt) {
-      this.slots.forEach((slot, i) => {
-        if (slot.status !== "processing") return;
-        slot.event.cancelled = true;
-        const { entity, lease, total } = slot;
-        this.slots[i] = { status: "paused", entity, lease, total, remaining: slot.endTime - now };
-        this.processing--;
-        this.busyUnits.add(now, -1);
-      });
-    }
+    if (preempt) for (let i = 0; i < this.slots.length; i++) this.pause(i, now);
     this.ctx.record("fail", this.id, null);
+    this.settle();
+  }
+
+  private pause(index: number, now: number): void {
+    const slot = this.slots[index];
+    if (slot?.status !== "processing") return;
+    slot.event.cancelled = true;
+    const { entity, lease, total } = slot;
+    this.slots[index] = { status: "paused", entity, lease, total, remaining: slot.endTime - now };
+    this.processing--;
+    this.busyUnits.add(now, -1);
+  }
+
+  // ---------------------------------------------------------------- preemption (Resident)
+
+  override freeze(e: Entity): void {
+    const index = this.slots.findIndex((s) => s.status !== "idle" && s.entity === e);
+    this.pause(index, this.ctx.now);
+    this.settle();
+  }
+
+  override thaw(e: Entity): void {
+    const index = this.slots.findIndex((s) => s.status !== "idle" && s.entity === e);
+    const slot = this.slots[index];
+    if (slot?.status === "paused" && !(this.failure?.isDown ?? false)) {
+      const { entity, lease, total } = slot;
+      this.begin(index, { entity, lease, total }, slot.remaining);
+      this.settle();
+    } else this.ctx.requestDispatch(this);
+  }
+
+  protected remove(e: Entity): void {
+    const index = this.slots.findIndex((s) => s.status !== "idle" && s.entity === e);
+    const slot = this.slots[index];
+    if (slot === undefined || slot.status === "idle") return;
+    if (slot.status === "processing") {
+      slot.event.cancelled = true;
+      this.processing--;
+      this.busyUnits.add(this.ctx.now, -1);
+    }
+    if (slot.status === "blocked") this.blockedSlots.remove(index);
+    this.slots[index] = { status: "idle" };
+    this.freeSlots++;
+    if (slot.status !== "blocked" || slot.releaseOn === "exit") this.claim.release(slot.lease);
     this.settle();
   }
 
   repaired(): void {
     this.slots.forEach((slot, i) => {
-      if (slot.status !== "paused") return;
+      if (slot.status !== "paused" || slot.entity.reseizing !== null) return;
       const { entity, lease, total } = slot;
       this.begin(i, { entity, lease, total }, slot.remaining);
     });
@@ -227,7 +262,10 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
     if (this.processing > 0) return "busy";
     if (this.blockedSlots.length > 0) return "blocked";
     if (!this.onShift) return "offShift";
-    return this.claim.waiting ? "waitingResource" : "starved";
+    // A paused slot while up holds an entity waiting to get preempted units back.
+    if (this.claim.waiting || this.slots.some((s) => s.status === "paused"))
+      return "waitingResource";
+    return "starved";
   }
 
   /**

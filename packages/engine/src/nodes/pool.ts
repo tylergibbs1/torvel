@@ -3,6 +3,7 @@ import { NOT_RECORDED, type Observed, type SimContext } from "../context.ts";
 import type { EnginePool } from "../engine-model.ts";
 import { TimeWeighted } from "../stats.ts";
 import { MS_TO_S } from "./flow-node.ts";
+import type { Holding } from "./holdings.ts";
 import type { ResourceArbiter } from "./resource-arbiter.ts";
 import type { ShiftListener } from "./schedule.ts";
 
@@ -16,6 +17,8 @@ export class PoolRuntime implements ShiftListener, Observed {
   private inUse = 0;
   private reserved = 0;
   private onShift = true;
+  /** Holdings taken at a Seize that allows preemption, which a higher-ranked request may take. */
+  readonly preemptible = new Set<Holding>();
   private acquisitions = 0;
   private releases = 0;
   private readonly busy = new TimeWeighted(0);
@@ -42,6 +45,10 @@ export class PoolRuntime implements ShiftListener, Observed {
   /** Units in use: a pool's occupancy, as history records it. */
   get occupancyNow(): number {
     return this.inUse;
+  }
+
+  get onShiftNow(): boolean {
+    return this.onShift;
   }
 
   /** Units that can be acquired right now. */

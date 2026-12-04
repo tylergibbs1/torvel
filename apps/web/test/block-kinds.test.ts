@@ -21,6 +21,8 @@ describe("block kind tables", () => {
       split: (b, s) => `split ${b.copies}${s}`,
       transportLink: (_b, s) => `move${s}`,
       storage: (_b, s) => `storage${s}`,
+      seize: (b, s) => `seize ${b.preemption}${s}`,
+      release: (b, s) => `release ${b.pools.length}${s}`,
     };
     expect(blocks.map((b) => byKind(table, b, "!"))).toEqual([
       "source interarrival!",
@@ -34,6 +36,8 @@ describe("block kind tables", () => {
       "split 2!",
       "move!",
       "storage!",
+      "seize none!",
+      "release 0!",
     ]);
   });
 

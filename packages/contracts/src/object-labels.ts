@@ -49,7 +49,7 @@ export const OBJECT_KIND_LABELS = {
   },
   processor: {
     label: "Service",
-    aliases: ["service", "processor", "seize", "release"],
+    aliases: ["service", "processor"],
     basis: {
       kind: "precedent",
       source: "Queueing theory service station; GPSS/SIMAN SEIZE-RELEASE; JaamSim Server",
@@ -92,6 +92,22 @@ export const OBJECT_KIND_LABELS = {
     label: "Storage",
     aliases: ["storage"],
     basis: { kind: "precedent", source: "GPSS STORAGE; SimPy Store" },
+  },
+  seize: {
+    label: "Seize",
+    aliases: ["seize", "acquire", "request"],
+    basis: {
+      kind: "precedent",
+      source: "GPSS (1961) SEIZE, SIMAN SEIZE, JaamSim Seize, SimPy request",
+    },
+  },
+  release: {
+    label: "Release",
+    aliases: ["release", "free"],
+    basis: {
+      kind: "precedent",
+      source: "GPSS (1961) RELEASE, SIMAN RELEASE, JaamSim Release, SimPy release",
+    },
   },
 } as const satisfies Readonly<Record<ObjectKind, ObjectKindLabel>>;
 

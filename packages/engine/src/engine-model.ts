@@ -1,4 +1,10 @@
-import type { AttributeValue, EntityTypeId, ObjectId, ObjectKind } from "@torvel/contracts";
+import type {
+  AttributeValue,
+  EntityTypeId,
+  ObjectId,
+  ObjectKind,
+  PreemptionPolicy,
+} from "@torvel/contracts";
 import type { TickDistribution } from "./sampling.ts";
 
 /**
@@ -137,6 +143,26 @@ export type EngineNode =
   | (NodeBase<"transportLink"> &
       Forwarding & { readonly travel: TickDistribution; readonly capacity: number })
   | (NodeBase<"storage"> &
-      Forwarding & { readonly dwell: TickDistribution | null; readonly capacity: number });
+      Forwarding & { readonly dwell: TickDistribution | null; readonly capacity: number })
+  | (NodeBase<"seize"> &
+      Forwarding & {
+        readonly capacity: number;
+        /** Alternatives in order of preference; each is granted in full or not at all. */
+        readonly sets: readonly (readonly EngineNeed[])[];
+        /** Ranks this Seize's requests; null ranks them 0. */
+        readonly priority: EnginePriority | null;
+        readonly preemption: PreemptionPolicy;
+      })
+  | (NodeBase<"release"> &
+      Forwarding & {
+        /** Pools whose units are given back; null gives back everything. */
+        readonly pools: readonly number[] | null;
+      });
+
+/** Units of the pool at index `pool`. */
+export interface EngineNeed {
+  readonly pool: number;
+  readonly quantity: number;
+}
 
 export type EngineNodeOfKind<K extends EngineNode["kind"]> = Extract<EngineNode, { kind: K }>;

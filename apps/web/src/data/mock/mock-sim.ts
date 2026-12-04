@@ -251,6 +251,8 @@ export class MockSim {
     batch: (b, r) => this.pushOut(b.id, r.queue, "out"),
     split: (b, r) => this.pushOut(b.id, r.queue, "out"),
     transportLink: (b, r) => this.pushOut(b.id, r.queue, "out"),
+    seize: (b, r) => this.pushOut(b.id, r.queue, "out"),
+    release: (b, r) => this.pushOut(b.id, r.queue, "out"),
     sink: () => {},
     resourcePool: () => {},
   };
@@ -420,6 +422,8 @@ export class MockSim {
     storage: (b, _r, load) => belowCapacity(b, load),
     delay: (b, _r, load) => belowCapacity(b, load),
     transportLink: (b, _r, load) => belowCapacity(b, load),
+    seize: (b, _r, load) => belowCapacity(b, load),
+    release: () => true,
     source: () => true,
     resourcePool: () => true,
     batch: () => true,
@@ -468,6 +472,8 @@ export class MockSim {
     },
     sink: (_b, _r, recent) => (recent ? "busy" : "idle"),
     delay: (_b, _r, recent) => (recent ? "busy" : "idle"),
+    seize: (_b, _r, recent) => (recent ? "busy" : "idle"),
+    release: (_b, _r, recent) => (recent ? "busy" : "idle"),
     router: (_b, _r, recent) => (recent ? "busy" : "idle"),
     batch: (_b, _r, recent) => (recent ? "busy" : "idle"),
     split: (_b, _r, recent) => (recent ? "busy" : "idle"),
@@ -484,7 +490,7 @@ export class MockSim {
   }
 }
 
-type Capped = BlockOfKind<"queue" | "storage" | "delay" | "transportLink">;
+type Capped = BlockOfKind<"queue" | "storage" | "delay" | "transportLink" | "seize">;
 
 const belowCapacity = (b: Capped, load: number) =>
   b.capacity.kind === "finite" ? load < b.capacity.value : true;
@@ -504,6 +510,8 @@ const CAPACITY: KindTable<Block, number | null> = {
   storage: finite,
   delay: finite,
   transportLink: finite,
+  seize: finite,
+  release: uncapped,
   source: uncapped,
   sink: uncapped,
   router: uncapped,

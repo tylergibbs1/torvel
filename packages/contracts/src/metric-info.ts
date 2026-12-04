@@ -88,6 +88,8 @@ export const OBJECT_METRICS_BY_KIND = {
   delay: TIMED,
   transportLink: TIMED,
   storage: TIMED,
+  seize: TIMED,
+  release: FLOW,
 } as const satisfies Record<ObjectKind, readonly ObjectMetric[]>;
 
 export function objectMetricApplies(kind: ObjectKind, metric: ObjectMetric): boolean {

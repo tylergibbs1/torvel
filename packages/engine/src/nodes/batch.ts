@@ -31,6 +31,8 @@ export class BatchNode extends FlowNode {
     if (this.members.length < this.spec.size) return;
     const members = this.members;
     this.members = [];
+    // The batch keeps the units its members hold.
+    const held = ctx.holdings.detach(members);
     let oldest = Number.POSITIVE_INFINITY;
     for (const m of members) {
       oldest = Math.min(oldest, m.createdAt);
@@ -38,7 +40,8 @@ export class BatchNode extends FlowNode {
     }
     ctx.system.consumed += members.length;
     ctx.system.created++;
-    const batch = ctx.createEntity(this.spec.outputType, oldest, members);
+    const batch = ctx.createEntity(this.spec.outputType, oldest, this, members);
+    ctx.holdings.attach(held, batch);
     batch.enteredAt = ctx.now;
     this.adjustOccupancy(1 - members.length);
     this.formed = batch;
@@ -61,6 +64,11 @@ export class BatchNode extends FlowNode {
   contents(out: EntityView[]): void {
     for (const entity of this.members) out.push({ entity, activity: "waiting", progress: null });
     if (this.formed) out.push({ entity: this.formed, activity: "blocked", progress: null });
+  }
+
+  protected remove(e: Entity): void {
+    if (this.formed === e) this.formed = null;
+    else this.members = this.members.filter((m) => m !== e);
   }
 
   capacity(): number | null {

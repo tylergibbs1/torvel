@@ -28,6 +28,8 @@ const ID_PREFIX: Record<BlockKind, string> = {
   split: "split",
   transportLink: "move",
   storage: "store",
+  seize: "seize",
+  release: "release",
 };
 
 const FOOTPRINT: Record<BlockKind, { w: number; d: number }> = {
@@ -42,6 +44,8 @@ const FOOTPRINT: Record<BlockKind, { w: number; d: number }> = {
   split: { w: 2.5, d: 2.5 },
   transportLink: { w: 4, d: 1 },
   storage: { w: 6, d: 2 },
+  seize: { w: 2, d: 2 },
+  release: { w: 2, d: 2 },
 };
 
 export function slug(s: string): string {
@@ -117,6 +121,15 @@ const DEFAULTS: { readonly [K in BlockKind]: (base: NewBlock) => BlockOfKind<K> 
     path: null,
   }),
   storage: (base) => ({ ...base, kind: "storage", capacity: { kind: "finite", value: 24 } }),
+  seize: (base) => ({
+    ...base,
+    kind: "seize",
+    resources: [],
+    alternatives: 0,
+    capacity: { kind: "unbounded" },
+    preemption: "none",
+  }),
+  release: (base) => ({ ...base, kind: "release", pools: [] }),
 };
 
 export function defaultBlock<K extends BlockKind>(

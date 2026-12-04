@@ -45,12 +45,16 @@ import {
 } from "./history/recorder.ts";
 import { BatchNode } from "./nodes/batch.ts";
 import { type FlowNode, MS_TO_S } from "./nodes/flow-node.ts";
+import { HoldingLedger } from "./nodes/holdings.ts";
 import { PoolRuntime } from "./nodes/pool.ts";
 import { ProcessorNode } from "./nodes/processor.ts";
 import { QueueNode } from "./nodes/queue.ts";
+import { ReleaseNode } from "./nodes/release.ts";
+import type { Resident } from "./nodes/resident.ts";
 import { ResourceArbiter } from "./nodes/resource-arbiter.ts";
 import { RouterNode } from "./nodes/router.ts";
 import { ScheduleRuntime } from "./nodes/schedule.ts";
+import { SeizeNode } from "./nodes/seize.ts";
 import { SinkNode } from "./nodes/sink.ts";
 import { SourceNode } from "./nodes/source.ts";
 import { SplitNode } from "./nodes/split.ts";
@@ -215,6 +219,7 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
   private warmedUp = false;
   private readonly nodes: FlowNode[];
   private readonly arbiter: ResourceArbiter;
+  readonly holdings: HoldingLedger;
   private readonly pools: PoolRuntime[];
   private readonly schedules: ScheduleRuntime[];
   private readonly tracer: TraceRecorder | null;
@@ -249,6 +254,7 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
         : new BucketSeries(this.warmup, this.horizon, options.wipBuckets);
     this.schedules = model.schedules.map((s) => new ScheduleRuntime(this, s));
     this.arbiter = new ResourceArbiter(this);
+    this.holdings = new HoldingLedger(this, this.arbiter);
     this.pools = model.pools.map((p) => new PoolRuntime(this, p, this.arbiter));
     this.nodes = model.nodes.map((n, i) => this.buildNode(n, i));
     this.wire();
@@ -298,6 +304,10 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
         return new TimedBufferNode(this, n.id, "transportLink", n.travel, n.capacity);
       case "storage":
         return new TimedBufferNode(this, n.id, "storage", n.dwell, n.capacity);
+      case "seize":
+        return new SeizeNode(this, n, this.pools, this.arbiter);
+      case "release":
+        return new ReleaseNode(this, n, this.pools);
       default:
         return unreachable(n);
     }
@@ -355,7 +365,12 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
     return substream(this.options.seed, objectId, purpose);
   }
 
-  createEntity(type: number, createdAt: number, members: readonly Entity[] = []): Entity {
+  createEntity(
+    type: number,
+    createdAt: number,
+    at: Resident,
+    members: readonly Entity[] = [],
+  ): Entity {
     const attrs = this.model.entityTypes[type]?.attributes.map((a) => a.default) ?? [];
     this.system.wip.add(this.now, 1);
     return {
@@ -368,10 +383,15 @@ class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext
       routes: null,
       blockedSince: null,
       offeredAt: null,
+      location: at,
+      held: null,
+      reseizing: null,
     };
   }
 
   retire(e: Entity): void {
+    this.holdings.discard(e);
+    e.location = null;
     this.system.wip.add(this.now, -1);
     this.motionRecorder?.close(e.id, this.now);
   }

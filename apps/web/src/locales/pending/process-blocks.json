@@ -1,0 +1,29 @@
+{
+  "block.release": "Release",
+  "block.release.description": "Gives back units the entity took at a Seize",
+  "block.seize": "Seize",
+  "block.seize.description": "Takes resource units the entity keeps until a Release",
+  "node.releaseAll": "gives back all",
+  "node.releaseSome": {
+    "one": "gives back {count} pool",
+    "other": "gives back {count} pools"
+  },
+  "node.seize": {
+    "one": "takes {count} unit",
+    "other": "takes {count} units"
+  },
+  "props.givesBack": "Gives back",
+  "props.preemptAnyOther": "Give back, take any set",
+  "props.preemptNone": "Keep its units",
+  "props.preemptTerminate": "Give back and leave",
+  "props.preemptWait": "Give back and wait",
+  "props.preemption": "When outranked",
+  "props.preemptionHint": "What an entity holding these units does when a higher-priority request needs them",
+  "props.releaseAllHint": "No pools listed: the entity gives back every unit it holds",
+  "props.seizeAlternatives": {
+    "one": "{count} alternative set is kept from the model",
+    "other": "{count} alternative sets are kept from the model"
+  },
+  "props.seizeNone": "No resources yet: the model cannot run until it takes some",
+  "props.waitingRoom": "Waiting room"
+}

@@ -181,39 +181,67 @@ function referenceIssues(model: Model): ValidationIssue[] {
         );
       }
     }
-    if (o.kind !== "processor") continue;
-    const seen = new Set<string>();
-    for (const r of o.resources) {
-      usedPools.add(r.pool);
-      const pool = pools.get(r.pool);
-      if (seen.has(r.pool))
-        issues.push(
-          error("unknown_reference", `${label(o)} lists pool "${r.pool}" twice`, {
-            objectId: o.id,
-          }),
-        );
-      seen.add(r.pool);
-      if (pool === undefined) {
-        issues.push(
-          error("unknown_reference", `${label(o)} requires unknown resource pool "${r.pool}"`, {
-            objectId: o.id,
-          }),
-        );
-      } else if (pool.kind === "resourcePool" && r.quantity > pool.capacity) {
+    const needs = (set: readonly { pool: string; quantity: number }[], what: string) => {
+      const seen = new Set<string>();
+      for (const r of set) {
+        usedPools.add(r.pool);
+        const pool = pools.get(r.pool);
+        if (seen.has(r.pool))
+          issues.push(
+            error("unknown_reference", `${label(o)} lists pool "${r.pool}" twice${what}`, {
+              objectId: o.id,
+            }),
+          );
+        seen.add(r.pool);
+        if (pool === undefined) {
+          issues.push(
+            error(
+              "unknown_reference",
+              `${label(o)} requires unknown resource pool "${r.pool}"${what}`,
+              { objectId: o.id },
+            ),
+          );
+        } else if (pool.kind === "resourcePool" && r.quantity > pool.capacity) {
+          issues.push(
+            error(
+              "unsatisfiable_resource",
+              `${label(o)} needs ${r.quantity} of "${r.pool}"${what} but the pool has only ${pool.capacity}`,
+              { objectId: o.id },
+            ),
+          );
+        }
+      }
+    };
+    if (o.kind === "processor") needs(o.resources, "");
+    if (o.kind === "seize") {
+      if (o.resourceSets.length === 0)
         issues.push(
           error(
             "unsatisfiable_resource",
-            `${label(o)} needs ${r.quantity} of "${r.pool}" but the pool has only ${pool.capacity}`,
+            `${label(o)} takes no resources; give it a set of pools to seize`,
             { objectId: o.id },
           ),
         );
+      const many = o.resourceSets.length > 1;
+      for (const [i, set] of o.resourceSets.entries()) needs(set, many ? ` in set ${i + 1}` : "");
+    }
+    if (o.kind === "release" && o.release.kind === "pools") {
+      for (const p of o.release.pools) {
+        if (!pools.has(p))
+          issues.push(
+            error("unknown_reference", `${label(o)} releases unknown resource pool "${p}"`, {
+              objectId: o.id,
+            }),
+          );
       }
     }
   }
   for (const id of pools.keys()) {
     if (!usedPools.has(id))
       issues.push(
-        warning("unused", `Resource pool "${id}" is not used by any processor`, { objectId: id }),
+        warning("unused", `Resource pool "${id}" is not used by any Service or Seize`, {
+          objectId: id,
+        }),
       );
   }
   for (const s of model.schedules) {
@@ -306,7 +334,9 @@ function attributeIssues(model: Model): ValidationIssue[] {
         ? o.discipline
         : o.kind === "processor"
           ? o.resourcePriority
-          : undefined;
+          : o.kind === "seize"
+            ? o.priority
+            : undefined;
     if (rule !== undefined) {
       const lacking = model.entityTypes.filter(
         (t) => t.attributes[rule.attribute]?.type !== "number",
@@ -386,6 +416,8 @@ export function nodeDurations(
     case "router":
     case "batch":
     case "split":
+    case "seize":
+    case "release":
       return [];
     default:
       return unreachable(o);

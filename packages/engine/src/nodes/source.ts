@@ -40,7 +40,7 @@ export class SourceNode extends FlowNode {
 
   private arrive(): void {
     const ctx = this.ctx;
-    const e = ctx.createEntity(this.spec.entityType, ctx.now);
+    const e = ctx.createEntity(this.spec.entityType, ctx.now, this);
     for (const a of this.spec.assign) e.attrs[a.attribute] = this.assignValue(a.value);
     this.created++;
     ctx.system.arrivals++;
@@ -83,6 +83,10 @@ export class SourceNode extends FlowNode {
 
   contents(out: EntityView[]): void {
     for (const entity of this.waiting) out.push({ entity, activity: "blocked", progress: null });
+  }
+
+  protected remove(e: Entity): void {
+    this.waiting.remove(e);
   }
 
   capacity(): number | null {

@@ -42,6 +42,8 @@ const DEFAULT_HEIGHT: Readonly<Record<BlockKind, number>> = {
   split: 1.5,
   transportLink: 0.8,
   storage: 2.5,
+  seize: 1.2,
+  release: 1.2,
 };
 
 /**
@@ -433,6 +435,20 @@ const TO_OBJECT: KindTable<Block, Json | null, [draft: ObjectDraft]> = {
     return out;
   },
   storage: capacityOnly,
+  seize: (block, { out, prev }) => {
+    // The editor shows the preferred set; the alternatives after it are kept as modelled.
+    const first = block.resources.map((r) => ({ pool: r.pool, quantity: r.quantity }));
+    const rest = prev?.kind === "seize" ? prev.resourceSets.slice(1) : [];
+    out.resourceSets = first.length === 0 ? rest : [first, ...rest];
+    out.capacity = block.capacity;
+    out.preemption = block.preemption;
+    return out;
+  },
+  release: (block, { out }) => {
+    out.release =
+      block.pools.length === 0 ? { kind: "all" } : { kind: "pools", pools: [...block.pools] };
+    return out;
+  },
 };
 
 /** Breakdowns as exponential times with the editor's means, keeping each unchanged side as modelled. */

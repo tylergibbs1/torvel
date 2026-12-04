@@ -12,6 +12,7 @@ import {
 import type { ReactNode } from "react";
 import { type Distribution, formatDistribution } from "../../data/distribution.ts";
 import type {
+  Block,
   BlockOfKind,
   Capacity,
   Duration,
@@ -193,8 +194,8 @@ export const floorPath = (none: () => string): Control<string | null> => {
 };
 
 /** Blocks that link to this one, each selecting its block. Read-only by nature. */
-export const blockLinks = (empty: () => string): Control<readonly BlockOfKind<"processor">[]> => {
-  const links = (value: readonly BlockOfKind<"processor">[], handle?: string) =>
+export const blockLinks = (empty: () => string): Control<readonly Block[]> => {
+  const links = (value: readonly Block[], handle?: string) =>
     value.length === 0 ? (
       <span className="text-faint">{empty()}</span>
     ) : (
@@ -295,4 +296,53 @@ export const resources = (): Control<readonly ResourceNeed[]> => ({
     value.length === 0
       ? t("props.noResources")
       : value.map((r) => `${doc.blocks[r.pool]?.name ?? r.pool} ${r.quantity}`).join(", "),
+});
+
+/** Resource pools by name, added from a list and removed one by one (a Release's pools). */
+export const poolList = (empty: () => string): Control<readonly ObjectId[]> => ({
+  render: ({ value, onChange, handle, doc }) => {
+    const pools = doc.order
+      .map((id) => doc.blocks[id])
+      .filter((b): b is BlockOfKind<"resourcePool"> => b?.kind === "resourcePool");
+    const unused = pools.filter((p) => !value.includes(p.id));
+    return (
+      <div className="flex flex-col gap-1" data-handle={handle}>
+        {value.map((id) => {
+          const name = doc.blocks[id]?.name ?? t("props.missingPool");
+          return (
+            <div key={id} data-reveal-scope className="flex items-center gap-1">
+              <span className="flex h-7 min-w-0 flex-1 items-center gap-2 text-13">
+                <BlockIcon kind="resourcePool" className="text-faint" />
+                <span className="truncate">{name}</span>
+              </span>
+              <Tooltip content={t("props.removeResource", { name })}>
+                <IconButton
+                  size="sm"
+                  data-reveal
+                  label={t("props.removeResource", { name })}
+                  icon={<Icon name="trash" />}
+                  onClick={() => onChange(value.filter((x) => x !== id))}
+                />
+              </Tooltip>
+            </div>
+          );
+        })}
+        <Select<string>
+          aria-label={t("props.addResource")}
+          value=""
+          placeholder={t("props.addResource")}
+          disabled={unused.length === 0}
+          onValueChange={(id) => {
+            const pool = unused.find((p) => p.id === id);
+            if (pool) onChange([...value, pool.id]);
+          }}
+          items={unused.map((p) => ({ value: p.id, label: p.name }))}
+          leading={<Icon name="plus" className="text-faint" />}
+          data-handle={`${handle}:add`}
+        />
+      </div>
+    );
+  },
+  display: (value, doc) =>
+    value.length === 0 ? empty() : value.map((id) => doc.blocks[id]?.name ?? id).join(", "),
 });

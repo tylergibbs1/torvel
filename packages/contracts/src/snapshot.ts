@@ -61,6 +61,9 @@ export const TraceKind = z.enum([
   "repair",
   "shiftOn",
   "shiftOff",
+  "seize",
+  "release",
+  "preempt",
 ]);
 export type TraceKind = z.infer<typeof TraceKind>;
 

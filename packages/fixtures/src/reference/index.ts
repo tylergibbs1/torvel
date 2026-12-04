@@ -49,6 +49,13 @@ import {
   resourceContention,
   shiftCalendar,
 } from "./resources.ts";
+import {
+  preemptionSeizeAnyOther,
+  preemptionTerminate,
+  preemptionWait,
+  seizeAlternatives,
+  seizeHoldsAcrossObjects,
+} from "./seize-release.ts";
 
 /** PRD §9 reference verification suite. */
 export const REFERENCE_FIXTURES: readonly ReferenceFixture[] = [
@@ -97,6 +104,11 @@ export const REFERENCE_FIXTURES: readonly ReferenceFixture[] = [
   resourcePriorityOrder,
   priorityQueueCobham,
   resourcePriorityCobham,
+  seizeHoldsAcrossObjects,
+  seizeAlternatives,
+  preemptionWait,
+  preemptionSeizeAnyOther,
+  preemptionTerminate,
   ...lineSweep,
   ...mmckSweep,
 ];

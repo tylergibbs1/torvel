@@ -80,6 +80,8 @@ const HOLDER: KindTable<Block, Holder, [fp: Footprint, infeed: boolean]> = {
   delay: floorGrid,
   batch: floorGrid,
   split: floorGrid,
+  seize: floorGrid,
+  release: noHolder,
   // Moves are placed above, as a route or on the floor; they never reach this table.
   transportLink: noHolder,
   sink: noHolder,

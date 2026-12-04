@@ -27,13 +27,16 @@ export class SplitNode extends FlowNode {
   protected accept(e: Entity): void {
     const ctx = this.ctx;
     this.markEnter(e);
+    // The first piece keeps the units the parent holds.
+    const held = ctx.holdings.detach([e]);
     ctx.retire(e);
     ctx.system.consumed++;
     ctx.system.created += this.spec.count;
     for (let i = 0; i < this.spec.count; i++) {
-      const piece = ctx.createEntity(this.spec.outputType, e.createdAt);
+      const piece = ctx.createEntity(this.spec.outputType, e.createdAt, this);
       if (piece.type === e.type) piece.attrs.splice(0, piece.attrs.length, ...e.attrs);
       piece.enteredAt = e.enteredAt;
+      if (i === 0) ctx.holdings.attach(held, piece);
       this.pieces.pushBack(piece);
     }
     this.adjustOccupancy(this.spec.count - 1);
@@ -58,6 +61,10 @@ export class SplitNode extends FlowNode {
 
   contents(out: EntityView[]): void {
     for (const entity of this.pieces) out.push({ entity, activity: "waiting", progress: null });
+  }
+
+  protected remove(e: Entity): void {
+    this.pieces.remove(e);
   }
 
   capacity(): number | null {

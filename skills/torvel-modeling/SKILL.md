@@ -33,4 +33,4 @@ Run the model and read `results_get`. A queue that keeps growing sits in front o
 
 ## Finding other commands
 
-`find_commands {query}` lists matching commands with their parameters; `call_command {command, params}` runs any of them. `reference.md` in this skill has worked examples that are executed in Torvel's tests.
+`find_commands {query}` lists matching commands with their parameters; `call_command {command, params}` runs any of them. `reference.md` in this skill has worked examples (Seize and Release, shifts) that are executed in Torvel's tests.

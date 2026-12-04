@@ -117,6 +117,8 @@ export const ICON_NAMES = [
   "block-split",
   "block-transport-link",
   "block-storage",
+  "block-seize",
+  "block-release",
   // Movement: what Layout draws for people and vehicles
   "move-wall",
   "move-area",

@@ -10,7 +10,7 @@ export const BLOCK_PALETTE = [
     group: "palette.process",
     kinds: ["source", "sink", "queue", "delay", "processor", "router", "batch", "split"],
   },
-  { group: "palette.resources", kinds: ["resourcePool"] },
+  { group: "palette.resources", kinds: ["resourcePool", "seize", "release"] },
   { group: "palette.space", kinds: ["transportLink", "storage"] },
 ] as const satisfies readonly { group: PlainMessageId; kinds: readonly BlockKind[] }[];
 

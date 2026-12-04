@@ -5,7 +5,7 @@ import type { EngineNodeOfKind, EngineRouterRule } from "../engine-model.ts";
 import type { Entity } from "../entity.ts";
 import type { Pcg32 } from "../rng.ts";
 import { pickIndex } from "../sampling.ts";
-import { FlowNode } from "./flow-node.ts";
+import { FlowNode, holdsNothing } from "./flow-node.ts";
 
 /**
  * Zero-time, zero-capacity decision point. Probability, round-robin and
@@ -141,6 +141,10 @@ export class RouterNode extends FlowNode implements Decider {
   }
 
   contents(): void {}
+
+  protected remove(e: Entity): never {
+    holdsNothing(this, e);
+  }
 
   capacity(): number | null {
     return null;

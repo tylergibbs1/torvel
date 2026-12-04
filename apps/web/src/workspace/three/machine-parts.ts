@@ -48,6 +48,8 @@ const cyl = (role: SurfaceRole, pos: Part["pos"], scale: Part["scale"], rotX?: n
 /** A Move To that follows a floor path is drawn by the path (belt or aisle), not as a machine. */
 const onPath = (block: Block) => block.kind === "transportLink" && block.path !== null;
 
+const handover = (w: number, d: number): Part[] => [box("area", [0, 0.01, 0], [w, 0.02, d])];
+
 const generic = (_b: Block, w: number, d: number): Part[] => [
   box("machine", [0, 0.4, 0], [w * 0.8, 0.8, d * 0.8]),
 ];
@@ -73,6 +75,9 @@ const PARTS: KindTable<Block, Part[], [w: number, d: number]> = {
   delay: generic,
   batch: generic,
   split: generic,
+  // A marked spot on the floor where units are handed over: nothing stands there.
+  seize: (_b, w, d) => handover(w, d),
+  release: (_b, w, d) => handover(w, d),
   transportLink: generic,
 };
 
@@ -220,6 +225,8 @@ const HEIGHT: Readonly<Record<Block["kind"], number>> = {
   batch: 0.8,
   split: 0.8,
   transportLink: 0.8,
+  seize: 0.05,
+  release: 0.05,
 };
 
 export function machineHeight(block: Block): number {

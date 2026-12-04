@@ -176,3 +176,97 @@ In a session of its own (no Torvel window connected) there is nothing to draw, s
   "check": [{ "path": "code", "equals": "no_view" }, { "path": "retry", "equals": "ask_user" }]
 }
 ```
+
+## Hold an operator across two steps
+
+A fitter sets a part up (1 min), then watches it run (0.5 min), and only then takes the next part. A Service would free the fitter after its own step, so the fitter is taken with a Seize and handed back with a Release after both delays. Parts arrive exactly every 2 minutes.
+
+By hand: the fitter works 1.5 of every 2 minutes, so utilization is 0.75, and throughput is 30 per hour.
+
+More on Seize: `resourceSets` are alternatives in order of preference (`[[A], [B]]` takes A, or B when A is busy); one set with several pools takes them all at once. `priority` ranks its requests by a number attribute. `preemption` on the Seize whose units may be taken says what the holder does when a higher-ranked request needs them: `wait` (stop, then resume with the time left), `seizeAnyOther` (give back, take any set) or `terminate` (leave, counted as scrapped). A Release with `{"kind": "pools", "pools": [...]}` gives back only those pools; an entity leaving the system gives back everything.
+
+```json
+{
+  "example": "seize-across-steps",
+  "calls": [
+    { "tool": "project_new", "arguments": { "name": "Fitting" } },
+    {
+      "tool": "model_apply",
+      "arguments": {
+        "expectedRevision": "$revision",
+        "ops": [
+          { "op": "add_entity_type", "entityType": { "id": "part", "name": "Part" } },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "src",
+              "kind": "Source",
+              "name": "Arrivals",
+              "entityType": "part",
+              "interarrival": { "kind": "constant", "value": 2, "unit": "min" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": { "id": "fitter", "kind": "ResourcePool", "name": "Fitter", "capacity": 1 }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "take",
+              "kind": "Seize",
+              "name": "Take fitter",
+              "resourceSets": [[{ "pool": "fitter", "quantity": 1 }]]
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "setup",
+              "kind": "Delay",
+              "name": "Set up",
+              "duration": { "kind": "constant", "value": 1, "unit": "min" },
+              "capacity": { "kind": "unbounded" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "watch",
+              "kind": "Delay",
+              "name": "Watch run",
+              "duration": { "kind": "constant", "value": 0.5, "unit": "min" },
+              "capacity": { "kind": "unbounded" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": { "id": "give", "kind": "Release", "name": "Free fitter" }
+          },
+          { "op": "add_object", "object": { "id": "out", "kind": "Sink", "name": "Done" } },
+          { "op": "connect", "from": "src", "to": "take" },
+          { "op": "connect", "from": "take", "to": "setup" },
+          { "op": "connect", "from": "setup", "to": "watch" },
+          { "op": "connect", "from": "watch", "to": "give" },
+          { "op": "connect", "from": "give", "to": "out" }
+        ]
+      }
+    },
+    {
+      "tool": "simulation_start",
+      "arguments": {
+        "wait": true,
+        "replications": 2,
+        "seed": 1,
+        "horizon": { "value": 8, "unit": "h" },
+        "warmup": { "value": 1, "unit": "h" }
+      }
+    },
+    { "tool": "results_get", "arguments": { "runId": "$runId" } }
+  ],
+  "check": [
+    { "path": "system.throughputPerHour.mean", "min": 29.5, "max": 30.5 },
+    { "path": "objects.id=fitter.metrics.utilizationCalendar.mean", "min": 0.74, "max": 0.76 }
+  ]
+}
+```

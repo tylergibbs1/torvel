@@ -23,7 +23,9 @@ export type BlockKind =
   | "batch"
   | "split"
   | "transportLink"
-  | "storage";
+  | "storage"
+  | "seize"
+  | "release";
 
 export const BLOCK_KINDS = [
   "source",
@@ -37,6 +39,8 @@ export const BLOCK_KINDS = [
   "split",
   "transportLink",
   "storage",
+  "seize",
+  "release",
 ] as const satisfies readonly BlockKind[];
 
 export const BLOCK_LABEL: Readonly<Record<BlockKind, string>> = Object.fromEntries(
@@ -115,7 +119,24 @@ export type Block =
       /** Floor path the move follows; its drawn length sets the distance. null: the modelled distance. */
       path: string | null;
     })
-  | (BlockBase & { kind: "storage"; capacity: Capacity });
+  | (BlockBase & { kind: "storage"; capacity: Capacity })
+  | (BlockBase & {
+      kind: "seize";
+      /** The preferred set; further alternative sets live in the model and are kept. */
+      resources: readonly ResourceNeed[];
+      /** How many alternative sets the model has after the preferred one (read-only here). */
+      alternatives: number;
+      capacity: Capacity;
+      preemption: PreemptionPolicy;
+    })
+  | (BlockBase & {
+      kind: "release";
+      /** Pools whose units are given back; empty gives back everything the entity holds. */
+      pools: readonly ObjectId[];
+    });
+
+/** What happens to an entity whose units a higher-ranked request takes (see the model contract). */
+export type PreemptionPolicy = "none" | "wait" | "seizeAnyOther" | "terminate";
 
 export type BlockOfKind<K extends BlockKind> = Extract<Block, { kind: K }>;
 

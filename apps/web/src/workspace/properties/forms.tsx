@@ -21,9 +21,17 @@ import {
   floorPath,
   type NumberRange,
   number,
+  poolList,
   resources,
 } from "./controls.tsx";
 import { live } from "./live-controls.tsx";
+
+const PREEMPTION = [
+  { value: "none", label: () => t("props.preemptNone") },
+  { value: "wait", label: () => t("props.preemptWait") },
+  { value: "seizeAnyOther", label: () => t("props.preemptAnyOther") },
+  { value: "terminate", label: () => t("props.preemptTerminate") },
+] as const;
 
 /**
  * Ranges for fields the model stores in another shape, so the contract has no number to read:
@@ -215,6 +223,8 @@ const split = fieldsFor<"split">();
 const transport = fieldsFor<"transportLink">();
 const storage = fieldsFor<"storage">();
 const sink = fieldsFor<"sink">();
+const seize = fieldsFor<"seize">();
+const release = fieldsFor<"release">();
 
 const DEFAULT_INTERARRIVAL: Distribution = { kind: "exponential", mean: 60, unit: "s" };
 const DEFAULT_MTBF: Duration = { value: 2, unit: "h" };
@@ -473,8 +483,9 @@ export const FORMS: FormRegistry = {
             doc.order
               .map((id) => doc.blocks[id])
               .filter(
-                (x): x is BlockOfKind<"processor"> =>
-                  x?.kind === "processor" && x.resources.some((r) => r.pool === b.id),
+                (x): x is BlockOfKind<"processor" | "seize"> =>
+                  (x?.kind === "processor" || x?.kind === "seize") &&
+                  x.resources.some((r) => r.pool === b.id),
               ),
         }),
       ],
@@ -580,6 +591,69 @@ export const FORMS: FormRegistry = {
           control: bounded({ unit: "unit.slots" }),
           fromModel: (b) => b.capacity,
           toCommand: (capacity) => ({ capacity }),
+        }),
+      ],
+    },
+  ],
+  seize: [
+    {
+      id: "resources",
+      disclosure: "essential",
+      title: () => t("props.resourceSet"),
+      fields: [
+        seize({
+          id: "resources",
+          label: () => t("props.resources"),
+          hint: (b, doc) => {
+            if (!doc.order.some((id) => doc.blocks[id]?.kind === "resourcePool"))
+              return t("props.addResourceNone");
+            if (b.resources.length === 0) return t("props.seizeNone");
+            const more = b.alternatives;
+            return more > 0 ? t("props.seizeAlternatives", { count: more }) : undefined;
+          },
+          control: resources(),
+          fromModel: (b) => b.resources,
+          toCommand: (resources) => ({ resources }),
+        }),
+        seize({
+          id: "capacity",
+          label: () => t("props.waitingRoom"),
+          control: bounded({ unit: "unit.entities" }),
+          fromModel: (b) => b.capacity,
+          toCommand: (capacity) => ({ capacity }),
+        }),
+      ],
+    },
+    {
+      id: "preemption",
+      disclosure: "more",
+      title: () => t("props.preemption"),
+      summary: (b) => PREEMPTION.find((o) => o.value === b.preemption)?.label() ?? "",
+      fields: [
+        seize({
+          id: "preemption",
+          label: () => t("props.preemption"),
+          hint: () => t("props.preemptionHint"),
+          control: choice(PREEMPTION),
+          fromModel: (b) => b.preemption,
+          toCommand: (preemption) => ({ preemption }),
+        }),
+      ],
+    },
+  ],
+  release: [
+    {
+      id: "release",
+      disclosure: "essential",
+      title: () => t("props.givesBack"),
+      fields: [
+        release({
+          id: "pools",
+          label: () => t("props.givesBack"),
+          hint: (b) => (b.pools.length === 0 ? t("props.releaseAllHint") : undefined),
+          control: poolList(() => t("node.releaseAll")),
+          fromModel: (b) => b.pools,
+          toCommand: (pools) => ({ pools }),
         }),
       ],
     },

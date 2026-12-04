@@ -201,6 +201,22 @@ const TO_BLOCK: KindTable<C.ModelObject, Block, [base: BaseFields, ctx: BlockCon
     path: o.travel.kind === "path" ? o.travel.path : null,
   }),
   storage: (o, base) => ({ ...base, kind: "storage", capacity: o.capacity }),
+  seize: (o, base) => ({
+    ...base,
+    kind: "seize",
+    resources: (o.resourceSets[0] ?? []).map((r) => ({
+      pool: objectId(r.pool),
+      quantity: r.quantity,
+    })),
+    alternatives: Math.max(0, o.resourceSets.length - 1),
+    capacity: o.capacity,
+    preemption: o.preemption,
+  }),
+  release: (o, base) => ({
+    ...base,
+    kind: "release",
+    pools: o.release.kind === "all" ? [] : o.release.pools.map(objectId),
+  }),
 };
 
 /**

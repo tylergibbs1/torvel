@@ -12,6 +12,7 @@ interface Line extends Iterable<Entity> {
   add(e: Entity): void;
   head(): Entity | undefined;
   removeHead(): void;
+  remove(e: Entity): void;
 }
 
 function fifo(): Line {
@@ -23,6 +24,7 @@ function fifo(): Line {
     add: (e) => items.pushBack(e),
     head: () => items.peekFront(),
     removeHead: () => void items.popFront(),
+    remove: (e) => void items.remove(e),
     [Symbol.iterator]: () => items[Symbol.iterator](),
   };
 }
@@ -36,6 +38,7 @@ function lifo(): Line {
     add: (e) => items.pushBack(e),
     head: () => items.peekBack(),
     removeHead: () => void items.popBack(),
+    remove: (e) => void items.remove(e),
     [Symbol.iterator]: () => items[Symbol.iterator](),
   };
 }
@@ -60,6 +63,11 @@ function byRank(discipline: Extract<EngineQueueDiscipline, { kind: "priority" }>
     },
     head: () => items[0]?.entity,
     removeHead: () => void items.shift(),
+    remove: (e) =>
+      void items.splice(
+        items.findIndex((i) => i.entity === e),
+        1,
+      ),
     *[Symbol.iterator]() {
       for (const i of items) yield i.entity;
     },
@@ -170,6 +178,10 @@ export class QueueNode extends FlowNode {
 
   contents(out: EntityView[]): void {
     for (const entity of this.items) out.push({ entity, activity: "waiting", progress: null });
+  }
+
+  protected remove(e: Entity): void {
+    this.items.remove(e);
   }
 
   capacity(): number | null {

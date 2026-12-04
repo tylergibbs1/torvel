@@ -1,15 +1,20 @@
 import type { EntityActivity, ObjectId, ObjectState } from "@torvel/contracts";
-import { type EntityView, Phase, type SimContext } from "../context.ts";
+import { type EntityView, Phase, type SimContext, type SimEvent } from "../context.ts";
 import { Deque } from "../deque.ts";
 import type { Entity } from "../entity.ts";
 import type { Pcg32 } from "../rng.ts";
 import { sampleTicks, type TickDistribution } from "../sampling.ts";
 import { FlowNode, finiteOrNull } from "./flow-node.ts";
 
+/** An entity's timed stay: running toward `end`, or paused with `remaining` ticks to go. */
 interface Timed {
   readonly entity: Entity;
-  readonly start: number;
-  readonly end: number;
+  readonly span: number;
+  start: number;
+  end: number;
+  clock:
+    | { readonly kind: "running"; readonly event: SimEvent }
+    | { readonly kind: "paused"; readonly remaining: number };
 }
 
 type TimedKind = "delay" | "transportLink" | "storage";
@@ -23,10 +28,11 @@ const ACTIVE_ACTIVITY: Record<TimedKind, EntityActivity> = {
 /**
  * Shared behavior of delay, transport link and storage: each entity spends a
  * sampled time inside (none for storage without dwell), then waits, in order
- * of readiness, until downstream accepts it. Capacity counts both.
+ * of readiness, until downstream accepts it. Capacity counts both. A frozen
+ * entity's time stops and resumes with what was left.
  */
 export class TimedBufferNode extends FlowNode {
-  private readonly active = new Set<Timed>();
+  private readonly active = new Map<Entity, Timed>();
   private readonly ready = new Deque<Entity>();
   private blocked = false;
   private readonly rng: Pcg32;
@@ -63,13 +69,45 @@ export class TimedBufferNode extends FlowNode {
       return;
     }
     const d = sampleTicks(this.duration, this.rng);
-    const item: Timed = { entity: e, start: ctx.now, end: ctx.now + d };
-    this.active.add(item);
-    ctx.schedule(d, Phase.Departure, this, () => this.done(item));
+    const item: Timed = {
+      entity: e,
+      span: d,
+      start: ctx.now,
+      end: ctx.now + d,
+      clock: { kind: "paused", remaining: d },
+    };
+    this.active.set(e, item);
+    this.run(item, d);
+  }
+
+  private run(item: Timed, remaining: number): void {
+    const event = this.ctx.schedule(remaining, Phase.Departure, this, () => this.done(item));
+    item.start = this.ctx.now - (item.span - remaining);
+    item.end = event.time;
+    item.clock = { kind: "running", event };
+  }
+
+  override freeze(e: Entity): void {
+    const item = this.active.get(e);
+    if (item?.clock.kind !== "running") return;
+    item.clock.event.cancelled = true;
+    item.clock = { kind: "paused", remaining: item.end - this.ctx.now };
+  }
+
+  override thaw(e: Entity): void {
+    const item = this.active.get(e);
+    if (item?.clock.kind === "paused") this.run(item, item.clock.remaining);
+    else this.ctx.requestDispatch(this);
+  }
+
+  protected remove(e: Entity): void {
+    const item = this.active.get(e);
+    if (item?.clock.kind === "running") item.clock.event.cancelled = true;
+    if (!this.active.delete(e)) this.ready.remove(e);
   }
 
   private done(item: Timed): void {
-    this.active.delete(item);
+    this.active.delete(item.entity);
     this.ctx.record("finish", this.id, item.entity);
     if (this.ready.length === 0 && this.forward(item.entity)) this.wakeUpstream();
     else {
@@ -105,9 +143,9 @@ export class TimedBufferNode extends FlowNode {
   contents(out: EntityView[]): void {
     const now = this.ctx.now;
     const activity = ACTIVE_ACTIVITY[this.timedKind];
-    for (const t of this.active) {
-      const span = t.end - t.start;
-      out.push({ entity: t.entity, activity, progress: span > 0 ? (now - t.start) / span : 1 });
+    for (const t of this.active.values()) {
+      const done = t.clock.kind === "running" ? now - t.start : t.span - t.clock.remaining;
+      out.push({ entity: t.entity, activity, progress: t.span > 0 ? done / t.span : 1 });
     }
     const readyActivity: EntityActivity = this.timedKind === "storage" ? "waiting" : "blocked";
     for (const entity of this.ready) out.push({ entity, activity: readyActivity, progress: null });
