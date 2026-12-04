@@ -273,8 +273,8 @@ function legOffsets(len: number): number[] {
 }
 
 const MAX_ENTITIES = 1024;
-/** Entities drawn from the run's motion log; the spike measured 5 000 at 60 fps. */
-const MAX_MOVING = 8192;
+/** Entities drawn from the run's motion log (docs/audits/3d-realism.md has the measured budget). */
+const MAX_MOVING = 32_768;
 /** Rebuild the motion index at most this often; newer stays are scanned until then. */
 const INDEX_REBUILD_MS = 1000;
 
@@ -433,7 +433,8 @@ export function Entities({
       {!flat && (
         <instancedMesh
           ref={carriers}
-          args={[CARRIER, clay(theme, "machine"), MAX_MOVING]}
+          args={[CARRIER, undefined, MAX_MOVING]}
+          material={clay(theme, "machine")}
           castShadow
           receiveShadow
           frustumCulled={false}

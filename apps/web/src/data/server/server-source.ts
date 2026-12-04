@@ -418,7 +418,8 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     run.state = { status: "paused" };
     const jobId = run.jobId;
     if (jobId === null || run.inFlight) {
-      run.pendingStep = jobId === null;
+      // Sent once the job has started, or once the call in flight lands (see `playback`).
+      run.pendingStep = true;
       return;
     }
     run.pendingStep = false;
@@ -785,6 +786,7 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     }
     const seekMs = run.pendingSeekMs;
     if (seekMs !== null && this.run === run) this.seekTo(run, seekMs);
+    else if (run.pendingStep && run.jobId !== null && this.run === run) this.stepRun();
   }
 
   private seekTo(run: ActiveRun, toMs: number): void {

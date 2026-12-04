@@ -115,7 +115,8 @@ describe("entity positions from the motion log", () => {
     const p = pick(at(line, 45_000), 0);
     // 5 s of 20 s: a quarter of the 10 m from (10, 9) to (20, 9).
     expect(p).toEqual({ x: 12.5, y: 9, z: SURFACE.conveyor });
-    expect(pick(at(line, 40_000), 0)?.x).toBeGreaterThan(9); // at 40 s it is still on the machine
+    // At 40 s the cut has just finished: still on the machine's loading table (0.3 w before its centre).
+    expect(pick(at(line, 40_000), 0)?.x).toBeCloseTo(10 - 4 * 0.3, 6);
   });
 
   it("accumulates behind a blocked part: the follower stops a pitch back", () => {
