@@ -4,6 +4,7 @@ import { countsFromJob, emptyCounts } from "../src/data/server/experiments.ts";
 import { runFailure } from "../src/data/server/run-failure.ts";
 import type { ExperimentDefinition } from "../src/data/types.ts";
 import { formatSpan, MAX_TICKS, ticks, timing } from "../src/workspace/experiments/progress.ts";
+import { RAN_WITH } from "./experiment-fixtures.ts";
 
 const def = (replications: number, candidates: number): ExperimentDefinition => ({
   id: "e",
@@ -75,14 +76,18 @@ describe("experiment timing", () => {
   });
   const counts = countsFromJob(def(10, 1), job(3, 2));
   it("estimates the rest from the rate so far, once enough replications finished", () => {
-    const t = timing({ status: "running", startedAt: 0, workers: 4, ...counts }, 50_000);
+    const t = timing(
+      { status: "running", startedAt: 0, settings: RAN_WITH, workers: 4, ...counts },
+      50_000,
+    );
     expect(t).toEqual({ elapsedMs: 50_000, remainingMs: 150_000 });
   });
 
   it("gives no estimate from fewer than three replications", () => {
     const early = countsFromJob(def(10, 1), job(1, 1));
     expect(
-      timing({ status: "running", startedAt: 0, workers: 4, ...early }, 9_000)?.remainingMs,
+      timing({ status: "running", startedAt: 0, settings: RAN_WITH, workers: 4, ...early }, 9_000)
+        ?.remainingMs,
     ).toBeNull();
   });
 

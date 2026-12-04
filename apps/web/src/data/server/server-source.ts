@@ -27,6 +27,7 @@ import type {
   ProjectSummary,
   RunFrame,
   RunOutcome,
+  RunSettings,
   RunSpeed,
 } from "../types.ts";
 import { objectId } from "../types.ts";
@@ -41,6 +42,8 @@ import {
   defaultExperiment,
   type ExperimentArms,
   emptyCounts,
+  settingsOfDefinition,
+  settingsOfJob,
   toExperimentResults,
   toServerDefinition,
 } from "./experiments.ts";
@@ -108,6 +111,8 @@ interface ActiveExperiment {
   readonly startedAt: number;
   /** Replications the server runs at once. */
   readonly workers: number;
+  /** What it runs with, as its job (or, for the editor's own, the definition sent) says. */
+  readonly settings: RunSettings;
   finished: boolean;
 }
 
@@ -565,7 +570,8 @@ export class ServerWorkspaceSource implements WorkspaceSource {
   runExperiment(definition: ExperimentDefinition, snapshot: ModelDocument): void {
     const startedAt = Date.now();
     const counts = emptyCounts(definition);
-    this.progress.emit({ status: "starting", startedAt, ...counts });
+    const settings = settingsOfDefinition(definition);
+    this.progress.emit({ status: "starting", startedAt, settings, ...counts });
     this.cancelWhenStarted = false;
     void (async () => {
       try {
@@ -585,9 +591,16 @@ export class ServerWorkspaceSource implements WorkspaceSource {
           project: files.project,
           startedAt,
           workers: started.workers,
+          settings,
           finished: false,
         };
-        this.progress.emit({ status: "running", startedAt, workers: started.workers, ...counts });
+        this.progress.emit({
+          status: "running",
+          startedAt,
+          settings,
+          workers: started.workers,
+          ...counts,
+        });
         if (early !== undefined) this.experimentJob(this.experiment, early);
         if (this.cancelWhenStarted) this.cancelExperiment();
       } catch (err) {
@@ -595,6 +608,7 @@ export class ServerWorkspaceSource implements WorkspaceSource {
         this.progress.emit({
           status: "failed",
           startedAt,
+          settings,
           finishedAt: Date.now(),
           message,
           ...counts,
@@ -813,6 +827,7 @@ export class ServerWorkspaceSource implements WorkspaceSource {
       project,
       startedAt: Date.now(),
       workers: job.experiment.workers,
+      settings: settingsOfJob(job),
       finished: false,
     };
     this.experiment = exp;
@@ -821,6 +836,7 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     this.progress.emit({
       status: "running",
       startedAt: exp.startedAt,
+      settings: exp.settings,
       workers: exp.workers,
       ...counts,
     });
@@ -830,15 +846,15 @@ export class ServerWorkspaceSource implements WorkspaceSource {
   /** Moves the experiment's progress along with its job; every terminal state is said once. */
   private experimentJob(exp: ActiveExperiment, job: CommandOutput<"simulation.status">): void {
     const counts: ExperimentCounts = countsFromJob(exp.definition, job.progress);
-    const { startedAt, workers } = exp;
+    const { startedAt, workers, settings } = exp;
     const end = () => {
       exp.finished = true;
-      return { startedAt, finishedAt: Date.now(), ...counts };
+      return { startedAt, settings, finishedAt: Date.now(), ...counts };
     };
     switch (job.status) {
       case "queued":
       case "running":
-        this.progress.emit({ status: "running", startedAt, workers, ...counts });
+        this.progress.emit({ status: "running", startedAt, settings, workers, ...counts });
         return;
       case "cancelled": {
         // Partial statistics replace the last results only when they can say something: at
@@ -860,7 +876,7 @@ export class ServerWorkspaceSource implements WorkspaceSource {
       case "completed": {
         // "Completed" is announced once the results are in, so Results never shows an older run.
         exp.finished = true;
-        this.progress.emit({ status: "summarizing", startedAt, ...counts });
+        this.progress.emit({ status: "summarizing", startedAt, settings, ...counts });
         void this.publishResults(exp).then(
           () => this.settle({ status: "completed", ...end() }),
           (err: unknown) =>
@@ -905,6 +921,7 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     this.progress.emit({
       status: "failed",
       startedAt: exp.startedAt,
+      settings: exp.settings,
       finishedAt: Date.now(),
       message: lost.message,
       arms: latest.arms,

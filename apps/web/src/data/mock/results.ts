@@ -1,3 +1,4 @@
+import { settingsOfDefinition } from "../server/experiments.ts";
 import type {
   ExperimentDefinition,
   ExperimentResults,
@@ -152,6 +153,7 @@ export function mockResults(def: ExperimentDefinition): ExperimentResults {
     scenarios,
     replications: n,
     seeds,
+    settings: settingsOfDefinition(def),
     provenance: { revision: null, modelHash: "" },
     partial: null,
   };

@@ -474,6 +474,16 @@ describe("ServerWorkspaceSource against a real server", () => {
     ]);
     const results = await published;
     expect(results?.scenarios.map((s) => s.scenario)).toEqual(["baseline", "faster_repair"]);
+    // The agent's own settings, not the editor's: the Experiments header shows these.
+    const agentSettings = {
+      scenarios: ["baseline", "faster_repair"],
+      replications: 2,
+      horizon: { value: 4, unit: "h" },
+      warmup: { value: 0, unit: "h" },
+      seeds: [1, 2],
+    };
+    for (const p of progress) if (p.status !== "idle") expect(p.settings).toEqual(agentSettings);
+    expect(results?.settings).toEqual(agentSettings);
     // The app's notice logic, fed the stream the app sees, says it finished and offers Results.
     const notices = progress.flatMap((p, i) => {
       const n = i === 0 ? null : experimentNotice(progress[i - 1] as ExperimentProgress, p);

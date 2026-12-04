@@ -20,6 +20,7 @@ import { problemsEmptyCopy } from "../src/workspace/dock/ProblemsList.tsx";
 import { ConnectionView, RunStatusIndicator } from "../src/workspace/dock/RunStatus.tsx";
 import { StatusLine } from "../src/workspace/experiments/ExperimentProgress.tsx";
 import { resultsPendingCopy } from "../src/workspace/results/ResultsView.tsx";
+import { RAN_WITH } from "./experiment-fixtures.ts";
 
 /** Static markup with entities decoded, so copy can be compared with the catalog as written. */
 const html = (node: ReactNode) =>
@@ -38,21 +39,48 @@ const counts = {
   completed: 12,
   total: 20,
 };
-const RUNNING = { status: "running", startedAt: 0, workers: 6, ...counts } as const;
+const RUNNING = {
+  status: "running",
+  startedAt: 0,
+  settings: RAN_WITH,
+  workers: 6,
+  ...counts,
+} as const;
 const EXPERIMENT: Readonly<Record<ExperimentStatus, ExperimentProgress>> = {
   idle: { status: "idle" },
-  starting: { status: "starting", startedAt: 0, ...counts, completed: 0 },
+  starting: { status: "starting", startedAt: 0, settings: RAN_WITH, ...counts, completed: 0 },
   running: RUNNING,
-  summarizing: { status: "summarizing", startedAt: 0, ...counts, completed: 20 },
-  completed: { status: "completed", startedAt: 0, finishedAt: 80_000, ...counts, completed: 20 },
+  summarizing: {
+    status: "summarizing",
+    startedAt: 0,
+    settings: RAN_WITH,
+    ...counts,
+    completed: 20,
+  },
+  completed: {
+    status: "completed",
+    startedAt: 0,
+    settings: RAN_WITH,
+    finishedAt: 80_000,
+    ...counts,
+    completed: 20,
+  },
   cancelled: {
     status: "cancelled",
     partialResults: false,
     startedAt: 0,
+    settings: RAN_WITH,
     finishedAt: 9_000,
     ...counts,
   },
-  failed: { status: "failed", startedAt: 0, finishedAt: 9_000, message: "worker died", ...counts },
+  failed: {
+    status: "failed",
+    startedAt: 0,
+    settings: RAN_WITH,
+    finishedAt: 9_000,
+    message: "worker died",
+    ...counts,
+  },
 };
 const EXPERIMENT_STATUSES = Object.keys(EXPERIMENT) as ExperimentStatus[];
 

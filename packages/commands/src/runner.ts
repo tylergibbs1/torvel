@@ -143,7 +143,16 @@ export function startExperimentJob(
     Math.max(1, started.job.total),
     revision,
     null,
-    { experimentId, workers: session.executor.concurrency },
+    {
+      experimentId,
+      workers: session.executor.concurrency,
+      settings: {
+        replications: definition.replications,
+        horizon: definition.horizon,
+        warmup: definition.warmup,
+        seeds: [...started.job.seeds],
+      },
+    },
   );
   job = created;
   created.abort.signal.addEventListener("abort", () => started.job.cancel());

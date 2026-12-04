@@ -434,9 +434,30 @@ export interface ExperimentCounts {
   readonly total: number;
 }
 
+declare const runSettings: unique symbol;
+
+/**
+ * What an experiment that started ran with, read from its job or its stored result, never from
+ * the editor's draft: an agent's experiment has its own replications, horizon and scenarios.
+ * Only `settingsOf*` in data/server/experiments.ts make one.
+ */
+export type RunSettings = RunSettingsFields & { readonly [runSettings]: true };
+
+/** The fields of {@link RunSettings}, before `settingsOf*` vouches for where they came from. */
+export interface RunSettingsFields {
+  /** Arms, the baseline first. */
+  readonly scenarios: readonly string[];
+  readonly replications: number;
+  readonly horizon: Duration;
+  readonly warmup: Duration;
+  /** The seed each replication ran with, the same for every arm. */
+  readonly seeds: readonly number[];
+}
+
 /** Wall-clock times of an experiment job (ms since the epoch), for elapsed and ETA. */
 interface Started {
   readonly startedAt: number;
+  readonly settings: RunSettings;
 }
 interface Finished extends Started {
   readonly finishedAt: number;
@@ -531,6 +552,8 @@ export interface ExperimentResults {
   scenarios: readonly ScenarioResult[];
   replications: number;
   seeds: readonly number[];
+  /** What the experiment was run with (its planned replications, not only the paired ones). */
+  settings: RunSettings;
   /** What the results were computed from, to tell whether they still describe the model. */
   provenance: ResultsProvenance;
   /**

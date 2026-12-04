@@ -47,6 +47,8 @@ export interface ExperimentJob {
   readonly id: string;
   /** Replications to run: arms that planned successfully x replications. */
   readonly total: number;
+  /** The seed each replication runs with, the same list for every arm. */
+  readonly seeds: readonly number[];
   /** Settles once every replication finished or was cancelled. Never rejects for run failures. */
   readonly result: Promise<ExperimentResult>;
   /** Stops dispatching and cancels in-flight replications; `result` then has status `cancelled`. */
@@ -89,7 +91,10 @@ export function startExperiment(options: StartOptions): StartResult {
     options.onEvent?.({ type: "finished", jobId: id, status: res.status });
     return res;
   });
-  return { ok: true, job: { id, total, result, cancel: () => controller.abort() } };
+  return {
+    ok: true,
+    job: { id, total, seeds: plan.seeds, result, cancel: () => controller.abort() },
+  };
 }
 
 async function drive(

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ExperimentResults, KpiKey } from "../src/data/types.ts";
 import { objectiveReading } from "../src/lib/stats.ts";
 import { ObjectiveVerdictNote } from "../src/workspace/results/ObjectiveVerdictNote.tsx";
+import { RAN_WITH } from "./experiment-fixtures.ts";
 
 const BASE = [60.1, 59.8, 60.3, 60.0, 59.9, 60.2, 60.0, 59.7, 60.4, 60.1];
 
@@ -16,6 +17,7 @@ function results(throughput: Record<string, readonly number[]>): ExperimentResul
   });
   return {
     experiment: "exp",
+    settings: RAN_WITH,
     kpis: [
       {
         key: "throughput",

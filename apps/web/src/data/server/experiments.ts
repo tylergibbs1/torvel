@@ -20,6 +20,8 @@ import type {
   KpiKey,
   ObjectiveKey,
   ProjectSummary,
+  RunSettings,
+  RunSettingsFields,
   ScenarioResult,
   UtilState,
 } from "../types.ts";
@@ -143,6 +145,42 @@ export function armsOfJob(job: {
     candidates,
     replications: Math.max(1, Math.round(job.progress.total / Math.max(1, job.scenarios.length))),
   };
+}
+
+const ran = (s: RunSettingsFields): RunSettings => s as RunSettings;
+
+/** What the editor's own experiment runs with: the definition it sends (sequential seeds). */
+export function settingsOfDefinition(def: ExperimentDefinition): RunSettings {
+  return ran({
+    scenarios: [def.baseline, ...def.candidates],
+    replications: def.replications,
+    horizon: def.horizon,
+    warmup: def.warmup,
+    seeds: Array.from({ length: def.replications }, (_, i) => def.baseSeed + i),
+  });
+}
+
+/** What an experiment someone else started runs with, as its job reports it. */
+export function settingsOfJob(job: {
+  readonly scenarios: readonly string[];
+  readonly experiment: {
+    readonly settings: Pick<RunSettings, "replications" | "horizon" | "warmup" | "seeds">;
+  };
+}): RunSettings {
+  const { replications, horizon, warmup, seeds } = job.experiment.settings;
+  return ran({ scenarios: [...job.scenarios], replications, horizon, warmup, seeds });
+}
+
+/** What a stored experiment ran with, from its result's own definition. */
+function settingsOfResult(result: ExperimentResult): RunSettings {
+  const { replications, horizon, warmup } = result.definition;
+  return ran({
+    scenarios: result.arms.map((a) => a.id),
+    replications,
+    horizon,
+    warmup,
+    seeds: result.seeds,
+  });
 }
 
 /** Counts before the server has reported anything: every arm at 0. */
@@ -324,6 +362,7 @@ export function toExperimentResults(
     scenarios,
     replications: common.length,
     seeds: common.map((i) => result.seeds[i] ?? 0),
+    settings: settingsOfResult(result),
     provenance: { revision, modelHash: baseline?.manifest?.modelHash ?? "" },
     partial:
       common.length < def.replications

@@ -1,7 +1,10 @@
 import {
+  Duration,
   ErrorInfo,
   type ExperimentResult,
+  PositiveDuration,
   ScenarioRef,
+  Seed,
   type SimSnapshot,
   TorvelError,
 } from "@torvel/contracts";
@@ -61,6 +64,16 @@ export const JobStatus = z
         experimentId: z.string(),
         /** Replications run at once. */
         workers: z.number().int().positive(),
+        /** What it runs with, so a client that did not start it can say so. */
+        settings: z
+          .object({
+            replications: z.number().int().positive(),
+            horizon: PositiveDuration,
+            warmup: Duration,
+            /** One per replication, the same for every arm. */
+            seeds: z.array(Seed),
+          })
+          .strict(),
       })
       .strict()
       .nullable(),
@@ -104,7 +117,9 @@ export class JobTable {
     total: number,
     revision: number,
     playback: Playback | null = null,
-    experiment: { readonly experimentId: ExperimentId; readonly workers: number } | null = null,
+    experiment:
+      | (NonNullable<JobStatus["experiment"]> & { readonly experimentId: ExperimentId })
+      | null = null,
   ): Job {
     const jobId = `job_${++this.next}`;
     const job: Job = {

@@ -11,15 +11,25 @@ import { experimentInFlight, formatSpan, ticks, timing } from "./progress.ts";
  */
 export function ExperimentProgressCard({
   progress,
-  scenarios,
-  replications,
+  idle,
+  nameOf,
 }: {
   progress: ExperimentProgress;
-  scenarios: readonly Scenario[];
-  /** Replications per scenario as set now, for the empty meters before a job reports counts. */
-  replications: number;
+  /** The draft's scenarios and replications, for the empty meters before any job exists. */
+  idle: {
+    readonly scenarios: readonly Pick<Scenario, "id" | "name">[];
+    readonly replications: number;
+  };
+  nameOf: (scenario: string) => string;
 }) {
+  // A job's meters are its own arms, whatever the draft says now.
   const arms = progress.status === "idle" ? null : progress.arms;
+  const replications =
+    progress.status === "idle" ? idle.replications : progress.settings.replications;
+  const scenarios =
+    progress.status === "idle"
+      ? idle.scenarios
+      : progress.settings.scenarios.map((id) => ({ id, name: nameOf(id) }));
   return (
     <section aria-labelledby="exp-progress" className="flex flex-col gap-2">
       <div className="flex items-center justify-between">

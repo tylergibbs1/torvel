@@ -8,7 +8,7 @@ import { mulberry32 } from "./mock/rng.ts";
 import { sampleDocument, sampleExperiment, sampleProject } from "./mock/sample-line.ts";
 import { parameterValue as editorParameterValue } from "./parameter-value.ts";
 import { resolveSourceChoice, type SourceChoice } from "./server/connection.ts";
-import { emptyCounts } from "./server/experiments.ts";
+import { emptyCounts, settingsOfDefinition } from "./server/experiments.ts";
 import { sourceFor } from "./server/select.ts";
 import { RunFrameStream } from "./share-frame.ts";
 import type {
@@ -378,32 +378,52 @@ export function createMockSource(): WorkspaceSource {
       window.clearInterval(expTimer);
       const modelHash = mockModelHash(snapshot);
       const startedAt = Date.now();
+      const settings = settingsOfDefinition(def);
       const rng = mulberry32(def.baseSeed);
       const total = emptyCounts(def).total;
       /** Replications' worth of work done; each tick every worker gets a little further. */
       let work = 0;
-      experiment.emit({ status: "running", startedAt, workers: MOCK_WORKERS, ...emptyCounts(def) });
+      experiment.emit({
+        status: "running",
+        startedAt,
+        settings,
+        workers: MOCK_WORKERS,
+        ...emptyCounts(def),
+      });
       expTimer = window.setInterval(() => {
         work = Math.min(total, work + MOCK_WORKERS * (0.06 + rng() * 0.08));
         const counts = sampleCounts(def, Math.floor(work));
         if (counts.completed < total) {
-          experiment.emit({ status: "running", startedAt, workers: MOCK_WORKERS, ...counts });
+          experiment.emit({
+            status: "running",
+            startedAt,
+            settings,
+            workers: MOCK_WORKERS,
+            ...counts,
+          });
           return;
         }
         window.clearInterval(expTimer);
         results.emit({ ...mockResults(def), provenance: { revision, modelHash } });
-        experiment.emit({ status: "completed", startedAt, finishedAt: Date.now(), ...counts });
+        experiment.emit({
+          status: "completed",
+          startedAt,
+          settings,
+          finishedAt: Date.now(),
+          ...counts,
+        });
       }, 120);
     },
     cancelExperiment() {
       window.clearInterval(expTimer);
       const shown = experiment.current;
       if (shown.status !== "running") return;
-      const { arms, completed, total, startedAt } = shown;
+      const { arms, completed, total, startedAt, settings } = shown;
       experiment.emit({
         status: "cancelled",
         partialResults: false,
         startedAt,
+        settings,
         finishedAt: Date.now(),
         arms,
         completed,

@@ -14,6 +14,7 @@ import {
   largestJudged,
   tileFill,
 } from "../src/workspace/results/heat.ts";
+import { RAN_WITH } from "./experiment-fixtures.ts";
 
 const BASE = [60.1, 59.8, 60.3, 60.0, 59.9, 60.2, 60.0, 59.7, 60.4, 60.1];
 const shift = (d: number) => BASE.map((v) => v + d);
@@ -42,6 +43,7 @@ function results(
   });
   return {
     experiment: "exp",
+    settings: RAN_WITH,
     kpis: [kpi(objective)],
     scenarios: Object.entries(tp).map(([scenario, v]) => ({
       scenario,

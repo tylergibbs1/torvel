@@ -1,0 +1,5 @@
+{
+  "experiments.newRun": "New run",
+  "experiments.seedList": "Seeds {seeds}",
+  "experiments.shownSummary": "{runs} × {scenarios} · {horizon} · {seeds} · warm-up {warmup}"
+}

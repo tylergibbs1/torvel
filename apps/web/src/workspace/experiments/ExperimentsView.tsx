@@ -34,6 +34,7 @@ import { SweepHeatmap } from "./GridHeatmap.tsx";
 import { parameterRows } from "./parameter-rows.ts";
 import { experimentInFlight } from "./progress.ts";
 import { useExperimentProgress } from "./progress-store.ts";
+import { SettingsSummary, shownSettings } from "./settings-summary.tsx";
 
 const definitionPromise = source.getExperiment();
 
@@ -67,7 +68,16 @@ export function ExperimentsView() {
   const cancellable = p.status === "starting" || p.status === "running";
   const results = useExperimentResults();
   const [editingWanted, setEditing] = useState(false);
-  const editing = editingWanted && !inFlight;
+  /** A new run is being set up: only then does the header show the editor's draft. */
+  const [composingWanted, setComposing] = useState(false);
+  const shown = shownSettings({
+    composing: composingWanted && !inFlight,
+    running: p.status === "idle" ? null : p.settings,
+    finished: results?.settings ?? null,
+    draft: def,
+  });
+  const composing = shown.from === "draft";
+  const editing = editingWanted && composing;
   /** The intro explains the page until the first experiment has run. */
   const firstVisit = results === null && p.status === "idle";
   const scenarioName = (id: string) => project.scenarios.find((s) => s.id === id)?.name ?? id;
@@ -97,12 +107,28 @@ export function ExperimentsView() {
               <CircleStop />
               {t("experiments.cancel")}
             </Button>
+          ) : !composing ? (
+            <Button
+              variant="primary"
+              size="lg"
+              onClick={() => {
+                setComposing(true);
+                setEditing(true);
+              }}
+              data-handle="experiments:new-run"
+            >
+              {t("experiments.newRun")}
+            </Button>
           ) : (
             // Monochrome primary: green belongs to the toolbar's Run alone.
             <Button
               variant="primary"
               size="lg"
-              onClick={() => source.runExperiment(def, doc)}
+              onClick={() => {
+                setComposing(false);
+                setEditing(false);
+                source.runExperiment(def, doc);
+              }}
               data-handle="experiments:run"
             >
               <Play className="fill-current" />
@@ -122,20 +148,7 @@ export function ExperimentsView() {
           <h3 id="exp-settings" className="shrink-0 text-13 font-medium">
             {t("experiments.settings")}
           </h3>
-          <span
-            className="min-w-0 flex-1 truncate text-12 text-muted-foreground tnum"
-            data-handle="experiments:settings-summary"
-          >
-            {t("experiments.summary", {
-              runs: t("experiments.runCount", { count: def.replications }),
-              horizon: `${def.horizon.value} ${def.horizon.unit}`,
-              seeds:
-                def.seedPolicy === "common"
-                  ? t("experiments.seedCommon")
-                  : t("experiments.seedIndependent"),
-              warmup: `${def.warmup.value} ${def.warmup.unit}`,
-            })}
-          </span>
+          <SettingsSummary shown={shown} />
           {inFlight ? (
             <Tooltip content={t("experiments.lockedReason")} side="top">
               <span
@@ -149,15 +162,17 @@ export function ExperimentsView() {
               </span>
             </Tooltip>
           ) : (
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-expanded={editing}
-              onClick={() => setEditing(!editing)}
-              data-handle="experiments:edit-settings"
-            >
-              {editing ? t("experiments.editDone") : t("experiments.edit")}
-            </Button>
+            composing && (
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-expanded={editing}
+                onClick={() => setEditing(!editing)}
+                data-handle="experiments:edit-settings"
+              >
+                {editing ? t("experiments.editDone") : t("experiments.edit")}
+              </Button>
+            )
           )}
         </div>
         {editing && (
@@ -334,7 +349,11 @@ export function ExperimentsView() {
         </div>
       </section>
 
-      <ExperimentProgressCard progress={p} scenarios={scenarios} replications={def.replications} />
+      <ExperimentProgressCard
+        progress={p}
+        idle={{ scenarios, replications: def.replications }}
+        nameOf={scenarioName}
+      />
 
       {/* The previous sweep stays while a new one runs, dimmed, so nothing jumps when it ends. */}
       {results && (
