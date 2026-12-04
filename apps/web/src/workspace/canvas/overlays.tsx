@@ -270,7 +270,7 @@ export function ShortcutHud({ canvas }: { canvas: CanvasId }) {
     <Anchored id="hud">
       {({ maxHeight }) => (
         <FloatingCard
-          className="pointer-events-auto flex w-72 flex-col p-2"
+          className="flex w-72 flex-col p-2"
           style={{ maxHeight }}
           data-handle={`${canvas}:shortcut-hud`}
         >

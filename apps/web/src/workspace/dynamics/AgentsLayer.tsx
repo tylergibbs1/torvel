@@ -11,9 +11,17 @@ import { type AgentTrack, readyAgents, useAgentPlayback } from "./agent-playback
 
 type Floor = Pick<FloorLayout, "width" | "depth">;
 
-/** Height of an agent standing in 3D, metres; on Layout every agent is a sliver above the floor. */
-const HIGH = 1.2;
 const FLAT_Y = 0.05;
+
+/**
+ * An agent's marker for a space drawn `scale` metres per unit: at most a person (0.4 m radius,
+ * 1.2 m tall), never touching its neighbours and never taller than four radii, so a dense crowd
+ * reads as a carpet the equipment shows above. On Layout every marker is a sliver.
+ */
+export function agentMarker(scale: number, flat: boolean) {
+  const radius = Math.min(0.4, Math.max(0.05, scale * 0.35));
+  return { radius, height: flat ? 0.02 : Math.min(1.2, 4 * radius) };
+}
 
 /**
  * Where the agents' space sits on the floor: scaled to fit 90 % of it, centred, keeping its
@@ -61,7 +69,7 @@ export function AgentsLayer({
   const invalidate = useThree((s) => s.invalidate);
   // A seek or a new run redraws a canvas that renders on demand.
   useEffect(() => useAgentPlayback.subscribe(() => invalidate()), [invalidate]);
-  const radius = space ? Math.min(0.4, Math.max(0.05, space.scale * 0.35)) : 0.3;
+  const marker = agentMarker(space?.scale ?? 1, flat);
 
   useFrame(() => {
     const run = readyAgents();
@@ -71,7 +79,7 @@ export function AgentsLayer({
     placed.forEach((a, i) => {
       const p = space.at(a.xMm, a.yMm);
       const [x, , z] = floorToWorld(layout, p);
-      o.position.set(x, flat ? FLAT_Y : HIGH / 2, z);
+      o.position.set(x, flat ? FLAT_Y : marker.height / 2, z);
       o.updateMatrix();
       m.setMatrixAt(i, o.matrix);
       m.setColorAt(i, c.set(laneColour(theme, a.lane)));
@@ -86,7 +94,7 @@ export function AgentsLayer({
   if (cap === 0) return null;
   return (
     <instancedMesh key={`a${cap}`} ref={mesh} args={[undefined, undefined, cap]} castShadow={!flat}>
-      <cylinderGeometry args={[radius, radius, flat ? 0.02 : HIGH, 12]} />
+      <cylinderGeometry args={[marker.radius, marker.radius, marker.height, 12]} />
       <meshStandardMaterial roughness={0.8} />
     </instancedMesh>
   );

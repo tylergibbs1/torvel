@@ -11,10 +11,7 @@ export function EmptyView({ canvas }: { canvas: "plan" | "scene" }) {
   const go = findCommand(useCommands(), "view.process");
   return (
     <Anchored id="empty">
-      <div
-        className="pointer-events-auto flex flex-col items-center gap-2 text-center"
-        data-handle={`${canvas}:empty`}
-      >
+      <div className="flex flex-col items-center gap-2 text-center" data-handle={`${canvas}:empty`}>
         <p className="text-13 text-muted-foreground">
           {t(canvas === "plan" ? "spatial.emptyPlan" : "spatial.emptyScene")}
         </p>
