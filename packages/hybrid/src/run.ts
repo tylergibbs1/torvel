@@ -36,6 +36,8 @@ export interface HybridRunOptions {
   readonly points?: number;
   /** Report every agent's final state. */
   readonly agents?: boolean;
+  /** Record the agents' positions and states at each sample (AbmResult.track). */
+  readonly track?: boolean;
 }
 
 export interface HybridSdSeries {
@@ -111,7 +113,7 @@ export function runHybridModel(prepared: PreparedHybrid, options: HybridRunOptio
       },
     });
   };
-  if (model.abm !== undefined) abm = startAbm(model.abm, seed, release);
+  if (model.abm !== undefined) abm = startAbm(model.abm, seed, release, options.track ?? false);
 
   // Arrivals driven by SD variables, sampled one SD step ahead.
   const arrivals = new EventHeap<Arrival>();

@@ -26,6 +26,8 @@ import { effectiveTier, useSpatial } from "../canvas/spatial-store.ts";
 import { ColourLegend } from "../colour-by/ColourBy.tsx";
 import { findCommand, useCommands } from "../commands.tsx";
 import { runCommand } from "../dispatch.ts";
+import { AgentPlaybackCard } from "../dynamics/AgentPlaybackCard.tsx";
+import { AgentsLayer } from "../dynamics/AgentsLayer.tsx";
 import { PlaybackCard } from "../movement/MovementOverlays.tsx";
 import { MovementScene } from "../movement/MovementScene.tsx";
 import { usePlaying } from "../movement/movement-store.ts";
@@ -240,6 +242,7 @@ export function ThreeView() {
         <Entities doc={doc} theme={theme} />
         <WalkingUnits doc={doc} theme={theme} />
         <MovementScene movement={doc.movement} layout={doc.layout} theme={theme} />
+        <AgentsLayer layout={doc.layout} theme={theme} />
         <FlowRibbons canvas="scene" doc={doc} theme={theme.appearance} />
         <LabelProjector
           doc={doc}
@@ -277,6 +280,7 @@ export function ThreeView() {
             <SnapChip canvas="scene" />
             <ToolHint canvas="scene" />
             {!split && <PlaybackCard commands={commands} />}
+            {!split && <AgentPlaybackCard theme={theme} />}
             <ShortcutHud canvas="scene" />
             {/* In split view the stage draws one legend and one dock for both panes. */}
             {!split && <ColourLegend canvas="scene" doc={doc} />}

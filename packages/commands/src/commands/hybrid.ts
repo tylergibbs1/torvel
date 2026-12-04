@@ -1,5 +1,5 @@
 import { AbmLivelockError } from "@torvel/abm";
-import { ScenarioRef, TorvelError } from "@torvel/contracts";
+import { ScenarioRef, TorvelError, TrackLog } from "@torvel/contracts";
 import {
   HybridIssue,
   HybridModel,
@@ -67,12 +67,20 @@ export const hybridValidate = defineCommand({
 
 const ByState = z.record(z.string(), z.record(z.string(), z.number()));
 
+const AbmTrackOut = z
+  .object({
+    log: TrackLog,
+    states: z.array(z.string()),
+    extent: z.object({ width: z.number(), height: z.number() }).strict(),
+  })
+  .strict();
+
 export const hybridRun = defineCommand({
   name: "hybrid.run",
   title: "Run hybrid model",
   use: "Use to run the open project together with a system dynamics or agent-based model that drives it or reads it.",
   description:
-    "Runs the open project's scenario with the sd and abm parts (default: the project's own dynamics) on one clock (docs/hybrid-time.md), once per replication (seeds seed, seed + 1, ...; default the project's first seed). Each run reports the process KPIs, the entities the couplings created per driven source, the sd final values and the agents' final states. first holds the first run's sd series and agent counts over time. Fails with validation_failed when hybrid.validate would list issues, and livelock when parts keep waking each other at one instant.",
+    "Runs the open project's scenario with the sd and abm parts (default: the project's own dynamics) on one clock (docs/hybrid-time.md), once per replication (seeds seed, seed + 1, ...; default the project's first seed). Each run reports the process KPIs, the entities the couplings created per driven source, the sd final values and the agents' final states. first holds the first run's sd series and agent counts over time; track: true adds first.abm.track, every agent's position and state at each sample (positions in environment units, lanes indexing states) for playback on a floor. Fails with validation_failed when hybrid.validate would list issues, and livelock when parts keep waking each other at one instant.",
   scope: "run",
   enabled: needsProject,
   effects: { destructive: false, idempotent: true, openWorld: false },
@@ -84,6 +92,7 @@ export const hybridRun = defineCommand({
     seed: z.number().int().min(0).max(4_294_967_295).optional(),
     replications: z.number().int().min(1).max(100).default(1),
     points: z.number().int().min(2).max(2000).default(121),
+    track: z.boolean().default(false),
   },
   output: z
     .object({
@@ -117,6 +126,7 @@ export const hybridRun = defineCommand({
             .object({
               times: z.array(z.number()),
               counts: z.record(z.string(), z.record(z.string(), z.array(z.number()))),
+              track: AbmTrackOut.optional(),
             })
             .nullable(),
         })
@@ -145,6 +155,7 @@ export const hybridRun = defineCommand({
             horizon,
             warmup,
             points: input.points,
+            track: input.track && k === 0,
           }),
         );
       } catch (err) {
@@ -168,7 +179,21 @@ export const hybridRun = defineCommand({
       })),
       first: {
         sd: first?.sd ? { times: first.sd.times, series: first.sd.series } : null,
-        abm: first?.abm ? { times: first.abm.times, counts: first.abm.counts } : null,
+        abm: first?.abm
+          ? {
+              times: first.abm.times,
+              counts: first.abm.counts,
+              ...(first.abm.track === undefined
+                ? {}
+                : {
+                    track: {
+                      ...first.abm.track,
+                      states: [...first.abm.track.states],
+                      extent: { ...first.abm.track.extent },
+                    },
+                  }),
+            }
+          : null,
       },
     };
   },

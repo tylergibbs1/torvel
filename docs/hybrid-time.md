@@ -77,4 +77,4 @@ Not yet coupled: SD values read by agent conditions.
 
 ## Where it is edited
 
-Both parts live in the project's `dynamics.json` (docs/project-format.md) and are edited on the Dynamics tab (stock-and-flow and statechart canvases, time plots) or with `dynamics.apply`; `hybrid.run` runs the stored model when none is passed.
+Both parts live in the project's `dynamics.json` (docs/project-format.md) and are edited on the Dynamics tab (stock-and-flow and statechart canvases, time plots) or with `dynamics.apply`; `hybrid.run` runs the stored model when none is passed. With `track: true` (the Dynamics tab asks for it) the first run also returns every agent's position and state at each sample time, recorded like a movement track (`TrackLog`); Layout and 3D play it back as one instanced marker per agent, coloured by state. The agents' space (grid cells, continuous units, or a square lattice when the environment has no positions) is scaled to fit the floor: it shows where agents are relative to each other, not where they stand in the plant.

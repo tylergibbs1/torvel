@@ -6,6 +6,7 @@ import type {
   HybridRunView,
 } from "../../data/dynamics.ts";
 import { source } from "../../data/source.ts";
+import { useAgentPlayback } from "./agent-playback.ts";
 
 /** What the Dynamics tab shows: the stock-and-flow diagram, the statecharts or the plots. */
 export type DynamicsPane = "stockFlow" | "statechart" | "plots";
@@ -97,6 +98,11 @@ export async function runDynamics(): Promise<void> {
   try {
     const view = await access.run();
     useDynamics.setState({ run: { kind: "done", view } });
+    const abm = view.first.abm;
+    const load = useDynamics.getState().load;
+    const units = load.kind === "ready" ? load.state.document.model.abm?.time.units : undefined;
+    if (abm?.track !== undefined && units !== undefined)
+      useAgentPlayback.getState().load(abm.track, abm.times.at(-1) ?? 0, units);
   } catch (e) {
     useDynamics.setState({ run: { kind: "failed", message: message(e) } });
   }
