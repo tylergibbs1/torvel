@@ -12,6 +12,8 @@ import {
   type WorkspaceState,
 } from "@torvel/commands/wire";
 import {
+  type DashboardInput,
+  type DatasetInput,
   type ExperimentDefinitionInput,
   ExperimentResult,
   Layout,
@@ -221,6 +223,24 @@ export const OUTPUTS = {
   "viewer.export_scenario": z.object({ path: z.string() }).loose(),
   "viewer.allow": z.object({ revision: Revision }).loose(),
   "viewer.disallow": z.object({ revision: Revision }).loose(),
+  "results.list": z
+    .object({
+      results: z.array(
+        z
+          .object({
+            id: z.string(),
+            kind: z.enum(["run", "experiment"]),
+            createdAt: z.string(),
+            title: z.string(),
+            status: z.string(),
+          })
+          .loose(),
+      ),
+    })
+    .loose(),
+  "results.dashboard_set": z.object({ revision: Revision }).loose(),
+  "results.dashboard_remove": z.object({ revision: Revision }).loose(),
+  "results.dataset_set": z.object({ revision: Revision }).loose(),
 } as const;
 
 type Empty = Record<string, never>;
@@ -303,6 +323,10 @@ export interface CommandInputs {
   "viewer.export_scenario": { from: string; id: string; name: string; path: string };
   "viewer.allow": { parameter: ViewerParameterInput; expectedRevision: number };
   "viewer.disallow": { id: string; expectedRevision: number };
+  "results.list": { kind?: "run" | "experiment"; limit?: number };
+  "results.dashboard_set": { dashboard: DashboardInput; expectedRevision: number };
+  "results.dashboard_remove": { id: string; expectedRevision: number };
+  "results.dataset_set": { dataset: DatasetInput; expectedRevision: number };
 }
 
 export type AgentScope = "read" | "write" | "run" | "export";
