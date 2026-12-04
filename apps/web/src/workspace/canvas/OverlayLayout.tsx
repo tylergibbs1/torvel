@@ -17,6 +17,7 @@ import {
   type OverlayId,
   placeOverlays,
   type Rect,
+  takesPointer,
 } from "./overlay-layout.ts";
 
 interface Size {
@@ -39,8 +40,8 @@ const Context = createContext<LayoutContext | null>(null);
  * overlay in `overlays` is an `Anchored` that reports its size. `children` (the split view's
  * panes) render beside the band and see it: a pane's own band keeps clear of the outer band's
  * overlays (the shared dock and legend). Only
- * controls inside take pointer events back (`pointer-events-auto`), and nothing the canvas
- * draws rises above app chrome.
+ * overlays whose rule says `controls` take pointer events back, and nothing the canvas draws
+ * rises above app chrome.
  */
 export function OverlayLayout({
   canvas,
@@ -178,7 +179,10 @@ export function Anchored({
       data-overlay={id}
       {...rest}
     >
-      <div ref={inner} className="w-max max-w-full">
+      <div
+        ref={inner}
+        className={cx("w-max max-w-full", takesPointer(id) && "pointer-events-auto")}
+      >
         {typeof children === "function" ? children({ maxHeight: rect?.h }) : children}
       </div>
     </div>

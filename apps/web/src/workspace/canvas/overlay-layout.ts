@@ -42,26 +42,35 @@ interface SlotRule {
   readonly priority: number;
   /** Shrinks (and scrolls) down to this height rather than overlap. */
   readonly minH?: number;
+  /**
+   * `controls`: a card of controls, which takes the clicks over it from the canvas below.
+   * `through`: clicks reach the canvas unless the overlay's own content takes them (a dock that
+   * fades out must stop taking them while hidden).
+   */
+  readonly pointer: "controls" | "through";
 }
 
 const RULES: Readonly<Record<OverlayId, SlotRule>> = {
-  dock: { slot: "bottom-centre", priority: 0 },
-  "tool-hint": { slot: "bottom-centre", priority: 1 },
-  "hover-pill": { slot: "bottom-centre", priority: 2 },
-  "snap-chip": { slot: "top-centre", priority: 3 },
-  snapshot: { slot: "top-centre", priority: 4 },
-  travel: { slot: "top-centre", priority: 5 },
-  legend: { slot: "top-right", priority: 6 },
-  "state-legend": { slot: "top-right", priority: 6.5 },
-  minimap: { slot: "bottom-right", priority: 7 },
-  "scale-bar": { slot: "bottom-left", priority: 8 },
-  empty: { slot: "centre", priority: 9 },
-  hud: { slot: "bottom-left", priority: 10, minH: 120 },
-  credits: { slot: "bottom-right", priority: 11 },
-  "draw-hint": { slot: "bottom-centre", priority: 1.5 },
-  playback: { slot: "top-right", priority: 5.5 },
-  agents: { slot: "top-right", priority: 5.6 },
+  dock: { slot: "bottom-centre", priority: 0, pointer: "through" },
+  "tool-hint": { slot: "bottom-centre", priority: 1, pointer: "through" },
+  "hover-pill": { slot: "bottom-centre", priority: 2, pointer: "through" },
+  "snap-chip": { slot: "top-centre", priority: 3, pointer: "through" },
+  snapshot: { slot: "top-centre", priority: 4, pointer: "through" },
+  travel: { slot: "top-centre", priority: 5, pointer: "through" },
+  legend: { slot: "top-right", priority: 6, pointer: "through" },
+  "state-legend": { slot: "top-right", priority: 6.5, pointer: "through" },
+  minimap: { slot: "bottom-right", priority: 7, pointer: "through" },
+  "scale-bar": { slot: "bottom-left", priority: 8, pointer: "through" },
+  empty: { slot: "centre", priority: 9, pointer: "controls" },
+  hud: { slot: "bottom-left", priority: 10, minH: 120, pointer: "controls" },
+  credits: { slot: "bottom-right", priority: 11, pointer: "through" },
+  "draw-hint": { slot: "bottom-centre", priority: 1.5, pointer: "through" },
+  playback: { slot: "top-right", priority: 5.5, pointer: "controls" },
+  agents: { slot: "top-right", priority: 5.6, pointer: "controls" },
 };
+
+/** Whether an overlay takes the clicks over it instead of passing them to the canvas. */
+export const takesPointer = (id: OverlayId): boolean => RULES[id].pointer === "controls";
 
 /** The flowchart keeps its legend off the top row of blocks. */
 export function slotRule(canvas: OverlayCanvas, id: OverlayId): SlotRule {

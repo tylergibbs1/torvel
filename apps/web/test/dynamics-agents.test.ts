@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitSpace } from "../src/workspace/dynamics/AgentsLayer.tsx";
+import { agentMarker, fitSpace } from "../src/workspace/dynamics/AgentsLayer.tsx";
 import { type AgentTrack, useAgentPlayback } from "../src/workspace/dynamics/agent-playback.ts";
 
 const track: AgentTrack = {
@@ -26,6 +26,17 @@ describe("agents on the floor", () => {
     // The 4 × 2 space becomes 36 × 18 m, centred on the 40 × 40 m floor.
     expect(space.at(0, 0)).toEqual({ x: 2, y: 11 });
     expect(space.at(4_000, 2_000)).toEqual({ x: 38, y: 29 });
+  });
+
+  it("sizes markers to the spacing, so a crowd stays a carpet the equipment shows above", () => {
+    // 1000 agents in a 32 × 32 lattice on a 15 m deep floor: about 0.4 m between neighbours.
+    const crowd = agentMarker(0.42, false);
+    expect(2 * crowd.radius).toBeLessThan(0.42);
+    expect(crowd.height).toBeLessThanOrEqual(4 * crowd.radius);
+    // A few agents far apart stand at a person's height.
+    expect(agentMarker(5, false)).toEqual({ radius: 0.4, height: 1.2 });
+    // On Layout every marker is a sliver above the floor.
+    expect(agentMarker(0.42, true).height).toBe(0.02);
   });
 
   it("plays a loaded run from the start, stops at its end and seeks within it", () => {
