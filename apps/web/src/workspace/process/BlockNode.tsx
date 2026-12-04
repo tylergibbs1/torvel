@@ -124,7 +124,7 @@ export const BlockNode = memo(function BlockNode({ data, selected }: NodeProps<B
           className="!pointer-events-none !opacity-0"
         />
       )}
-      {block.kind === "processor" && (
+      {(block.kind === "processor" || block.kind === "fleetTransport") && (
         <Handle
           type="target"
           position={Position.Bottom}

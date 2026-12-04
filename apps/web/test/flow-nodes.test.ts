@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { colors } from "@torvel/ui";
 import { describe, expect, it } from "vitest";
 import { sampleDocument } from "../src/data/mock/sample-line.ts";
+import { addBlock, updateBlock } from "../src/state/document-ops.ts";
 import { IDLE } from "../src/workspace/canvas/interaction-state.ts";
 import { nextBlock } from "../src/workspace/process/flow-keyboard.ts";
 import { detailCardShown, flowEdges, flowNodes } from "../src/workspace/process/flow-nodes.ts";
@@ -66,6 +67,21 @@ describe("flowchart accessibility", () => {
       expect(e.ariaLabel).not.toMatch(/\b[a-z]+_[a-z0-9_]+\b/);
     }
     expect(edges.some((e) => /, (True|False) \d+%$/.test(e.ariaLabel ?? ""))).toBe(true);
+  });
+
+  it("links a fleet to the Fleet Transport it carries for, once the fleet is chosen", () => {
+    const fleet = addBlock(doc, "fleet", { x: 0, y: 400 });
+    const carry = addBlock(fleet.doc, "fleetTransport", { x: 200, y: 400 });
+    const usesOf = (d: typeof doc) =>
+      flowEdges(d, new Set()).filter((e) => e.target === carry.id && e.type === "uses");
+    expect(usesOf(carry.doc)).toEqual([]);
+    const chosen = updateBlock(carry.doc, carry.id, "fleetTransport", (b) => ({
+      ...b,
+      fleet: fleet.id,
+    }));
+    expect(usesOf(chosen).map((e) => [e.source, e.sourceHandle, e.targetHandle])).toEqual([
+      [fleet.id, "res", "res"],
+    ]);
   });
 });
 

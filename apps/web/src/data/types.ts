@@ -281,6 +281,13 @@ export type PreemptionPolicy = "none" | "wait" | "seizeAnyOther" | "terminate";
 
 export type BlockOfKind<K extends BlockKind> = Extract<Block, { kind: K }>;
 
+/** The unit holders a block takes units from: a Service's pools, a Fleet Transport's fleet. */
+export function holdersUsedBy(b: Block): readonly ObjectId[] {
+  if (b.kind === "processor") return b.resources.map((r) => r.pool);
+  if (b.kind === "fleetTransport" && b.fleet !== null) return [b.fleet];
+  return [];
+}
+
 /** Output port names. A Select Output has a "true" and a "false" port. */
 /** The project file stores the port, so the editor's ports are the contract's. */
 export type PortId = EditorPort;

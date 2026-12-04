@@ -1,6 +1,6 @@
 import type { BlockState } from "@torvel/ui";
 import type { Edge } from "@xyflow/react";
-import type { ModelDocument } from "../../data/types.ts";
+import { holdersUsedBy, type ModelDocument } from "../../data/types.ts";
 import { t } from "../../locales/t.ts";
 import { blockName, connectionName } from "../canvas/accessible-names.ts";
 import type { Interaction } from "../canvas/interaction-state.ts";
@@ -87,15 +87,15 @@ export function flowEdges(doc: ModelDocument, selected: ReadonlySet<string>): Ed
   });
   const uses: UsesEdgeType[] = doc.order.flatMap((id) => {
     const b = doc.blocks[id];
-    if (b?.kind !== "processor") return [];
-    return b.resources.flatMap((r) => {
-      const pool = doc.blocks[r.pool];
+    if (b === undefined) return [];
+    return holdersUsedBy(b).flatMap((holder) => {
+      const pool = doc.blocks[holder];
       if (!pool) return [];
       return [
         {
-          id: `uses:${r.pool}:${id}`,
+          id: `uses:${holder}:${id}`,
           type: "uses" as const,
-          source: r.pool,
+          source: holder,
           sourceHandle: "res",
           target: id,
           targetHandle: "res",

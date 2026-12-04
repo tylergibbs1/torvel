@@ -660,7 +660,7 @@ export const en = {
   "form.fleet.chargeRate": "Charge rate",
   "form.fleet.chargeTo": "Charge to",
   "form.fleet.chargers": "Chargers",
-  "form.fleet.chargersHint": "Chargers at home; a vehicle that finds them all taken waits",
+  "form.fleet.chargersHint": "How many vehicles can charge at home at once",
   "form.fleet.count": "Count",
   "form.fleet.custom": "Custom",
   "form.fleet.deceleration": "Deceleration",

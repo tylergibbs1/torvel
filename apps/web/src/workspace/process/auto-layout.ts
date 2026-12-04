@@ -1,5 +1,5 @@
 import { isUnitHolder } from "@torvel/contracts";
-import type { ModelDocument, XY } from "../../data/types.ts";
+import { holdersUsedBy, type ModelDocument, type ObjectId, type XY } from "../../data/types.ts";
 import { COLUMN_GAP, NODE_W, ROUTER_LABEL_GAP, ROW_STEP } from "./geometry.ts";
 
 /**
@@ -86,11 +86,11 @@ export function layeredDiagram(
     for (const e of forward(id)) if (!row.has(e.to)) claim(e.to, row.get(id) ?? 0);
   }
 
-  // Pools: under the first block that seizes them, below everything in that column.
+  // Pools and fleets: under the first block that uses them, below everything in that column.
   for (const id of ids.filter(isPool)) {
     const user = flow.find((f) => {
       const b = doc.blocks[f];
-      return b?.kind === "processor" && b.resources.some((r) => r.pool === id);
+      return b !== undefined && holdersUsedBy(b).includes(id as ObjectId);
     });
     column.set(id, user === undefined ? 0 : (column.get(user) ?? 0));
     const below = Math.max(
