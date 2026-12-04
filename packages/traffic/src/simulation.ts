@@ -788,8 +788,8 @@ export class TrafficSimulation implements FixedStepModel {
           d.speeds.push(v.v);
         }
       }
-      d.timesMs.sort((a, b) => a - b);
     }
+    // Every crossing in this step is stamped nowMs, so each log stays in time order as it grows.
   }
 
   /** Curb stops and parking lots: arrivals, dwell ends. */

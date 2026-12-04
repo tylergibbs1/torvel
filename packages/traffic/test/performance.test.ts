@@ -64,4 +64,45 @@ describe("traffic performance", () => {
     expect(onNetwork()).toBeGreaterThanOrEqual(2000);
     expect(perStep).toBeLessThan(20);
   });
+
+  // A detector's log grows all run; the site-entrance sample took 34 s for 24 h because
+  // every step sorted every log, so a step late in the run cost ten times an early one.
+  it("keeps the step time flat as detectors count vehicles all run", () => {
+    const scenario = TrafficScenario.parse({
+      duration: { value: 6, unit: "h" },
+      roads: [
+        {
+          id: "main",
+          points: [
+            [0, 0],
+            [500, 0],
+          ],
+          lanes: 2,
+        },
+      ],
+      sources: [{ id: "feed", perHour: 3000, routes: [{ roads: ["main"] }] }],
+      detectors: Array.from({ length: 10 }, (_, i) => ({
+        id: `d${i}`,
+        road: "main",
+        at: 40 * (i + 1),
+      })),
+    });
+    const sim = new TrafficSimulation(scenario);
+    const perStep = () => {
+      let best = Number.POSITIVE_INFINITY;
+      for (let batch = 0; batch < 5; batch++) {
+        const t0 = performance.now();
+        for (let k = 0; k < 100; k++) sim.step();
+        best = Math.min(best, (performance.now() - t0) / 100);
+      }
+      return best;
+    };
+    for (let k = 0; k < 3000; k++) sim.step();
+    const early = perStep();
+    while (sim.nowMs < 5 * 3_600_000) sim.step();
+    const late = perStep();
+    console.info(`[perf] detectors: ${early.toFixed(4)} ms early, ${late.toFixed(4)} ms late`);
+    expect(sim.result().detectors[0]?.count).toBeGreaterThan(10_000);
+    expect(late).toBeLessThan(3 * early + 0.01);
+  });
 });
