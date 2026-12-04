@@ -103,6 +103,13 @@ export const RULES: readonly Rule[] = [
     re: /\b(?:function|const|let)\s+parse\w*(?:Distribution|Duration|Expr)\w*\b|"(?:triangular|uniform|exponential|lognormal|erlang|constant|empirical)\((?:min|mean|value|k|v1)\b/g,
   },
   {
+    // The picture drew fleets along networks the engine ignored: two answers to one question.
+    // The editor asks the model's router for the way, for the mover the object names.
+    rule: "own-path-solver",
+    use: "`router.way(mover, a, b)` from @torvel/model (packages/model/src/space/router.ts), the mover from `fleetMover(guidance)` or the pool's kind, as apps/web/src/workspace/three/motion/vehicles.ts does",
+    re: /\b(?:function|const|let|class)\s+\w*(?:[Ss]hortest|[Dd]ijkstra|[Aa][Ss]tar|[Pp]athfind|[Vv]isibilityGraph)\w*|\.way\(\s*"|\b(?:FreeSpace|RoutingGraph|shortestRoute)\b/g,
+  },
+  {
     rule: "raw-element",
     use: "the kit component from @torvel/ui (packages/ui/src/index.ts): `<Button>`, `<Input>`, `<Select>`, `<Dialog>`, `<Table>`",
     re: /<(button|input|select|textarea|dialog|table|thead|tbody|tr|th|td)(?=[\s>]|$)/g,

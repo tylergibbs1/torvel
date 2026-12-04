@@ -1,5 +1,5 @@
 import type { MotionStore } from "@torvel/contracts";
-import type { Spot } from "@torvel/model";
+import { fleetMover, type Mover, type Spot } from "@torvel/model";
 import { elevationOf, footprintSpot, routerOf } from "../../../data/space.ts";
 import type { ModelDocument } from "../../../data/types.ts";
 import { along, type Way, type WayPoint, wayOf } from "./walk-way.ts";
@@ -13,8 +13,11 @@ import { along, type Way, type WayPoint, wayOf } from "./walk-way.ts";
 /** A fleet vehicle as drawn: a low body, longer than it is wide, metres. */
 export const FLEET_VEHICLE = { long: 1.8, wide: 1, high: 1.2 } as const;
 
-/** The way between two places, as the engine timed it (model/space/router.ts); null if none. */
-export type Ways = (from: string, to: string) => Way | null;
+/**
+ * The way `pool`'s movers take between two places, as the engine timed it: the same router
+ * question (model/space/router.ts) for the same mover. Null if there is none.
+ */
+export type Ways = (pool: string, from: string, to: string) => Way | null;
 
 export function waysOf(doc: ModelDocument): Ways {
   const router = routerOf(doc);
@@ -22,13 +25,18 @@ export function waysOf(doc: ModelDocument): Ways {
     const fp = doc.layout.footprints[id as keyof typeof doc.layout.footprints];
     return fp ? footprintSpot(fp) : null;
   };
+  const moverOf = (pool: string): Mover => {
+    const b = doc.blocks[pool as keyof typeof doc.blocks];
+    return b?.kind === "fleet" ? fleetMover(b.guidance) : "walker";
+  };
   const known = new Map<string, Way | null>();
-  return (from, to) => {
-    const key = `${from} ${to}`;
+  return (pool, from, to) => {
+    const mover = moverOf(pool);
+    const key = `${mover} ${from} ${to}`;
     if (!known.has(key)) {
       const a = spot(from);
       const b = spot(to);
-      const route = a && b ? router.route(a, b) : null;
+      const route = a && b ? router.way(mover, a, b) : null;
       known.set(
         key,
         route
@@ -68,7 +76,7 @@ export function vehiclePose(
     if (!fp) return null;
     return { x: fp.x, y: fp.y, z: elevationOf(doc.space.levels, fp.level), yaw: 0, waiting: false };
   }
-  const way = ways(at.from, at.to);
+  const way = ways(fleet, at.from, at.to);
   if (!way) return null;
   const p = along(way, at.progress);
   const back = at.moving && walkingBack(walks, fleet, unit, t);

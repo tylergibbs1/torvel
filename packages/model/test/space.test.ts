@@ -19,7 +19,7 @@ function router(input: object): Router {
   return new Router(Layout.parse({ schemaVersion: 2, units: "m", ...input }));
 }
 
-const corners = (r: ReturnType<Router["route"]>) => r?.points.map((p) => [p.x, p.y]);
+const corners = (r: ReturnType<Router["way"]>) => r?.points.map((p) => [p.x, p.y]);
 
 describe("network routes", () => {
   it("measure hand-drawn graphs: 3-4-5 legs and corners in the middle of a segment", () => {
@@ -48,7 +48,7 @@ describe("network routes", () => {
         },
       ],
     });
-    const route = r.network(spot(0, 0), spot(3, 14));
+    const route = r.way("networks", spot(0, 0), spot(3, 14));
     expect(route?.metres).toBe(15);
     expect(corners(route)).toEqual([
       [0, 0],
@@ -83,7 +83,7 @@ describe("network routes", () => {
         },
       ],
     });
-    expect(r.network(spot(0, 0), spot(10, 8))?.metres).toBe(18);
+    expect(r.way("networks", spot(0, 0), spot(10, 8))?.metres).toBe(18);
   });
 
   it("keep one-way segments one way", () => {
@@ -100,8 +100,8 @@ describe("network routes", () => {
         },
       ],
     };
-    expect(router(layout).network(spot(0, 0), spot(10, 0))?.metres).toBe(10);
-    expect(router(layout).network(spot(10, 0), spot(0, 0))).toBeNull();
+    expect(router(layout).way("networks", spot(0, 0), spot(10, 0))?.metres).toBe(10);
+    expect(router(layout).way("networks", spot(10, 0), spot(0, 0))).toBeNull();
   });
 
   const SQUARE = (order: string[], noGo = false) => ({
@@ -141,16 +141,16 @@ describe("network routes", () => {
       ["dc", "ad", "bc", "ab"],
     ]) {
       const r = router(SQUARE(order));
-      expect(corners(r.network(spot(0, 0), spot(20, 20)))?.[2]).toEqual([0, 20]);
-      expect(corners(r.network(spot(20, 20), spot(0, 0)))?.[2]).toEqual([0, 20]);
-      expect(corners(r.network(spot(20, 0), spot(0, 20)))?.[2]).toEqual([0, 0]);
+      expect(corners(r.way("networks", spot(0, 0), spot(20, 20)))?.[2]).toEqual([0, 20]);
+      expect(corners(r.way("networks", spot(20, 20), spot(0, 0)))?.[2]).toEqual([0, 20]);
+      expect(corners(r.way("networks", spot(20, 0), spot(0, 20)))?.[2]).toEqual([0, 0]);
     }
   });
 
   it("leave out pieces that enter a no-go area", () => {
     const r = router(SQUARE(["ab", "bc", "ad", "dc"], true));
-    expect(corners(r.network(spot(0, 0), spot(20, 20)))?.[2]).toEqual([20, 0]);
-    expect(r.network(spot(0, 0), spot(0, 20))?.metres).toBe(60);
+    expect(corners(r.way("networks", spot(0, 0), spot(20, 20)))?.[2]).toEqual([20, 0]);
+    expect(r.way("networks", spot(0, 0), spot(0, 20))?.metres).toBe(60);
   });
 });
 
@@ -188,11 +188,11 @@ describe("levels", () => {
 
   it("route across levels by lift, counting its rise", () => {
     const r = router(twoFloors(true));
-    expect(r.route(spot(0, 0), spot(6, 20, "upper"))?.metres).toBe(10 + 4 + 12);
+    expect(r.way("walker", spot(0, 0), spot(6, 20, "upper"))?.metres).toBe(10 + 4 + 12);
   });
 
   it("do not join corners on different levels that share x and y", () => {
-    expect(router(twoFloors(false)).route(spot(0, 0), spot(6, 20, "upper"))).toBeNull();
+    expect(router(twoFloors(false)).way("walker", spot(0, 0), spot(6, 20, "upper"))).toBeNull();
   });
 
   it("measure a ramp along its slope", () => {
@@ -211,7 +211,7 @@ describe("levels", () => {
         },
       ],
     });
-    expect(r.route(spot(0, 0), spot(4, 0, "upper"))?.metres).toBe(5);
+    expect(r.way("walker", spot(0, 0), spot(4, 0, "upper"))?.metres).toBe(5);
   });
 
   it("refuse a walking pool whose sites stand on unjoined levels", () => {
@@ -277,7 +277,7 @@ describe("free-space walks", () => {
     // Wall x = 10, y -5..5, 1 m thick: grown to x 9.25..10.75, y -5.75..5.75. Both ends are
     // equally far; the tie goes to the smaller y. 2 legs of (9.25, 5.75) and 1.5 m across.
     const r = router({ walls: [wall("w", 1, [10, -5], [10, 5])] });
-    const route = r.route(spot(0, 0), spot(20, 0));
+    const route = r.way("walker", spot(0, 0), spot(20, 0));
     expect(corners(route)).toEqual([
       [0, 0],
       [9.25, -5.75],
@@ -294,7 +294,7 @@ describe("free-space walks", () => {
     const r = router({
       walls: [wall("low", 0.2, [10, -20], [10, -1]), wall("high", 0.2, [10, 1], [10, 20])],
     });
-    const route = r.route(spot(0, -10), spot(20, -10));
+    const route = r.way("walker", spot(0, -10), spot(20, -10));
     expect(corners(route)).toEqual([
       [0, -10],
       [9.65, -0.65],
@@ -309,7 +309,7 @@ describe("free-space walks", () => {
     // the left arm's end (the tie with the right goes to the smaller x), down its outside and
     // round the bottom corner. Legs (4.65, 5.35), 0.7 m, 10.7 m and (5.35, 4.65).
     const r = router({ walls: [wall("u", 0.2, [0, 10], [0, 0], [10, 0], [10, 10])] });
-    const route = r.route(spot(5, 5), spot(5, -5));
+    const route = r.way("walker", spot(5, 5), spot(5, -5));
     expect(corners(route)).toEqual([
       [5, 5],
       [0.35, 10.35],
@@ -324,8 +324,8 @@ describe("free-space walks", () => {
     // A machine 0.1 m from the wall's face is inside the grown outline; it may still walk away
     // on its own side, but not through the wall.
     const r = router({ walls: [wall("w", 0.2, [10, -5], [10, 5])] });
-    expect(r.route(spot(9.8, 0), spot(0, 0))?.metres).toBeCloseTo(9.8, 9);
-    expect(r.route(spot(9.8, 0), spot(20, 0))?.points.length).toBeGreaterThan(2);
+    expect(r.way("walker", spot(9.8, 0), spot(0, 0))?.metres).toBeCloseTo(9.8, 9);
+    expect(r.way("walker", spot(9.8, 0), spot(20, 0))?.points.length).toBeGreaterThan(2);
   });
 
   it("walk straight when nothing is in the way", () => {
@@ -340,7 +340,7 @@ describe("free-space walks", () => {
         },
       ],
     });
-    expect(r.route(spot(0, 0), spot(20, 0))?.metres).toBe(20);
+    expect(r.way("walker", spot(0, 0), spot(20, 0))?.metres).toBe(20);
   });
 });
 

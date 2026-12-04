@@ -69,7 +69,7 @@ describe("space markup edits", () => {
     ]);
     const router = new Router(Layout.parse({ ...emptyLayout(), ...b.space }));
     const at = (x: number, y: number) => spotOf({ x, y, rotation: 0, size: SMALL });
-    expect(router.network(at(0, 0), at(10, 5))?.metres).toBeCloseTo(15, 9);
+    expect(router.way("networks", at(0, 0), at(10, 5))?.metres).toBeCloseTo(15, 9);
   });
 
   it("adds a lift only below another level, from the level shown up to the next", () => {

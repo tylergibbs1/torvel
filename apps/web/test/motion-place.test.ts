@@ -221,6 +221,38 @@ describe("loads on fleet vehicles", () => {
     expect(pick(out, 8)?.z).toBeCloseTo(SURFACE.vehicle + 0.36, 9);
   });
 
+  it("drives a free-space vehicle the engine's way, not along a network it ignores", () => {
+    // A network joins Cutting and the buffer the long way round, through y = 0. The engine
+    // drives a free-space fleet straight across (model/fleet/routes.ts); so must the picture.
+    const node = (id: string, x: number, y: number) => ({ id: id as never, x, y });
+    const seg = (id: string, from: string, to: string) => ({
+      id: id as never,
+      kind: "path" as const,
+      from: from as never,
+      to: to as never,
+      via: [],
+      direction: "both" as const,
+    });
+    const detour: ModelDocument = {
+      ...doc,
+      // The conveyor's drawn path would join them straight; this layout has only the detour.
+      layout: { ...doc.layout, paths: [] },
+      space: {
+        ...doc.space,
+        networks: [
+          {
+            id: "aisles" as never,
+            name: "Aisles",
+            nodes: [node("a", 10, 9), node("b", 10, 0), node("c", 20, 0), node("d", 20, 9)],
+            segments: [seg("ab", "a", "b"), seg("bc", "b", "c"), seg("cd", "c", "d")],
+          },
+        ],
+      },
+    };
+    const pose = vehiclePose(detour, st.walks, waysOf(detour), "agvs", 1, 5_000);
+    expect(pose).toMatchObject({ x: 15, y: 9 });
+  });
+
   it("stands a vehicle stopped part-way, waiting, and one not yet driven at home", () => {
     expect(ride("agvs", 2, 6_000)).toMatchObject({ x: 15, y: 9, waiting: true });
     expect(ride("agvs", 1, 12_000)).toMatchObject({ x: 20, waiting: false });

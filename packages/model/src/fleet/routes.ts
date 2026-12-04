@@ -1,7 +1,7 @@
 import type { Layout, Model, ObjectId, ObjectOfKind } from "@torvel/contracts";
 import type { EngineFleetRoute, EngineStretch } from "@torvel/engine";
 import type { FlowGraph } from "../graph.ts";
-import { FreeSpace, type Piece, type Route, Router, spotOf } from "../space/index.ts";
+import { type Mover, type Piece, type Route, Router, spotOf } from "../space/index.ts";
 import { sameWayBack, sharedMetres } from "./turns.ts";
 import { ZoneNames } from "./zones.ts";
 
@@ -57,6 +57,10 @@ export type FleetOutcome =
 export type FleetRoutes = ReadonlyMap<string, FleetOutcome>;
 
 type Fleet = ObjectOfKind<"fleet">;
+
+/** How a fleet's vehicles pick their way: along its networks, or straight across free space. */
+export const fleetMover = (guidance: Pick<Fleet["guidance"], "kind">): Mover =>
+  guidance.kind === "network" ? "networks" : "floor";
 
 /** The Fleet Transports that use `fleet`, in model order. */
 export const transportsOf = (model: Model, fleet: string) =>
@@ -116,28 +120,14 @@ function routeFleet(
     spots.push(spotOf(p));
   }
   const zones = new ZoneNames(layout);
-  const floors = new Map<string, FreeSpace>();
-  const free = (level: string) => {
-    let f = floors.get(level);
-    if (f === undefined) {
-      f = new FreeSpace(layout, level);
-      floors.set(level, f);
-    }
-    return f;
-  };
   const g = fleet.guidance;
+  const mover = fleetMover(g);
   const ways: Route[][] = [];
   for (const [i, a] of spots.entries()) {
     const row: Route[] = [];
     for (const [j, b] of spots.entries()) {
       const route: Route | null =
-        i === j
-          ? { points: [], pieces: [], metres: 0 }
-          : g.kind === "network"
-            ? router.network(a, b)
-            : a.level === b.level
-              ? free(a.level).route(a, b)
-              : null;
+        i === j ? { points: [], pieces: [], metres: 0 } : router.way(mover, a, b);
       if (route === null)
         return {
           ok: false,

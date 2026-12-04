@@ -25,6 +25,7 @@ export {
   fitDistributions,
   type Unfitted,
 } from "./fit.ts";
+export { fleetMover } from "./fleet/routes.ts";
 export { baseModelHash, hashModel } from "./hash.ts";
 export {
   checkGrid,
@@ -47,7 +48,14 @@ export {
   scenarioName,
 } from "./scenario.ts";
 export { sha256Hex } from "./sha256.ts";
-export { type Route, type RoutePoint, Router, type Spot, spotOf } from "./space/index.ts";
+export {
+  type Mover,
+  type Route,
+  type RoutePoint,
+  Router,
+  type Spot,
+  spotOf,
+} from "./space/index.ts";
 export {
   aisleGrid,
   rackCapacity,

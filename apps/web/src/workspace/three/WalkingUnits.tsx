@@ -49,7 +49,7 @@ export function WalkingUnits({ doc, theme }: { doc: ModelDocument; theme: SceneT
       let n = 0;
       for (const at of t === null ? [] : walks.at(t)) {
         if (doc.blocks[at.pool]?.kind === "fleet" || n >= walkerCount) continue;
-        const way = ways(at.from, at.to);
+        const way = ways(at.pool, at.from, at.to);
         if (!way) continue;
         const here = along(way, at.progress);
         const ahead = along(way, Math.min(1, at.progress + 0.01));

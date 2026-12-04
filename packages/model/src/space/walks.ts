@@ -59,7 +59,7 @@ export function walkDistances(model: Model, layout: Layout | undefined): Walks {
       const row: number[] = [];
       const secs: number[] = [];
       placed.forEach((b, j) => {
-        const route = i === j ? null : router.route(a, b);
+        const route = i === j ? null : router.way("walker", a, b);
         if (i !== j && route === null) missing ??= [sites[i] as ObjectId, sites[j] as ObjectId];
         const m = route?.metres ?? 0;
         const s = route ? cappedSeconds(route.pieces, speed) : null;
