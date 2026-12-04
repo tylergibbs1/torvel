@@ -216,45 +216,130 @@ a {
   background: var(--hover);
 }
 
+/* The frame: two rails down the edges of the content column and a ruled line with a cross at
+   each end where every section starts, like a plan sheet. */
+:root {
+  --frame: min(var(--wrap), 100% - 16px);
+  --cross: linear-gradient(var(--line-control), var(--line-control));
+}
+main,
+.site-footer {
+  position: relative;
+}
+main::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto;
+  left: 50%;
+  width: var(--frame);
+  translate: -50%;
+  border-inline: 1px solid var(--line);
+  pointer-events: none;
+}
+.section {
+  position: relative;
+}
+.section::before,
+.section::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  translate: -50%;
+  pointer-events: none;
+}
+.section::before {
+  top: 0;
+  width: var(--frame);
+  height: 1px;
+  background: var(--line);
+}
+.section::after {
+  top: -5px;
+  width: calc(var(--frame) + 11px);
+  height: 11px;
+  background:
+    var(--cross) left center / 11px 1px no-repeat,
+    var(--cross) left 5px center / 1px 11px no-repeat,
+    var(--cross) right center / 11px 1px no-repeat,
+    var(--cross) right 5px center / 1px 11px no-repeat;
+}
+
 /* Hero */
 .hero {
-  padding-top: 72px;
+  padding-top: 64px;
   position: relative;
 }
 .hero::before {
   content: "";
   position: absolute;
-  inset: 0 0 auto;
-  height: 720px;
+  top: 0;
+  left: 50%;
+  translate: -50%;
+  width: var(--frame);
+  height: 640px;
   pointer-events: none;
-  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
-  background-size: 20px 20px;
-  mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 20%, transparent 75%);
+  background-image:
+    linear-gradient(var(--grid-major) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-major) 1px, transparent 1px),
+    linear-gradient(var(--grid-minor) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-minor) 1px, transparent 1px);
+  background-size:
+    160px 160px,
+    160px 160px,
+    32px 32px,
+    32px 32px;
+  background-position: -1px -1px;
+  mask-image: linear-gradient(#000 0%, transparent 85%);
 }
 .hero-copy {
   position: relative;
-  text-align: center;
   display: grid;
-  justify-items: center;
-  gap: 20px;
+  gap: 24px;
 }
 .hero h1 {
-  font-size: clamp(40px, 7.4vw, 72px);
-  line-height: 1.02;
-  letter-spacing: -0.035em;
-  max-width: 14ch;
+  font-size: clamp(44px, 8vw, 88px);
+  line-height: 0.98;
+  letter-spacing: -0.045em;
+  max-width: 11ch;
+}
+.hero-aside {
+  display: grid;
+  gap: 20px;
+  align-content: end;
+}
+@media (min-width: 900px) {
+  .hero {
+    padding-top: 96px;
+  }
+  .hero-copy {
+    grid-template-columns: 7fr 5fr;
+    gap: 48px;
+    align-items: end;
+  }
 }
 .lede {
-  font-size: clamp(16px, 2.1vw, 19px);
+  font-size: clamp(16px, 1.9vw, 18px);
   color: var(--text-muted);
-  max-width: 40rem;
+  max-width: 34rem;
 }
 .actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: 12px;
-  margin-top: 4px;
+  align-items: center;
+  gap: 12px 24px;
+}
+.text-link {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration-line: underline;
+  text-decoration-color: var(--line-control);
+  text-underline-offset: 5px;
+  text-decoration-thickness: 1px;
+  transition: text-decoration-color 150ms var(--ease);
+}
+.text-link:hover {
+  text-decoration-color: var(--text);
 }
 .status-line {
   font-size: 13px;
@@ -262,17 +347,30 @@ a {
 }
 .hero-demo {
   position: relative;
-  margin-top: 56px;
+  margin-top: 64px;
+  max-width: calc(var(--wrap) - 2px);
+  padding-inline: 0;
+}
+@media (max-width: 1135px) {
+  .hero-demo {
+    max-width: none;
+    padding-inline: 8px;
+  }
 }
 
 /* Sections */
 .section {
-  padding-block: 96px 0;
+  padding-block: 88px 0;
+  margin-top: 96px;
 }
 @media (min-width: 900px) {
   .section {
-    padding-block: 144px 0;
+    padding-block: 112px 0;
+    margin-top: 128px;
   }
+}
+.hero + .section {
+  margin-top: 0;
 }
 .section-head {
   display: grid;
@@ -296,10 +394,65 @@ a {
   max-width: 44rem;
 }
 
-/* Views */
+/* The experiments chapter sits on a band one surface step up, inside the rails. */
+.band {
+  padding-bottom: 88px;
+}
+.band {
+  background: linear-gradient(var(--bg), var(--bg)) center / var(--frame) 100% no-repeat;
+}
+
+/* Ruled cells: a row of claims divided by hairlines, each led by its first sentence. */
+.cells {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  border-top: 1px solid var(--line-strong);
+}
+.cell {
+  padding: 20px 0 24px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-muted);
+}
+.cell strong {
+  color: var(--text);
+  font-weight: 600;
+}
+@media (min-width: 760px) {
+  .cells-2 {
+    grid-template-columns: 1fr 1fr;
+  }
+  .cells-3 {
+    grid-template-columns: repeat(3, 1fr);
+    border-bottom: 1px solid var(--line);
+  }
+  .cells-3 .cell {
+    border-bottom: 0;
+  }
+  .cells .cell {
+    padding-inline: 24px;
+  }
+  .cells .cell + .cell {
+    border-left: 1px solid var(--line);
+  }
+  .cells-2 .cell:nth-child(odd) {
+    padding-left: 0;
+  }
+  .cells-2 .cell:nth-child(2n + 1) {
+    border-left: 0;
+  }
+  .cells-3 .cell:first-child {
+    padding-left: 0;
+  }
+}
+
+/* Views: ruled cells sharing hairlines, not cards. */
 .views-grid {
   display: grid;
-  gap: 16px;
+  gap: 1px;
+  background: var(--line);
+  border-block: 1px solid var(--line);
 }
 @media (min-width: 900px) {
   .views-grid {
@@ -310,10 +463,8 @@ a {
   }
 }
 .tile {
-  background: var(--surface-1);
-  box-shadow: var(--card-shadow);
-  border-radius: 16px;
-  padding: 0 0 24px;
+  background: var(--page);
+  padding: 0 0 28px;
   overflow: hidden;
   display: grid;
   align-content: start;
@@ -321,18 +472,23 @@ a {
 }
 .tile h3 {
   font-size: 17px;
-  padding: 16px 24px 0;
+  padding: 20px 24px 0 0;
 }
 .tile p {
   color: var(--text-muted);
-  padding-inline: 24px;
+  padding-right: 24px;
   font-size: 15px;
+  max-width: 40rem;
+}
+@media (min-width: 900px) {
+  .tile:nth-child(2) :is(h3, p) {
+    padding-left: 24px;
+  }
 }
 .tile-art {
   position: relative;
   height: 260px;
   overflow: hidden;
-  background: var(--bg);
   border-bottom: 1px solid var(--line);
 }
 .tile-art-center {
@@ -352,6 +508,7 @@ a {
 .tile-art-shot {
   height: auto;
   aspect-ratio: 16 / 8;
+  background: #111113;
 }
 .tile-art-shot img {
   display: block;
@@ -361,40 +518,23 @@ a {
   object-position: 50% 45%;
 }
 
-/* Experiments */
+/* Experiments: the screenshot spans the frame, cut by the rails instead of floating in a card. */
 .shot {
-  margin: 0;
-  border-radius: 16px;
-  overflow: hidden;
-  box-shadow: var(--card-shadow);
+  margin: 0 auto 40px;
+  padding-inline: 0;
+  max-width: calc(var(--wrap) - 2px);
   background: #111113;
+  border-block: 1px solid var(--line);
+}
+@media (max-width: 1135px) {
+  .shot {
+    margin-inline: 8px;
+  }
 }
 .shot img {
   display: block;
   width: 100%;
   height: auto;
-}
-.checks {
-  list-style: none;
-  padding: 0;
-  margin: 32px 0 0;
-  display: grid;
-  gap: 16px 32px;
-}
-@media (min-width: 760px) {
-  .checks {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-.checks li {
-  display: grid;
-  grid-template-columns: 16px 1fr;
-  gap: 12px;
-  color: var(--text-muted);
-}
-.checks li svg {
-  margin-top: 4px;
-  color: var(--text);
 }
 
 /* Agents */
@@ -458,43 +598,30 @@ a {
   user-select: none;
 }
 
-/* Open source */
-.open-grid {
+/* Closing: one panel on a contrasting ground, with the feed it points at beside the button. */
+.closing {
+  padding-bottom: 112px;
+}
+.closing-panel {
   display: grid;
   gap: 32px;
+  padding: 32px 24px;
+  border-radius: 16px;
+  background: var(--surface-1);
+  box-shadow: var(--card-shadow);
 }
-@media (min-width: 760px) {
-  .open-grid {
-    grid-template-columns: repeat(3, 1fr);
+@media (min-width: 900px) {
+  .closing-panel {
+    grid-template-columns: 6fr 5fr;
+    align-items: center;
+    gap: 48px;
+    padding: 48px;
   }
 }
-.open-item {
+.closing-copy {
   display: grid;
-  gap: 8px;
-  align-content: start;
-  padding-top: 20px;
-  border-top: 1px solid var(--line-strong);
-}
-.open-item svg {
-  color: var(--text-muted);
-  margin-bottom: 4px;
-}
-.open-item h3 {
-  font-size: 17px;
-}
-.open-item p {
-  color: var(--text-muted);
-}
-
-/* Closing */
-.closing {
-  padding-bottom: 120px;
-}
-.closing-inner {
-  display: grid;
-  justify-items: center;
-  text-align: center;
   gap: 16px;
+  justify-items: start;
 }
 .closing h2 {
   font-size: clamp(30px, 4.4vw, 44px);
@@ -503,24 +630,158 @@ a {
 }
 .closing p {
   color: var(--text-muted);
-  max-width: 36rem;
+  max-width: 34rem;
   font-size: 17px;
 }
+.closing .actions {
+  margin-top: 8px;
+}
+.feed {
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: var(--control-shadow);
+  overflow: hidden;
+}
+.feed-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 500;
+}
+.feed-head code {
+  margin-left: auto;
+  color: var(--text-faint);
+  background: none;
+  box-shadow: none;
+  font-size: 12px;
+}
+.feed-list {
+  list-style: none;
+  margin: 0;
+  padding: 16px;
+  display: grid;
+  gap: 4px;
+}
+.feed-list time {
+  font-size: 12px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+.feed-list strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+}
+.feed-list p {
+  font-size: 14px;
+  color: var(--text-muted);
+}
 
-/* Footer */
+/* Footer: links above, the production line drawn along the bottom edge. */
 .site-footer {
   border-top: 1px solid var(--line);
-  padding-block: 40px 56px;
+  padding-top: 40px;
 }
 .footer-inner {
   display: grid;
   gap: 12px;
-  color: var(--text-muted);
   font-size: 13px;
+}
+.footer-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  margin-bottom: 12px;
+}
+.footer-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.footer-link {
+  color: var(--text-muted);
+  text-decoration: none;
+  font-size: 14px;
+  transition: color 150ms var(--ease);
+}
+.footer-link:hover {
+  color: var(--text);
 }
 .footer-inner p {
   max-width: 44rem;
   color: var(--text-faint);
+}
+.footer-art {
+  margin-top: 40px;
+  overflow: hidden;
+}
+.floor {
+  display: block;
+  width: max(100%, 760px);
+  height: auto;
+  stroke: var(--line-control);
+  stroke-width: 1;
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.floor-column {
+  stroke: var(--line-strong);
+}
+.floor-column line {
+  stroke-dasharray: 2 6;
+}
+.floor-rollers {
+  stroke: var(--line-strong);
+  stroke-width: 16;
+  stroke-dasharray: 1 7;
+}
+.floor-station rect {
+  fill: var(--page);
+}
+.floor-station text {
+  stroke: none;
+  fill: var(--text-faint);
+  font-size: 11px;
+  font-family: var(--font-sans);
+}
+.floor-lit rect {
+  stroke: var(--state-busy);
+  fill: color-mix(in srgb, var(--state-busy) 14%, var(--page));
+}
+.floor-lit text {
+  fill: var(--text);
+}
+.floor-part,
+.floor-stock rect {
+  fill: var(--text-faint);
+  stroke: none;
+}
+.floor-part {
+  animation: ride var(--t) linear infinite;
+}
+@keyframes ride {
+  0% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+  8%,
+  92% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(var(--d));
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .floor-part {
+    animation: none;
+  }
 }
 
 /* The link-preview card (scripts/gen-og.ts opens the page at #og): headline over the demo poster. */

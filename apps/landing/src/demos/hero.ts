@@ -1,15 +1,15 @@
-import type { Act } from "./stage.ts";
+import type { Act, Demo } from "./stage.ts";
 
 const FLAGS = ["placed", "running", "blocked", "util", "propose", "accepted", "drag"] as const;
 type Flag = (typeof FLAGS)[number];
 
 /** Sets exactly the given flags on the stage and clears the rest. */
-function only(a: Act, on: readonly Flag[]) {
-  for (const f of FLAGS) a.set(f, on.includes(f));
+function only(stage: HTMLElement, on: readonly Flag[]) {
+  for (const f of FLAGS) stage.toggleAttribute(`data-${f}`, on.includes(f));
 }
 
-function strip(a: Act, clock: string, tput: string, wip: string) {
-  const v = (name: string) => a.stage.querySelector<HTMLElement>(`[data-v="${name}"]`);
+function strip(stage: HTMLElement, clock: string, tput: string, wip: string) {
+  const v = (name: string) => stage.querySelector<HTMLElement>(`[data-v="${name}"]`);
   const set = (name: string, text: string) => {
     const el = v(name);
     if (el) el.textContent = text;
@@ -34,15 +34,20 @@ async function tick(a: Act, h: number, ms: number) {
   }
 }
 
+/** The poster: the bottleneck lit and the agent's change waiting (HeroStage renders the same). */
+function poster(stage: HTMLElement) {
+  only(stage, ["placed", "running", "blocked", "util", "propose"]);
+  stage.dataset.view = "process";
+  strip(stage, "06:41:12", "10.7", "24");
+}
+
 /**
- * One loop, about 17 s, starting from the poster (bottleneck lit, change waiting): accept the
- * change, read the verdict, go back to Process, build the line, run it, colour by utilization,
- * and the agent proposes the change again.
+ * One loop, about 17 s, starting from the poster: accept the change, read the verdict, go back
+ * to Process, build the line, run it, colour by utilization, and the agent proposes the change
+ * again.
  */
-export async function heroScript(a: Act) {
-  only(a, ["placed", "running", "blocked", "util", "propose"]);
-  a.set("view", "process");
-  strip(a, "06:41:12", "10.7", "24");
+async function script(a: Act) {
+  poster(a.stage);
   await a.wait(1400);
 
   await a.click("accept");
@@ -54,9 +59,9 @@ export async function heroScript(a: Act) {
   await a.wait(3600);
 
   await a.click("tab-process");
-  only(a, []);
+  only(a.stage, []);
   a.set("view", "process");
-  strip(a, "00:00:00", "0.0", "0");
+  strip(a.stage, "00:00:00", "0.0", "0");
   await a.wait(700);
 
   if (a.has("palette-service")) {
@@ -89,3 +94,5 @@ export async function heroScript(a: Act) {
   a.set("propose", true);
   await a.wait(1600);
 }
+
+export const heroDemo: Demo = { script, poster };

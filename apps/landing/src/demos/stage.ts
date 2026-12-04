@@ -129,18 +129,32 @@ function makeAct(stage: HTMLElement, signal: AbortSignal): Act {
 }
 
 /**
- * Plays `script` on the visible design of `root` in a loop while it is at least partly on
- * screen and the tab is visible; restarts from the top after a pause.
+ * A demo: the script that plays, and the poster frame it shows whenever it is not playing.
+ * The poster is required so a demo that scrolls away mid-beat never freezes on a half-built
+ * frame (an empty pane, a missing block).
  */
-export function playWhenVisible(
-  root: HTMLElement,
-  script: (act: Act) => Promise<void>,
-): { restart: () => void } {
+export interface Demo {
+  script(act: Act): Promise<void>;
+  poster(stage: HTMLElement): void;
+}
+
+/**
+ * Plays `demo` on the visible design of `root` in a loop while it is at least partly on screen
+ * and the tab is visible; on a pause it shows the poster, and it restarts from the top after.
+ */
+export function playWhenVisible(root: HTMLElement, demo: Demo): { restart: () => void } {
   let controller: AbortController | null = null;
+  let playing: HTMLElement | null = null;
   let onScreen = false;
   const stop = () => {
     controller?.abort();
     controller = null;
+    if (!playing) return;
+    const cursor = playing.querySelector<SVGElement>(".fx-cursor");
+    cursor?.removeAttribute("data-on");
+    cursor?.removeAttribute("data-press");
+    demo.poster(playing);
+    playing = null;
   };
   const start = () => {
     if (controller || !onScreen || document.hidden || reducedMotion()) return;
@@ -148,9 +162,10 @@ export function playWhenVisible(
     if (!stage) return;
     const current = new AbortController();
     controller = current;
+    playing = stage;
     const act = makeAct(stage, current.signal);
     const loop = async () => {
-      for (;;) await script(act);
+      for (;;) await demo.script(act);
     };
     loop().catch((e: unknown) => {
       if (!(e instanceof Stopped)) throw e;

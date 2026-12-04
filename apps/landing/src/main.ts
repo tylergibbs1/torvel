@@ -1,7 +1,7 @@
 import "./app.css";
-import { heroScript } from "./demos/hero.ts";
+import { heroDemo } from "./demos/hero.ts";
 import { fitStages, playWhenVisible, reducedMotion } from "./demos/stage.ts";
-import { showStep, tourScript } from "./demos/tour.ts";
+import { showStep, tourDemo } from "./demos/tour.ts";
 import { TOUR } from "./demos/tour-calls.ts";
 
 const THEME_KEY = "torvel.landing.theme";
@@ -23,7 +23,7 @@ function initHero() {
   const root = document.querySelector<HTMLElement>('[data-demo="hero"]');
   if (!root) return;
   fitStages(root);
-  playWhenVisible(root, heroScript);
+  playWhenVisible(root, heroDemo);
 }
 
 function initTour() {
@@ -45,7 +45,7 @@ function initTour() {
   };
   const player = playWhenVisible(
     figure,
-    tourScript(
+    tourDemo(
       () => index,
       (i) => {
         index = Math.max(0, i);

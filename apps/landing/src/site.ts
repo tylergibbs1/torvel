@@ -2,7 +2,7 @@
 export const SITE = { url: "https://torvellabs.com/", updated: "2026-12-03" } as const;
 
 /** Release feed entries, newest first. Add one when there is real news, never filler. */
-const RELEASES: readonly { id: string; date: string; title: string; text: string }[] = [
+export const RELEASES: readonly { id: string; date: string; title: string; text: string }[] = [
   {
     id: "site-launch",
     date: "2026-12-03T00:00:00Z",

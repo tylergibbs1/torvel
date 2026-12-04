@@ -1,4 +1,4 @@
-import type { Act } from "./stage.ts";
+import type { Act, Demo } from "./stage.ts";
 import { TOUR, type TourStep } from "./tour-calls.ts";
 
 const STEPS = [1, 2, 3, 4, 5] as const;
@@ -47,15 +47,24 @@ async function playStep(a: Act, step: TourStep) {
   await a.wait(2600);
 }
 
-/** Plays the tour from `from`, then every step after it, round and round. */
-export function tourScript(from: () => number, onStep: (index: number) => void) {
-  return async (a: Act) => {
-    for (let i = from(); i < TOUR.length; i++) {
-      const step = TOUR[i];
-      if (!step) return;
-      onStep(i);
-      await playStep(a, step);
-    }
-    onStep(-1);
+/**
+ * Plays the tour from `from`, then every step after it, round and round. Its poster is the
+ * selected step finished, so a paused tour always shows the call and what it changed.
+ */
+export function tourDemo(from: () => number, onStep: (index: number) => void): Demo {
+  return {
+    async script(a) {
+      for (let i = from(); i < TOUR.length; i++) {
+        const step = TOUR[i];
+        if (!step) return;
+        onStep(i);
+        await playStep(a, step);
+      }
+      onStep(-1);
+    },
+    poster(stage) {
+      const step = TOUR[from()] ?? TOUR[0];
+      if (step) showStep(stage, step.id, 5);
+    },
   };
 }
