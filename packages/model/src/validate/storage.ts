@@ -8,27 +8,27 @@ import {
   slotCount,
 } from "../storage/geometry.ts";
 import { type OrderProblem, orderLines } from "../storage/orders.ts";
-import { durationTicks } from "../ticks.ts";
-import type { FamilyCheck, FamilyCheckInput, FamilyDurations } from "./shared.ts";
+import {
+  extraTime,
+  type FamilyCheck,
+  type FamilyCheckInput,
+  type FamilyDurations,
+} from "./shared.ts";
 
 // Checks of the storage family (packages/contracts/src/objects/storage.ts).
 
 const computed = (field: string) => ({ field, ticks: "computed" as const });
-const constant = (field: string, d: Parameters<typeof durationTicks>[0]) => {
-  const ticks = durationTicks(d);
-  return { field, ticks: ticks === null ? null : { kind: "constant" as const, ticks } };
-};
 
 export const STORAGE_DURATIONS: FamilyDurations<"storage"> = {
   // Every job travels to a slot, a pick, a pickup or a level; never assume it is instant.
-  rack: (o) => [computed("trip"), constant("handling.handleTime", o.handling.handleTime)],
+  rack: (o) => [computed("trip"), ...extraTime("handling.handleTime", o.handling.handleTime)],
   pickTour: (o) => [
     computed("tour"),
-    constant("pickTime", o.pickTime),
-    constant("setupTime", o.setupTime),
+    ...extraTime("pickTime", o.pickTime),
+    ...extraTime("setupTime", o.setupTime),
   ],
   crane: () => [computed("travel")],
-  lift: (o) => [computed("travel"), constant("doorTime", o.doorTime)],
+  lift: (o) => [computed("travel"), ...extraTime("doorTime", o.doorTime)],
 };
 
 const storageError = (objectId: string, message: string, path?: (string | number)[]) =>

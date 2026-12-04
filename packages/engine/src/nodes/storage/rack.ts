@@ -213,11 +213,18 @@ export class RackNode extends FlowNode {
       const out = this.outbound.length === 0 ? this.candidate() : null;
       if (out !== null) this.retrieve(out);
       else {
-        const put = this.putAways.popFront();
-        if (put === undefined) break;
+        const put = this.nextPutAway();
+        if (put === null) break;
+        this.putAways.remove(put);
         this.store(put);
       }
     }
+  }
+
+  /** The oldest load waiting to be put away whose slot no unit is working at. */
+  private nextPutAway(): Load | null {
+    for (const load of this.putAways) if ((this.slots[load.slot] as Slot).active === 0) return load;
+    return null;
   }
 
   private trip(slot: number): number {
@@ -273,7 +280,7 @@ export class RackNode extends FlowNode {
         { ticks: trip, travel: true },
       ],
       () => {
-        s.stack.pop();
+        s.stack.splice(s.stack.indexOf(load), 1);
         s.active--;
         this.refresh(load.slot);
         this.ctx.record("finish", this.id, load.entity);

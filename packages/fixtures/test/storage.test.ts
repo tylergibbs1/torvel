@@ -1,4 +1,11 @@
-import { Layout, type LayoutInput, ObjectId, Project, type ProjectInput } from "@torvel/contracts";
+import {
+  Layout,
+  type LayoutInput,
+  MotionStore,
+  ObjectId,
+  Project,
+  type ProjectInput,
+} from "@torvel/contracts";
 import {
   type Aisles,
   aisleDistance,
@@ -109,29 +116,44 @@ describe("picking tours", () => {
 });
 
 const RACK = ObjectId.parse("rack");
+// biome-ignore lint/suspicious/noExplicitAny: fixture objects read as plain JSON here.
+type Json = any;
 
 describe("rack conservation", () => {
-  it("holds stored = in - out at every event, with random put-away and a dwell", () => {
-    const f = fixture("storage-put-away-nearest");
-    const busy = withObject(
-      withObject(f.project, "rack", { putAway: { kind: "random" }, dwell: exponential(30) }),
-      "src",
-      { interarrival: exponential(4), maxArrivals: 60 },
-    );
-    const sim = simulate(busy, undefined, 7);
-    let steps = 0;
-    while (sim.step()) {
-      const r = sim.results().objects[RACK];
-      const snap = sim.snapshot();
-      const stored = snap.objects[RACK]?.occupancy;
-      expect((r?.entered ?? 0) - (r?.exited ?? 0)).toBe(stored);
-      expect(snap.entities.filter((e) => e.objectId === RACK).length).toBe(stored);
-      expect(stored).toBeLessThanOrEqual(8);
-      steps++;
-    }
-    expect(steps).toBeGreaterThan(100);
-    expect(sim.results().conservation.balanced).toBe(true);
-  });
+  // Two units on double-deep slots can work one slot at once unless the rack keeps them apart.
+  it.each([
+    ["one unit, single deep, random", 1, "single", 8, "random"],
+    ["two units, double deep, nearest", 2, "double", 16, "nearest"],
+  ] as const)(
+    "holds stored = in - out at every event: %s",
+    (_name, units, deep, slots, putAway) => {
+      const f = fixture("storage-put-away-nearest");
+      const rack = f.project.model?.objects?.find((o) => o.id === "rack") as Record<string, Json>;
+      const busy = withObject(
+        withObject(f.project, "rack", {
+          putAway: { kind: putAway },
+          dwell: exponential(5),
+          structure: { ...rack.structure, deep },
+          handling: { ...rack.handling, units },
+        }),
+        "src",
+        { interarrival: exponential(1.5), maxArrivals: 120 },
+      );
+      const sim = simulate(busy, undefined, 7);
+      let steps = 0;
+      while (sim.step()) {
+        const r = sim.results().objects[RACK];
+        const snap = sim.snapshot();
+        const stored = snap.objects[RACK]?.occupancy;
+        expect((r?.entered ?? 0) - (r?.exited ?? 0)).toBe(stored);
+        expect(snap.entities.filter((e) => e.objectId === RACK).length).toBe(stored);
+        expect(stored).toBeLessThanOrEqual(slots);
+        steps++;
+      }
+      expect(steps).toBeGreaterThan(200);
+      expect(sim.results().conservation.balanced).toBe(true);
+    },
+  );
 });
 
 describe("motion", () => {
@@ -161,6 +183,36 @@ describe("motion", () => {
       [24_000, 28_000, [16, 8, -2]],
       [28_000, 32_000, [16, 8, 0]],
     ]);
+  });
+});
+
+describe("motion store", () => {
+  it("says where each crane is at any time and keeps each stay's slot, across windows", () => {
+    const f = fixture("storage-crane-simultaneous");
+    const sim = simulate(f.project, f.layout);
+    const store = new MotionStore();
+    sim.advanceTo(20_000);
+    store.merge(sim.motion({ fromMs: 0 }));
+    sim.runToHorizon();
+    store.merge(sim.motion({ fromMs: 20_000 }));
+    // Halfway up from the pickup (8-12 s), then halfway to the drop (12-24 s).
+    expect(store.devices.at(10_000)).toEqual([{ object: "crane", unit: 0, x: 4, y: 2, z: -1 }]);
+    expect(store.devices.at(18_000)).toEqual([{ object: "crane", unit: 0, x: 10, y: 5, z: 0 }]);
+    // Before its first move a crane stands where that move starts.
+    expect(store.devices.at(0)).toEqual([{ object: "crane", unit: 0, x: 0, y: 0, z: 0 }]);
+
+    const rack = fixture("storage-put-away-class");
+    const rs = simulate(rack.project);
+    const slots = new MotionStore();
+    rs.advanceTo(12_000);
+    slots.merge(rs.motion({ fromMs: 0 }));
+    rs.runToHorizon();
+    slots.merge(rs.motion({ fromMs: 12_000 }));
+    const at = (o: string) => slots.objects.indexOf(o);
+    const spots = [...Array(slots.count).keys()]
+      .filter((s) => slots.object[s] === at("rack"))
+      .map((s) => slots.spot[s]);
+    expect(spots).toEqual([4, 0, 2, 1, 3]);
   });
 });
 
@@ -197,6 +249,31 @@ describe("storage validation", () => {
     expect(issues(lift.project).map((i) => i.message)).toContain(
       'lift "lift" needs a floor plan: it serves placed objects',
     );
+  });
+
+  it("takes a zero handling, pick, setup or door time as none, not as a rounding slip", () => {
+    const warned = (p: ProjectInput, layout?: LayoutInput) =>
+      validateModel(Project.parse(p).model, layout ? Layout.parse(layout) : undefined)
+        .filter((i) => i.code === "zero_duration")
+        .map((i) => i.message);
+    const tour = fixture("storage-tour-s-shape");
+    const lift = fixture("storage-lift");
+    expect(warned(tour.project)).toEqual([]);
+    expect(
+      warned(withObject(lift.project, "lift", { doorTime: { value: 0, unit: "s" } }), lift.layout),
+    ).toEqual([]);
+    // A time that rounds to nothing is still a slip worth naming.
+    const slip = withObject(tour.project, "pick", { pickTime: { value: 0.0001, unit: "s" } });
+    expect(warned(slip)).toEqual([
+      'pickTour "pick" pickTime is always 0 ms after rounding to whole ticks',
+    ]);
+  });
+
+  it("does not call what a crane serves under it a floor overlap", () => {
+    const f = fixture("storage-crane-simultaneous");
+    const layout = Layout.parse(f.layout);
+    const all = validateModel(Project.parse(f.project).model, layout);
+    expect(all.filter((i) => i.code === "layout_overlap")).toEqual([]);
   });
 
   it("refuses two cranes that cannot pass a drop inside the clearance", () => {
