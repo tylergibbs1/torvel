@@ -247,8 +247,7 @@ export const en = {
   "canvas.minimap": "Minimap",
   "canvas.needFlow": "Open Process first",
   "canvas.needZoomable": "Open Process or Layout first",
-  "canvas.overviewHint":
-    "Zoomed out past readable names. Zoom in, or point at a block to see its name",
+  "canvas.overviewHint": "Names are shortened at this zoom. Point at a block for its full name",
   "canvas.show3d": "Show in 3D",
   "canvas.showLayout": "Show in Layout",
   "canvas.snapGrid": "Snap to grid",

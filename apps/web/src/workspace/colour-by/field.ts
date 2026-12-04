@@ -1,6 +1,6 @@
 import type { ComparisonFamily } from "@torvel/contracts";
 import { judgeDifferences, pairedDifference } from "@torvel/experiments/holm";
-import { type RampKind, sampleRamp } from "@torvel/ui";
+import { BLOCK_STATES, type RampKind, sampleRamp } from "@torvel/ui";
 import type {
   BlockKind,
   BlockLive,
@@ -223,7 +223,11 @@ export function colourField(mode: ColourMode, input: ColourInput): ColourField {
         legend: {
           kind: "categorical",
           mode,
-          items: [...seen].map((s) => ({ key: s, colour: input.stateColour(s) })),
+          // The states present, in the design order, so the legend never reshuffles.
+          items: BLOCK_STATES.filter((s) => seen.has(s)).map((s) => ({
+            key: s,
+            colour: input.stateColour(s),
+          })),
         },
         missing: null,
       };

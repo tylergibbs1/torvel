@@ -6,7 +6,9 @@ const overlap = (a: Box, b: Box) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 describe("label policy", () => {
-  it("drops optional labels that would collide, never a forced one", () => {
+  it("raises a colliding name on a longer stem instead of dropping it", () => {
+    // Regression: "Quality decision" (a small router between Inspection and Scrap) collided
+    // with its neighbours' names in 3D and was dropped, so the block had no name on screen.
     const placed = placeScreenLabels(
       [
         { id: "a", at: { x: 100, y: 100 }, w: 80, h: 16, forced: false },
@@ -16,7 +18,26 @@ describe("label policy", () => {
       [],
       view,
     );
-    expect([...placed.keys()].sort()).toEqual(["b", "c"]);
+    expect([...placed.keys()].sort()).toEqual(["a", "b", "c"]);
+    const a = placed.get("a") as Box;
+    const b = placed.get("b") as Box;
+    expect(overlap(a, b)).toBe(false);
+    expect(a.y + a.h).toBeLessThan(100);
+    expect(a.x).toBe(60);
+  });
+
+  it("drops a name only when every raised spot collides, the same one every frame", () => {
+    const crowd = [0, 1, 2, 3, 4].map((k) => ({
+      id: `f${k}`,
+      at: { x: 300, y: 300 - k * 18 },
+      w: 80,
+      h: 16,
+      forced: true,
+    }));
+    const labels = [...crowd, { id: "late", at: { x: 300, y: 300 }, w: 80, h: 16, forced: false }];
+    const first = placeScreenLabels(labels, [], view);
+    expect(first.has("late")).toBe(false);
+    expect([...placeScreenLabels(labels, [], view).keys()]).toEqual([...first.keys()]);
   });
 
   it("keeps optional labels off obstacles and inside the view", () => {
@@ -25,7 +46,8 @@ describe("label policy", () => {
         { id: "under", at: { x: 300, y: 300 }, w: 60, h: 16, forced: false },
         { id: "off", at: { x: 900, y: 300 }, w: 60, h: 16, forced: false },
       ],
-      [{ x: 250, y: 250, w: 120, h: 120 }],
+      // Tall enough that every raised spot is still on it.
+      [{ x: 250, y: 150, w: 120, h: 220 }],
       view,
     );
     expect(placed.size).toBe(0);

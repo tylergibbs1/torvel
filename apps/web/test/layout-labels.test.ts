@@ -19,6 +19,9 @@ function sampleFootprints(s: number): Obstacle[] {
   });
 }
 
+/** A canvas large enough that only the cases about its edges reach them. */
+const VIEW = { w: 4000, h: 4000 };
+
 describe("floor label placement", () => {
   it("names every block in the sample, including the narrow Pass? router", () => {
     for (const s of [12, 18, 30]) {
@@ -27,6 +30,7 @@ describe("floor label placement", () => {
       const placed = placeLabels(
         footprints.map((f) => ({ id: f.id, text: doc.blocks[f.id]?.name ?? "", anchor: f.box })),
         footprints,
+        VIEW,
       );
       expect(placed.map((l) => l.text)).toContain("Pass?");
       expect(placed).toHaveLength(footprints.length);
@@ -41,7 +45,11 @@ describe("floor label placement", () => {
 
   it("puts a label above its object when there is room", () => {
     const anchor = { x: 100, y: 100, w: 60, h: 40 };
-    const [label] = placeLabels([{ id: "a", text: "Cutting", anchor }], [{ id: "a", box: anchor }]);
+    const [label] = placeLabels(
+      [{ id: "a", text: "Cutting", anchor }],
+      [{ id: "a", box: anchor }],
+      VIEW,
+    );
     if (!label) throw new Error("one label per request");
     expect(label.box.y + label.box.h).toBeLessThanOrEqual(anchor.y);
     expect(label?.leader).toBeUndefined();
@@ -57,7 +65,7 @@ describe("floor label placement", () => {
       { id: "e", box: { x: 121, y: 95, w: 200, h: 30 } },
       { id: "w", box: { x: 0, y: 95, w: 99, h: 30 } },
     ];
-    const [label] = placeLabels([{ id: "a", text: "Pass?", anchor }], walls);
+    const [label] = placeLabels([{ id: "a", text: "Pass?", anchor }], walls, VIEW);
     expect(label?.leader).toBeDefined();
     for (const wall of walls.slice(1)) expect(overlaps(label?.box as Box, wall.box)).toBe(false);
   });
@@ -68,9 +76,31 @@ describe("floor label placement", () => {
     const [label] = placeLabels(
       [{ id: "a", text: "Cutting", anchor }],
       [{ id: "a", box: anchor }],
+      VIEW,
       [area],
     );
     expect(overlaps(label?.box as Box, area)).toBe(false);
+  });
+
+  it("never picks a spot off the canvas when a leader spot inside it is free", () => {
+    // Regression: "Raw material arrivals" by the left edge, its neighbour hugging it on the
+    // right, above and below. The only free spot beside it was left, off the canvas, so the
+    // label was placed there and then dropped as cut off, though a leader spot above was free.
+    const anchor = { x: 20, y: 200, w: 40, h: 40 };
+    const neighbour = { x: 64, y: 190, w: 80, h: 60 };
+    const view = { w: 600, h: 500 };
+    const [label] = placeLabels(
+      [{ id: "a", text: "Raw material arrivals", anchor, optional: true }],
+      [
+        { id: "a", box: anchor },
+        { id: "b", box: neighbour },
+      ],
+      view,
+    );
+    if (!label) throw new Error("the name has a free spot inside the canvas");
+    expect(label.box.x).toBeGreaterThanOrEqual(0);
+    expect(label.box.x + label.box.w).toBeLessThanOrEqual(view.w);
+    expect(overlaps(label.box, neighbour)).toBe(false);
   });
 
   it("drops an optional label that has no free spot instead of laying it over a footprint", () => {
@@ -84,10 +114,12 @@ describe("floor label placement", () => {
       { id: "w", box: { x: 0, y: 95, w: 99, h: 30 } },
     ];
     expect(
-      placeLabels([{ id: "a", text: "Assembly operators", anchor, optional: true }], walls),
+      placeLabels([{ id: "a", text: "Assembly operators", anchor, optional: true }], walls, VIEW),
     ).toEqual([]);
     // A forced (hovered or selected) label is still named.
-    expect(placeLabels([{ id: "a", text: "Assembly operators", anchor }], walls)).toHaveLength(1);
+    expect(
+      placeLabels([{ id: "a", text: "Assembly operators", anchor }], walls, VIEW),
+    ).toHaveLength(1);
   });
 });
 

@@ -11,6 +11,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { sampleDocument, sampleProject } from "../src/data/mock/sample-line.ts";
 import { createModelStore, ModelStoreProvider } from "../src/state/model-store.ts";
 import { useUi } from "../src/state/ui-store.ts";
+import { adornmentVars, asZoom } from "../src/workspace/canvas/screen-space.ts";
 import { ProcessCanvas } from "../src/workspace/process/ProcessCanvas.tsx";
 
 beforeAll(() => {
@@ -65,5 +66,31 @@ describe("flowchart inline rename", () => {
     const container = renderRenaming();
     const card = container.querySelector(`[data-handle="canvas:node:${id}"]`);
     expect(classes(card)).not.toContain("flow-selected");
+  });
+});
+
+describe("flowchart block name at any zoom", () => {
+  // Regression: below the readable zoom the name was hidden, so every block was a blank card.
+  // The name now has a screen-size floor (11px, `--adorn-name`) and shortens to fit instead.
+  it("keeps the name drawn, never below 11px on screen", () => {
+    const store = createModelStore({ project: sampleProject, document: doc });
+    const { container } = render(
+      <ModelStoreProvider store={store}>
+        <ToastProvider>
+          <TooltipProvider>
+            <ProcessCanvas />
+          </TooltipProvider>
+        </ToastProvider>
+      </ModelStoreProvider>,
+    );
+    const block = doc.blocks[id];
+    if (!block) throw new Error("sample block");
+    const name = container.querySelector(
+      `[data-handle="canvas:node:${id}"] [title="${block.name}"]`,
+    );
+    expect(name).not.toBeNull();
+    expect(classes(name).some((c) => c.includes("invisible"))).toBe(false);
+    expect((name as HTMLElement).style.fontSize).toBe("max(13px, var(--adorn-name))");
+    expect(adornmentVars(asZoom(0.5))["--adorn-name"]).toBe("22px");
   });
 });

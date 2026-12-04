@@ -38,9 +38,10 @@ export function useLabelRig(): LabelRig {
   return useMemo(() => ({ callouts: new Map(), popover: null, invalidate: () => {} }), []);
 }
 
-/** Callout: a 16px name line over a 16px hairline and a 6px dot on the machine top. */
+/** Callout: a 16px name line over a hairline (16px, longer when raised) and a 6px dot. */
 const NAME_H = 16;
-const STEM_H = 22;
+const DOT_H = 6;
+const STEM_H = 16 + DOT_H;
 
 const anchor = new THREE.Vector3();
 
@@ -127,7 +128,9 @@ export function LabelProjector({
         continue;
       }
       el.style.visibility = "visible";
-      el.style.transform = `translate(${(at.x - box.w / 2).toFixed(1)}px, ${(at.y - STEM_H - NAME_H).toFixed(1)}px)`;
+      el.style.transform = `translate(${box.x.toFixed(1)}px, ${box.y.toFixed(1)}px)`;
+      // A name raised clear of its neighbours keeps its stem down to the machine.
+      el.style.setProperty("--stem", `${(at.y - box.y - NAME_H - DOT_H).toFixed(1)}px`);
     }
   });
   return null;
@@ -185,7 +188,9 @@ export function SceneLabelLayer({
             >
               {b.name}
             </span>
-            <span className={cx("h-4 w-px", on ? SELECTION.fillClass : "bg-line-strong")} />
+            <span
+              className={cx("h-(--stem,16px) w-px", on ? SELECTION.fillClass : "bg-line-strong")}
+            />
             <span className={cx("size-1.5 rounded-full", on ? SELECTION.fillClass : "bg-fg")} />
           </div>
         );

@@ -101,9 +101,18 @@ export interface ViewFit {
 export function fitView(
   points: readonly Vec3[],
   center: Vec3,
-  view: { azimuth: number; polar: number; fovDeg: number; aspect: number; margin?: number },
+  view: {
+    azimuth: number;
+    polar: number;
+    fovDeg: number;
+    aspect: number;
+    margin?: number;
+    /** Vertical margin when it differs (overlay bands above and below); `margin` otherwise. */
+    marginY?: number;
+  },
 ): ViewFit {
   const margin = view.margin ?? 1.12;
+  const marginY = view.marginY ?? margin;
   const { azimuth: th, polar: ph } = view;
   const back: Vec3 = [Math.sin(ph) * Math.sin(th), Math.cos(ph), Math.sin(ph) * Math.cos(th)];
   const fwd: Vec3 = [-back[0], -back[1], -back[2]];
@@ -114,8 +123,9 @@ export function fitView(
     right[0] * fwd[1] - right[1] * fwd[0],
   ];
   const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  const tanV = Math.tan((view.fovDeg * Math.PI) / 360) / margin;
-  const tanH = tanV * view.aspect;
+  const tan = Math.tan((view.fovDeg * Math.PI) / 360);
+  const tanV = tan / marginY;
+  const tanH = (tan * view.aspect) / margin;
   let distance = 0;
   let halfWidth = 0;
   let halfHeight = 0;
@@ -126,7 +136,7 @@ export function fitView(
     const z = dot(p, fwd);
     distance = Math.max(distance, x / tanH - z, y / tanV - z);
     halfWidth = Math.max(halfWidth, x * margin);
-    halfHeight = Math.max(halfHeight, y * margin);
+    halfHeight = Math.max(halfHeight, y * marginY);
   }
   return { distance, halfWidth, halfHeight };
 }
@@ -261,4 +271,44 @@ export function footprintsIn(
     const f = footprintBounds(footprints, [id]);
     return f !== null && f.minX <= maxX && f.maxX >= minX && f.minY <= maxY && f.maxY >= minY;
   });
+}
+
+/** The 3D view's camera and what its fit must keep clear. */
+export const SCENE_VIEW = {
+  fovDeg: 36,
+  /** The angle a new scene opens at. */
+  start: { azimuth: -0.42, polar: 0.92 },
+  /** Height framed above the floor: machines and their state lights. */
+  frameHeight: 2.4,
+  /**
+   * Screen pixels at the top and bottom of the canvas that overlays cover: the colour legend
+   * (top) and the view toolbar (bottom). The fit keeps the scene between them.
+   */
+  overlayInsetPx: 64,
+} as const;
+
+/** Breathing room around the scene; vertically it also clears the overlay bands. */
+const BASE_MARGIN = 1.12;
+
+/**
+ * The perspective (or orthographic) fit of `bounds` seen from (azimuth, polar) in a canvas of
+ * `canvas` pixels, clear of the overlays: centre to look at, distance and half extents.
+ */
+export function sceneFit(
+  layout: Pick<FloorLayout, "width" | "depth">,
+  bounds: Bounds,
+  view: { azimuth: number; polar: number; canvas: { width: number; height: number } },
+): { center: Vec3; fit: ViewFit } {
+  const { width, height } = view.canvas;
+  const clear = Math.max(1, height - 2 * SCENE_VIEW.overlayInsetPx);
+  const center = fitSphere(layout, bounds, { height: 1.5 }).center;
+  const fit = fitView(boundsCorners(layout, bounds, SCENE_VIEW.frameHeight), center, {
+    azimuth: view.azimuth,
+    polar: view.polar,
+    fovDeg: SCENE_VIEW.fovDeg,
+    aspect: width / Math.max(1, height),
+    margin: BASE_MARGIN,
+    marginY: BASE_MARGIN * (height / clear),
+  });
+  return { center, fit };
 }

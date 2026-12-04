@@ -88,13 +88,13 @@ export function planFloorLabels(input: FloorLabelInput): FloorLabelPlan {
       };
     }),
   ];
-  // Optional names that would be cut off at the canvas edge are left out, like colliding ones.
-  const onScreen = (b: Box) => b.x >= 0 && b.y >= 0 && b.x + b.w <= size.w && b.y + b.h <= size.h;
+  // Optional names are placed only inside the canvas; one with no spot there is left out.
   const labels = placeLabels(
     requests,
     [...footprints, ...handles],
+    size,
     areas.map((a) => a.box),
-  ).filter((l) => forced(l.id) || onScreen(l.box));
+  );
   return { areas, labels };
 }
 

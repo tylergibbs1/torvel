@@ -68,6 +68,7 @@ import { isFlowArrow, nextBlock } from "./flow-keyboard.ts";
 import { flowEdges, flowNodes } from "./flow-nodes.ts";
 import {
   blockBounds,
+  type FitPolicy,
   fitViewport,
   NODE_H,
   NODE_W,
@@ -158,7 +159,7 @@ function Canvas() {
   const alt = useAltHeld();
   const [guides, setGuides] = useState<readonly Guide[]>([]);
   const selected = useMemo(() => new Set(selection), [selection]);
-  const { wrapper, fitToView, userMoved, bounds } = useDefaultViewport(doc);
+  const { wrapper, fitToView, view, bounds } = useDefaultViewport(doc);
   useColourPaint(wrapper, doc, theme);
 
   const states = useLiveStates();
@@ -367,11 +368,11 @@ function Canvas() {
           {...FLOW_WHEEL}
           minZoom={USER_MIN_ZOOM}
           maxZoom={2.5}
-          onInit={() => fitToView()}
+          onInit={() => fitToView("open")}
           onMoveStart={(event) => {
             // Programmatic moves (fit, zoom commands) pass null; only the user's own pan/zoom counts.
             if (!event) return;
-            userMoved.current = true;
+            view.current = "user";
             // A wheel zoom is a single step, not a drag: chrome stays put.
             if (event.type !== "wheel") send(flowEvents.paneMoveStart());
           }}
@@ -420,13 +421,13 @@ function Canvas() {
 }
 
 /**
- * Keeps the canvas at the fit view (see `fitViewport`) as the container resizes, until the
- * user pans or zooms. Fit scene re-enables it.
+ * Keeps the canvas at a fitted view (see `fitViewport`) as the container resizes: the open view
+ * at first, every block after "Fit scene", and neither once the user pans or zooms.
  */
 function useDefaultViewport(doc: ReturnType<typeof useDoc>) {
   const flow = useReactFlow();
   const wrapper = useRef<HTMLDivElement>(null);
-  const userMoved = useRef(false);
+  const view = useRef<FitPolicy | "user">("open");
   const bounds = useMemo(
     () => blockBounds(doc.order.flatMap((id) => (doc.diagram[id] ? [doc.diagram[id]] : []))),
     [doc],
@@ -434,15 +435,16 @@ function useDefaultViewport(doc: ReturnType<typeof useDoc>) {
   const boundsRef = useRef(bounds);
   boundsRef.current = bounds;
 
-  /** The one fit: on open, on resize until the user moves, and for "Fit scene". */
   const fitToView = useCallback(
-    (duration?: number) => {
+    (policy: FitPolicy, duration?: number) => {
+      view.current = policy;
       const el = wrapper.current;
       if (!el || el.clientWidth === 0) return;
-      const vp = fitViewport(boundsRef.current, {
-        width: el.clientWidth,
-        height: el.clientHeight,
-      });
+      const vp = fitViewport(
+        boundsRef.current,
+        { width: el.clientWidth, height: el.clientHeight },
+        policy,
+      );
       void flow.setViewport(vp, duration ? { duration } : undefined);
     },
     [flow],
@@ -452,7 +454,7 @@ function useDefaultViewport(doc: ReturnType<typeof useDoc>) {
     const el = wrapper.current;
     if (!el) return;
     const ro = new ResizeObserver(() => {
-      if (!userMoved.current) fitToView();
+      if (view.current !== "user") fitToView(view.current);
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -464,14 +466,13 @@ function useDefaultViewport(doc: ReturnType<typeof useDoc>) {
       cameraCommands.on((cmd) => {
         if (useUi.getState().tab !== "process") return;
         if (cmd.type === "fit-scene") {
-          // Fit scene returns to the default view, which follows resizes again.
-          userMoved.current = false;
-          fitToView(200);
+          // Fit scene shows every block, and keeps doing so as the canvas resizes.
+          fitToView("all", 200);
         } else if (cmd.type === "zoom") {
-          userMoved.current = true;
+          view.current = "user";
           void (cmd.direction > 0 ? flow.zoomIn : flow.zoomOut)({ duration: 150 });
         } else if (cmd.type === "zoom-reset") {
-          userMoved.current = true;
+          view.current = "user";
           void flow.zoomTo(1, { duration: 150 });
         }
       }),
@@ -481,10 +482,10 @@ function useDefaultViewport(doc: ReturnType<typeof useDoc>) {
   // A document that arrives after mount (server load) gets the default view too.
   const hasBlocks = bounds !== null;
   useEffect(() => {
-    if (hasBlocks && !userMoved.current) fitToView();
+    if (hasBlocks && view.current !== "user") fitToView(view.current);
   }, [hasBlocks, fitToView]);
 
-  return { wrapper, fitToView, userMoved, bounds };
+  return { wrapper, fitToView, view, bounds };
 }
 
 /**

@@ -1,9 +1,9 @@
 /**
- * Flowchart geometry: block size, column spacing and the default viewport.
+ * Flowchart geometry: block size, column spacing and the fitted viewports.
  *
- * One fit policy, on open and for "Fit scene": as much of the diagram as fits without block text
- * (13px) going under the 11px floor; a wider line scrolls sideways. Only a user's own zoom-out
- * goes below that, into the overview.
+ * Two fits (`FitPolicy`): on open, as much of the diagram as fits with names at full size, and a
+ * wider line scrolls sideways; "Fit scene" shows every block, shortening names below the
+ * readable zoom (their 11px screen floor is `--adorn-name`, canvas/screen-space.ts).
  */
 import { fontSize } from "@torvel/ui";
 
@@ -26,18 +26,24 @@ export const COLUMN_STEP = NODE_W + COLUMN_GAP;
 export const ROW_STEP = 76;
 
 /**
- * Below this zoom, block text would render under the 11px floor, so cards switch to the
- * overview: icon and state glyph, no text (the name shows in the hover card, which is drawn at
- * screen size, and a hint says to zoom in). At or above it every card's text is legible.
+ * Below this zoom, 13px block text would render under the 11px floor, so cards switch to the
+ * overview: the name keeps an 11px screen size and is shortened to fit; the hover card has it in
+ * full, and a hint says so. At or above it every name is drawn at its full size.
  */
 export const OVERVIEW_BELOW = fontSize[11].size / NODE_TEXT_PX;
 
-/** How far the user can zoom out by hand, into the overview. */
+/** How far the user (or "Fit scene") can zoom out, into the overview. */
 export const USER_MIN_ZOOM = 0.25;
 
+/** "open": the view on open, at full-size names. "all": "Fit scene", every block on screen. */
+export type FitPolicy = "open" | "all";
+
+const FIT_MIN_ZOOM: Readonly<Record<FitPolicy, number>> = {
+  open: OVERVIEW_BELOW,
+  all: USER_MIN_ZOOM,
+};
+
 export const FIT = {
-  /** A fit never goes below legible text: the diagram scrolls instead. */
-  minZoom: OVERVIEW_BELOW,
   /** Never blow a small diagram up past 100%. */
   maxZoom: 1,
   /** Screen pixels between the diagram's left edge and the canvas edge. */
@@ -85,15 +91,17 @@ export function blockBounds(positions: readonly { x: number; y: number }[]): Rec
 }
 
 /**
- * The view on open and after "Fit scene": as much of the diagram as fits at a legible zoom,
- * never above 100%, with the diagram's top-left corner `padding` px from the canvas's top-left
- * (AnyLogic opens editors at the origin, not centred). A wider diagram scrolls sideways.
+ * A fitted view, never above 100%, with the diagram's top-left corner `padding` px from the
+ * canvas's top-left (editors open at the origin, not centred). "open" stops at full-size names
+ * and a wider diagram scrolls sideways; "all" fits every block.
  */
 export function fitViewport(
   bounds: Rect | null,
   canvas: { width: number; height: number },
+  policy: FitPolicy,
 ): Viewport {
-  const { minZoom, maxZoom, padding, paddingTop } = FIT;
+  const { maxZoom, padding, paddingTop } = FIT;
+  const minZoom = FIT_MIN_ZOOM[policy];
   if (!bounds) return { x: padding, y: paddingTop, zoom: maxZoom };
   const fits = Math.min(
     Math.max(0, canvas.width - padding * 2) / Math.max(1, bounds.width),

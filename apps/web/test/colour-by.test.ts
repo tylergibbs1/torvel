@@ -1,4 +1,4 @@
-import { RAMPS, sampleRamp } from "@torvel/ui";
+import { BLOCK_STATES, RAMPS, sampleRamp } from "@torvel/ui";
 import { describe, expect, it } from "vitest";
 import { sampleDocument } from "../src/data/mock/sample-line.ts";
 import type {
@@ -258,5 +258,26 @@ describe("colour by: field", () => {
     const frame = deepFreeze(frameFor(doc, { [queue]: { contents: 3 } }));
     const frozen = deepFreeze(sampleDocument());
     for (const m of COLOUR_MODES) expect(() => colourField(m, input(frozen, frame))).not.toThrow();
+  });
+});
+
+describe("colour by: state legend", () => {
+  // Regression: the legend listed states in the order blocks first reported them, so it
+  // reshuffled as a run went on. It lists the states present, always in the design order.
+  it("lists the states present in BLOCK_STATES order, whatever order blocks report them", () => {
+    const doc = sampleDocument();
+    const [a, b, c] = doc.order;
+    if (!a || !b || !c) throw new Error("sample has blocks");
+    const keys = (states: Record<string, BlockState>) => {
+      const blocks = Object.fromEntries(
+        doc.order.map((id) => [id, { state: states[id] ?? "idle" }]),
+      );
+      const legend = colourField("state", input(doc, frameFor(doc, blocks))).legend;
+      return legend?.kind === "categorical" ? legend.items.map((i) => i.key) : [];
+    };
+    const order = (ks: readonly BlockState[]) => BLOCK_STATES.filter((s) => ks.includes(s));
+    const first = keys({ [a]: "starved", [b]: "busy", [c]: "blocked" });
+    expect(first).toEqual(order(["idle", "busy", "blocked", "starved"]));
+    expect(keys({ [a]: "busy", [b]: "blocked", [c]: "starved" })).toEqual(first);
   });
 });

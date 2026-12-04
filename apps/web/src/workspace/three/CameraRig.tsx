@@ -12,28 +12,25 @@ import { cameraCommands, lastSyncedView, navSync } from "../canvas/camera-bus.ts
 import type { Projection } from "../canvas/spatial-store.ts";
 import {
   type Bounds,
-  boundsCorners,
   distanceForViewWidth,
-  fitSphere,
-  fitView,
   floorBounds,
   floorToWorld,
   footprintBounds,
   orbitQuarter,
   perspectiveViewWidth,
+  SCENE_VIEW,
+  sceneFit,
   topViewPolar,
   worldToFloor,
 } from "./framing.ts";
 
 const { ACTION } = CameraControlsImpl;
-const FOV = 36;
+const FOV = SCENE_VIEW.fovDeg;
 /** Orbit and pan feel (Pascal editor's mapping). */
 const ROTATE_SPEED = 0.6;
 const ORTHO_DISTANCE = 120;
 const MAX_POLAR = Math.PI / 2 - 0.08;
-const START = { azimuth: -0.42, polar: 0.92 };
-/** Height framed above the floor: machines and their state lights. */
-const FRAME_HEIGHT = 2.4;
+const START = SCENE_VIEW.start;
 
 /** The camera pose kept across a perspective ⇄ orthographic switch. */
 interface Pose {
@@ -91,18 +88,21 @@ export function CameraRig({
     return perspectiveViewWidth(c.distance, FOV, width / Math.max(1, height));
   }, []);
 
+  // Whether the camera keeps the whole scene framed as the canvas resizes: true after the
+  // opening fit and "Fit scene", false once the user moves the camera or frames a selection.
+  const followsScene = useRef(false);
+
   const frame = useCallback((bounds: Bounds | null, minRadius: number, transition: boolean) => {
     const c = controls.current;
     if (!c) return;
+    followsScene.current = bounds === null;
     const { layout: l, footprints: f } = layoutRef.current;
     const b = bounds ?? footprintBounds(f) ?? floorBounds(l);
-    const center = fitSphere(l, b, { height: 1.5 }).center;
     const { width, height } = sizeRef.current;
-    const fit = fitView(boundsCorners(l, b, FRAME_HEIGHT), center, {
+    const { center, fit } = sceneFit(l, b, {
       azimuth: c.azimuthAngle,
       polar: c.polarAngle,
-      fovDeg: FOV,
-      aspect: width / Math.max(1, height),
+      canvas: { width, height },
     });
     void c.moveTo(...center, transition);
     if ((c.camera as THREE.OrthographicCamera).isOrthographicCamera) {
@@ -152,6 +152,7 @@ export function CameraRig({
     const c = controls.current;
     if (!c) return;
     applyingUntil.current = performance.now() + 80;
+    followsScene.current = false;
     const [x, , z] = floorToWorld(layoutRef.current.layout, v.target);
     void c.moveTo(x, 0, z, false);
     const { width, height } = sizeRef.current;
@@ -246,6 +247,11 @@ export function CameraRig({
     });
   }, [viewWidthOf, publishPose]);
 
+  // A resize (window, side panel, split view) keeps a fitted scene fitted.
+  useEffect(() => {
+    if (followsScene.current && size.width > 0) frame(null, 3, false);
+  }, [size, frame]);
+
   // Opening split view: the plan starts where the scene already looks, not at its own fit.
   useEffect(() => {
     if (sync) publishPose();
@@ -254,6 +260,7 @@ export function CameraRig({
   const onStart = useCallback(() => {
     const c = controls.current;
     if (!c || c.currentAction === ACTION.NONE) return;
+    followsScene.current = false;
     setEvents({ enabled: false });
     onDrag(true);
   }, [setEvents, onDrag]);

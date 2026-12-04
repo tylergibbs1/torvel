@@ -82,13 +82,7 @@ export const BlockNode = memo(function BlockNode({ data, selected }: NodeProps<B
         {renaming ? (
           <RenameInput block={block} />
         ) : (
-          <div
-            className={cx(
-              NAME_TEXT,
-              "truncate text-fg group-data-[detail=overview]/flow:invisible",
-            )}
-            title={block.name}
-          >
+          <div className={cx(NAME_TEXT, "truncate text-fg")} style={NAME_SIZE} title={block.name}>
             {block.name}
           </div>
         )}
@@ -362,6 +356,8 @@ export function summary(block: Block): string {
  * size on edit. Matches NODE_TEXT_PX (geometry.ts), which the 11px-floor overview is based on.
  */
 const NAME_TEXT = "text-13 md:text-13 font-medium";
+/** 13px at readable zooms; below them, 11px on screen (`--adorn-name`), shortened to fit. */
+const NAME_SIZE = { fontSize: "max(13px, var(--adorn-name))", lineHeight: 1.25 } as const;
 
 function RenameInput({ block }: { block: Block }) {
   const store = useModelStore();

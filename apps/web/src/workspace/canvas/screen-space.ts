@@ -25,6 +25,8 @@ export const ADORNMENT = {
   halo: px(3),
   /** Flowchart port (a circle). */
   port: px(7),
+  /** Floor for a flowchart block's name: below the readable zoom it shortens, never shrinks. */
+  name: px(11),
   /** A block's state glyph on the flowchart. */
   status: px(10),
   /** Port and handle border. */
@@ -61,5 +63,6 @@ export function adornmentVars(zoom: Zoom) {
     "--adorn-port": v(ADORNMENT.port),
     "--adorn-hairline": v(ADORNMENT.hairline),
     "--adorn-status": v(ADORNMENT.status),
+    "--adorn-name": v(ADORNMENT.name),
   } as const;
 }

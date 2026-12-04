@@ -8,6 +8,8 @@ import {
   NODE_TEXT_PX,
   NODE_W,
   nodeDetail,
+  OVERVIEW_BELOW,
+  USER_MIN_ZOOM,
 } from "../src/workspace/process/geometry.ts";
 
 const sampleBounds = () => {
@@ -31,7 +33,7 @@ const CANVASES = {
   ],
 } as const;
 
-describe("the view on open and after Fit scene", () => {
+describe("the view on open", () => {
   // Regression: the open view fitted all 11 blocks by shrinking them into the text-free
   // overview (61% at 1440×900, 52% at 1280×720), so every block was a blank card. Names stay
   // legible by default; a wide line scrolls sideways instead. There is one fit policy, so
@@ -39,7 +41,7 @@ describe("the view on open and after Fit scene", () => {
   for (const [win, sizes] of Object.entries(CANVASES))
     it(`shows every visible block's name at 11px or more at ${win}`, () => {
       for (const canvas of sizes) {
-        const vp = fitViewport(sampleBounds(), canvas);
+        const vp = fitViewport(sampleBounds(), canvas, "open");
         expect(nodeDetail(vp.zoom), `${win} ${canvas.width}px`).toBe("full");
         expect(NODE_TEXT_PX * vp.zoom).toBeGreaterThanOrEqual(11);
       }
@@ -48,7 +50,7 @@ describe("the view on open and after Fit scene", () => {
   it("fits the sample's height and starts at its left edge, scrolling sideways for the rest", () => {
     const doc = sampleDocument();
     for (const canvas of Object.values(CANVASES).flat()) {
-      const vp = fitViewport(sampleBounds(), canvas);
+      const vp = fitViewport(sampleBounds(), canvas, "open");
       const xs = doc.order.flatMap((id) => (doc.diagram[id] ? [doc.diagram[id].x] : []));
       for (const id of doc.order) {
         const p = doc.diagram[id];
@@ -62,7 +64,7 @@ describe("the view on open and after Fit scene", () => {
   });
 
   it("fits every block when the canvas is wide enough at a legible zoom", () => {
-    const vp = fitViewport(sampleBounds(), { width: 2600, height: 900 });
+    const vp = fitViewport(sampleBounds(), { width: 2600, height: 900 }, "open");
     const doc = sampleDocument();
     for (const id of doc.order) {
       const p = doc.diagram[id];
@@ -78,11 +80,36 @@ describe("the view on open and after Fit scene", () => {
   });
 });
 
+describe("Fit scene", () => {
+  // Regression: Fit scene used the open view's legible floor, so at 1440×900 it stayed at 85%
+  // and cut the line off. Asked to fit, the canvas shows every block; names shorten instead.
+  for (const [win, sizes] of Object.entries(CANVASES))
+    it(`shows every block at ${win}`, () => {
+      const doc = sampleDocument();
+      for (const canvas of sizes) {
+        const vp = fitViewport(sampleBounds(), canvas, "all");
+        expect(vp.zoom).toBeGreaterThanOrEqual(USER_MIN_ZOOM);
+        for (const id of doc.order) {
+          const p = doc.diagram[id];
+          if (!p) continue;
+          const x = vp.x + p.x * vp.zoom;
+          const y = vp.y + p.y * vp.zoom;
+          expect(x, `${win} ${canvas.width}px ${id}`).toBeGreaterThanOrEqual(0);
+          expect(x + NODE_W * vp.zoom, `${win} ${canvas.width}px ${id}`).toBeLessThanOrEqual(
+            canvas.width,
+          );
+          expect(y).toBeGreaterThanOrEqual(0);
+          expect(y + NODE_H * vp.zoom).toBeLessThanOrEqual(canvas.height);
+        }
+      }
+    });
+});
+
 describe("flowchart default view", () => {
   it("never opens below the legibility floor, even in a narrow canvas", () => {
     for (const width of [400, 712, 944, 1400]) {
-      const vp = fitViewport(sampleBounds(), { width, height: 470 });
-      expect(vp.zoom).toBeGreaterThanOrEqual(FIT.minZoom);
+      const vp = fitViewport(sampleBounds(), { width, height: 470 }, "open");
+      expect(vp.zoom).toBeGreaterThanOrEqual(OVERVIEW_BELOW);
       expect(nodeDetail(vp.zoom)).toBe("full");
     }
   });
@@ -90,7 +117,7 @@ describe("flowchart default view", () => {
   it("pins the diagram's top-left corner to the padding (below the run banner) instead of centring it", () => {
     const bounds = sampleBounds();
     if (!bounds) throw new Error("sample has blocks");
-    const vp = fitViewport(bounds, { width: 712, height: 470 });
+    const vp = fitViewport(bounds, { width: 712, height: 470 }, "open");
     expect(bounds.x * vp.zoom + vp.x).toBeCloseTo(FIT.padding);
     expect(bounds.y * vp.zoom + vp.y).toBeCloseTo(FIT.paddingTop);
   });
@@ -100,13 +127,17 @@ describe("flowchart default view", () => {
       { x: 0, y: 0 },
       { x: 272, y: 0 },
     ]);
-    expect(fitViewport(small, { width: 2000, height: 1000 }).zoom).toBe(FIT.maxZoom);
-    const mid = fitViewport(small, { width: (272 + NODE_W) * 0.9 + 2 * FIT.padding, height: 800 });
+    expect(fitViewport(small, { width: 2000, height: 1000 }, "open").zoom).toBe(FIT.maxZoom);
+    const mid = fitViewport(
+      small,
+      { width: (272 + NODE_W) * 0.9 + 2 * FIT.padding, height: 800 },
+      "open",
+    );
     expect(mid.zoom).toBeCloseTo(0.9);
   });
 
   it("shows the origin at 100% when the diagram is empty", () => {
-    expect(fitViewport(null, { width: 800, height: 600 })).toEqual({
+    expect(fitViewport(null, { width: 800, height: 600 }, "open")).toEqual({
       x: FIT.padding,
       y: FIT.paddingTop,
       zoom: FIT.maxZoom,

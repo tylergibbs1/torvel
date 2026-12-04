@@ -87,11 +87,6 @@ const ALLOW = [
     reason: "code comment describing observed behaviour (nominative)",
   },
   {
-    path: "apps/web/src/workspace/process/geometry.ts",
-    lines: ["AnyLogic opens editors"],
-    reason: "code comment describing observed behaviour (nominative)",
-  },
-  {
     path: "apps/web/src/workspace/process/BlockNode.tsx",
     lines: ["AnyLogic-style ports"],
     reason: "code comment describing observed behaviour (nominative)",
