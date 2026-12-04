@@ -2,6 +2,7 @@ import { Button, FloatingDock, Icon } from "@torvel/ui";
 import { useMemo, useRef } from "react";
 import type { DynamicsDocument, SdModel } from "../../data/dynamics.ts";
 import { t } from "../../locales/t.ts";
+import { ReadOnlyScope } from "../ReadOnlyScope.tsx";
 import { DiagramCanvas } from "./DiagramCanvas.tsx";
 import { useApply } from "./fields.tsx";
 import { type SdKind, sdNodeId, stockFlowGraph } from "./graph.ts";
@@ -90,7 +91,9 @@ export function StockFlowEditor({ doc, sd }: { doc: DynamicsDocument; sd: SdMode
           </div>
         </DiagramCanvas>
       </div>
-      <SdPanel doc={doc} sd={sd} />
+      <ReadOnlyScope handle="sd">
+        <SdPanel doc={doc} sd={sd} />
+      </ReadOnlyScope>
     </div>
   );
 }

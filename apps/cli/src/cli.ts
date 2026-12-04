@@ -49,8 +49,9 @@ Usage:
   torvel mcp setup <claude-code|claude-desktop|cursor|codex> [--root dir] [--connect url]
                                      add Torvel to an agent client's MCP config
   torvel serve [server options]     local HTTP/WebSocket server for the GUI
-  torvel worker --key-file <file>   run replications for remote coordinators (workers.connect);
-                                     torvel worker key <file> makes the key; see torvel worker --help
+  torvel worker --key-file <file> --identity <file>
+                                     run replications for remote coordinators over TLS
+                                     (workers.connect); see torvel worker --help
 
 Commands are the registry's (see \`torvel catalog\`), e.g. model.validate, model.apply, simulation.start.
 Flags become input fields (--expected-revision 3 → expectedRevision: 3; values are JSON when they parse).

@@ -8,6 +8,7 @@ import {
 } from "react";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "#components/input-group";
 import { cn } from "#lib/utils";
+import { useScopeReason } from "./edit-scope.ts";
 import { type ControlStatus, FieldHelp, useFieldControl, useFieldMessages } from "./Field.tsx";
 
 /**
@@ -62,14 +63,17 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   ref,
 ) {
   const field = useFieldControl();
+  const scoped = useScopeReason() !== null;
   const fromField =
     field && appearance === "field"
       ? {
           id: rest.id ?? field.controlId,
           "aria-describedby": rest["aria-describedby"] ?? field.helpId,
-          disabled: rest.disabled ?? field.state.kind === "disabled",
+          disabled: rest.disabled ?? (field.state.kind === "disabled" || scoped),
         }
-      : {};
+      : scoped
+        ? { disabled: rest.disabled ?? true }
+        : {};
   return (
     <InputGroup className={cn(frames[appearance], frameClassName)}>
       {leading && (
@@ -211,7 +215,8 @@ export function NumericInput<V>({
     report?.(status);
   });
   useEffect(() => () => report?.({ kind: "idle" }), [report]);
-  const locked = disabled || field?.state.kind === "disabled";
+  const scoped = useScopeReason();
+  const locked = disabled || field?.state.kind === "disabled" || scoped !== null;
   const ariaValue = codec.aria(value);
 
   function commit() {

@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { TorvelError } from "@torvel/contracts";
-import { helloWorker, parseWorkerKey } from "@torvel/experiments/remote";
+import { connectWorker, parseWorkerEndpoint, parseWorkerKey } from "@torvel/experiments/remote";
 import { z } from "zod";
 import { buildCommit } from "../build-info.ts";
 import { defineCommand } from "../command.ts";
@@ -9,7 +9,9 @@ import type { Session } from "../session.ts";
 const WorkerUrl = z
   .url({ protocol: /^https?$/ })
   .transform((u) => new URL(u).origin)
-  .describe("The worker's http(s) origin, e.g. http://127.0.0.1:7341 (an SSH tunnel's local end).");
+  .describe(
+    "The worker's origin: https://host:7341, or http://127.0.0.1:port only for a worker on this machine started with --insecure-local.",
+  );
 
 const WorkerEntry = z
   .object({ url: z.string(), concurrency: z.number().int(), build: z.string() })
@@ -43,22 +45,34 @@ export const workersConnect = defineCommand({
   title: "Connect worker",
   use: "Use to run experiments and studies on another machine the user started `torvel worker` on.",
   description:
-    "Checks a remote worker with the key file both sides hold (the key is never shown or logged) and adds it: from then on experiments and studies run on the connected workers instead of here, with results identical to a local run for the same seeds. Only the model document and run settings are sent, never code. Refused when the worker runs a different Torvel build.",
+    "Checks a remote worker and adds it: its TLS certificate must have the fingerprint the worker printed, and it must hold the same key file (the key is never shown or logged). From then on experiments and studies run on the connected workers instead of here, with results identical to a local run for the same seeds. Only the model document and run settings are sent, never code. Plain http:// is refused except to this machine's loopback, and a worker running a different Torvel build is refused.",
   scope: "run",
   effects: { destructive: false, idempotent: true, openWorld: true },
   ui: { label: "Connect Worker", icon: "plug" },
   input: {
     url: WorkerUrl,
     keyFile: z.string().min(1).describe("Path to the worker key file (from `torvel worker key`)."),
+    fingerprint: z
+      .string()
+      .optional()
+      .describe(
+        "The worker certificate's sha256 fingerprint, as the worker printed it. Required for https.",
+      ),
   },
   output: WorkerList,
   examples: [
     {
-      title: "A worker behind an SSH tunnel",
-      input: { url: "http://127.0.0.1:7341", keyFile: "./worker.key" },
+      title: "A worker on another machine",
+      input: {
+        url: "https://10.0.0.12:7341",
+        keyFile: "./worker.key",
+        fingerprint: "sha256:3f9a5c0e1b7d24c8a6e0f1d2b3c4a5e6f708192a3b4c5d6e7f8091a2b3c4d5e6",
+      },
     },
   ],
   handler: async (input, { session, actor }) => {
+    const endpoint = parseWorkerEndpoint(input.url, input.fingerprint);
+    if (!endpoint.ok) throw new TorvelError("invalid_input", endpoint.message);
     const path = session.resolvePath(actor, input.keyFile);
     const text = await readFile(path, "utf8").catch(() => {
       throw new TorvelError("not_found", `Cannot read the key file ${path}`);
@@ -70,16 +84,16 @@ export const workersConnect = defineCommand({
         `${path} is not a worker key (64 or more hex characters); make one with torvel worker key <file>.`,
       );
     }
-    const hello = await helloWorker({ url: input.url, key });
-    if (!hello.ok) throw new TorvelError("not_available", hello.message);
+    const worker = await connectWorker({ endpoint: endpoint.value, key });
+    if (!worker.ok) throw new TorvelError("not_available", worker.message);
     const build = buildCommit();
-    if (hello.value.build !== build) {
+    if (worker.value.hello.build !== build) {
       throw new TorvelError(
         "not_available",
-        `The worker runs build ${hello.value.build}, this session ${build}; results would not be comparable. Run the same Torvel build on both.`,
+        `The worker runs build ${worker.value.hello.build}, this session ${build}; results would not be comparable. Run the same Torvel build on both.`,
       );
     }
-    session.workers.add({ url: input.url, key, hello: hello.value });
+    session.workers.add(worker.value);
     return listing(session);
   },
 });
@@ -109,7 +123,7 @@ export const workersDisconnect = defineCommand({
   ui: { label: "Disconnect Worker", icon: "link-off" },
   input: { url: WorkerUrl },
   output: WorkerList,
-  examples: [{ title: "Stop using a worker", input: { url: "http://127.0.0.1:7341" } }],
+  examples: [{ title: "Stop using a worker", input: { url: "https://10.0.0.12:7341" } }],
   handler: (input, { session }) => {
     if (!session.workers.remove(input.url)) {
       throw new TorvelError("not_found", `No worker at ${input.url}; workers.list shows them.`);

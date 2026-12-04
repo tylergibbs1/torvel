@@ -40,6 +40,7 @@ export {
   FieldMessagesProvider,
   FieldPair,
   type FieldProps,
+  FieldScope,
   type FieldState,
   FieldValue,
   type NumberRule,

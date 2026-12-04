@@ -103,9 +103,9 @@ function PathDialog() {
     setSubmit({ kind: "busy" });
     try {
       const done =
-        mode === "open"
-          ? await openFolder(store, target)
-          : await saveProject(store, { dir: target });
+        mode === "saveAs"
+          ? await saveProject(store, { dir: target })
+          : await openFolder(store, target, { readOnly: mode === "openReadOnly" });
       if (done) close();
       else setSubmit({ kind: "idle" });
     } catch (err) {
@@ -121,8 +121,8 @@ function PathDialog() {
     <Dialog
       open
       onOpenChange={(open) => !open && close()}
-      title={t(mode === "open" ? "projects.open.title" : "projects.saveAs.title")}
-      description={t(mode === "open" ? "projects.open.description" : "projects.saveAs.description")}
+      title={t(`projects.${mode}.title`)}
+      description={t(`projects.${mode}.description`)}
       className="sm:max-w-120"
       footer={
         <>
@@ -136,7 +136,7 @@ function PathDialog() {
             form={formId}
             disabled={path.trim() === "" || busy}
           >
-            {t(mode === "open" ? "projects.openButton" : "unsaved.save")}
+            {t(mode === "saveAs" ? "unsaved.save" : "projects.openButton")}
           </Button>
         </>
       }

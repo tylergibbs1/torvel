@@ -1,6 +1,7 @@
 import { type ComponentProps, forwardRef, type ReactElement, type ReactNode } from "react";
 import { Button as ShadButton } from "#components/button";
 import { cn } from "#lib/utils";
+import { useScopeReason } from "./edit-scope.ts";
 import { Tooltip } from "./Tooltip.tsx";
 
 /** Kit button: shadcn Button with Torvel's variant names and the 24/28/32 px control heights. */
@@ -65,12 +66,14 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     size = "md",
     className,
     type = "button",
-    disabledReason,
+    disabledReason: own,
     onClick,
     ...rest
   },
   ref,
 ) {
+  const scoped = useScopeReason();
+  const disabledReason = own ?? scoped ?? undefined;
   return withReason(
     disabledReason,
     <ShadButton
@@ -102,12 +105,14 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
     size = "md",
     className,
     type = "button",
-    disabledReason,
+    disabledReason: own,
     onClick,
     ...rest
   },
   ref,
 ) {
+  const scoped = useScopeReason();
+  const disabledReason = own ?? scoped ?? undefined;
   return withReason(
     disabledReason,
     <ShadButton

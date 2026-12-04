@@ -17,7 +17,7 @@ import { formatClock, formatDuration } from "../../lib/format.ts";
 import { t } from "../../locales/t.ts";
 import { useDoc } from "../../state/model-store.ts";
 import { Anchored } from "../canvas/OverlayLayout.tsx";
-import { type CommandSpec, findCommand } from "../commands.tsx";
+import { type CommandSpec, disabledEntry, findCommand } from "../commands.tsx";
 import { runCommand } from "../dispatch.ts";
 import {
   PLAYBACK_SPEEDS,
@@ -55,6 +55,7 @@ export function DrawMenu({ commands }: { commands: readonly CommandSpec[] }) {
             label: c.label,
             icon: <Icon name={TOOL[d].icon} />,
             ...(c.keys[0] ? { shortcut: c.keys[0] } : {}),
+            ...disabledEntry(c.enabled),
             onSelect: () => runCommand(commands, c.id),
           },
         ];

@@ -38,6 +38,7 @@ import {
   type FieldMessages,
   FieldMessagesProvider,
   FieldPair,
+  FieldScope,
   FieldValue,
   FloatingCard,
   FloatingDock,
@@ -266,6 +267,18 @@ function FieldStatesSpecimen() {
       <Field label={demo.servers} state={{ kind: "pending", proposed: demo.proposedThree }}>
         <NumberInput aria-label={demo.servers} value={n} onChange={setN} min={1} integer />
       </Field>
+      {/* A whole project opened read-only: every row inside the scope is disabled with one reason. */}
+      <FieldScope state={{ kind: "disabled", reason: demo.scopeReason }}>
+        <Field label={demo.scopeLabel}>
+          <NumberInput
+            aria-label={demo.scopeLabel}
+            value={10}
+            onChange={() => {}}
+            min={1}
+            integer
+          />
+        </Field>
+      </FieldScope>
     </div>
   );
 }

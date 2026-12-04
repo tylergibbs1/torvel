@@ -2,6 +2,7 @@ import { Button, FloatingDock, Icon, Select } from "@torvel/ui";
 import { useMemo, useRef } from "react";
 import type { AbmModel, DynamicsDocument } from "../../data/dynamics.ts";
 import { t } from "../../locales/t.ts";
+import { ReadOnlyScope } from "../ReadOnlyScope.tsx";
 import { DiagramCanvas } from "./DiagramCanvas.tsx";
 import { useApply } from "./fields.tsx";
 import { statechartGraph, stateKey, stateNodeId } from "./graph.ts";
@@ -117,7 +118,9 @@ export function StatechartEditor({ doc, abm }: { doc: DynamicsDocument; abm: Abm
           </div>
         </DiagramCanvas>
       </div>
-      <StatechartPanel abm={abm} agentType={agentType} />
+      <ReadOnlyScope handle="statechart">
+        <StatechartPanel abm={abm} agentType={agentType} />
+      </ReadOnlyScope>
     </div>
   );
 }

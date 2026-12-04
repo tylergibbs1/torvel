@@ -14,9 +14,9 @@ import { saveProject } from "./save.ts";
  * on the computer that runs the server (the server checks it against its allowed roots), since a
  * browser cannot hand a local folder to that server.
  */
-export const pathDialog = createStore<{ mode: "open" | "saveAs" | null }>()(() => ({
-  mode: null,
-}));
+export const pathDialog = createStore<{ mode: "open" | "openReadOnly" | "saveAs" | null }>()(
+  () => ({ mode: null }),
+);
 
 export const newProject = (store: StoreApi<ModelState>) =>
   openProject(store, { kind: "new", name: t("projects.blankName") });
@@ -24,17 +24,23 @@ export const newProject = (store: StoreApi<ModelState>) =>
 export const newFromSample = (store: StoreApi<ModelState>, name: SampleName) =>
   openProject(store, { kind: "sample", name });
 
-export const openFolder = (store: StoreApi<ModelState>, path: string) =>
-  openProject(store, { kind: "folder", path });
+export const openFolder = (
+  store: StoreApi<ModelState>,
+  path: string,
+  options: { readonly readOnly?: boolean } = {},
+) => openProject(store, { kind: "folder", path, readOnly: options.readOnly ?? false });
 
-export async function startOpen(store: StoreApi<ModelState>): Promise<void> {
+export async function startOpen(
+  store: StoreApi<ModelState>,
+  options: { readonly readOnly?: boolean } = {},
+): Promise<void> {
   const desktop = desktopActions();
   if (desktop === null) {
-    pathDialog.setState({ mode: "open" });
+    pathDialog.setState({ mode: options.readOnly ? "openReadOnly" : "open" });
     return;
   }
   const dir = await desktop.openProjectDir();
-  if (dir !== null) await openFolder(store, dir);
+  if (dir !== null) await openFolder(store, dir, options);
 }
 
 export async function startSaveAs(store: StoreApi<ModelState>): Promise<void> {

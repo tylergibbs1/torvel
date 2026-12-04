@@ -65,6 +65,7 @@ export const ProjectInfo = z.discriminatedUnion("open", [
       dir: z.string().nullable(),
       dirty: z.boolean(),
       modelHash: z.string(),
+      readOnly: z.boolean(),
     })
     .loose(),
 ]);
@@ -229,7 +230,12 @@ export interface CommandInputs {
   "project.save": { path?: string };
   "sample.open": { name: SampleName; discardUnsaved?: boolean };
   "project.new": { name: string; discardUnsaved?: boolean };
-  "project.open": { path: string; recover?: boolean; discardUnsaved?: boolean };
+  "project.open": {
+    path: string;
+    recover?: boolean;
+    discardUnsaved?: boolean;
+    readOnly?: boolean;
+  };
   "project.recent": Empty;
   "model.apply": { ops: readonly EditOpInput[]; expectedRevision: number };
   "model.diff": { ops: readonly EditOpInput[] };

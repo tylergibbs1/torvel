@@ -31,7 +31,7 @@ export function movementCommands(state: {
       id: `movement.draw.${tool}` as const,
       label: t(`cmd.movement.draw.${tool}`),
       icon: TOOL[tool].icon,
-      scope: "ui" as const,
+      scope: "edit" as const,
       enabled: OK,
       checked: state.tool === tool,
       run: () => {

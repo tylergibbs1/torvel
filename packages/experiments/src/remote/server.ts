@@ -1,10 +1,17 @@
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import {
+  createServer as createHttpServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
+import { createServer as createHttpsServer } from "node:https";
 import type { AddressInfo } from "node:net";
 import { canonicalJson, type ReplicationRecord } from "@torvel/contracts";
 import type { EngineModel } from "@torvel/engine";
 import type { ReplicationExecutor } from "../executor.ts";
 import { type ArmSource, planArm } from "../plan.ts";
 import { NonceLedger, signReply, verifyRequest, type WorkerKey } from "./auth.ts";
+import { isLoopback } from "./channel.ts";
+import type { CertPin, TlsIdentity } from "./identity.ts";
 import {
   type Hello,
   MAX_REQUEST_BYTES,
@@ -16,14 +23,26 @@ import {
   sha256,
 } from "./protocol.ts";
 
+/**
+ * How the worker listens. TLS on any address, with the identity whose fingerprint coordinators
+ * pin; or plaintext, which is always bound to 127.0.0.1 and serves loopback peers only.
+ */
+export type ServerChannel =
+  | {
+      readonly kind: "tls";
+      readonly identity: TlsIdentity;
+      /** Default 127.0.0.1; 0.0.0.0 to serve other machines. */
+      readonly host?: string;
+    }
+  | { readonly kind: "insecure-local" };
+
 export interface WorkerServerOptions {
   readonly key: WorkerKey;
+  readonly channel: ServerChannel;
   /** Runs the replications here (a thread pool on a real worker). */
   readonly executor: ReplicationExecutor;
   /** This build's id, reported in the hello so a coordinator can refuse a mismatch. */
   readonly build: string;
-  /** Default 127.0.0.1: reach it through a tunnel unless you mean to expose it. */
-  readonly host?: string;
   /** Default 0: any free port. */
   readonly port?: number;
   /** Compiled arms kept. Default 64. */
@@ -32,6 +51,8 @@ export interface WorkerServerOptions {
 
 export interface WorkerServer {
   readonly url: string;
+  /** The certificate fingerprint coordinators pin; null on the plaintext loopback channel. */
+  readonly fingerprint: CertPin | null;
   close(): Promise<void>;
 }
 
@@ -176,21 +197,40 @@ export async function startWorkerServer(options: WorkerServerOptions): Promise<W
     res.end(text);
   };
 
-  const server = createServer((req, res) => {
+  const listener = (req: IncomingMessage, res: ServerResponse) => {
     handle(req, res).catch(() => {
       if (!res.headersSent) res.writeHead(500);
       res.end();
     });
-  });
+  };
+  const { channel } = options;
+  const server =
+    channel.kind === "tls"
+      ? createHttpsServer(
+          { key: channel.identity.key, cert: channel.identity.cert, minVersion: "TLSv1.3" },
+          listener,
+        )
+      : createHttpServer(listener);
+  if (channel.kind === "insecure-local") {
+    // Bound to loopback already; a peer from anywhere else is dropped before it is read.
+    server.on("connection", (socket) => {
+      if (!isLoopback(socket.remoteAddress ?? "")) socket.destroy();
+    });
+  }
   server.requestTimeout = 0;
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    server.listen(options.port ?? 0, options.host ?? "127.0.0.1", () => resolve());
+    server.listen(
+      options.port ?? 0,
+      channel.kind === "tls" ? (channel.host ?? "127.0.0.1") : "127.0.0.1",
+      () => resolve(),
+    );
   });
   const address = server.address() as AddressInfo;
   const host = address.family === "IPv6" ? `[${address.address}]` : address.address;
   return {
-    url: `http://${host}:${address.port}`,
+    url: `${channel.kind === "tls" ? "https" : "http"}://${host}:${address.port}`,
+    fingerprint: channel.kind === "tls" ? channel.identity.pin : null,
     close: () =>
       new Promise<void>((resolve) => {
         server.closeAllConnections();

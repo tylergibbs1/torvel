@@ -25,18 +25,19 @@ afterAll(() => {
   for (const w of workers) w.kill("SIGTERM");
 });
 
-/** Starts `torvel worker` as its own process and resolves with the URL it prints. */
-async function startWorker(keyFile: string): Promise<string> {
-  const child = spawn(
-    process.execPath,
-    [BIN, "worker", "--key-file", keyFile, "--port", "0", "--threads", "2"],
-    {
-      stdio: ["ignore", "pipe", "inherit"],
-    },
-  );
+interface Ready {
+  readonly listening: string;
+  readonly fingerprint: string | null;
+}
+
+/** Starts `torvel worker` as its own process and resolves with the ready line it prints. */
+async function startWorker(...args: string[]): Promise<Ready> {
+  const child = spawn(process.execPath, [BIN, "worker", ...args, "--port", "0", "--threads", "2"], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
   workers.push(child);
   for await (const line of createInterface({ input: child.stdout })) {
-    return (JSON.parse(line) as { listening: string }).listening;
+    return JSON.parse(line) as Ready;
   }
   throw new Error("worker exited before listening");
 }
@@ -80,17 +81,73 @@ describe("torvel worker", () => {
     expect((await piped("worker", "key", keyFile)).code).toBe(EXIT.ok);
     expect((await stat(keyFile)).mode & 0o077).toBe(0);
     expect((await piped("worker", "key", keyFile)).code).toBe(EXIT.internal);
-    const url = await startWorker(keyFile);
+    const identityFile = join(dir, "worker.identity");
+    const made = await piped("worker", "identity", identityFile);
+    expect(made.code).toBe(EXIT.ok);
+    expect((await stat(identityFile)).mode & 0o077).toBe(0);
+    const { fingerprint } = JSON.parse(made.out) as { fingerprint: string };
+    // Run again, it reads the same identity rather than replacing it.
+    expect(JSON.parse((await piped("worker", "identity", identityFile)).out)).toMatchObject({
+      fingerprint,
+    });
+    const ready = await startWorker("--key-file", keyFile, "--identity", identityFile);
+    expect(ready).toMatchObject({ listening: expect.stringMatching(/^https:/), fingerprint });
+    const url = ready.listening;
 
     const local = await experiment(dir, []);
-    const remote = await experiment(dir, [{ command: "workers.connect", input: { url, keyFile } }]);
+    const remote = await experiment(dir, [
+      { command: "workers.connect", input: { url, keyFile, fingerprint } },
+    ]);
     expect(remote.run).toMatchObject({ status: "completed", workers: 2 });
     expect(JSON.stringify(remote.result)).toBe(JSON.stringify(local.result));
 
     const wrongKey = join(dir, "other.key");
     await piped("worker", "key", wrongKey);
-    const refused = await piped("workers.connect", "--url", url, "--key-file", wrongKey);
+    const connect = (...args: string[]) => piped("workers.connect", "--url", url, ...args);
+    const refused = await connect("--key-file", wrongKey, "--fingerprint", fingerprint);
     expect(refused.code).toBe(EXIT.internal);
     expect(JSON.parse(refused.out).error).toMatchObject({ code: "not_available" });
+    const wrongPin = `sha256:${"0".repeat(64)}`;
+    const impostor = await connect("--key-file", keyFile, "--fingerprint", wrongPin);
+    expect(JSON.parse(impostor.out).error.message).toContain("fingerprint");
+    const unpinned = await connect("--key-file", keyFile);
+    expect(JSON.parse(unpinned.out).error).toMatchObject({ code: "invalid_input" });
+  }, 60_000);
+
+  it("serves plaintext only on loopback, and only when asked to", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "torvel-worker-"));
+    const keyFile = join(dir, "worker.key");
+    await piped("worker", "key", keyFile);
+    const exposed = await piped(
+      "worker",
+      "--key-file",
+      keyFile,
+      "--insecure-local",
+      "--host",
+      "0.0.0.0",
+    );
+    expect(exposed.code).toBe(EXIT.usage);
+    expect(exposed.err).toContain("127.0.0.1 only");
+    const unsecured = await piped("worker", "--key-file", keyFile, "--host", "0.0.0.0");
+    expect(unsecured.code).toBe(EXIT.usage);
+    expect(unsecured.err).toContain("--identity");
+
+    const ready = await startWorker("--key-file", keyFile, "--insecure-local");
+    expect(ready).toMatchObject({
+      listening: expect.stringMatching(/^http:\/\/127\.0\.0\.1:/),
+      fingerprint: null,
+    });
+    const port = new URL(ready.listening).port;
+    const local = await piped("workers.connect", "--url", ready.listening, "--key-file", keyFile);
+    expect(local.code).toBe(EXIT.ok);
+    const remote = await piped(
+      "workers.connect",
+      "--url",
+      `http://192.0.2.10:${port}`,
+      "--key-file",
+      keyFile,
+    );
+    expect(remote.code).toBe(EXIT.usage);
+    expect(JSON.parse(remote.out).error.message).toContain("Refusing plaintext");
   }, 60_000);
 });

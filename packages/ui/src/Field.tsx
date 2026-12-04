@@ -10,6 +10,7 @@ import {
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "#components/collapsible";
 import { Label } from "#components/label";
 import { cx } from "./cx.ts";
+import { EditScopeContext, useScopeReason } from "./edit-scope.ts";
 import { Icon } from "./Icon.tsx";
 import { Switch } from "./Switch.tsx";
 import { Tooltip } from "./Tooltip.tsx";
@@ -73,6 +74,23 @@ interface FieldContextValue {
 }
 
 const FieldContext = createContext<FieldContextValue | null>(null);
+
+/**
+ * Disables every kit control inside it with one reason (a project opened read-only): rows show
+ * the reason on their helper line, buttons as their disabled reason. Section headers stay
+ * usable, so a viewer can still open and close sections. A row with its own reason keeps it.
+ * `null` changes nothing.
+ */
+export function FieldScope({
+  state,
+  children,
+}: {
+  state: Extract<FieldState, { kind: "disabled" }> | null;
+  children: ReactNode;
+}) {
+  if (state === null) return children;
+  return <EditScopeContext.Provider value={state.reason}>{children}</EditScopeContext.Provider>;
+}
 
 /** The row a control sits in, or null outside a Field. */
 export function useFieldControl(): FieldContextValue | null {
@@ -194,12 +212,15 @@ export function Field({
   label,
   labelHidden = false,
   action,
-  state = EDITABLE,
+  state: own = EDITABLE,
   derived,
   hint,
   children,
   ...rest
 }: FieldProps) {
+  const scoped = useScopeReason();
+  const state: FieldState =
+    own.kind === "editable" && scoped !== null ? { kind: "disabled", reason: scoped } : own;
   const controlId = useId();
   const helpId = useId();
   const [status, setStatus] = useState<ControlStatus>(IDLE);

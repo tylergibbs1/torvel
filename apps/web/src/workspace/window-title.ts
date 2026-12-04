@@ -10,7 +10,9 @@ export function windowTitle(project: string, scenario: string | null): string {
 
 /** Keeps `document.title`, and so the desktop window's title, on the open project and scenario. */
 export function useWindowTitle(): void {
-  const project = useModel((s) => s.project.name);
+  const name = useModel((s) => s.project.name);
+  const viewing = useModel((s) => s.access.kind === "view");
+  const project = viewing ? t("viewer.windowTitle", { project: name }) : name;
   const scenarios = useModel((s) => s.project.scenarios);
   const scenarioId = useUi((s) => s.scenario);
   const scenario = scenarios.find((x) => x.id === scenarioId)?.name ?? null;

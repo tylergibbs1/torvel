@@ -1,4 +1,5 @@
 import {
+  Badge,
   Button,
   cx,
   Icon,
@@ -45,6 +46,7 @@ const SPEED_SHORT = (): Record<string, string> =>
 
 export function Toolbar({ commands }: { commands: readonly CommandSpec[] }) {
   const project = useModel((s) => s.project);
+  const access = useModel((s) => s.access);
   const dirty = useDirty();
   const scenario = useUi((s) => s.scenario);
   const setScenario = useUi((s) => s.setScenario);
@@ -105,6 +107,17 @@ export function Toolbar({ commands }: { commands: readonly CommandSpec[] }) {
               />
             </h1>
           </Tooltip>
+          {/* Fixed for the page's life (switching projects reloads it), so it shifts nothing. */}
+          {access.kind === "view" && (
+            <Tooltip content={t("viewer.badgeHelp")}>
+              <span className="flex shrink-0 app-no-drag" data-handle="toolbar:read-only">
+                <Badge>
+                  <Icon name="lock" className="size-3" />
+                  {t("viewer.badge")}
+                </Badge>
+              </span>
+            </Tooltip>
+          )}
         </div>
 
         <Separator orientation="vertical" className="mx-1 h-5 data-vertical:self-center" />

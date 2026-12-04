@@ -1,0 +1,12 @@
+{
+  "cmd.project.openForEditing": "Open for Editing",
+  "cmd.project.openReadOnly": "Open Read-only…",
+  "projects.openReadOnly.description": "Type the path of a project folder on the computer running Torvel’s server. You can run it and inspect results; editing stays off until you open it for editing.",
+  "projects.openReadOnly.title": "Open project folder read-only",
+  "viewer.alreadyEditing": "This project is already open for editing",
+  "viewer.badge": "Read-only",
+  "viewer.badgeHelp": "Opened read-only: you can run it and inspect results, and edits are off. Choose Open for Editing in the project menu to change it.",
+  "viewer.editReason": "This project is open read-only. Choose Open for Editing in the project menu to change it.",
+  "viewer.fieldReason": "Read-only project",
+  "viewer.windowTitle": "{project} (read-only)"
+}
