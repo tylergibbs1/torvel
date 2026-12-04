@@ -173,4 +173,28 @@ describe("hybrid commands", () => {
     expect(e.code).toBe("validation_failed");
     expect(e.message).toContain("couplings.0.source");
   });
+
+  it("serve the bundled models, ready to run", async () => {
+    const s = session({ agentPolicy: policy(["run", "write"], []) });
+    open.push(s);
+    type Sample = { sample: { kind: string; model: unknown; project?: string } };
+    const sir = await ok<Sample>(s, "sample.model", { name: "sir-epidemic" }, AGENT);
+    expect(sir.sample.kind).toBe("systemDynamics");
+    const sd = await ok(
+      s,
+      "sd.run",
+      { source: { format: "json", model: sir.sample.model } },
+      AGENT,
+    );
+    expect(sd).toMatchObject({ steps: 2560 });
+    const line = await ok<Sample>(s, "sample.model", { name: "demand-line" }, AGENT);
+    await ok(s, "sample.open", { name: line.sample.project }, AGENT);
+    type Run = { runs: { driven: { src_orders: number }; sd: { Placed: number } }[] };
+    const r = await ok<Run>(s, "hybrid.run", { model: line.sample.model }, AGENT);
+    const run = r.runs[0];
+    expect(run?.driven.src_orders).toBeGreaterThan(0);
+    expect(Math.abs((run?.driven.src_orders ?? 0) - (run?.sd.Placed ?? 0))).toBeLessThan(
+      4 * Math.sqrt(run?.sd.Placed ?? 0),
+    );
+  });
 });

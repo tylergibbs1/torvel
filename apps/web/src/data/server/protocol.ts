@@ -176,7 +176,12 @@ export const OUTPUTS = {
 } as const;
 
 type Empty = Record<string, never>;
-export type SampleName = "production-line" | "warehouse" | "shift-change" | "site-entrance";
+export type SampleName =
+  | "production-line"
+  | "warehouse"
+  | "shift-change"
+  | "site-entrance"
+  | "demand-line";
 /** What the server parses: plain strings where the parsed op has branded ids. */
 export type EditOpInput = z.input<typeof EditOp>;
 type JobRef = { jobId: string };

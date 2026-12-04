@@ -105,7 +105,7 @@ describe("editor document ⇄ project files", () => {
   it("the workspace offers every bundled sample", () => {
     const names: readonly SampleName[] = SAMPLE_NAMES;
     expectTypeOf<SampleName>().toEqualTypeOf<(typeof SAMPLE_NAMES)[number]>();
-    expect(names).toHaveLength(4);
+    expect(names).toHaveLength(5);
   });
 
   for (const name of SAMPLE_NAMES) {

@@ -5,7 +5,7 @@ description: Build, check and run system dynamics (stock-and-flow) models with t
 
 # System dynamics and agent-based models
 
-These models run without a project: pass the whole model in each call. The workbench has no canvas for them yet.
+Pass the whole model in each call. `sample_model` returns bundled ones to start from.
 
 ## System dynamics
 
@@ -28,6 +28,6 @@ Traps: conditions are checked after every instant until none fires, so two condi
 
 ## Joining the process model
 
-`hybrid_run {model: {sd?, abm?, couplings}}` runs them with the open project on one clock. Couplings: `arrivals {source, rate}` (an SD variable sets a source's Poisson rate, held over each step), `measure {measure, parameter}` (WIP, an object's occupancy or the completion rate sets an SD parameter) and `agentSource {source}` (agents `release` entities there and get `onComplete` when they leave). SD and agent `stop` must equal the project's horizon; check with `hybrid_validate`.
+`hybrid_run {model: {sd?, abm?, couplings}}` runs them with the open project on one clock. Couplings: `arrivals {source, rate}` (an SD variable sets a source's Poisson rate, held over each step), `measure {measure, parameter}` (WIP, an object's occupancy or the completion rate sets an SD parameter) and `agentSource {source}` (agents `release` entities there and get `onComplete` when they leave). Each `stop` must equal the project's horizon; check with `hybrid_validate`.
 
 `reference.md` has worked examples that Torvel's tests run.

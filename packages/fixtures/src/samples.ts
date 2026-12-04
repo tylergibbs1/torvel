@@ -1,5 +1,7 @@
 import { type Layout, type Project, TorvelError } from "@torvel/contracts";
 import { parseLayout, parseProject } from "@torvel/model";
+import demandLayout from "../samples/demand-line/layout.json" with { type: "json" };
+import demandProject from "../samples/demand-line/project.json" with { type: "json" };
 import productionLayout from "../samples/production-line/layout.json" with { type: "json" };
 import productionProject from "../samples/production-line/project.json" with { type: "json" };
 import shiftLayout from "../samples/shift-change/layout.json" with { type: "json" };
@@ -14,6 +16,7 @@ export const SAMPLE_NAMES = [
   "warehouse",
   "shift-change",
   "site-entrance",
+  "demand-line",
 ] as const;
 export type SampleName = (typeof SAMPLE_NAMES)[number];
 
@@ -22,6 +25,7 @@ const RAW: Record<SampleName, { project: unknown; layout: unknown }> = {
   warehouse: { project: warehouseProject, layout: warehouseLayout },
   "shift-change": { project: shiftProject, layout: shiftLayout },
   "site-entrance": { project: siteProject, layout: siteLayout },
+  "demand-line": { project: demandProject, layout: demandLayout },
 };
 
 export interface Sample {

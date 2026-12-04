@@ -27,6 +27,7 @@ import {
   modelInspect,
   modelValidate,
 } from "./commands/model.ts";
+import { sampleModel } from "./commands/model-samples.ts";
 import { movementRun } from "./commands/movement.ts";
 import { pedestrianFundamentalDiagram, pedestrianRun } from "./commands/pedestrian.ts";
 import {
@@ -132,6 +133,7 @@ export const COMMANDS: readonly Command[] = [
   abmRun,
   hybridValidate,
   hybridRun,
+  sampleModel,
   catalogList,
   designGet,
   auditList,

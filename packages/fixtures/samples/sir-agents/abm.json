@@ -1,0 +1,70 @@
+{
+  "agentTypes": [
+    {
+      "initial": "S",
+      "name": "person",
+      "states": [
+        "S",
+        "I",
+        "R"
+      ],
+      "transitions": [
+        {
+          "actions": [],
+          "from": "S",
+          "to": "I",
+          "trigger": {
+            "kind": "message",
+            "message": "infect"
+          }
+        },
+        {
+          "actions": [
+            {
+              "kind": "send",
+              "message": "infect",
+              "to": "randomAgent"
+            }
+          ],
+          "from": "I",
+          "trigger": {
+            "kind": "rate",
+            "rate": 0.3
+          }
+        },
+        {
+          "actions": [],
+          "from": "I",
+          "to": "R",
+          "trigger": {
+            "kind": "rate",
+            "rate": 0.1
+          }
+        }
+      ],
+      "variables": {}
+    }
+  ],
+  "environment": {
+    "kind": "none"
+  },
+  "name": "SIR agents",
+  "populations": [
+    {
+      "count": 990,
+      "type": "person",
+      "variables": {}
+    },
+    {
+      "count": 10,
+      "state": "I",
+      "type": "person",
+      "variables": {}
+    }
+  ],
+  "time": {
+    "sampleEvery": 1,
+    "stop": 160,
+    "units": "day"
+  }
+}

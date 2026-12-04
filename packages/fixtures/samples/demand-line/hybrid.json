@@ -1,0 +1,63 @@
+{
+  "couplings": [
+    {
+      "kind": "arrivals",
+      "rate": "ordering",
+      "source": "src_orders"
+    },
+    {
+      "kind": "measure",
+      "measure": {
+        "kind": "occupancy",
+        "object": "q_backlog"
+      },
+      "parameter": "backlog"
+    }
+  ],
+  "sd": {
+    "auxes": [],
+    "flows": [
+      {
+        "equation": "MAX(0, base_demand * (1 - sensitivity * backlog))",
+        "name": "ordering",
+        "units": "orders/hour"
+      }
+    ],
+    "lookups": [],
+    "method": "euler",
+    "name": "Market",
+    "parameters": [
+      {
+        "name": "base_demand",
+        "units": "orders/hour",
+        "value": 12
+      },
+      {
+        "name": "sensitivity",
+        "units": "1/orders",
+        "value": 0.02
+      },
+      {
+        "name": "backlog",
+        "units": "orders",
+        "value": 0
+      }
+    ],
+    "stocks": [
+      {
+        "inflows": [
+          "ordering"
+        ],
+        "initial": 0,
+        "name": "Placed",
+        "units": "orders"
+      }
+    ],
+    "time": {
+      "dt": 0.25,
+      "start": 0,
+      "stop": 48,
+      "units": "hour"
+    }
+  }
+}

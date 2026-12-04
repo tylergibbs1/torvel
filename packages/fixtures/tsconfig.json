@@ -15,6 +15,15 @@
     },
     {
       "path": "../model"
+    },
+    {
+      "path": "../abm"
+    },
+    {
+      "path": "../hybrid"
+    },
+    {
+      "path": "../sd"
     }
   ]
 }

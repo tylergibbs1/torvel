@@ -10,7 +10,7 @@ import {
 } from "@torvel/hybrid";
 import { planRun } from "@torvel/model";
 import { z } from "zod";
-import { defineCommand } from "../command.ts";
+import { defineCommand, needsProject } from "../command.ts";
 import type { Session } from "../session.ts";
 import { currentFiles } from "./shared.ts";
 
@@ -53,6 +53,7 @@ export const hybridValidate = defineCommand({
   description:
     "Checks a hybrid model against the open project's scenario: the sd and abm parts, their stop times (each must equal the project's run horizon), and every coupling (driven sources exist and are driven once, rates are sd variables, measures feed sd parameters, agents release only into agentSource sources). ok is true when there are no issues.",
   scope: "read",
+  enabled: needsProject,
   ui: { label: "Check Hybrid Model", icon: "check" },
   input: { model: HybridModel, scenario: ScenarioRef.default("baseline") },
   output: Check,
@@ -72,6 +73,7 @@ export const hybridRun = defineCommand({
   description:
     "Runs the open project's scenario with the sd and abm parts on one clock (docs/hybrid-time.md), once per replication (seeds seed, seed + 1, ...; default the project's first seed). Each run reports the process KPIs, the entities the couplings created per driven source, the sd final values and the agents' final states. first holds the first run's sd series and agent counts over time. Fails with validation_failed when hybrid.validate would list issues, and livelock when parts keep waking each other at one instant.",
   scope: "run",
+  enabled: needsProject,
   effects: { destructive: false, idempotent: true, openWorld: false },
   ui: { label: "Run Hybrid Model", icon: "play" },
   input: {

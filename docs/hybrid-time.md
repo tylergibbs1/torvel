@@ -70,6 +70,8 @@ Couplings (`HybridModel.couplings`):
 - **measure**: at each SD step boundary, the system WIP, one object's occupancy, or the completions per time unit over the step that ended sets an SD parameter. The value is the left limit, before that instant's events.
 - **agentSource**: agents' `release` actions create entities at the source. The releasing agent owns each entity, and when the entity leaves through a sink the agent receives its `onComplete` or `onScrap` message in the same instant. An entity batched into another stays owned; one that is split hands no ownership to its parts.
 
+Bundled samples (`packages/fixtures/samples`, served by `sample.model`) double as reference fixtures in `packages/fixtures/test/model-samples.test.ts`: Bass adoption against its closed form, the SIR stock-and-flow model against the final-size equation, the SIR agents against it within their confidence interval, Schelling segregation, and the demand-line hybrid, whose driven orders match the market's integrated ordering rate within Poisson error.
+
 Not yet coupled: changing a DES capacity during a run, and SD values read by agent conditions.
 
 ## What the workbench needs (not built yet)

@@ -1,6 +1,8 @@
-import { compileSd, runSd, SdModel } from "@torvel/sd";
 import { describe, expect, it } from "vitest";
-import { run, schelling, segregation, sirAgents } from "./models.ts";
+import { run, sirAgents } from "./models.ts";
+
+// The SIR-against-mean-field and Schelling references run on the bundled samples
+// (packages/fixtures/test/model-samples.test.ts).
 
 describe("determinism", () => {
   it("repeats a run bit for bit from its seed and differs with another seed", () => {
@@ -9,72 +11,6 @@ describe("determinism", () => {
     const b = run(model, 7);
     expect(b).toEqual(a);
     expect(run(model, 8).hash).not.toBe(a.hash);
-  });
-});
-
-describe("SIR agents against the mean-field ODE", () => {
-  // n = 1000, 10 infected, β = 0.3, γ = 0.1 (R0 = 3). The ODE limit is integrated with
-  // the system dynamics engine (RK4, dt 1/16) using the agents' contact law S·I/(n − 1).
-  const [n, i0, beta, gamma, stop] = [1000, 10, 0.3, 0.1, 160];
-  const ode = (() => {
-    const compiled = compileSd(
-      SdModel.parse({
-        time: { start: 0, stop, dt: 1 / 16, units: "day" },
-        method: "rk4",
-        stocks: [
-          { name: "S", initial: n - i0, outflows: ["infection"] },
-          { name: "I", initial: i0, inflows: ["infection"], outflows: ["recovery"] },
-          { name: "R", initial: 0, inflows: ["recovery"] },
-        ],
-        flows: [
-          { name: "infection", equation: `${beta} * S * I / ${n - 1}` },
-          { name: "recovery", equation: `${gamma} * I` },
-        ],
-      }),
-    );
-    if (!compiled.ok) throw new Error(JSON.stringify(compiled.issues));
-    const r = runSd(compiled.compiled, { every: 16 });
-    if (!r.ok) throw new Error(JSON.stringify(r.issues));
-    return r.result;
-  })();
-
-  it("matches the final size in expectation: |mean − ODE| within 3 standard errors + 1 % of n", () => {
-    const reps = 20;
-    const finals = Array.from(
-      { length: reps },
-      (_, k) => run(sirAgents(n, i0, beta, gamma, stop), 100 + k).final.person?.R as number,
-    );
-    const mean = finals.reduce((s, x) => s + x, 0) / reps;
-    const sd = Math.sqrt(finals.reduce((s, x) => s + (x - mean) ** 2, 0) / (reps - 1));
-    const se = sd / Math.sqrt(reps);
-    const target = ode.final.R as number;
-    // Hand check of the target: the final-size equation gives R∞ ≈ 0.940·n here.
-    expect(target / n).toBeGreaterThan(0.93);
-    expect(Math.abs(mean - target)).toBeLessThan(3 * se + 0.01 * n);
-  });
-
-  it("tracks the infected curve: the mean peak is within 10 % of the ODE peak", () => {
-    const reps = 10;
-    const peaks = Array.from({ length: reps }, (_, k) =>
-      Math.max(...(run(sirAgents(n, i0, beta, gamma, stop), 200 + k).counts.person?.I ?? [])),
-    );
-    const mean = peaks.reduce((s, x) => s + x, 0) / reps;
-    const odePeak = Math.max(...(ode.series.I ?? []));
-    expect(Math.abs(mean - odePeak) / odePeak).toBeLessThan(0.1);
-  });
-});
-
-describe("Schelling segregation", () => {
-  it("turns a mixed grid segregated with a mild preference, and everyone ends happy", () => {
-    // 30×30 wrapped grid, 405 + 405 residents (90 % full), threshold 30 %.
-    // Random placement gives about 50 % like neighbours; Schelling's result is that a
-    // mild 30 % preference ends well above 70 %.
-    const side = 30;
-    const before = run(schelling(side, 405, 0.3, 1), 3, true);
-    const after = run(schelling(side, 405, 0.3, 60), 3, true);
-    expect(segregation(before, side)).toBeLessThan(0.56);
-    expect(segregation(after, side)).toBeGreaterThan(0.7);
-    expect(after.final.resident?.unhappy).toBe(0);
   });
 });
 

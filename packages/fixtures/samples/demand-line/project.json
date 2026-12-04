@@ -1,0 +1,95 @@
+{
+  "description": "A packing station with two benches. Run alone, orders arrive every 6 minutes on average; with its hybrid model, demand comes from a market that orders less while the backlog is long.",
+  "model": {
+    "connections": [
+      {
+        "from": "src_orders",
+        "id": "c_src_orders_q_backlog",
+        "to": "q_backlog"
+      },
+      {
+        "from": "q_backlog",
+        "id": "c_q_backlog_proc_pack",
+        "to": "proc_pack"
+      },
+      {
+        "from": "proc_pack",
+        "id": "c_proc_pack_out",
+        "to": "out"
+      }
+    ],
+    "entityTypes": [
+      {
+        "attributes": {},
+        "id": "order",
+        "name": "Order"
+      }
+    ],
+    "objects": [
+      {
+        "assign": [],
+        "entityType": "order",
+        "id": "src_orders",
+        "interarrival": {
+          "kind": "exponential",
+          "mean": 6,
+          "unit": "min"
+        },
+        "kind": "source",
+        "name": "Orders",
+        "startAt": {
+          "unit": "s",
+          "value": 0
+        },
+        "whenBlocked": "queueAtSource"
+      },
+      {
+        "capacity": {
+          "kind": "unbounded"
+        },
+        "discipline": "fifo",
+        "id": "q_backlog",
+        "kind": "queue",
+        "name": "Backlog"
+      },
+      {
+        "capacity": 2,
+        "id": "proc_pack",
+        "kind": "processor",
+        "name": "Packing",
+        "processTime": {
+          "kind": "exponential",
+          "mean": 10,
+          "unit": "min"
+        }
+      },
+      {
+        "id": "out",
+        "kind": "sink",
+        "name": "Shipped"
+      }
+    ],
+    "schedules": []
+  },
+  "name": "Demand line",
+  "runSettings": {
+    "horizon": {
+      "unit": "h",
+      "value": 48
+    },
+    "replications": 5,
+    "seedPolicy": {
+      "baseSeed": 1,
+      "kind": "sequential"
+    },
+    "trace": {
+      "kind": "off"
+    },
+    "warmup": {
+      "unit": "h",
+      "value": 0
+    }
+  },
+  "scenarios": [],
+  "schemaVersion": 1
+}

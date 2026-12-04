@@ -8,9 +8,12 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@torvel/abm": "workspace:*",
     "@torvel/contracts": "workspace:*",
     "@torvel/engine": "workspace:*",
-    "@torvel/model": "workspace:*"
+    "@torvel/hybrid": "workspace:*",
+    "@torvel/model": "workspace:*",
+    "@torvel/sd": "workspace:*"
   },
   "files": [
     "src",
