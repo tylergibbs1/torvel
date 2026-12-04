@@ -45,6 +45,7 @@ import {
   scenarioList,
   scenarioUpdate,
 } from "./commands/scenario.ts";
+import { sdConvert, sdRun, sdValidate } from "./commands/sd.ts";
 import {
   simulationAdvance,
   simulationCancel,
@@ -122,6 +123,9 @@ export const COMMANDS: readonly Command[] = [
   resultsDistribution,
   resultsQuery,
   dataImportCsv,
+  sdValidate,
+  sdRun,
+  sdConvert,
   catalogList,
   designGet,
   auditList,

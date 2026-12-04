@@ -1,0 +1,96 @@
+import { MODEL_KINDS } from "@torvel/contracts";
+import { afterEach, describe, expect, it } from "vitest";
+import { COMMANDS, policy, type Session } from "../src/index.ts";
+import { AGENT, err, ok, session } from "./helpers.ts";
+
+const open: Session[] = [];
+afterEach(async () => {
+  await Promise.all(open.splice(0).map((s) => s.dispose()));
+});
+const fresh = () => {
+  const s = session({ agentPolicy: policy(["run"], []) });
+  open.push(s);
+  return s;
+};
+
+describe("model kinds", () => {
+  it("name only commands that exist, so a kind's seam stays true", () => {
+    const names = new Set(COMMANDS.map((c) => c.name));
+    for (const [kind, info] of Object.entries(MODEL_KINDS)) {
+      for (const command of info.commands)
+        expect(names.has(command), `${kind}: ${command}`).toBe(true);
+    }
+  });
+});
+
+const MODEL = {
+  time: { start: 0, stop: 10, dt: 0.5, units: "day" },
+  stocks: [
+    { name: "Backlog", initial: 50, inflows: ["orders"], outflows: ["work"], units: "jobs" },
+  ],
+  flows: [
+    { name: "orders", equation: "demand", units: "jobs/day" },
+    { name: "work", equation: "Backlog / lead_time", units: "jobs/day" },
+  ],
+  parameters: [
+    { name: "demand", value: 10, units: "jobs/day" },
+    { name: "lead_time", value: 5, units: "day" },
+  ],
+};
+
+describe("system dynamics commands", () => {
+  it("validate, run and round-trip a model through XMILE without a project open", async () => {
+    const s = fresh();
+    const check = await ok<{ ok: boolean }>(
+      s,
+      "sd.validate",
+      { source: { format: "json", model: MODEL } },
+      AGENT,
+    );
+    expect(check.ok).toBe(true);
+    // Equilibrium: Backlog = demand · lead_time = 50, so the stock never moves.
+    const run = await ok<{ final: Record<string, number>; times: number[] }>(
+      s,
+      "sd.run",
+      { source: { format: "json", model: MODEL }, points: 3 },
+      AGENT,
+    );
+    expect(run.final.Backlog).toBe(50);
+    expect(run.times).toEqual([0, 5, 10]);
+    const xmile = await ok<{ result: { format: "xmile"; text: string } }>(
+      s,
+      "sd.convert",
+      { source: { format: "json", model: MODEL }, to: "xmile" },
+      AGENT,
+    );
+    const back = await ok<{ final: Record<string, number> }>(
+      s,
+      "sd.run",
+      { source: { format: "xmile", text: xmile.result.text }, overrides: { demand: 12 } },
+      AGENT,
+    );
+    expect(back.final.Backlog).toBeGreaterThan(50);
+  });
+
+  it("reports problems from sd.validate and refuses to run them", async () => {
+    const s = fresh();
+    const bad = { ...MODEL, flows: [{ name: "orders", equation: "demand +" }, MODEL.flows[1]] };
+    const check = await ok<{ ok: boolean; issues: { code: string }[] }>(
+      s,
+      "sd.validate",
+      { source: { format: "json", model: bad } },
+      AGENT,
+    );
+    expect(check.issues.map((i) => i.code)).toEqual(["syntax"]);
+    const e = await err(s, "sd.run", { source: { format: "json", model: bad } }, AGENT);
+    expect(e.code).toBe("validation_failed");
+    expect(e.message).toContain("flows.orders.equation");
+    const xml = await ok<{ ok: boolean; issues: { code: string }[] }>(
+      s,
+      "sd.validate",
+      { source: { format: "xmile", text: "<xmile>" } },
+      AGENT,
+    );
+    expect(xml).toMatchObject({ ok: false, issues: [{ code: "xmile" }] });
+  });
+});

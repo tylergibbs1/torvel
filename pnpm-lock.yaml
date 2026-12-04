@@ -488,6 +488,9 @@ importers:
       '@torvel/persistence':
         specifier: workspace:*
         version: link:../persistence
+      '@torvel/sd':
+        specifier: workspace:*
+        version: link:../sd
       '@torvel/traffic':
         specifier: workspace:*
         version: link:../traffic
@@ -580,6 +583,32 @@ importers:
       '@torvel/fixtures':
         specifier: workspace:*
         version: link:../fixtures
+
+  packages/sd:
+    dependencies:
+      '@torvel/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@torvel/stepper':
+        specifier: workspace:*
+        version: link:../stepper
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@torvel/engine':
+        specifier: workspace:*
+        version: link:../engine
+
+  packages/stepper:
+    dependencies:
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@torvel/engine':
+        specifier: workspace:*
+        version: link:../engine
 
   packages/traffic:
     dependencies:

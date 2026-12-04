@@ -12,6 +12,7 @@ export const SKILL_NAMES = [
   "torvel-experiments",
   "torvel-movement",
   "torvel-reporting",
+  "torvel-dynamics",
 ] as const;
 export type SkillName = (typeof SKILL_NAMES)[number];
 

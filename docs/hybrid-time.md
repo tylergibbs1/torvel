@@ -1,0 +1,61 @@
+# Hybrid time advance
+
+How fixed-step (continuous) parts, discrete events and agent statecharts share one clock. The rule is implemented once, in `packages/stepper/src/hybrid.ts`; system dynamics (`packages/sd`) and agent-based models (`packages/abm`) run through it, and the DES engine is meant to plug in the same way (see [Wiring the DES engine](#wiring-the-des-engine)).
+
+## The rule
+
+Time is integer ticks of 1 ms, as in the DES engine. A continuous part has a step `h` that is a whole number of ticks, and its step boundaries are `start + k·h`. At every instant `t`, in this order:
+
+| Order | Phase                                                               | What runs                                                                                                                                                                    |
+| ----- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | Step (`HybridPhase.Step = −1`)                                      | Every continuous part whose boundary is `t` integrates from `t − h` to `t`. All due parts compute before any publishes, so no part sees another's value at `t` early.        |
+| 2     | DES phases 0–3 (departure, failure/repair/shift, arrival, dispatch) | The engine's existing order, unchanged.                                                                                                                                      |
+| 3     | Agent timers (`4`)                                                  | Statechart timeouts and rate transitions.                                                                                                                                    |
+| 4     | Agent messages (`5`)                                                | Message deliveries; a message sent at `t` is delivered at `t`, after the event that sent it.                                                                                 |
+| 5     | Conditions                                                          | Condition transitions are evaluated (agents in index order) until none fires; events they schedule at `t` run first (back to 2). More than 1,000 rounds is a livelock error. |
+
+Ties inside a phase go by insertion order (the heap's `seq`), as today. Then:
+
+- **Zero-order hold.** An event between two boundaries sees the continuous state of the last boundary. Values are not interpolated.
+- **Discrete changes to continuous state** (a delivery added to a stock, a parameter set by an event) land on the held state immediately; the next step integrates from it. This is equivalent to moving the change back to the last boundary; the timing error is at most `h`.
+- **Conditions on continuous values** are seen at the first boundary where they hold, so a threshold crossing is detected late by less than `h`. Every boundary is an instant for the calendar, so the condition phase runs there even without events.
+- **The horizon.** Steps that end at the horizon run; events at the horizon do not (`t < horizon`, as in the engine). The first instant (`start`) always runs, so conditions on the initial state are seen.
+- **Within a step** the integrator holds every discrete input constant. System dynamics test inputs that switch (`STEP`, `PULSE`) switch only at boundaries, which keeps RK4 exact for a step input.
+
+## Why this rule
+
+- Two designs exist for mixed discrete-continuous simulation: one time-advance controller that owns both sides, or separate simulators that synchronise (Karanjkar and Joshi, "A Python-based mixed discrete-continuous simulation framework for digital twins", arXiv:2208.01408, 2022, §2). One controller is the only way to keep the engine's `(time, phase, seq)` order total, which every seeded result in Torvel depends on.
+- The formal basis is Zeigler, Praehofer and Kim, _Theory of Modeling and Simulation_, 2nd ed. (2000), ch. 9: a combined discrete-event and differential-equation system (DEV&DESS) whose state events interrupt continuous integration. Torvel uses the simplest member of that family: fixed steps, events at their exact tick, state events detected at step resolution.
+- Exact state-event location (root finding inside a step, Cellier and Kofman, _Continuous System Simulation_, 2006, ch. 9) is not done. It would make step sizes depend on the data and break bit-identical replay across runtimes; detection within `h` is documented instead, and the step-halving check (below) bounds its effect.
+- Stepping before the events of the same instant means an event at a boundary sees the integrated value, matching how a system dynamics run reports a stock at time `t` (Sterman, _Business Dynamics_, 2000, Appendix A: the stock at `t` is computed from the flows over `[t − dt, t)`).
+- Agent timers after the DES phases and messages after timers follow statechart run-to-completion semantics (Harel, "Statecharts: a visual formalism for complex systems", _Science of Computer Programming_ 8, 1987): a transition finishes its actions before a message it sent is processed.
+- Conditions last, evaluated to quiescence: a condition can only change when an event or a step changed state, and every event and step is followed by the condition phase, so no polling is needed and no change is missed.
+
+## Numerical integration
+
+- **Euler** (`x += h·f(x, t)`), first order: global error proportional to `h`. **RK4**, the classical fourth-order Runge–Kutta method (Hairer, Nørsett and Wanner, _Solving Ordinary Differential Equations I_, 2nd ed., 1993, §II.1): global error proportional to `h⁴`. Both are pinned by fixtures in `packages/sd/test/closed-forms.test.ts`: exact one-step amplification (`(1 + rh)ⁿ` and the degree-4 Taylor polynomial), and the error ratio when `h` halves (2 for Euler, 16 for RK4).
+- **Step size.** Sterman (2000, Appendix A) advises `dt` of a quarter to a tenth of the shortest time constant; the agent check is to halve `dt` and require final values to move by less than 0.1 %.
+- **Determinism.** Model time is `start + k·dt`, never accumulated. Integration uses IEEE `+ − × ÷`, `Math.sqrt` (exactly rounded) and DetMath (`exp`, `log`) only, so the same model gives the same bits on every runtime; `scripts/check-layers.mjs` enforces it for `packages/stepper`, `packages/sd` and `packages/abm`.
+
+## System dynamics semantics
+
+- Stocks, flows, auxiliaries, parameters and lookups (Sterman 2000, ch. 6–7). Equations use the XMILE 1.0 expression language (OASIS Standard, 2015, §3), so files from other tools import without translation; `sd.convert` reads and writes XMILE.
+- Delays and smooths (Sterman 2000, ch. 11): an order-`n` material delay is `n` first-order stocks, each holding `D/n`; an information delay (smooth) is `n` cascaded first-order smooths. Both start in equilibrium with their input unless an initial value is given. Step responses are pinned against the Erlang CDF in `packages/sd/test/functions.test.ts`.
+- A loop of auxiliaries and flows with no stock or delay is an algebraic loop and is refused; initial values that loop are refused too.
+- Units: each variable may declare units; equations are checked for dimensional consistency and each flow must be its stock's units per time unit (Sterman 2000, §2.3). Bare numbers match anything.
+- Reference fixtures: exponential growth and decay, logistic growth and Bass diffusion (Bass, _Management Science_ 15(5), 1969) against their closed forms; SIR (Kermack and McKendrick, _Proc. R. Soc. A_ 115, 1927) against conservation, the final-size equation and the peak-prevalence formula. Tolerances are stated in each test.
+
+## Agent-based semantics
+
+- Each agent type has a statechart: states and transitions triggered by a **timeout** (fixed delay after entering the state), a **rate** (exponential delay, mean `1/rate`), a **condition** (see the condition phase) or a **message**. A transition without a target is internal: it runs its actions without leaving the state, so the state's other timers keep running.
+- Rates draw from each agent's own PCG32 substream `(seed, agentId, "abm")`, so adding an agent never shifts another's draws.
+- Environments: none (fully mixed), continuous 2D (neighbours within a radius), grid (Moore or von Neumann, optionally wrapped) and networks (complete, ring lattice, Erdős–Rényi random, Watts–Strogatz small world, Barabási–Albert scale free), built from the environment substream.
+- Fixtures: an SIR agent model whose mean final size matches the deterministic mean-field limit within its confidence interval (Kurtz, _J. Appl. Probab._ 7, 1970: density-dependent jump processes converge to the ODE as `n` grows), and Schelling's segregation model (Schelling, _J. Math. Sociol._ 1(2), 1971) reaching full satisfaction with strong segregation.
+
+## Wiring the DES engine
+
+The engine (`packages/engine`) is not changed by this work. To join a hybrid run it implements `DiscreteCalendar` (`nextTime`, `runInstant`) over its heap and passes itself to `runHybrid` with any continuous parts; its phases already match `HybridPhase` 0–3, which `packages/stepper/test/hybrid.test.ts` asserts. A DES event reads a stock with `SdComponent.get` and changes one with `addToStock` or `setParameter`.
+
+## What the workbench needs (not built yet)
+
+The model-kind registry (`MODEL_KINDS` in `packages/contracts/src/model-kinds.ts`) marks both kinds `editor: "pending"`. A canvas for each needs: a stock-and-flow canvas (stocks, flow pipes with valves, auxiliaries, connectors, lookup editor with a plotted table, units field with live `sd.validate` issues); a statechart canvas in the Process view (states, initial pointer, transitions labelled by trigger, a population and environment panel); time plots of `series` and state counts in Results; and project storage for both kinds (today they are passed whole to each command).

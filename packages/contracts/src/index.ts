@@ -12,6 +12,7 @@ export * from "./layout.ts";
 export * from "./metric-info.ts";
 export * from "./metrics.ts";
 export * from "./model.ts";
+export * from "./model-kinds.ts";
 export * from "./motion.ts";
 export * from "./motion-index.ts";
 export * from "./movement.ts";
