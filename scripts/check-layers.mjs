@@ -5,7 +5,16 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const root = new URL("..", import.meta.url).pathname;
-const CORE = ["contracts", "engine", "model", "experiments", "commands", "persistence"];
+const CORE = [
+  "contracts",
+  "engine",
+  "model",
+  "experiments",
+  "commands",
+  "persistence",
+  "pedestrian",
+  "traffic",
+];
 const FORBIDDEN_MODULE =
   /^(react|react-dom|three|electron)(\/|$)|^@react-three\/|^@torvel\/(ui|web|desktop)(\/|$)/;
 const IMPORT =

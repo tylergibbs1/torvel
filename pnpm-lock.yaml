@@ -498,6 +498,21 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/pedestrian:
+    dependencies:
+      '@torvel/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@torvel/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@torvel/model':
+        specifier: workspace:*
+        version: link:../model
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/persistence:
     dependencies:
       '@torvel/contracts':
@@ -513,6 +528,21 @@ importers:
       '@torvel/fixtures':
         specifier: workspace:*
         version: link:../fixtures
+
+  packages/traffic:
+    dependencies:
+      '@torvel/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@torvel/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@torvel/model':
+        specifier: workspace:*
+        version: link:../model
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/ui:
     dependencies:
