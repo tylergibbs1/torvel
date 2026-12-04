@@ -180,6 +180,16 @@ function TileBody({
   if (chart.kind === "kpi") {
     const e = run.metrics[metricKey(chart.metric)];
     const h = half(e);
+    const live = run.live;
+    if (live !== undefined)
+      return (
+        <Stat
+          label={t("dashboards.kpiSoFar", { time: fmt(live.atSeconds / 3600, 2) })}
+          value={fmt(meanOf(e), 2)}
+          unit={metricUnit(chart.metric, run.statisticUnits)}
+          detail={e === undefined ? t("dashboards.atEnd") : t("dashboards.liveDetail")}
+        />
+      );
     return (
       <Stat
         label={t("dashboards.kpiAcross", { count: run.replications })}
@@ -189,6 +199,16 @@ function TileBody({
           h === null ? t("dashboards.noInterval") : t("dashboards.interval", { half: fmt(h, 2) })
         }
       />
+    );
+  }
+  if (option === null && run.live !== undefined) {
+    return (
+      <p
+        className="flex items-center text-12 text-pretty text-muted-foreground"
+        style={{ minHeight: CHART_HEIGHT }}
+      >
+        {t("dashboards.liveNoPoints")}
+      </p>
     );
   }
   if (option === null) {

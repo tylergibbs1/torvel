@@ -202,6 +202,7 @@ export class RunProjector {
         completed,
         arrived,
       },
+      ...(s.statistics === undefined ? {} : { statistics: s.statistics }),
     };
   }
 

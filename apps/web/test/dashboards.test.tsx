@@ -146,6 +146,7 @@ describe("Results dashboards", () => {
       runId: null,
       run: null,
       dashboardId: null,
+      view: "auto",
       running: false,
       runFailed: null,
     });

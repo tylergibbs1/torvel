@@ -26,6 +26,11 @@ export interface RunAnalysis {
   readonly datasets: Readonly<Record<string, readonly DatasetSeries[]>>;
   /** Each statistic's unit as the run recorded it: "s" for durations. */
   readonly statisticUnits: Readonly<Record<string, string>>;
+  /**
+   * Set when this is the run under way, drawn at the playhead (seconds of model time): its
+   * figures are so far, and metrics only the finished run knows are absent.
+   */
+  readonly live?: { readonly atSeconds: number };
 }
 
 /** The project's dashboards and the model's datasets and statistics, as the server holds them. */
