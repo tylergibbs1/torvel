@@ -323,6 +323,41 @@ describe("lanes, stops and determinism", () => {
       : [],
   });
 
+  it("a queue is the unbroken line of standing vehicles back from the stop line", () => {
+    // One car waits at a red light; 260 m back another stands at a curb stop. They
+    // are not one 280 m queue.
+    const { result } = run({
+      duration: { value: 80, unit: "s" },
+      roads: [
+        straight("approach", 0, 300, { end: { kind: "signal", signal: "lights" } }),
+        straight("onward", 310, 400),
+      ],
+      turns: [{ from: "approach", to: "onward" }],
+      signals: [{ id: "lights", phases: [{ roads: ["onward"], green: 100 }] }],
+      sources: ["through", "stopping"].map((id) => ({
+        id,
+        perHour: 3600,
+        headway: "regular" as const,
+        until: { value: 1, unit: "s" as const },
+        routes: [{ roads: ["approach", "onward"], stops: id === "stopping" ? ["halt"] : [] }],
+      })),
+      stops: [
+        {
+          id: "halt",
+          road: "approach",
+          at: 40,
+          kind: "curb",
+          dwell: { kind: "constant", value: 60, unit: "s" },
+        },
+      ],
+    });
+    expect(result.stops[0]?.served).toBe(1);
+    const approach = result.roads.find((r) => r.id === "approach");
+    expect(approach?.maxQueueVehicles).toBe(1);
+    expect(approach?.maxQueueM).toBeLessThan(10);
+    expect(approach?.spillbackS).toBe(0);
+  });
+
   it("a curb stop holds each vehicle for its dwell; a full lot is passed by", () => {
     const free = run(stopping(null, 2, 60)).result;
     const curb = run(stopping({ kind: "curb", dwellS: 30 }, 2, 60)).result;

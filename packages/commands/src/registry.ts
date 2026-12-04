@@ -16,6 +16,7 @@ import {
   modelInspect,
   modelValidate,
 } from "./commands/model.ts";
+import { pedestrianFundamentalDiagram, pedestrianRun } from "./commands/pedestrian.ts";
 import {
   projectGet,
   projectInfo,
@@ -52,6 +53,7 @@ import {
   permissionsGet,
   permissionsSet,
 } from "./commands/system.ts";
+import { trafficRun } from "./commands/traffic.ts";
 import { systemVersion } from "./commands/version.ts";
 import { workspaceGet, workspacePublish } from "./commands/workspace.ts";
 import { PresenceCommand } from "./presence-wire.ts";
@@ -88,6 +90,9 @@ export const COMMANDS: readonly Command[] = [
   experimentRun,
   experimentStatus,
   experimentCancel,
+  pedestrianRun,
+  pedestrianFundamentalDiagram,
+  trafficRun,
   jobStatus,
   jobCancel,
   resultsList,

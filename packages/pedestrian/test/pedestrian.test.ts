@@ -255,6 +255,15 @@ describe("services, determinism and the track log", () => {
     expect(mid?.xMm).toBeCloseTo(((a?.xMm ?? 0) + (b?.xMm ?? 0)) / 2, 6);
   });
 
+  it("keyframes fall on whole steps even when the sample interval is not a multiple of the step", () => {
+    // 50 ms steps, 1,030 ms asked: frames every 1,050 ms (21 steps), not only at multiples of 1,030 ms.
+    const sim = new PedSimulation(PedScenario.parse(bottleneck(1)), { trackSampleMs: 1030 });
+    advanceTo(sim, 10_500);
+    const log = TrackLog.parse(sim.trackLog());
+    expect(log.sampleMs).toBe(1050);
+    expect(log.frameMs).toEqual(Array.from({ length: 11 }, (_, i) => i * 1050));
+  });
+
   it("rejects routes that do not end at an exit, and unknown areas, at the boundary", () => {
     const bad = PedScenario.safeParse({
       ...counter,

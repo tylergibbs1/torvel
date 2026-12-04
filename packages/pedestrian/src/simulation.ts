@@ -107,7 +107,7 @@ interface Counter {
 }
 
 export interface PedRunOptions {
-  /** Keyframe interval of the track log, ms; 0 records none. */
+  /** Keyframe interval of the track log, ms, rounded to whole steps; 0 records none. */
   readonly trackSampleMs?: number;
   /** Most track rows kept; later frames are dropped and the log says `complete: false`. */
   readonly trackCapacity?: number;
@@ -244,7 +244,10 @@ export class PedSimulation implements FixedStepModel {
     }));
     this.density = new DensityMap(world, scenario.densityCell);
     const sample = options.trackSampleMs ?? 0;
-    this.tracks = sample > 0 ? new TrackRecorder(sample, options.trackCapacity ?? 2_000_000) : null;
+    this.tracks =
+      sample > 0
+        ? new TrackRecorder(this.stepMs, sample, options.trackCapacity ?? 2_000_000)
+        : null;
     this.recordFrame();
   }
 
@@ -272,7 +275,7 @@ export class PedSimulation implements FixedStepModel {
     this.count();
     this.density.add(c, this.nowMs);
     this.leave();
-    if (this.tracks && this.nowMs % this.tracks.sampleMs === 0) this.recordFrame();
+    if (this.tracks?.due(this.nowMs)) this.recordFrame();
   }
 
   trackLog(fromMs = 0, toMs?: number): TrackLog | null {

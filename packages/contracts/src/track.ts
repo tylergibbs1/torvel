@@ -118,7 +118,11 @@ export function placeTracksAt(log: TrackLog, t: number): PlacedAgent[] {
   return out;
 }
 
-/** Records keyframes into a `TrackLog`, bounded by `capacity` rows. */
+/**
+ * Records keyframes into a `TrackLog`, bounded by `capacity` rows. A fixed-step model
+ * records a frame whenever `due(nowMs)`: every `sampleMs`, which is the asked interval
+ * rounded to a whole number of steps, so frames never fall between steps.
+ */
 export class TrackRecorder {
   private readonly frameMs: number[] = [];
   private readonly frameStart: number[] = [0];
@@ -132,9 +136,14 @@ export class TrackRecorder {
   readonly sampleMs: number;
   private readonly capacity: number;
 
-  constructor(sampleMs: number, capacity: number) {
-    this.sampleMs = sampleMs;
+  constructor(stepMs: number, sampleMs: number, capacity: number) {
+    this.sampleMs = Math.max(1, Math.round(sampleMs / stepMs)) * stepMs;
     this.capacity = capacity;
+  }
+
+  /** Whether a frame belongs at model time `nowMs` (a multiple of the step). */
+  due(nowMs: number): boolean {
+    return nowMs % this.sampleMs === 0;
   }
 
   /** Starts a frame at `ms`; follow with `row` calls in ascending agent id, then `endFrame`. */

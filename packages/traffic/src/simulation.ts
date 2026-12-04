@@ -33,6 +33,8 @@ const LC_DISPLAY_MS = 2000;
 const DECIDE = 40;
 /** A vehicle slower than this is queued (for queue length statistics), m/s. */
 const QUEUED = 2;
+/** Room beyond the standstill gap s0 that still counts as the same queue, m. */
+const QUEUE_GAP = 8;
 const PICK = (cum: readonly number[], u: number) => {
   let i = 0;
   while (i < cum.length - 1 && (cum[i] as number) < u) i++;
@@ -111,7 +113,7 @@ interface RoadStats {
 }
 
 export interface TrafficRunOptions {
-  /** Keyframe interval of the track log, ms; 0 records none. */
+  /** Keyframe interval of the track log, ms, rounded to whole steps; 0 records none. */
   readonly trackSampleMs?: number;
   readonly trackCapacity?: number;
 }
@@ -241,7 +243,10 @@ export class TrafficSimulation implements FixedStepModel {
     }));
     this.roadStats = this.net.roads.map(() => ({ maxQueueM: 0, maxQueueVehicles: 0, spillMs: 0 }));
     const sample = options.trackSampleMs ?? 0;
-    this.tracks = sample > 0 ? new TrackRecorder(sample, options.trackCapacity ?? 2_000_000) : null;
+    this.tracks =
+      sample > 0
+        ? new TrackRecorder(this.stepMs, sample, options.trackCapacity ?? 2_000_000)
+        : null;
     this.recordFrame();
   }
 
@@ -274,7 +279,7 @@ export class TrafficSimulation implements FixedStepModel {
     if (this.detectors.length > 0) this.detect(before);
     this.dwell();
     this.queues();
-    if (this.tracks && this.nowMs % this.tracks.sampleMs === 0) this.recordFrame();
+    if (this.tracks?.due(this.nowMs)) this.recordFrame();
   }
 
   trackLog(fromMs = 0, toMs?: number): TrackLog | null {
@@ -814,9 +819,10 @@ export class TrafficSimulation implements FixedStepModel {
         const list = this.onLane[li] as Vehicle[];
         let n = 0;
         let rear = r.length;
+        // Front first: standing vehicles, each within QUEUE_GAP of the one ahead (the
+        // first of the stop line), make one queue; a gap or a moving vehicle ends it.
         for (const v of list) {
-          if (v.v >= QUEUED) break;
-          if (n === 0 && r.length - v.s > 30) break;
+          if (v.v >= QUEUED || rear - v.s > v.type.s0 + QUEUE_GAP) break;
           n++;
           rear = v.s - v.type.length;
         }
