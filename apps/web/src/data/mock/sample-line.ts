@@ -103,6 +103,7 @@ const blocks: Block[] = [
     kind: "resourcePool",
     name: "Operators",
     schedule: null,
+    movement: null,
     capacity: 2,
     assumptions: { capacity: { status: "measured" } },
   },

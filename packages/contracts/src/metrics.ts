@@ -60,6 +60,8 @@ export const Utilization = z
     calendar: z.number().finite().nullable(),
     /** busyUnitSeconds / (capacity x availableSeconds); null when never available. */
     scheduledAvailable: z.number().finite().nullable(),
+    /** Unit-seconds spent walking / (capacity x window length); pools with movement only. */
+    travel: z.number().finite().nullable().optional(),
   })
   .strict();
 export type Utilization = z.infer<typeof Utilization>;

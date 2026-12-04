@@ -332,6 +332,23 @@ export const scheduleChoice = (none: () => string): Control<string | null> => ({
     value === null ? none() : (doc.schedules.find((s) => s.id === value)?.name ?? value),
 });
 
+/** Any block of the model, by name. */
+export const blockChoice = (): Control<ObjectId> => ({
+  render: ({ value, onChange, label, handle, doc }) => (
+    <Select<string>
+      aria-label={label}
+      data-handle={handle}
+      value={value}
+      onValueChange={(id) => onChange(id as ObjectId)}
+      items={doc.order.flatMap((id) => {
+        const b = doc.blocks[id];
+        return b ? [{ value: id as string, label: b.name }] : [];
+      })}
+    />
+  ),
+  display: (value, doc) => doc.blocks[value]?.name ?? value,
+});
+
 const typeName = (doc: ModelDocument, id: string) =>
   doc.entityTypes.find((x) => x.id === id)?.name ?? id;
 

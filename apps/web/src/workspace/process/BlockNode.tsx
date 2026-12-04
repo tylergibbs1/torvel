@@ -352,7 +352,8 @@ const SUMMARY: KindTable<Block, string> = {
   delay: duration,
   queue: capacity,
   storage: capacity,
-  resourcePool: (block) => t("node.units", { count: block.capacity }),
+  resourcePool: (block) =>
+    t(block.movement === null ? "node.units" : "node.unitsWalking", { count: block.capacity }),
   router: (block) =>
     block.condition === null
       ? t("node.router", {

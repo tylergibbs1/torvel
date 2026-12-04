@@ -225,6 +225,16 @@ const TO_BLOCK: KindTable<C.ModelObject, Block, [base: BaseFields, ctx: BlockCon
     kind: "resourcePool",
     capacity: o.capacity,
     schedule: o.schedule ?? null,
+    movement:
+      o.movement === undefined
+        ? null
+        : {
+            home: objectId(o.movement.home),
+            speed: round12(
+              o.movement.speed.value * METRES_PER_SECOND_PER_SPEED_UNIT[o.movement.speed.unit],
+            ),
+            return: o.movement.return,
+          },
   }),
   router: (o, base, ctx) => ({
     ...base,

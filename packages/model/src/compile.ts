@@ -1,5 +1,6 @@
 import {
   type AttributeAssignment,
+  canonicalJson,
   type Duration,
   type Layout,
   type Model,
@@ -8,6 +9,7 @@ import {
   type Project,
   type QueueDiscipline,
   type ScenarioRef,
+  type Speed,
   TorvelError,
   unreachable,
   type ValidationIssue,
@@ -17,6 +19,7 @@ import {
   type EngineAssignment,
   type EngineEntityType,
   type EngineModel,
+  type EngineMovement,
   type EngineNode,
   type EnginePriority,
   type EngineQueueDiscipline,
@@ -27,8 +30,10 @@ import { flowGraph } from "./graph.ts";
 import { hashModel } from "./hash.ts";
 import { type PathLengths, pathLengths, resolvePaths, resolveTravel } from "./paths.ts";
 import { applyScenario } from "./scenario.ts";
+import { sha256Hex } from "./sha256.ts";
 import { distributionTicks, durationTicks, travelTicks } from "./ticks.ts";
 import { validateModel } from "./validate-model.ts";
+import { type WalkDistances, walkDistances } from "./walks.ts";
 
 export type CompileResult =
   | {
@@ -56,11 +61,17 @@ export function compile(
   const issues = validateModel(applied.model, options.layout);
   if (issues.some((i) => i.severity === "error")) return { ok: false, issues };
   const lengths = pathLengths(options.layout);
+  const walks = walkDistances(applied.model, options.layout);
+  const resolved = resolvePaths(applied.model, lengths);
   return {
     ok: true,
-    engineModel: toEngineModel(applied.model, lengths),
+    engineModel: toEngineModel(applied.model, lengths, walks),
     model: applied.model,
-    modelHash: hashModel(resolvePaths(applied.model, lengths)),
+    // Walking distances come from the layout, so moving the floor plan changes the hash.
+    modelHash:
+      walks.size === 0
+        ? hashModel(resolved)
+        : sha256Hex(canonicalJson({ model: resolved, walks: Object.fromEntries(walks) })),
     warnings: issues,
   };
 }
@@ -71,7 +82,11 @@ function must<T>(value: T | null | undefined, what: string): T {
   return value;
 }
 
-function toEngineModel(model: Model, lengths: PathLengths): EngineModel {
+function toEngineModel(
+  model: Model,
+  lengths: PathLengths,
+  walks: ReadonlyMap<string, WalkDistances>,
+): EngineModel {
   const graph = flowGraph(model);
   const flow = model.objects.filter((o) => o.kind !== "resourcePool");
   const pools = model.objects.filter((o) => o.kind === "resourcePool");
@@ -384,6 +399,7 @@ function toEngineModel(model: Model, lengths: PathLengths): EngineModel {
       id: p.id,
       capacity: p.capacity,
       schedule: schedule(p.schedule),
+      movement: p.movement === undefined ? null : movement(p.id, p.movement, walks),
     })),
     schedules: model.schedules.map((s) => ({
       id: s.id,
@@ -394,5 +410,27 @@ function toEngineModel(model: Model, lengths: PathLengths): EngineModel {
       breaks: s.breaks.map((b) => interval(b, `${s.id} break`)),
       exceptions: s.exceptions.map((e) => interval(e, `${s.id} exception`)),
     })),
+  };
+}
+
+function movement(
+  pool: string,
+  m: { readonly speed: Speed; readonly return: "home" | "stay" },
+  walks: ReadonlyMap<string, WalkDistances>,
+): EngineMovement {
+  const w = must(walks.get(pool), `${pool} placements`);
+  return {
+    sites: w.sites,
+    ticks: w.metres.map((row) =>
+      row.map((metres) => {
+        const t = travelTicks({
+          kind: "distance",
+          distance: { value: metres, unit: "m" },
+          speed: m.speed,
+        });
+        return must(t?.kind === "constant" ? t.ticks : null, `${pool} walk`);
+      }),
+    ),
+    returnHome: m.return === "home",
   };
 }

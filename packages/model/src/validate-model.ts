@@ -13,6 +13,7 @@ import { cycles, type FlowGraph, flowGraph, reachableFrom } from "./graph.ts";
 import { error, warning } from "./issues.ts";
 import { type PathLengths, pathLengths, resolveTravel } from "./paths.ts";
 import { distributionTicks, durationTicks, maxTicks, travelTicks } from "./ticks.ts";
+import { movementIssues } from "./validate-movement.ts";
 
 /**
  * Semantic checks on a schema-valid model. Errors make the model unrunnable;
@@ -31,6 +32,7 @@ export function validateModel(model: Model, layout?: Layout): ValidationIssue[] 
     ...attributeIssues(model),
     ...entityTypeFlowIssues(model, graph),
     ...pathIssues(model, layout),
+    ...movementIssues(model, layout),
     ...durationIssues(model, lengths),
     ...zeroDurationCycles(graph, lengths),
     ...scheduleIssues(model),

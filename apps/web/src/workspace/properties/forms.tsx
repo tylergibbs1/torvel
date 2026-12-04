@@ -8,6 +8,7 @@ import type {
   Maintenance,
   ModelDocument,
   ObjectId,
+  PoolMovement,
   QueueTimeout,
   RouteCondition,
 } from "../../data/types.ts";
@@ -16,6 +17,7 @@ import { defaultBlock } from "../../state/document-ops.ts";
 import { assignments, measureStarts, routeCondition } from "./attribute-controls.tsx";
 import {
   billOfMaterials,
+  blockChoice,
   blockLinks,
   bounded,
   type Control,
@@ -248,6 +250,11 @@ const ROUTE_MODES = [
 ] as const;
 
 const NEW_CONDITION: RouteCondition = { attribute: null, op: "=", value: 0 };
+
+/** Walking at 1 m/s from the pool's own place, back home after each job. */
+const NEW_MOVEMENT: Omit<PoolMovement, "home"> = { speed: 1, return: "home" };
+const walkOf = (b: BlockOfKind<"resourcePool">): PoolMovement =>
+  b.movement ?? { ...NEW_MOVEMENT, home: b.id };
 
 const GATE_MODES = [
   { value: "takt", label: () => t("props.gateTakt") },
@@ -640,6 +647,49 @@ export const FORMS: FormRegistry = {
           control: scheduleChoice(() => t("props.alwaysOn")),
           fromModel: (b) => b.schedule,
           toCommand: (schedule) => ({ schedule }),
+        }),
+      ],
+    },
+    {
+      id: "walking",
+      disclosure: "more",
+      title: () => t("props.walking"),
+      toggle: {
+        fromModel: (b) => b.movement !== null,
+        off: () => t("props.walkingOff"),
+        toCommand: (on, b) => ({ movement: on ? { ...NEW_MOVEMENT, home: b.id } : null }),
+      },
+      fields: [
+        pool({
+          id: "movement.home",
+          label: () => t("props.walkHome"),
+          hint: () => t("props.walkHomeHint"),
+          visible: (b) => b.movement !== null,
+          control: blockChoice(),
+          fromModel: (b) => b.movement?.home ?? b.id,
+          toCommand: (home, b) => ({ movement: { ...walkOf(b), home } }),
+        }),
+        pool({
+          id: "movement.speed",
+          label: () => t("props.walkSpeed"),
+          visible: (b) => b.movement !== null,
+          control: number(SPEED, { step: 0.1, unit: "unit.mps" }),
+          fromModel: (b) => walkOf(b).speed,
+          toCommand: (speed, b) => ({ movement: { ...walkOf(b), speed } }),
+        }),
+        pool({
+          id: "movement.return",
+          label: () => t("props.walkAfter"),
+          visible: (b) => b.movement !== null,
+          control: choice(
+            [
+              { value: "home", label: () => t("props.walkBack") },
+              { value: "stay", label: () => t("props.walkStay") },
+            ],
+            "segmented",
+          ),
+          fromModel: (b) => walkOf(b).return,
+          toCommand: (ret, b) => ({ movement: { ...walkOf(b), return: ret } }),
         }),
       ],
     },

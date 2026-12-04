@@ -342,6 +342,54 @@ describe("editor document ⇄ project files", () => {
     );
   });
 
+  it("a pool's walking round-trips, keeps its speed unit while unchanged, and switches off", () => {
+    const base = loadSample("production-line");
+    const doc = filesToDocument(base);
+    const poolId = doc.order.find((id) => doc.blocks[id]?.kind === "resourcePool") ?? "";
+    const pool = doc.blocks[poolId];
+    if (pool?.kind !== "resourcePool") throw new Error("no pool");
+    const walking = { ...pool, movement: { home: pool.id, speed: 1.5, return: "stay" as const } };
+    const files = toFiles({ ...doc, blocks: { ...doc.blocks, [poolId]: walking } }, base);
+    const saved = files.project.model.objects.find((o) => o.id === (poolId as string));
+    expect(saved?.kind === "resourcePool" && saved.movement).toEqual({
+      home: poolId,
+      speed: { value: 1.5, unit: "m/s" },
+      return: "stay",
+    });
+    const back = filesToDocument(files);
+    expect(back.blocks[poolId]).toEqual(walking);
+
+    const minutes: ServerFiles = {
+      ...files,
+      project: {
+        ...files.project,
+        model: {
+          ...files.project.model,
+          objects: files.project.model.objects.map((o) =>
+            o.kind === "resourcePool" && o.movement
+              ? { ...o, movement: { ...o.movement, speed: { value: 90, unit: "m/min" } } }
+              : o,
+          ),
+        },
+      },
+    };
+    const kept = toFiles(filesToDocument(minutes), minutes);
+    const keptPool = kept.project.model.objects.find((o) => o.id === (poolId as string));
+    expect(keptPool?.kind === "resourcePool" && keptPool.movement?.speed).toEqual({
+      value: 90,
+      unit: "m/min",
+    });
+    const homeAtProc = filesToDocument(minutes);
+    const moved = homeAtProc.blocks[poolId];
+    if (moved?.kind !== "resourcePool" || moved.movement === null) throw new Error("not walking");
+    const off = toFiles(
+      { ...homeAtProc, blocks: { ...homeAtProc.blocks, [poolId]: { ...moved, movement: null } } },
+      minutes,
+    );
+    const offPool = off.project.model.objects.find((o) => o.id === (poolId as string));
+    expect(offPool?.kind === "resourcePool" && offPool.movement).toBeUndefined();
+  });
+
   it("Assign, Measure end and a condition router round-trip, and refuse to save while unset", () => {
     const sample = loadSample("production-line");
     const model = sample.project.model;

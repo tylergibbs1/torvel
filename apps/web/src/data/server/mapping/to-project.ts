@@ -407,9 +407,18 @@ const TO_OBJECT: KindTable<Block, Json | null, [draft: ObjectDraft]> = {
     set("schedule", block.schedule ?? undefined);
     return out;
   },
-  resourcePool: (block, { out, set }) => {
+  resourcePool: (block, { out, set, prev, prevBlock }) => {
     out.capacity = block.capacity;
     set("schedule", block.schedule ?? undefined);
+    const m = block.movement;
+    set(
+      "movement",
+      keeper(block, prevBlock, prev)("movement", "movement", () =>
+        m === null
+          ? undefined
+          : { home: m.home, speed: { value: m.speed, unit: "m/s" }, return: m.return },
+      ),
+    );
     return out;
   },
   router: (block, { out, prev, prevBlock, ctx }) => {

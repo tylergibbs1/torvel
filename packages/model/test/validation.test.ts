@@ -717,3 +717,57 @@ describe("Assign, condition routing and Measure end", () => {
     });
   });
 });
+
+describe("Walking resources", () => {
+  const SIZE = { width: 1, depth: 1, height: 1 };
+  const walking =
+    (home: string, seize = false): Mutator =>
+    (p) => {
+      p.model.objects?.push({
+        kind: "resourcePool",
+        id: "op",
+        name: "Op",
+        capacity: 1,
+        movement: { home, speed: { value: 1, unit: "m/s" } },
+      });
+      const proc = p.model.objects?.find((o) => o.id === "proc");
+      if (proc?.kind === "processor") proc.resources = [{ pool: "op", quantity: 1 }];
+      if (seize) {
+        p.model.objects?.push({
+          kind: "seize",
+          id: "grab",
+          name: "Grab",
+          resourceSets: [[{ pool: "op", quantity: 1 }]],
+        });
+        p.model.connections = [
+          { id: "c1", from: "src", to: "grab" },
+          { id: "c3", from: "grab", to: "proc" },
+          { id: "c2", from: "proc", to: "exit" },
+        ];
+      }
+    };
+  const placed = (ids: string[]) =>
+    Layout.parse({
+      schemaVersion: 1,
+      units: "m",
+      objects: Object.fromEntries(ids.map((id, i) => [id, { x: i * 10, y: 0, size: SIZE }])),
+    });
+
+  it("accepts a pool whose home and Services are on the floor plan", () => {
+    const issues = issuesAfter(walking("op"), placed(["op", "proc"]));
+    expect(issues.filter((i) => i.severity === "error")).toEqual([]);
+  });
+
+  it("needs a placement for home and every Service, and a home in the model", () => {
+    expect(codes(issuesAfter(walking("op"), placed(["op"])))).toContain("error:moving_resource");
+    expect(codes(issuesAfter(walking("op")))).toContain("error:moving_resource");
+    expect(codes(issuesAfter(walking("nowhere"), placed(["op", "proc"])))).toContain(
+      "error:unknown_reference",
+    );
+  });
+
+  it("refuses walking units at a Seize", () => {
+    const issues = issuesAfter(walking("op", true), placed(["op", "proc", "grab"]));
+    expect(issues.find((i) => i.code === "moving_resource")).toMatchObject({ objectId: "grab" });
+  });
+});

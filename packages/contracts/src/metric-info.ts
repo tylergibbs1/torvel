@@ -53,6 +53,7 @@ export const OBJECT_METRIC_INFO = {
   timeInObjectMean: { label: "Time in object (mean)", quantity: "duration" },
   utilizationCalendar: { label: "Utilization", quantity: "ratio" },
   utilizationScheduledAvailable: { label: "Utilization (available time)", quantity: "ratio" },
+  travelShare: { label: "Walking (share of time)", quantity: "ratio" },
 } as const satisfies Record<ObjectMetric, MetricInfo>;
 
 export const ENTITY_TYPE_METRIC_INFO = {
@@ -85,6 +86,7 @@ export const OBJECT_METRICS_BY_KIND = {
     "occupancyMax",
     "utilizationCalendar",
     "utilizationScheduledAvailable",
+    "travelShare",
   ],
   batch: HOLDS,
   split: HOLDS,

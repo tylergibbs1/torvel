@@ -72,6 +72,8 @@ export function expectDeterministic(
     if (oe.meanTimeInObjectSeconds !== undefined) {
       close(m.timeInObject?.mean, oe.meanTimeInObjectSeconds, `${id}.timeInObject`);
     }
+    if (oe.travelShare !== undefined)
+      close(m.utilization?.travel, oe.travelShare, `${id}.utilization.travel`);
     if (oe.utilizationCalendar !== undefined) {
       close(m.utilization?.calendar, oe.utilizationCalendar, `${id}.utilization.calendar`);
     }

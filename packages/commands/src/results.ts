@@ -28,6 +28,7 @@ const OBJECT_SUMMARY_METRICS = [
   "dropped",
   "timedOut",
   "measuredMean",
+  "travelShare",
 ] as const;
 
 export const RunSummary = z

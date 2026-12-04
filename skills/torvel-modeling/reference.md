@@ -590,3 +590,79 @@ To choose a branch by attribute, an `Assign` sets values (`"assign": [{"attribut
   "check": [{ "path": "objects.id=tally.metrics.measuredMean.mean", "min": 179.9, "max": 180.1 }]
 }
 ```
+
+## An operator who walks to the work
+
+A pool's `movement` makes its units walk, straight across the floor plan at `speed`, from `home` to each Service that takes them; `return` says whether they walk back home after each job (`"home"`, the default) or wait where they worked (`"stay"`). Home and every such Service need a placement. While a unit walks it counts as in use; the Service waits for it in the waiting-for-resources state. The pool's `travelShare` is the share of its unit time spent walking. Only Services take walking units, not Seize.
+
+Here the operator's home is 60 m from the station and walks 1 m/s. Parts arrive every 10 minutes and take 2 minutes.
+
+By hand: per part the operator walks 60 s there, works 120 s, walks 60 s back: in use 240 of every 600 s (utilization 0.4), walking 120 (`travelShare` 0.2).
+
+```json
+{
+  "example": "walking-operator",
+  "calls": [
+    { "tool": "project_new", "arguments": { "name": "Walking operator" } },
+    {
+      "tool": "model_apply",
+      "arguments": {
+        "expectedRevision": "$revision",
+        "ops": [
+          { "op": "add_entity_type", "entityType": { "id": "part", "name": "Part" } },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "src",
+              "kind": "Source",
+              "name": "Arrivals",
+              "entityType": "part",
+              "interarrival": { "kind": "constant", "value": 10, "unit": "min" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "op",
+              "kind": "ResourcePool",
+              "name": "Operator",
+              "capacity": 1,
+              "movement": { "home": "op", "speed": { "value": 1, "unit": "m/s" } }
+            },
+            "placement": { "x": 0, "y": 0, "size": { "width": 1, "depth": 1, "height": 2 } }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "station",
+              "kind": "Service",
+              "name": "Station",
+              "processTime": { "kind": "constant", "value": 2, "unit": "min" },
+              "resources": [{ "pool": "op", "quantity": 1 }]
+            },
+            "placement": { "x": 60, "y": 0, "size": { "width": 2, "depth": 2, "height": 1 } }
+          },
+          { "op": "add_object", "object": { "id": "out", "kind": "Sink", "name": "Done" } },
+          { "op": "connect", "from": "src", "to": "station" },
+          { "op": "connect", "from": "station", "to": "out" }
+        ]
+      }
+    },
+    {
+      "tool": "simulation_start",
+      "arguments": {
+        "wait": true,
+        "replications": 2,
+        "seed": 1,
+        "horizon": { "value": 8, "unit": "h" },
+        "warmup": { "value": 1, "unit": "h" }
+      }
+    },
+    { "tool": "results_get", "arguments": { "runId": "$runId" } }
+  ],
+  "check": [
+    { "path": "objects.id=op.metrics.utilizationCalendar.mean", "min": 0.39, "max": 0.41 },
+    { "path": "objects.id=op.metrics.travelShare.mean", "min": 0.19, "max": 0.21 }
+  ]
+}
+```

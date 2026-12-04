@@ -47,6 +47,7 @@ export const OBJECT_METRICS = [
   "timeInObjectMean",
   "utilizationCalendar",
   "utilizationScheduledAvailable",
+  "travelShare",
 ] as const;
 export const ENTITY_TYPE_METRICS = ["completed", "cycleTimeMean", "unfinished"] as const;
 

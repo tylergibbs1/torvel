@@ -50,6 +50,7 @@ const OBJECT: Record<
   timeInObjectMean: (o) => o.timeInObject?.mean ?? null,
   utilizationCalendar: (o) => o.utilization?.calendar ?? null,
   utilizationScheduledAvailable: (o) => o.utilization?.scheduledAvailable ?? null,
+  travelShare: (o) => o.utilization?.travel ?? null,
 };
 
 const ENTITY_TYPE: Record<EntityTypeMetric, (t: TypeResult) => number | null> = {

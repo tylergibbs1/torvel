@@ -14,6 +14,8 @@ export interface ObjectExpectation {
   readonly meanTimeInObjectSeconds?: number;
   readonly utilizationCalendar?: number;
   readonly utilizationScheduled?: number;
+  /** Share of a moving pool's unit time spent walking. */
+  readonly travelShare?: number;
 }
 
 /** [timeMs, kind, objectId, entityId] */

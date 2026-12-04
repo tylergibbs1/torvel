@@ -110,6 +110,13 @@ export interface TimeSpan {
   end: Duration;
 }
 
+/** Where a pool's units start, how fast they walk (m/s), and where they wait after work. */
+export interface PoolMovement {
+  home: ObjectId;
+  speed: number;
+  return: "home" | "stay";
+}
+
 /** A shift; `capacity` is how many units of a pool on it are on duty (null: all). */
 export interface ShiftSpan extends TimeSpan {
   capacity: number | null;
@@ -198,7 +205,13 @@ export type Block =
       /** Schedule id; null: always on. */
       schedule: string | null;
     })
-  | (BlockBase & { kind: "resourcePool"; capacity: number; schedule: string | null })
+  | (BlockBase & {
+      kind: "resourcePool";
+      capacity: number;
+      schedule: string | null;
+      /** Units walk to the Services that take them; null: they work where they are. */
+      movement: PoolMovement | null;
+    })
   | (BlockBase & {
       kind: "router";
       probabilityTrue: number;

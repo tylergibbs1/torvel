@@ -10,8 +10,15 @@ export interface Need {
 }
 
 declare const leaseBrand: unique symbol;
-/** Units held for one entity. Only `ResourceClaim.acquire` makes one; give it back with `release`. */
-export type Lease = { readonly [leaseBrand]: true; readonly needs: readonly Need[] };
+/**
+ * Units held for one entity. Only `ResourceClaim.acquire` makes one; give it back with `release`.
+ * `travel`: ticks until the last moving unit reaches the station (0 when none moves).
+ */
+export type Lease = {
+  readonly [leaseBrand]: true;
+  readonly needs: readonly Need[];
+  readonly travel: number;
+};
 
 /** A station that asks for units on behalf of the entity waiting in front of it. */
 export interface Claimant extends EventOwner {
@@ -269,12 +276,14 @@ export class ResourceClaim {
   /** Takes the units. Only call after `canAcquire()` returned true in the same step. */
   acquire(): Lease {
     const reserved = this.state.kind === "reserved";
+    let travel = 0;
     for (const n of this.needs) {
       if (reserved) n.pool.unreserve(n.quantity);
       n.pool.acquire(n.quantity);
+      travel = Math.max(travel, n.pool.dispatch(n.quantity, this.claimant.id));
     }
     this.moveTo({ kind: "none" });
-    return { needs: this.needs } as Lease;
+    return { needs: this.needs, travel } as Lease;
   }
 
   /**
@@ -328,7 +337,7 @@ export class ResourceClaim {
 
   release(lease: Lease): void {
     if (lease.needs.length === 0) return;
-    for (const n of lease.needs) n.pool.release(n.quantity);
+    for (const n of lease.needs) n.pool.releaseFrom(n.quantity, this.claimant.id);
     this.arbiter.grant();
   }
 

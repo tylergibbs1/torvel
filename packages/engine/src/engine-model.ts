@@ -53,6 +53,15 @@ export interface EnginePool {
   readonly id: ObjectId;
   readonly capacity: number;
   readonly schedule: number | null;
+  readonly movement: EngineMovement | null;
+}
+
+/** Walking ticks between a moving pool's sites: `sites[0]` is home, the rest the Services that take it. */
+export interface EngineMovement {
+  readonly sites: readonly ObjectId[];
+  /** `ticks[from][to]`. */
+  readonly ticks: readonly (readonly number[])[];
+  readonly returnHome: boolean;
 }
 
 export type EngineAssignment = {

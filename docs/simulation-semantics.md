@@ -68,3 +68,13 @@ Each contract below is pinned by the reference fixtures named after it (`package
 - A router's `condition` rule tests its cases in order and sends the entity to the first whose `when` holds, else to `default`. `=` and `!=` compare any value; `<`, `<=`, `>`, `>=` need a number. An entity whose type lacks the attribute fails every case that names it. Like the other rules, the choice is made once per entity and waits for that target.
 - **Measure start** (`measureStart`) stamps the time an entity passes it. **Measure end** (`measureEnd`) records, for each entity that passes, the time since it last passed any of its `starts`; one that passed none is not counted. Both take no time and hold nothing. The object metric `measuredMean` (result field `measured`) is the mean in seconds over the window. Entities made by a Batch or an Assemble start unstamped; an Unbatch's members keep their own stamps.
 - Fixtures: `assign-then-condition`, `measure-start-to-end`.
+
+### Walking resources
+
+- A resource pool with `movement` has units that walk. Each unit stands at a site: the pool's `home` or a Service that takes the pool. All start at home.
+- When a Service takes units, each is the idle unit nearest that Service (ties go to home, then to Services in model order). The Service's slot waits until the last one arrives, in the waiting-for-resources state, then sets up if its changeover asks and processes. A walking unit counts as in use.
+- Walking time is the straight-line distance between the two placements' centres on the floor plan divided by `speed`, rounded to whole milliseconds. Moving a placement changes the run's model hash.
+- When the Service gives the units back, with `return: "home"` they walk home and stay in use until they arrive; with `"stay"` they are idle at once, at that Service.
+- Only Services take walking units: a Seize that names such a pool is an error (`moving_resource`), as is home or a Service without a placement.
+- The pool's `travelShare` (result field `utilization.travel`) is unit-time spent walking over capacity times the window.
+- Fixtures: `walk-to-work-and-back`, `walk-and-stay`.

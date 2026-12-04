@@ -440,6 +440,19 @@ const MeasureEnd = z
   })
   .strict();
 
+/**
+ * Units that walk to the Service that takes them, straight across the floor plan
+ * at `speed`, starting from `home`. Afterwards they walk back home (`return: "home"`)
+ * or wait where they worked (`"stay"`).
+ */
+const Movement = z
+  .object({
+    home: ObjectId,
+    speed: Speed,
+    return: z.enum(["home", "stay"]).default("home"),
+  })
+  .strict();
+
 /** Shared units (operators, forklifts, fixtures) that processors acquire. Not a flow node. */
 export const ResourcePool = z
   .object({
@@ -447,6 +460,7 @@ export const ResourcePool = z
     kind: z.literal("resourcePool"),
     capacity: SlotCount,
     schedule: ScheduleId.optional(),
+    movement: Movement.optional(),
   })
   .strict();
 
