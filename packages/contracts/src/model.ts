@@ -37,13 +37,31 @@ export type EntityType = z.infer<typeof EntityType>;
 
 // ---------------------------------------------------------------- schedules & downtime
 
-/** One working interval inside the repeating cycle: `[start, end)` measured from cycle start. */
-export const Shift = z.object({ start: Duration, end: PositiveDuration }).strict();
-export type Shift = z.infer<typeof Shift>;
+const Interval = { start: Duration, end: PositiveDuration };
 
 /**
- * A repeating shift calendar. Outside its shifts an object starts no new work;
- * work already in progress finishes (shifts are non-preemptive).
+ * One working interval inside the repeating cycle: `[start, end)` measured from
+ * cycle start. `capacity` is how many units of a resource pool on this
+ * schedule are on duty during the shift (all of them when unset); stations
+ * ignore it.
+ */
+export const Shift = z
+  .object({ ...Interval, capacity: z.number().int().positive().optional() })
+  .strict();
+export type Shift = z.infer<typeof Shift>;
+
+/** A repeating interval of the cycle, inside a shift, when no new work starts. */
+const ShiftBreak = z.object(Interval).strict();
+export type ShiftBreak = z.infer<typeof ShiftBreak>;
+
+/** A dated interval of model time, from the start of the run, when the schedule is closed. */
+const ScheduleException = z.object(Interval).strict();
+export type ScheduleException = z.infer<typeof ScheduleException>;
+
+/**
+ * A repeating shift calendar (a 168 h cycle is a weekly one). Outside its
+ * shifts, during its breaks and during its exceptions an object starts no new
+ * work; work already in progress finishes (shifts are non-preemptive).
  */
 export const Schedule = z
   .object({
@@ -51,6 +69,8 @@ export const Schedule = z
     name: Name,
     cycle: PositiveDuration,
     shifts: z.array(Shift).min(1),
+    breaks: z.array(ShiftBreak).default([]),
+    exceptions: z.array(ScheduleException).default([]),
   })
   .strict();
 export type Schedule = z.infer<typeof Schedule>;
@@ -74,6 +94,22 @@ export const Downtime = z
   })
   .strict();
 export type Downtime = z.infer<typeof Downtime>;
+
+/**
+ * Planned maintenance: the station stops for `duration` once `every` has
+ * passed since the last maintenance ended (`calendar`) or once it has
+ * processed for `every` (`busy`). Work in progress finishes first and no new
+ * work starts meanwhile. Independent of `downtime`; the station is down while
+ * either holds it.
+ */
+const Maintenance = z
+  .object({
+    every: PositiveDuration,
+    duration: Distribution,
+    clock: z.enum(["calendar", "busy"]).default("calendar"),
+  })
+  .strict();
+export type Maintenance = z.infer<typeof Maintenance>;
 
 // ---------------------------------------------------------------- objects
 
@@ -202,6 +238,7 @@ export const Processor = z
     resources: z.array(ResourceRequirement).default([]),
     schedule: ScheduleId.optional(),
     downtime: Downtime.optional(),
+    maintenance: Maintenance.optional(),
     releaseOn: z.enum(["exit", "processEnd"]).default("exit"),
     resourcePriority: PriorityRule.optional(),
   })

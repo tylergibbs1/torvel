@@ -43,6 +43,7 @@ const blocks: Block[] = [
     queueCapacity: { kind: "finite", value: 6 },
     resources: [],
     downtime: { mtbf: { value: 90, unit: "min" }, mttr: { value: 4, unit: "min" } },
+    maintenance: null,
     assumptions: {
       duration: { status: "measured", source: "Time study, November 2026" },
       downtime: { status: "estimated" },
@@ -66,6 +67,7 @@ const blocks: Block[] = [
     queueCapacity: { kind: "finite", value: 0 },
     resources: [{ pool: id.operators, quantity: 1 }],
     downtime: { mtbf: { value: 4, unit: "h" }, mttr: { value: 8, unit: "min" } },
+    maintenance: null,
     assumptions: { duration: { status: "estimated" }, downtime: { status: "unknown" } },
   },
   {
@@ -77,6 +79,7 @@ const blocks: Block[] = [
     queueCapacity: { kind: "finite", value: 4 },
     resources: [],
     downtime: null,
+    maintenance: null,
     assumptions: { duration: { status: "imported" } },
   },
   {

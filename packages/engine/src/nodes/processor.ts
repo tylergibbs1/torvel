@@ -7,7 +7,7 @@ import { rankOf } from "../priority.ts";
 import type { Pcg32 } from "../rng.ts";
 import { sampleTicks } from "../sampling.ts";
 import { StateClock, TimeWeighted } from "../stats.ts";
-import { type FailureHost, FailureProcess } from "./downtime.ts";
+import { type FailureHost, FailureProcess, type StopCause } from "./downtime.ts";
 import { FlowNode, MS_TO_S } from "./flow-node.ts";
 import type { PoolRuntime } from "./pool.ts";
 import type { Claimant, Lease, ResourceArbiter, ResourceClaim } from "./resource-arbiter.ts";
@@ -44,7 +44,7 @@ type Slot =
  * and the arbiter grants all required resources at once. Units are released
  * when processing ends or when the entity leaves (`releaseOn`). Finished
  * entities keep their slot until downstream accepts them. Failures follow the
- * station's `FailureProcess`.
+ * station's `FailureProcess`es (random failures and planned maintenance).
  */
 export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, FailureHost {
   private readonly slots: Slot[];
@@ -57,7 +57,8 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
   private readonly states = new StateClock<StationState>(STATION_STATES, "starved", 0);
   private readonly processRng: Pcg32;
   private readonly claim: ResourceClaim;
-  private readonly failure: FailureProcess | null;
+  /** Random failures and planned maintenance; the station is down while either holds it. */
+  private readonly stops: readonly FailureProcess[];
 
   private readonly spec: EngineNodeOfKind<"processor">;
 
@@ -80,16 +81,25 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
         return { pool, quantity: r.quantity };
       }),
     );
-    this.failure = spec.downtime === null ? null : new FailureProcess(ctx, this, spec.downtime);
+    this.stops = [
+      ...(spec.downtime === null ? [] : [new FailureProcess(ctx, this, spec.downtime, "failure")]),
+      ...(spec.maintenance === null
+        ? []
+        : [new FailureProcess(ctx, this, spec.maintenance, "maintenance")]),
+    ];
   }
 
   override start(): void {
-    this.failure?.start();
+    for (const s of this.stops) s.start();
   }
 
-  /** Up, not about to fail, on shift and with a free slot: everything but resources. */
+  private get down(): boolean {
+    return this.stops.some((s) => s.isDown);
+  }
+
+  /** Up, not about to stop, on shift and with a free slot: everything but resources. */
   private get open(): boolean {
-    return (this.failure?.accepting ?? true) && this.onShift && this.freeSlots > 0;
+    return this.stops.every((s) => s.accepting) && this.onShift && this.freeSlots > 0;
   }
 
   canAccept(): boolean {
@@ -185,11 +195,11 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
     this.settle();
   }
 
-  breakDown(preempt: boolean): void {
+  breakDown(preempt: boolean, cause: StopCause): void {
     const now = this.ctx.now;
     this.claim.withdraw();
     if (preempt) for (let i = 0; i < this.slots.length; i++) this.pause(i, now);
-    this.ctx.record("fail", this.id, null);
+    this.ctx.record(cause === "failure" ? "fail" : "maintenanceStart", this.id, null);
     this.settle();
   }
 
@@ -214,7 +224,7 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
   override thaw(e: Entity): void {
     const index = this.slots.findIndex((s) => s.status !== "idle" && s.entity === e);
     const slot = this.slots[index];
-    if (slot?.status === "paused" && !(this.failure?.isDown ?? false)) {
+    if (slot?.status === "paused" && !this.down) {
       const { entity, lease, total } = slot;
       this.begin(index, { entity, lease, total }, slot.remaining);
       this.settle();
@@ -237,13 +247,15 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
     this.settle();
   }
 
-  repaired(): void {
-    this.slots.forEach((slot, i) => {
-      if (slot.status !== "paused" || slot.entity.reseizing !== null) return;
-      const { entity, lease, total } = slot;
-      this.begin(i, { entity, lease, total }, slot.remaining);
-    });
-    this.ctx.record("repair", this.id, null);
+  repaired(cause: StopCause): void {
+    // Still held down by the other stop: paused work waits for that one too.
+    if (!this.down)
+      this.slots.forEach((slot, i) => {
+        if (slot.status !== "paused" || slot.entity.reseizing !== null) return;
+        const { entity, lease, total } = slot;
+        this.begin(i, { entity, lease, total }, slot.remaining);
+      });
+    this.ctx.record(cause === "failure" ? "repair" : "maintenanceEnd", this.id, null);
     this.wakeUpstream();
     this.settle();
   }
@@ -258,7 +270,7 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
   }
 
   state(): StationState {
-    if (this.failure?.isDown) return "down";
+    if (this.down) return "down";
     if (this.processing > 0) return "busy";
     if (this.blockedSlots.length > 0) return "blocked";
     if (!this.onShift) return "offShift";
@@ -273,10 +285,10 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
    * state; available = up and (on shift or finishing work past shift end).
    */
   private settle(): void {
-    this.failure?.workChanged();
+    for (const s of this.stops) s.workChanged();
     this.recordState();
     const now = this.ctx.now;
-    const up = !(this.failure?.isDown ?? false);
+    const up = !this.down;
     this.available.set(now, up && (this.onShift || this.processing > 0) ? 1 : 0);
   }
 

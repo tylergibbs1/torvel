@@ -5,6 +5,7 @@ import type {
   BlockKind,
   BlockOfKind,
   Duration,
+  Maintenance,
   ModelDocument,
   ObjectId,
 } from "../../data/types.ts";
@@ -229,6 +230,10 @@ const release = fieldsFor<"release">();
 const DEFAULT_INTERARRIVAL: Distribution = { kind: "exponential", mean: 60, unit: "s" };
 const DEFAULT_MTBF: Duration = { value: 2, unit: "h" };
 const DEFAULT_MTTR: Duration = { value: 10, unit: "min" };
+const DEFAULT_MAINTENANCE: Maintenance = {
+  every: { value: 8, unit: "h" },
+  duration: { value: 30, unit: "min" },
+};
 
 const routeTarget = (b: BlockOfKind<"router">, doc: ModelDocument, port: "outT" | "outF") => {
   const c = doc.connections.find((x) => x.from === b.id && x.fromPort === port);
@@ -385,6 +390,39 @@ export const FORMS: FormRegistry = {
           control: duration(),
           fromModel: (b) => b.downtime?.mttr ?? DEFAULT_MTTR,
           toCommand: (mttr, b) => ({ downtime: { mtbf: b.downtime?.mtbf ?? DEFAULT_MTBF, mttr } }),
+        }),
+      ],
+    },
+    {
+      id: "maintenance",
+      disclosure: "more",
+      title: () => t("props.maintenance"),
+      toggle: {
+        fromModel: (b) => b.maintenance !== null,
+        off: () => t("props.maintenanceOff"),
+        toCommand: (on) => ({ maintenance: on ? DEFAULT_MAINTENANCE : null }),
+      },
+      fields: [
+        processor({
+          id: "maintenance.every",
+          label: () => t("props.maintenanceEvery"),
+          hint: () => t("props.maintenanceEveryHint"),
+          visible: (b) => b.maintenance !== null,
+          control: duration(),
+          fromModel: (b) => b.maintenance?.every ?? DEFAULT_MAINTENANCE.every,
+          toCommand: (every, b) => ({
+            maintenance: { duration: (b.maintenance ?? DEFAULT_MAINTENANCE).duration, every },
+          }),
+        }),
+        processor({
+          id: "maintenance.duration",
+          label: () => t("props.maintenanceDuration"),
+          visible: (b) => b.maintenance !== null,
+          control: duration(),
+          fromModel: (b) => b.maintenance?.duration ?? DEFAULT_MAINTENANCE.duration,
+          toCommand: (duration, b) => ({
+            maintenance: { every: (b.maintenance ?? DEFAULT_MAINTENANCE).every, duration },
+          }),
         }),
       ],
     },

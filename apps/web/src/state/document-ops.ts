@@ -108,6 +108,7 @@ const DEFAULTS: { readonly [K in BlockKind]: (base: NewBlock) => BlockOfKind<K> 
     queueCapacity: { kind: "finite", value: 0 },
     resources: [],
     downtime: null,
+    maintenance: null,
   }),
   resourcePool: (base) => ({ ...base, kind: "resourcePool", capacity: 1 }),
   router: (base) => ({ ...base, kind: "router", probabilityTrue: 0.5 }),

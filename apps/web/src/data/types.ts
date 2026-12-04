@@ -77,6 +77,12 @@ export interface Downtime {
   mttr: Duration;
 }
 
+/** Planned stops: one of `duration` (its mean) once `every` has passed since the last one. */
+export interface Maintenance {
+  every: Duration;
+  duration: Duration;
+}
+
 interface BlockBase {
   id: ObjectId;
   name: string;
@@ -107,6 +113,7 @@ export type Block =
       queueCapacity: Capacity;
       resources: readonly ResourceNeed[];
       downtime: Downtime | null;
+      maintenance: Maintenance | null;
     })
   | (BlockBase & { kind: "resourcePool"; capacity: number })
   | (BlockBase & { kind: "router"; probabilityTrue: number })

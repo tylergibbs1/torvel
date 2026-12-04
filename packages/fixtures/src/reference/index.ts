@@ -6,6 +6,7 @@ import {
   simultaneousEvents,
   zeroBufferBlocking,
 } from "./blocking.ts";
+import { breaksAndExceptions, plannedMaintenance, shiftCapacity } from "./calendars.ts";
 import {
   availabilityBusyLight,
   availabilityCalendarLight,
@@ -109,6 +110,9 @@ export const REFERENCE_FIXTURES: readonly ReferenceFixture[] = [
   preemptionWait,
   preemptionSeizeAnyOther,
   preemptionTerminate,
+  breaksAndExceptions,
+  shiftCapacity,
+  plannedMaintenance,
   ...lineSweep,
   ...mmckSweep,
 ];

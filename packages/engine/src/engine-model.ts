@@ -29,8 +29,24 @@ export interface EngineEntityType {
 export interface EngineSchedule {
   readonly id: string;
   readonly cycle: number;
-  /** Sorted, non-overlapping `[start, end)` working intervals within `[0, cycle]`. */
-  readonly shifts: readonly { readonly start: number; readonly end: number }[];
+  /**
+   * Sorted, non-overlapping `[start, end)` working intervals within `[0, cycle]`,
+   * with the pool units on duty (null: all of them).
+   */
+  readonly shifts: readonly {
+    readonly start: number;
+    readonly end: number;
+    readonly capacity: number | null;
+  }[];
+  /** `[start, end)` intervals within the cycle when work stops even inside a shift. */
+  readonly breaks: readonly EngineInterval[];
+  /** `[start, end)` intervals of absolute model time when the schedule is closed. */
+  readonly exceptions: readonly EngineInterval[];
+}
+
+export interface EngineInterval {
+  readonly start: number;
+  readonly end: number;
 }
 
 export interface EnginePool {
@@ -131,6 +147,8 @@ export type EngineNode =
         readonly resources: readonly { readonly pool: number; readonly quantity: number }[];
         readonly schedule: number | null;
         readonly downtime: EngineDowntime | null;
+        /** Planned stops: a downtime whose work in progress always finishes first. */
+        readonly maintenance: EngineDowntime | null;
         readonly releaseOn: ReleaseOn;
         /** Ranks this station's resource requests; null ranks them 0. */
         readonly resourcePriority: EnginePriority | null;

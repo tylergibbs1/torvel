@@ -59,6 +59,8 @@ export const TraceKind = z.enum([
   "split",
   "fail",
   "repair",
+  "maintenanceStart",
+  "maintenanceEnd",
   "shiftOn",
   "shiftOff",
   "seize",

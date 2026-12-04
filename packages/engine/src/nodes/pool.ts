@@ -8,21 +8,24 @@ import type { ResourceArbiter } from "./resource-arbiter.ts";
 import type { ShiftListener } from "./schedule.ts";
 
 /**
- * Shared resource units, handed out by a `ResourceArbiter`. Off shift no new
- * units can be acquired; units in use stay with their holder until released.
- * Reserved units are granted but not yet taken (never longer than an instant).
+ * Shared resource units, handed out by a `ResourceArbiter`. Only units on duty
+ * can be acquired: all of them on shift unless the shift says fewer, none off
+ * shift. Units in use stay with their holder until released, even past the
+ * end of a shift. Reserved units are granted but not yet taken (never longer
+ * than an instant).
  */
 export class PoolRuntime implements ShiftListener, Observed {
   historySlot = NOT_RECORDED;
   private inUse = 0;
   private reserved = 0;
-  private onShift = true;
+  private onDuty: number;
   /** Holdings taken at a Seize that allows preemption, which a higher-ranked request may take. */
   readonly preemptible = new Set<Holding>();
   private acquisitions = 0;
   private releases = 0;
   private readonly busy = new TimeWeighted(0);
   private readonly available = new TimeWeighted(0, 1);
+  private readonly dutyUnits: TimeWeighted;
 
   private readonly ctx: SimContext;
   private readonly arbiter: ResourceArbiter;
@@ -32,6 +35,8 @@ export class PoolRuntime implements ShiftListener, Observed {
     this.ctx = ctx;
     this.spec = spec;
     this.arbiter = arbiter;
+    this.onDuty = spec.capacity;
+    this.dutyUnits = new TimeWeighted(0, spec.capacity);
   }
 
   get id() {
@@ -48,12 +53,12 @@ export class PoolRuntime implements ShiftListener, Observed {
   }
 
   get onShiftNow(): boolean {
-    return this.onShift;
+    return this.onDuty > 0;
   }
 
   /** Units that can be acquired right now. */
   free(): number {
-    return this.onShift ? this.spec.capacity - this.inUse - this.reserved : 0;
+    return Math.max(0, this.onDuty - this.inUse - this.reserved);
   }
 
   reserve(quantity: number): void {
@@ -78,18 +83,22 @@ export class PoolRuntime implements ShiftListener, Observed {
     this.ctx.changed(this);
   }
 
-  setShift(on: boolean): void {
-    if (on === this.onShift) return;
-    this.onShift = on;
-    this.available.set(this.ctx.now, on ? 1 : 0);
+  setShift(on: boolean, capacity: number | null): void {
+    const duty = on ? (capacity ?? this.spec.capacity) : 0;
+    if (duty === this.onDuty) return;
+    const was = this.onDuty;
+    this.onDuty = duty;
+    const now = this.ctx.now;
+    this.available.set(now, on ? 1 : 0);
+    this.dutyUnits.set(now, duty);
     this.ctx.changed(this);
-    this.ctx.record(on ? "shiftOn" : "shiftOff", this.id, null);
-    if (on) this.arbiter.grant();
+    if (was > 0 !== on) this.ctx.record(on ? "shiftOn" : "shiftOff", this.id, null);
+    if (duty > was) this.arbiter.grant();
   }
 
   state(): ObjectState {
     if (this.inUse > 0) return "busy";
-    return this.onShift ? "idle" : "offShift";
+    return this.onDuty > 0 ? "idle" : "offShift";
   }
 
   resetStats(t: number): void {
@@ -97,12 +106,14 @@ export class PoolRuntime implements ShiftListener, Observed {
     this.releases = 0;
     this.busy.reset(t);
     this.available.reset(t);
+    this.dutyUnits.reset(t);
   }
 
   metrics(now: number, windowMs: number): ObjectMetrics {
     const cap = this.spec.capacity;
     const busyMs = this.busy.integral(now);
     const availableMs = this.available.integral(now);
+    const dutyMs = this.dutyUnits.integral(now);
     return {
       kind: "resourcePool",
       entered: this.acquisitions,
@@ -115,7 +126,7 @@ export class PoolRuntime implements ShiftListener, Observed {
         busyUnitSeconds: busyMs * MS_TO_S,
         availableSeconds: availableMs * MS_TO_S,
         calendar: windowMs > 0 ? busyMs / (cap * windowMs) : null,
-        scheduledAvailable: availableMs > 0 ? busyMs / (cap * availableMs) : null,
+        scheduledAvailable: dutyMs > 0 ? busyMs / dutyMs : null,
       },
       dropped: 0,
     };

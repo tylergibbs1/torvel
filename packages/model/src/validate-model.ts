@@ -506,6 +506,31 @@ function scheduleIssues(model: Model): ValidationIssue[] {
       const prev = sorted[i - 1];
       if (prev && x.start < prev.end) bad("shifts overlap");
     });
+    for (const [what, list] of [
+      ["break", s.breaks],
+      ["exception", s.exceptions],
+    ] as const) {
+      list.forEach((x, i) => {
+        const start = durationTicks(x.start);
+        const end = durationTicks(x.end);
+        if (start === null || end === null) bad(`${what} ${i + 1} is too large for ms ticks`);
+        else if (start >= end) bad(`${what} ${i + 1} must end after it starts`);
+        else if (what === "break" && end > cycle)
+          bad(`break ${i + 1} ends after the ${cycle} ms cycle`);
+      });
+    }
+    const most = Math.max(0, ...s.shifts.map((sh) => sh.capacity ?? 0));
+    for (const o of model.objects) {
+      if (o.kind === "resourcePool" && o.schedule === s.id && most > o.capacity) {
+        issues.push(
+          error(
+            "invalid_schedule",
+            `Schedule "${s.id}" puts ${most} units of ${label(o)} on duty, more than its capacity of ${o.capacity}`,
+            { objectId: o.id },
+          ),
+        );
+      }
+    }
   }
   return issues;
 }

@@ -1,4 +1,5 @@
 import {
+  type Duration,
   type Layout,
   type Model,
   type ModelObject,
@@ -97,6 +98,10 @@ function toEngineModel(model: Model, lengths: PathLengths): EngineModel {
     c.kind === "finite" ? c.value : Number.POSITIVE_INFINITY;
   const type = (id: string) => must(typeIndex.get(id), `unknown entity type ${id}`);
   const pool = (id: string) => must(poolIndex.get(id), `unknown pool ${id}`);
+  const interval = (i: { start: Duration; end: Duration }, what: string) => ({
+    start: must(durationTicks(i.start), `${what} start`),
+    end: must(durationTicks(i.end), `${what} end`),
+  });
   const schedule = (id: string | undefined) =>
     id === undefined ? null : must(scheduleIndex.get(id), `unknown schedule ${id}`);
 
@@ -188,6 +193,17 @@ function toEngineModel(model: Model, lengths: PathLengths): EngineModel {
                 preemption: o.downtime.preemption,
               }
             : null,
+          maintenance: o.maintenance
+            ? {
+                timeBetweenFailures: {
+                  kind: "constant",
+                  ticks: must(durationTicks(o.maintenance.every), `${o.id}.maintenance.every`),
+                },
+                timeToRepair: dist(o.maintenance.duration, `${o.id}.maintenance.duration`),
+                clock: o.maintenance.clock,
+                preemption: "none",
+              }
+            : null,
           releaseOn: o.releaseOn,
           resourcePriority: o.resourcePriority === undefined ? null : priority(o.resourcePriority),
         };
@@ -273,11 +289,10 @@ function toEngineModel(model: Model, lengths: PathLengths): EngineModel {
       id: s.id,
       cycle: must(durationTicks(s.cycle), `${s.id}.cycle`),
       shifts: s.shifts
-        .map((sh) => ({
-          start: must(durationTicks(sh.start), `${s.id} shift start`),
-          end: must(durationTicks(sh.end), `${s.id} shift end`),
-        }))
+        .map((sh) => ({ ...interval(sh, `${s.id} shift`), capacity: sh.capacity ?? null }))
         .sort((a, b) => a.start - b.start),
+      breaks: s.breaks.map((b) => interval(b, `${s.id} break`)),
+      exceptions: s.exceptions.map((e) => interval(e, `${s.id} exception`)),
     })),
   };
 }

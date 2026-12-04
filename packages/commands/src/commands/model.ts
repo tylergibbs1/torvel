@@ -152,7 +152,7 @@ export const modelValidate = defineCommand({
 });
 
 const OPS_DESCRIPTION =
-  'Ops: add_object {object, placement?} (kind accepts aliases like "Service"), update_object {id, changes} (null removes an optional field), remove_object {id} (also removes its connections and placement), connect {from, to, id?}, disconnect {id | from+to}, set_parameter {objectId, path, value}, set_layout {objectId, placement|null}, add_entity_type {entityType}, set_assumptions {objectId, assumptions} (replaces the assumptions about that object), set_editor_layout {editor|null} (visual editor presentation), set_run_settings {runSettings}.';
+  'Ops: add_object {object, placement?} (kind accepts aliases like "Service"), update_object {id, changes} (null removes an optional field), remove_object {id} (also removes its connections and placement), connect {from, to, id?}, disconnect {id | from+to}, set_parameter {objectId, path, value}, set_layout {objectId, placement|null}, add_entity_type {entityType}, set_assumptions {objectId, assumptions} (replaces the assumptions about that object), set_editor_layout {editor|null} (visual editor presentation), set_run_settings {runSettings}, set_schedule {schedule} (adds it or replaces the one with its id), remove_schedule {id}.';
 
 const EXAMPLE_OPS = [
   {

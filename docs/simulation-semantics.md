@@ -25,3 +25,12 @@ Each contract below is pinned by the reference fixtures named after it (`package
   - `terminate`: it gives back every unit it holds and leaves the system at once, counted as scrapped (trace `preempt`, then `scrap`).
 - A Service holding a frozen entity reports `waitingResource`. A Seize reports `waitingResource` while anyone waits for units and `blocked` while a granted entity cannot leave.
 - Fixtures: `seize-holds-across-objects`, `seize-alternatives`, `preemption-wait`, `preemption-seize-any-other`, `preemption-terminate`.
+
+### Calendars, breaks and maintenance
+
+- A schedule repeats every `cycle` (168 h makes a weekly calendar). At time `t` it is closed if `t` falls in a dated `exception` (model time from the start of the run), else closed if `t mod cycle` falls in a `break`, else open if it falls in a `shift`, else closed. Breaks and exceptions win over shifts.
+- Closing is non-preemptive, as for shift ends: a station starts no new work but finishes what it holds; a pool hands out no new units but units in use stay with their holder. Time closed and idle counts as `offShift`.
+- A shift's `capacity` is how many units of a pool on that schedule are on duty. A pool never hands out more than its on-duty units; when fewer come on duty than are in use, nothing is taken back, and no new unit goes out until use falls below the new number. Scheduled utilization divides busy unit-time by on-duty unit-time.
+- Duty changes run in the failure phase, so work that ends at the same instant finishes first.
+- **Maintenance** on a Service is a planned stop of `duration` once `every` has passed since the last one ended (`calendar`) or after `every` of processing (`busy`). When it falls due, the job in progress finishes and no new one starts; then the station is `down` for the duration (trace `maintenanceStart`, `maintenanceEnd`). It runs independently of random `downtime`: the station is down while either holds it, and paused work resumes only when both have let go.
+- Fixtures: `breaks-and-exceptions`, `shift-capacity`, `planned-maintenance`.

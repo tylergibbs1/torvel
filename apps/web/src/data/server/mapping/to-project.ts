@@ -366,6 +366,7 @@ const TO_OBJECT: KindTable<Block, Json | null, [draft: ObjectDraft]> = {
     );
     out.resources = block.resources.map((r) => ({ pool: r.pool, quantity: r.quantity }));
     set("downtime", downtime(block, prev, prevBlock));
+    set("maintenance", maintenance(block, prev, prevBlock));
     return out;
   },
   resourcePool: capacityOnly,
@@ -471,6 +472,23 @@ function downtime(
     timeToRepair: side("mttr", "timeToRepair"),
     preemption: "resume",
   };
+}
+
+/** Planned stops with a constant duration, keeping the modelled duration while its mean is unchanged. */
+function maintenance(
+  block: BlockOfKind<"processor">,
+  prev: C.ModelObject | undefined,
+  prevBlock: Block | undefined,
+): unknown {
+  const m = block.maintenance;
+  if (m === null) return undefined;
+  const before = prevBlock?.kind === "processor" ? prevBlock.maintenance : null;
+  const kept = prev?.kind === "processor" ? prev.maintenance : undefined;
+  const duration =
+    before && kept && sameJson(before.duration, m.duration)
+      ? kept.duration
+      : { kind: "constant", value: m.duration.value, unit: m.duration.unit };
+  return { every: m.every, duration, clock: kept?.clock ?? "calendar" };
 }
 
 const routing = (doc: ModelDocument, id: string) =>

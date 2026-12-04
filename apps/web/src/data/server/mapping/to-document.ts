@@ -180,6 +180,10 @@ const TO_BLOCK: KindTable<C.ModelObject, Block, [base: BaseFields, ctx: BlockCon
               mtbf: meanOf(o.downtime.timeBetweenFailures),
               mttr: meanOf(o.downtime.timeToRepair),
             },
+      maintenance:
+        o.maintenance === undefined
+          ? null
+          : { every: o.maintenance.every, duration: meanOf(o.maintenance.duration) },
     };
   },
   resourcePool: (o, base) => ({ ...base, kind: "resourcePool", capacity: o.capacity }),

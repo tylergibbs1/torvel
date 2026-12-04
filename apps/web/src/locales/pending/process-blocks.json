@@ -13,6 +13,11 @@
     "other": "takes {count} units"
   },
   "props.givesBack": "Gives back",
+  "props.maintenance": "Maintenance",
+  "props.maintenanceDuration": "Stop length",
+  "props.maintenanceEvery": "Every",
+  "props.maintenanceEveryHint": "Time from the end of one stop to the next; the job in progress finishes first",
+  "props.maintenanceOff": "Off: no planned stops",
   "props.preemptAnyOther": "Give back, take any set",
   "props.preemptNone": "Keep its units",
   "props.preemptTerminate": "Give back and leave",

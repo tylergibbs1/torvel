@@ -270,3 +270,88 @@ More on Seize: `resourceSets` are alternatives in order of preference (`[[A], [B
   ]
 }
 ```
+
+## A shift with a break
+
+The press works an 8 h shift with a lunch break from 4 h to 5 h. Parts keep arriving every 2 minutes and wait; the press takes 1.5 minutes each. A schedule is added with `set_schedule` and named in the press's `schedule`. Breaks and `exceptions` (dated closures, in model time from the start of the run) stop new work; a shift's `capacity` limits how many units of a pool on that schedule are on duty.
+
+By hand: 240 parts arrive in 8 h, needing 360 minutes of pressing. The 30 that queue during the break are cleared at 1/1.5 − 1/2 = 1/6 part per minute, which takes the 3 h left, so the press is busy 360 of 480 minutes (utilization 0.75) and finishes about 239 parts (just under 30 per hour).
+
+```json
+{
+  "example": "shift-with-break",
+  "calls": [
+    { "tool": "project_new", "arguments": { "name": "Press shift" } },
+    {
+      "tool": "model_apply",
+      "arguments": {
+        "expectedRevision": "$revision",
+        "ops": [
+          { "op": "add_entity_type", "entityType": { "id": "part", "name": "Part" } },
+          {
+            "op": "set_schedule",
+            "schedule": {
+              "id": "day",
+              "name": "Day shift",
+              "cycle": { "value": 8, "unit": "h" },
+              "shifts": [
+                { "start": { "value": 0, "unit": "h" }, "end": { "value": 8, "unit": "h" } }
+              ],
+              "breaks": [
+                { "start": { "value": 4, "unit": "h" }, "end": { "value": 5, "unit": "h" } }
+              ]
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "src",
+              "kind": "Source",
+              "name": "Arrivals",
+              "entityType": "part",
+              "interarrival": { "kind": "constant", "value": 2, "unit": "min" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "q",
+              "kind": "Queue",
+              "name": "Buffer",
+              "capacity": { "kind": "unbounded" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "press",
+              "kind": "Service",
+              "name": "Press",
+              "processTime": { "kind": "constant", "value": 1.5, "unit": "min" },
+              "schedule": "day"
+            }
+          },
+          { "op": "add_object", "object": { "id": "out", "kind": "Sink", "name": "Done" } },
+          { "op": "connect", "from": "src", "to": "q" },
+          { "op": "connect", "from": "q", "to": "press" },
+          { "op": "connect", "from": "press", "to": "out" }
+        ]
+      }
+    },
+    {
+      "tool": "simulation_start",
+      "arguments": {
+        "wait": true,
+        "replications": 2,
+        "seed": 1,
+        "horizon": { "value": 8, "unit": "h" }
+      }
+    },
+    { "tool": "results_get", "arguments": { "runId": "$runId" } }
+  ],
+  "check": [
+    { "path": "system.throughputPerHour.mean", "min": 29.5, "max": 30 },
+    { "path": "objects.id=press.metrics.utilizationCalendar.mean", "min": 0.74, "max": 0.76 }
+  ]
+}
+```
