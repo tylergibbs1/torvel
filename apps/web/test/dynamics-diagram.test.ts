@@ -1,4 +1,4 @@
-import { loadSample } from "@torvel/fixtures";
+import { loadModelSample, loadSample } from "@torvel/fixtures";
 import { applyDynamics, type DynamicsDocument, DynamicsOp } from "@torvel/hybrid";
 import { describe, expect, it } from "vitest";
 import type { DynamicsOpInput, SdModel } from "../src/data/dynamics.ts";
@@ -10,9 +10,11 @@ import {
   connectPipe,
   newAbmModel,
   newSdModel,
+  populationLabel,
   removeState,
   renameSdVariable,
   setFlowEnds,
+  setPopulation,
   updateVariable,
 } from "../src/workspace/dynamics/ops.ts";
 
@@ -103,5 +105,31 @@ describe("statechart diagram", () => {
     expect(removeState(type(), "Idle")).toBeNull();
     doc = run(doc, removeState(type(), added.state) ?? []);
     expect(type().transitions).toHaveLength(2);
+  });
+});
+
+describe("populations", () => {
+  // The segregation sample places 405 residents of each group: two populations of one type.
+  const segregation = () => {
+    const sample = loadModelSample("segregation");
+    if (sample.kind !== "agentBased") throw new Error("not agent-based");
+    return sample.model;
+  };
+
+  it("changes only the population edited when two share an agent type", () => {
+    const abm = segregation();
+    const [op] = setPopulation(abm, 1, 300);
+    expect(op).toMatchObject({ op: "abm", edit: { op: "set_populations" } });
+    const populations =
+      op?.op === "abm" && op.edit.op === "set_populations" ? op.edit.populations : [];
+    expect(populations.map((p) => p.count)).toEqual([405, 300]);
+  });
+
+  it("labels populations of one type by their starting values", () => {
+    const abm = segregation();
+    expect(abm.populations.map((p) => populationLabel(abm, p))).toEqual([
+      "resident (group 0)",
+      "resident (group 1)",
+    ]);
   });
 });

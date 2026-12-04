@@ -12,6 +12,7 @@ import {
 } from "../src/data/expression.ts";
 import { sampleDocument } from "../src/data/mock/sample-line.ts";
 import type { ModelDocument } from "../src/data/types.ts";
+import { en } from "../src/locales/en.gen.ts";
 import { readEquation } from "../src/workspace/dynamics/fields.tsx";
 
 const RATES = Table.parse({
@@ -103,5 +104,25 @@ describe("expression field", () => {
   it("reads an equation, with the expression language's != and %", () => {
     expect(readEquation("IF stock != 0 THEN stock % 7 ELSE 0")).toEqual({ ok: true });
     expect(readEquation("births * (1")).toMatchObject({ ok: false, offset: 11 });
+  });
+});
+
+describe("expression field wording", () => {
+  // A field's helper line shows an error in two lines and a hint in one, beside a 280 px panel;
+  // past that the text is cut off where nobody can read it, the error under its own suggestions.
+  const fits = (prefix: RegExp, max: number) =>
+    Object.entries(en)
+      .filter(([key]) => prefix.test(key))
+      .filter(([, text]) =>
+        (typeof text === "string" ? [text] : Object.values(text)).some((form) => form.length > max),
+      )
+      .map(([key]) => key);
+
+  it("keeps every expression error within the two lines of the helper", () => {
+    expect(fits(/^expr\.(?!kind\.|suggestions)/, 80)).toEqual([]);
+  });
+
+  it("keeps the condition hint within one line", () => {
+    expect(fits(/^dynamics\.conditionHint$/, 48)).toEqual([]);
   });
 });

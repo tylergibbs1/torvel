@@ -3,7 +3,14 @@ import type { AbmModel, AgentType } from "../../data/dynamics.ts";
 import { t } from "../../locales/t.ts";
 import { ConditionField, NumberField, TextField, useApply } from "./fields.tsx";
 import { stateNodeId, type Trigger, transitionId } from "./graph.ts";
-import { defaultTrigger, removeState, removeTransition, setPopulation, setTrigger } from "./ops.ts";
+import {
+  defaultTrigger,
+  populationLabel,
+  removeState,
+  removeTransition,
+  setPopulation,
+  setTrigger,
+} from "./ops.ts";
 import { useDynamics } from "./store.ts";
 
 const KINDS: readonly Trigger["kind"][] = ["timeout", "rate", "condition", "message"];
@@ -144,14 +151,15 @@ function Populations({ abm }: { abm: AbmModel }) {
   const apply = useApply();
   return (
     <Section title={t("dynamics.populations")} data-handle="dynamics:populations">
-      {abm.populations.map((p) => (
+      {abm.populations.map((p, i) => (
         <NumberField
-          key={p.type}
-          label={p.type}
+          // biome-ignore lint/suspicious/noArrayIndexKey: a population has no identity but its place; several may share a type.
+          key={i}
+          label={populationLabel(abm, p)}
           value={p.count}
           min={0}
           integer
-          onCommit={(count) => void apply(setPopulation(abm, p.type, count))}
+          onCommit={(count) => void apply(setPopulation(abm, i, count))}
         />
       ))}
     </Section>

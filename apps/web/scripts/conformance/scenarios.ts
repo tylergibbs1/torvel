@@ -84,11 +84,14 @@ export type Step =
   | { readonly do: "wait"; readonly ms: number }
   | { readonly do: "waitFor"; readonly target: string };
 
+export type Backend = "sample" | "server" | "dynamics" | "offline";
+
 export type Source =
   | { readonly kind: "kit"; readonly fixture: KitFixtureId }
   | {
       readonly kind: "app";
-      readonly backend: "sample" | "server" | "offline";
+      /** `dynamics`: a scratch server whose project has a statechart and a stock-and-flow model. */
+      readonly backend: Backend;
       readonly tab?: WorkspaceTab;
       readonly dockTab?: DockTab;
     };
@@ -302,7 +305,7 @@ const app = (
   extra: {
     tab?: WorkspaceTab;
     dockTab?: DockTab;
-    backend?: "sample" | "server" | "offline";
+    backend?: Backend;
     steps?: readonly Step[];
     layout?: true;
     checks?: readonly LayoutCheck[];
@@ -323,6 +326,25 @@ const app = (
 });
 
 const RUN = h("toolbar:run.toggle");
+
+/** The segregation statechart's first transition, whose condition is stored in the old form. */
+const GUARD: readonly Step[] = [
+  { do: "waitFor", target: h("segment:statechart") },
+  { do: "click", target: h("segment:statechart") },
+  { do: "waitFor", target: '[data-testid="rf__edge-tr:resident:0"]' },
+  // The diagram fits itself to the pane once it has measured its nodes; a click before then misses.
+  { do: "wait", ms: 1200 },
+  { do: "click", target: '[data-testid="rf__edge-tr:resident:0"] .react-flow__edge-interaction' },
+  { do: "waitFor", target: h("dynamics:condition") },
+];
+
+/** The Bass model's adoption flow, its equation field focused. */
+const EQUATION: readonly Step[] = [
+  { do: "waitFor", target: h("dynamics:node:adoption") },
+  { do: "click", target: h("dynamics:node:adoption") },
+  { do: "waitFor", target: h("dynamics:equation") },
+  { do: "click", target: h("dynamics:equation") },
+];
 /** Run stays under the pointer whatever the run is doing. */
 const RUN_STAYS: readonly LayoutCheck[] = [{ kind: "sameLeft", target: RUN, group: "run-button" }];
 const run = (ms = 1500): Step[] => [
@@ -635,6 +657,56 @@ const APP_STATES: readonly Scenario[] = [
       { do: "waitFor", target: h("segment:plots") },
       { do: "click", target: h("segment:plots") },
       { do: "waitFor", target: h("dynamics:plots") },
+    ],
+  }),
+  // The expression fields of the dynamics editors, on a project with a statechart and a
+  // stock-and-flow model. They type but never commit (Enter on an invalid draft only moves the
+  // caret), so the shared server is unchanged.
+  app("dynamics-guard", "Dynamics: statecharts", "selected", {
+    tab: "dynamics",
+    backend: "dynamics",
+    steps: GUARD,
+  }),
+  app("dynamics-guard-suggest", "Dynamics: statecharts", "focus", {
+    tab: "dynamics",
+    backend: "dynamics",
+    steps: [
+      ...GUARD,
+      { do: "click", target: h("dynamics:condition") },
+      { do: "key", key: "End" },
+      { do: "type", text: " and gr" },
+      { do: "waitFor", target: '[role="listbox"]' },
+    ],
+  }),
+  app("dynamics-guard-error", "Dynamics: statecharts", "error", {
+    tab: "dynamics",
+    backend: "dynamics",
+    steps: [
+      ...GUARD,
+      { do: "click", target: h("dynamics:condition") },
+      { do: "key", key: "End" },
+      { do: "type", text: " and size > 1" },
+      { do: "key", key: "Enter" },
+    ],
+  }),
+  app("dynamics-equation-suggest", "Dynamics: stock and flow", "focus", {
+    tab: "dynamics",
+    backend: "dynamics",
+    steps: [
+      ...EQUATION,
+      { do: "key", key: "End" },
+      { do: "type", text: " * im" },
+      { do: "waitFor", target: '[role="listbox"]' },
+    ],
+  }),
+  app("dynamics-equation-error", "Dynamics: stock and flow", "error", {
+    tab: "dynamics",
+    backend: "dynamics",
+    steps: [
+      ...EQUATION,
+      { do: "key", key: "End" },
+      { do: "type", text: " * (" },
+      { do: "key", key: "Enter" },
     ],
   }),
 ];

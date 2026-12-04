@@ -5,6 +5,7 @@ import type {
   DynamicsOpInput,
   SdModel,
 } from "../../data/dynamics.ts";
+import { t } from "../../locales/t.ts";
 import { references, type SdKind, sameName, stateKey, type Trigger } from "./graph.ts";
 
 /**
@@ -289,14 +290,36 @@ export function updateVariable(sd: SdModel, name: string, patch: VariablePatch):
   return [];
 }
 
-export function setPopulation(abm: AbmModel, type: string, count: number): Ops {
+/**
+ * Sets how many agents population `index` places. By position: several populations may share an
+ * agent type (the segregation sample places one per group).
+ */
+export function setPopulation(abm: AbmModel, index: number, count: number): Ops {
   return [
     {
       op: "abm",
       edit: {
         op: "set_populations",
-        populations: abm.populations.map((p) => (p.type === type ? { ...p, count } : p)),
+        populations: abm.populations.map((p, i) => (i === index ? { ...p, count } : p)),
       },
     },
   ];
+}
+
+type Population = AbmModel["populations"][number];
+
+/**
+ * A population's name: its agent type, plus its starting state and values when another
+ * population has the same type.
+ */
+export function populationLabel(abm: AbmModel, population: Population): string {
+  const shared = abm.populations.filter((p) => p.type === population.type).length > 1;
+  if (!shared) return population.type;
+  const starts = [
+    ...(population.state === undefined ? [] : [population.state]),
+    ...Object.entries(population.variables).map(([name, value]) => `${name} ${value}`),
+  ];
+  const detail =
+    starts.length > 0 ? starts.join(", ") : String(abm.populations.indexOf(population) + 1);
+  return t("dynamics.populationOf", { type: population.type, detail });
 }

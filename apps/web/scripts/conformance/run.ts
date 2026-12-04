@@ -188,12 +188,16 @@ async function runStep(page: Page, step: Step): Promise<void> {
   await sleep(250);
 }
 
-function urlFor(r: Render, base: string, server: Server | null): string {
+/** The scratch servers a scan started, by the backend that asked for them. */
+type Servers = Partial<Record<"server" | "dynamics", Server>>;
+
+function urlFor(r: Render, base: string, servers: Servers): string {
   const s = r.scenario.source;
   if (s.kind === "kit") return `${base}/kit-states.html?fixture=${s.fixture}&theme=${r.theme}`;
   if (s.backend === "sample") return `${base}/?sample`;
   if (s.backend === "offline") return `${base}/?server=9&token=${"x".repeat(43)}`;
-  if (!server) throw new Error("scratch server not started");
+  const server = servers[s.backend];
+  if (!server) throw new Error(`scratch ${s.backend} server not started`);
   return `${base}/?server=${server.port}&token=${server.token}`;
 }
 
@@ -237,7 +241,7 @@ async function renderOne(
   context: string,
   r: Render,
   base: string,
-  server: Server | null,
+  servers: Servers,
   tokens: Record<"dark" | "light", TokenSet>,
 ): Promise<ScenarioResult> {
   const started = Date.now();
@@ -266,7 +270,7 @@ async function renderOne(
       ],
     });
     await page.send("Page.addScriptToEvaluateOnNewDocument", { source: initScript(r) });
-    await page.navigate(urlFor(r, base, server));
+    await page.navigate(urlFor(r, base, servers));
     const s = r.scenario.source;
     if (s.kind === "kit") await page.waitFor("document.querySelector('[data-ready]')");
     else if (s.backend === "offline") {
@@ -353,7 +357,7 @@ async function main(): Promise<number> {
   const tokens = { dark: buildTokenSet("dark", designMd), light: buildTokenSet("light", designMd) };
 
   let vite: ChildProcess | null = null;
-  let scratch: { child: ChildProcess; dir: string } | null = null;
+  const scratch: { child: ChildProcess; dir: string }[] = [];
   let browser: Browser | null = null;
   try {
     let base = opt.url?.replace(/\/$/, "");
@@ -368,15 +372,15 @@ async function main(): Promise<number> {
         console.error(devServerDied);
       });
     }
-    let server: Server | null = null;
-    if (
-      renders.some(
-        (r) => r.scenario.source.kind === "app" && r.scenario.source.backend === "server",
-      )
-    ) {
-      const s = await startScratchServer(base);
-      scratch = s;
-      server = s.server;
+    const servers: Servers = {};
+    for (const backend of ["server", "dynamics"] as const) {
+      const used = renders.some(
+        (r) => r.scenario.source.kind === "app" && r.scenario.source.backend === backend,
+      );
+      if (!used) continue;
+      const s = await startScratchServer(base, { dynamics: backend === "dynamics" });
+      scratch.push(s);
+      servers[backend] = s.server;
     }
     browser = await launchChrome();
     const b = browser;
@@ -397,7 +401,7 @@ async function main(): Promise<number> {
     const workers = Math.max(1, Number(opt.concurrency));
     const contexts = await Promise.all(Array.from({ length: workers }, () => Page.context(b.cdp)));
     const first = await pool(renders, workers, async (r, worker) => {
-      const res = await renderOne(b, contexts[worker] ?? "", r, base ?? "", server, tokens);
+      const res = await renderOne(b, contexts[worker] ?? "", r, base ?? "", servers, tokens);
       done++;
       process.stdout.write(
         `[${String(done).padStart(3)}/${renders.length}] ${res.key} ${res.error ? `UNREACHABLE: ${res.error}` : `${res.findings.length} findings`}\n`,
@@ -409,7 +413,7 @@ async function main(): Promise<number> {
     const retry = renders.filter((_, i) => first[i]?.error !== null);
     if (retry.length > 0) console.log(`retrying ${retry.length} unreachable renders`);
     const again = await pool(retry, workers, (r, worker) =>
-      renderOne(b, contexts[worker] ?? "", r, base ?? "", server, tokens),
+      renderOne(b, contexts[worker] ?? "", r, base ?? "", servers, tokens),
     );
     const results = first.map((res) => again.find((a) => a.key === res.key) ?? res);
 
@@ -480,9 +484,9 @@ async function main(): Promise<number> {
       p?.catch((e) => console.warn(`cleanup: ${e}`));
     await quietly(browser?.close());
     await quietly(stop(vite));
-    if (scratch) {
-      await quietly(stop(scratch.child));
-      rmSync(scratch.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    for (const s of scratch) {
+      await quietly(stop(s.child));
+      rmSync(s.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
   }
 }
