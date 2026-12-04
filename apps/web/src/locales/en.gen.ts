@@ -990,7 +990,7 @@ export const en = {
   "props.batchSize": "Batch size",
   "props.belt": "Belt",
   "props.beltAccumulating": "Accumulating",
-  "props.beltAgentHint": "Stations, merges and diverts are set with the CLI or an agent (model.apply)",
+  "props.beltAgentHint": "Stations, merges and diverts: set with the CLI",
   "props.beltFixed": "Fixed",
   "props.beltKind": "Spacing",
   "props.bom": "Bill of materials",
