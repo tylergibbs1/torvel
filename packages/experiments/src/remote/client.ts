@@ -3,6 +3,7 @@ import type { EngineModel } from "@torvel/engine";
 import type { ReplicationExecutor, ReplicationTask } from "../executor.ts";
 import type { ArmSource } from "../plan.ts";
 import { replyIsAuthentic, signRequest, type WorkerKey } from "./auth.ts";
+import { post, type Route, route, type WorkerEndpoint } from "./channel.ts";
 import {
   Hello,
   modelFingerprint,
@@ -12,14 +13,16 @@ import {
   sourceKey,
 } from "./protocol.ts";
 
-/** A worker as the coordinator knows it: where it is and the key both hold. */
+/** A worker as the coordinator knows it: where it is, its pinned certificate, and the key both hold. */
 export interface WorkerAddress {
-  /** http(s) origin, e.g. `http://127.0.0.1:7341` (an SSH tunnel's local end). */
-  readonly url: string;
+  readonly endpoint: WorkerEndpoint;
   readonly key: WorkerKey;
 }
 
 export interface ConnectedWorker extends WorkerAddress {
+  /** The worker's origin, which names it. */
+  readonly url: string;
+  readonly route: Route;
   readonly hello: Hello;
 }
 
@@ -29,48 +32,71 @@ export type CallResult<T> =
 
 /** One signed POST; the reply counts only when the worker signed it for this request. */
 async function call(
-  worker: WorkerAddress,
+  worker: { readonly route: Route; readonly key: WorkerKey },
   path: string,
   payload: unknown,
   signal?: AbortSignal,
 ): Promise<CallResult<unknown>> {
+  const url = worker.route.origin;
   const body = JSON.stringify(payload);
   const signed = signRequest(worker.key, "POST", path, body);
-  let res: Response;
+  let res: Awaited<ReturnType<typeof post>>;
   try {
-    res = await fetch(new URL(path, worker.url), {
-      method: "POST",
-      headers: { "content-type": "application/json", ...signed.headers },
+    res = await post(
+      worker.route,
+      path,
+      { "content-type": "application/json", ...signed.headers },
       body,
-      ...(signal ? { signal } : {}),
-    });
+      signal,
+    );
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    return { ok: false, message: `worker ${worker.url} unreachable: ${message}` };
+    return { ok: false, message: `worker ${url} unreachable: ${message}` };
   }
-  const text = await res.text();
   if (res.status === 401) {
-    return { ok: false, message: `worker ${worker.url} refused the key (or the clocks differ)` };
+    return { ok: false, message: `worker ${url} refused the key (or the clocks differ)` };
   }
-  const signature = res.headers.get("x-torvel-signature");
-  if (!replyIsAuthentic(worker.key, signed.nonce, res.status, text, signature)) {
-    return { ok: false, message: `worker ${worker.url} sent a reply not signed with the key` };
+  const signature = res.headers["x-torvel-signature"];
+  if (
+    !replyIsAuthentic(
+      worker.key,
+      signed.nonce,
+      res.status,
+      res.text,
+      typeof signature === "string" ? signature : null,
+    )
+  ) {
+    return { ok: false, message: `worker ${url} sent a reply not signed with the key` };
   }
   try {
-    return { ok: true, value: JSON.parse(text) };
+    return { ok: true, value: JSON.parse(res.text) };
   } catch {
-    return { ok: false, message: `worker ${worker.url} sent malformed JSON` };
+    return { ok: false, message: `worker ${url} sent malformed JSON` };
   }
 }
 
-/** Says hello: the worker's build and capacity, from a reply signed with the key. */
-export async function helloWorker(worker: WorkerAddress): Promise<CallResult<Hello>> {
-  const r = await call(worker, PATHS.hello, {}, AbortSignal.timeout(10_000));
+/**
+ * Checks the worker's certificate against the pin, then says hello: its build and capacity, from
+ * a reply signed with the key. Nothing is sent before the certificate checks out.
+ */
+export async function connectWorker(worker: WorkerAddress): Promise<CallResult<ConnectedWorker>> {
+  const signal = AbortSignal.timeout(10_000);
+  const r = await route(worker.endpoint, signal);
   if (!r.ok) return r;
-  const hello = Hello.safeParse(r.value);
+  const reply = await call({ route: r.value, key: worker.key }, PATHS.hello, {}, signal);
+  if (!reply.ok) return reply;
+  const hello = Hello.safeParse(reply.value);
   return hello.success
-    ? { ok: true, value: hello.data }
-    : { ok: false, message: `worker ${worker.url} speaks another protocol version` };
+    ? {
+        ok: true,
+        value: {
+          ...worker,
+          url: worker.endpoint.origin,
+          route: r.value,
+          hello: hello.data,
+        },
+      }
+    : { ok: false, message: `worker ${worker.endpoint.origin} speaks another protocol version` };
 }
 
 interface Slot {

@@ -43,9 +43,11 @@ docker run --rm -v "$PWD:/work" torvel-cli script /work/sweep.json --json
 Run a remote worker (see SECURITY.md, "Remote workers", before exposing one):
 
 ```sh
-torvel worker key worker.key        # once, on a machine you trust; copy it to the coordinator too
-docker run --rm -p 7341:7341 -v "$PWD/worker.key:/keys/worker.key:ro" torvel-cli \
-  worker --key-file /keys/worker.key --host 0.0.0.0 --port 7341
+torvel worker key worker.key             # once; copy it to the coordinator too
+torvel worker identity worker.identity   # per worker; prints the fingerprint, keep the file there
+docker run --rm -p 7341:7341 -v "$PWD/worker.key:/keys/worker.key:ro" \
+  -v "$PWD/worker.identity:/keys/worker.identity:ro" torvel-cli \
+  worker --key-file /keys/worker.key --identity /keys/worker.identity --host 0.0.0.0 --port 7341
 ```
 
-The coordinator then calls `workers.connect` with the worker's URL and its own copy of the key. Coordinator and worker must be the same build: `workers.connect` refuses a worker whose commit differs.
+The coordinator then calls `workers.connect` with the worker's `https://` URL, the fingerprint and its own copy of the key. Coordinator and worker must be the same build: `workers.connect` refuses a worker whose commit differs. The files are read by the image's non-root user, so make them readable to it (`chmod 644` on a single-user machine, or `--user` with your own id).

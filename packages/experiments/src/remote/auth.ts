@@ -6,7 +6,7 @@ import { sha256 } from "./protocol.ts";
  * time, a fresh nonce and the body hash; the worker refuses a bad signature, a time more than
  * `MAX_SKEW_MS` away from its clock, or a nonce it has seen. The worker signs its reply bound to
  * that nonce and the reply body, so a coordinator accepts only answers to its own requests from a
- * key holder. This authenticates; it does not encrypt (SECURITY.md: tunnel it for secrecy).
+ * key holder. This authenticates; TLS with a pinned certificate (channel.ts) encrypts.
  */
 export const HEADERS = {
   time: "x-torvel-time",

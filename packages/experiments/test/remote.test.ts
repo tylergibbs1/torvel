@@ -1,3 +1,5 @@
+import { networkInterfaces } from "node:os";
+import { createServer as createTlsServer, connect as tlsConnect } from "node:tls";
 import { ExperimentDefinition, Layout, Project } from "@torvel/contracts";
 import { loadSample, REFERENCE_FIXTURES, SAMPLE_NAMES } from "@torvel/fixtures";
 import { afterEach, describe, expect, it } from "vitest";
@@ -8,13 +10,20 @@ import {
   startExperiment,
 } from "../src/index.ts";
 import { HEADERS, signRequest } from "../src/remote/auth.ts";
+import { route } from "../src/remote/channel.ts";
 import {
   type ConnectedWorker,
+  connectWorker,
   createRemoteExecutor,
-  helloWorker,
+  newTlsIdentity,
   newWorkerKey,
+  parseCertPin,
+  parseTlsIdentity,
+  parseWorkerEndpoint,
   parseWorkerKey,
+  type ServerChannel,
   startWorkerServer,
+  type TlsIdentity,
   type WorkerKey,
   type WorkerServer,
 } from "../src/remote/index.ts";
@@ -34,23 +43,37 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((s) => s.close()));
 });
 
-async function worker(k: WorkerKey, options: { cacheSize?: number; build?: string } = {}) {
+const identity = (): TlsIdentity => {
+  const id = parseTlsIdentity(newTlsIdentity());
+  if (id === null) throw new Error("newTlsIdentity made an unusable identity");
+  return id;
+};
+const IDENTITY = identity();
+
+async function worker(k: WorkerKey, options: { cacheSize?: number; channel?: ServerChannel } = {}) {
   const executor = createInProcessExecutor();
   executors.push(executor);
   const server = await startWorkerServer({
     key: k,
     executor,
-    build: options.build ?? "test",
-    ...options,
+    build: "test",
+    channel: options.channel ?? { kind: "tls", identity: IDENTITY },
+    ...(options.cacheSize === undefined ? {} : { cacheSize: options.cacheSize }),
   });
   servers.push(server);
   return server;
 }
 
-async function connect(url: string, k: WorkerKey): Promise<ConnectedWorker> {
-  const hello = await helloWorker({ url, key: k });
-  if (!hello.ok) throw new Error(hello.message);
-  return { url, key: k, hello: hello.value };
+const endpointOf = (server: WorkerServer, fingerprint = server.fingerprint ?? undefined) => {
+  const endpoint = parseWorkerEndpoint(server.url, fingerprint);
+  if (!endpoint.ok) throw new Error(endpoint.message);
+  return endpoint.value;
+};
+
+async function connect(server: WorkerServer, k: WorkerKey): Promise<ConnectedWorker> {
+  const connected = await connectWorker({ endpoint: endpointOf(server), key: k });
+  if (!connected.ok) throw new Error(connected.message);
+  return connected.value;
 }
 
 /** One signed request sent as given, so tests can tamper with it. */
@@ -68,7 +91,7 @@ describe("remote workers", () => {
     const k = key();
     const a = await worker(k);
     const b = await worker(k);
-    const remote = createRemoteExecutor([await connect(a.url, k), await connect(b.url, k)]);
+    const remote = createRemoteExecutor([await connect(a, k), await connect(b, k)]);
     executors.push(remote);
     expect(remote.concurrency).toBe(2);
     const definition = lineDefinition({ replications: 3 });
@@ -83,7 +106,7 @@ describe("remote workers", () => {
   it("match local results on every bundled sample and reference fixture", async () => {
     const k = key();
     const server = await worker(k);
-    const remote = createRemoteExecutor([await connect(server.url, k)]);
+    const remote = createRemoteExecutor([await connect(server, k)]);
     executors.push(remote);
     const cases = [
       ...SAMPLE_NAMES.map((name) => ({ id: name, ...loadSample(name) })),
@@ -120,7 +143,7 @@ describe("remote workers", () => {
   it("send the model again when a worker no longer holds it", async () => {
     const k = key();
     const forgetful = await worker(k, { cacheSize: 0 });
-    const remote = createRemoteExecutor([await connect(forgetful.url, k)]);
+    const remote = createRemoteExecutor([await connect(forgetful, k)]);
     executors.push(remote);
     const definition = lineDefinition({ replications: 2, candidates: [] });
     const result = await run(definition, remote);
@@ -131,8 +154,10 @@ describe("remote workers", () => {
 
   it("refuse a wrong key, a replayed or tampered request, and a stale clock", async () => {
     const k = key();
-    const server = await worker(k);
-    expect(await helloWorker({ url: server.url, key: key() })).toMatchObject({
+    // Plaintext on loopback, so the test can send requests by hand.
+    const server = await worker(k, { channel: { kind: "insecure-local" } });
+    expect(server.url).toMatch(/^http:\/\/127\.0\.0\.1:/);
+    expect(await connectWorker({ endpoint: endpointOf(server), key: key() })).toMatchObject({
       ok: false,
       message: expect.stringContaining("refused the key"),
     });
@@ -154,7 +179,7 @@ describe("remote workers", () => {
     const planned = planExperiment(productionLine(), lineDefinition({ candidates: [] }));
     const arm = planned.ok ? planned.plan.arms[0] : undefined;
     if (!planned.ok || !arm?.plan.ok) throw new Error("plan failed");
-    const remote = createRemoteExecutor([await connect(server.url, k)]);
+    const remote = createRemoteExecutor([await connect(server, k)]);
     executors.push(remote);
     // A coordinator whose compiler differs: same document, another engine model.
     const model = { ...arm.plan.engineModel, pools: [] };
@@ -178,6 +203,82 @@ describe("remote workers", () => {
       error: { message: expect.stringContaining("different engine model") },
     });
     expect(sourceKey(arm.plan.source)).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("send nothing to a worker whose certificate is not the pinned one", async () => {
+    const k = key();
+    const server = await worker(k);
+    const other = identity();
+    expect(await connectWorker({ endpoint: endpointOf(server, other.pin), key: k })).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("fingerprint"),
+    });
+    // An impostor holding another certificate: the pin check happens before any byte is sent.
+    const received: Buffer[] = [];
+    const impostor = createTlsServer({ key: other.key, cert: other.cert }, (socket) =>
+      socket.on("data", (d: Buffer) => received.push(d)),
+    );
+    await new Promise<void>((resolve) => impostor.listen(0, "127.0.0.1", resolve));
+    const port = (impostor.address() as { port: number }).port;
+    const pinned = parseWorkerEndpoint(`https://127.0.0.1:${port}`, IDENTITY.pin);
+    if (!pinned.ok) throw new Error(pinned.message);
+    expect(await route(pinned.value, AbortSignal.timeout(5000))).toMatchObject({ ok: false });
+    expect(await connectWorker({ endpoint: pinned.value, key: k })).toMatchObject({ ok: false });
+    // Closing waits for both connections to end, so anything they sent has arrived.
+    await new Promise((resolve) => impostor.close(resolve));
+    expect(Buffer.concat(received).length).toBe(0);
+  });
+
+  it("speak only TLS on a TLS worker: a plaintext request gets no answer", async () => {
+    const server = await worker(key());
+    expect(server.url).toMatch(/^https:/);
+    const plain = server.url.replace(/^https:/, "http:");
+    const status = await post(plain, PATHS.hello, "{}", {}).catch(() => "refused");
+    expect(status).toBe("refused");
+  });
+
+  it("refuse plaintext from a non-loopback address", async () => {
+    // The coordinator will not send plaintext off this machine.
+    for (const url of [
+      "http://10.0.0.12:7341",
+      "http://192.168.1.5",
+      "http://127.0.0.1.example.com",
+    ]) {
+      expect(parseWorkerEndpoint(url)).toMatchObject({
+        ok: false,
+        message: expect.stringContaining("Refusing plaintext"),
+      });
+    }
+    expect(parseWorkerEndpoint("http://127.0.0.1:7341")).toMatchObject({ ok: true });
+    expect(parseWorkerEndpoint("http://[::1]:7341")).toMatchObject({ ok: true });
+    expect(parseWorkerEndpoint("https://10.0.0.12:7341")).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("fingerprint"),
+    });
+    // The plaintext worker listens on loopback only: from this machine's own external address,
+    // the connection is refused before anything is read.
+    const server = await worker(key(), { channel: { kind: "insecure-local" } });
+    const port = Number(new URL(server.url).port);
+    const external = Object.values(networkInterfaces())
+      .flat()
+      .find((i) => i !== undefined && !i.internal && i.family === "IPv4")?.address;
+    if (external !== undefined) {
+      const outcome = await new Promise<string>((resolve) => {
+        const socket = tlsConnect({ host: external, port, rejectUnauthorized: false });
+        socket.once("error", (e: NodeJS.ErrnoException) => resolve(e.code ?? "error"));
+        socket.once("secureConnect", () => resolve("connected"));
+      });
+      expect(outcome).toBe("ECONNREFUSED");
+    }
+  });
+
+  it("parse identities and pins", () => {
+    const other = identity();
+    expect(parseTlsIdentity(`${IDENTITY.key}${other.cert}`)).toBeNull();
+    expect(parseTlsIdentity("not pem")).toBeNull();
+    const colons = IDENTITY.pin.slice(7).toUpperCase().match(/../g)?.join(":") ?? "";
+    expect(parseCertPin(colons)).toBe(IDENTITY.pin);
+    expect(parseCertPin("sha256:abc")).toBeNull();
   });
 
   it("parse only keys of at least 32 bytes of hex", () => {
