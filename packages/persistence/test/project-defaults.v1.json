@@ -53,5 +53,6 @@
   },
   ".runSettings.trace": {
     "kind": "off"
-  }
+  },
+  ".viewerParameters.range.integer": false
 }

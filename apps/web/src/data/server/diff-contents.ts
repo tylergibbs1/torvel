@@ -117,6 +117,7 @@ export const CONTENTS: Readonly<Record<DiffCollection, Contents>> = {
   assumptions: fields(),
   tables: tableSize,
   scenarios: scenario,
+  viewerParameters: fields(),
   layout: fields(),
   dynamics: dynamicsPart,
 };

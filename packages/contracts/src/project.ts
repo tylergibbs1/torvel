@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Model } from "./model.ts";
 import { RunSettings } from "./run.ts";
 import { Scenario } from "./scenario.ts";
+import { ViewerParameter } from "./viewer.ts";
 
 export const PROJECT_SCHEMA_VERSION = 1;
 
@@ -14,6 +15,8 @@ export const Project = z
     model: Model,
     scenarios: z.array(Scenario).default([]),
     runSettings: RunSettings,
+    /** Fields a viewer (the project opened read-only) may change; absent: none. */
+    viewerParameters: z.array(ViewerParameter).optional(),
   })
   .strict();
 export type Project = z.infer<typeof Project>;

@@ -13,7 +13,6 @@ import { z } from "zod";
 import { defineCommand, needsProject } from "../command.ts";
 import { drawnMovement } from "../movement-run.ts";
 import type { Session } from "../session.ts";
-import { currentFiles } from "./shared.ts";
 
 /** For the production-line sample: SD demand (parts an hour, growing 10 % a day) drives its source `src_raw` over the 168 h run. */
 const DEMAND: HybridModelInput = {
@@ -38,7 +37,7 @@ const TRUCKS: HybridModelInput = {
 
 /** Plans the open project's scenario and checks the hybrid model against it. */
 function prepare(session: Session, given: HybridModel | undefined, scenario: ScenarioRef) {
-  const { project, layout, dynamics } = currentFiles(session);
+  const { project, layout, dynamics } = session.runFiles();
   const model = given ?? dynamics.model;
   const planned = planRun(project, { scenario, layout });
   if (!planned.ok) {

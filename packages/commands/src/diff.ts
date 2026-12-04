@@ -1,4 +1,4 @@
-import { canonicalJson, type Model, markupEntries } from "@torvel/contracts";
+import { canonicalJson, type Model, markupEntries, type Project } from "@torvel/contracts";
 import type { ProjectFiles } from "@torvel/persistence";
 import { z } from "zod";
 
@@ -11,6 +11,7 @@ export const DIFF_COLLECTIONS = [
   "assumptions",
   "tables",
   "scenarios",
+  "viewerParameters",
   "layout",
   "dynamics",
 ] as const;
@@ -78,6 +79,18 @@ const dynamicsItems = (f: ProjectFiles) => {
 export function diffProjects(before: ProjectFiles, after: ProjectFiles): SemanticDiff {
   const b = before.project;
   const a = after.project;
+  // Every project field, by where it is diffed: a field added to Project fails to compile here
+  // until the diff sees it, as model fields do below.
+  const where: { readonly [K in keyof Project]-?: DiffCollection | "version" } = {
+    schemaVersion: "version",
+    name: "project",
+    description: "project",
+    runSettings: "project",
+    model: "objects",
+    scenarios: "scenarios",
+    viewerParameters: "viewerParameters",
+  };
+  void where;
   const projectFields = (p: typeof a) =>
     new Map<string, unknown>(
       Object.entries({
@@ -116,6 +129,11 @@ export function diffProjects(before: ProjectFiles, after: ProjectFiles): Semanti
       ...diffKeyed("project", projectFields(b), projectFields(a)),
       ...model,
       ...diffKeyed("scenarios", byId(b.scenarios), byId(a.scenarios)),
+      ...diffKeyed(
+        "viewerParameters",
+        byId(b.viewerParameters ?? []),
+        byId(a.viewerParameters ?? []),
+      ),
       ...diffKeyed("layout", layoutItems(before), layoutItems(after)),
       ...diffKeyed("dynamics", dynamicsItems(before), dynamicsItems(after)),
     ],
@@ -197,6 +215,7 @@ const CONTENTS: Readonly<Record<DiffCollection, (record: Json0, model?: DiffMode
     ),
     ...fieldsOf(["patches", "description"])(r),
   ],
+  viewerParameters: fieldsOf([]),
   layout: fieldsOf([]),
   dynamics: fieldsOf([]),
 };
@@ -210,6 +229,7 @@ const SINGULAR: Readonly<Record<DiffCollection, string>> = {
   assumptions: "assumption",
   tables: "table",
   scenarios: "scenario",
+  viewerParameters: "viewer parameter",
   layout: "layout",
   dynamics: "dynamics part",
 };

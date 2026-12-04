@@ -22,6 +22,7 @@ import {
   SimSnapshot,
   TrackLog,
   ValidationIssue,
+  ViewerState,
 } from "@torvel/contracts";
 import { DynamicsDocument, type DynamicsOp, HybridIssue } from "@torvel/hybrid";
 import { z } from "zod";
@@ -213,6 +214,10 @@ export const OUTPUTS = {
   "layout.underlay_image": z
     .object({ asset: z.string(), mediaType: z.string(), base64: z.string() })
     .strict(),
+  "viewer.parameters": ViewerState,
+  "viewer.set": ViewerState,
+  "viewer.reset": z.object({ cleared: z.enum(["one", "all"]) }).strict(),
+  "viewer.export_scenario": z.object({ path: z.string() }).loose(),
 } as const;
 
 type Empty = Record<string, never>;
@@ -289,6 +294,10 @@ export interface CommandInputs {
   "hybrid.run": { points?: number; track?: boolean };
   "layout.store_underlay": { level?: string; name: string; base64: string };
   "layout.underlay_image": { asset: string };
+  "viewer.parameters": { scenario: string };
+  "viewer.set": { scenario: string; values: Readonly<Record<string, number | null>> };
+  "viewer.reset": { scenario?: string };
+  "viewer.export_scenario": { from: string; id: string; name: string; path: string };
 }
 
 export type AgentScope = "read" | "write" | "run" | "export";

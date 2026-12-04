@@ -21,7 +21,6 @@ import { isTerminal, type Job, type JobState, JobStatus, playbackStatus } from "
 import type { Playback as PlaybackRun } from "../playback.ts";
 import { startBatchJob, startPlaybackJob } from "../runner.ts";
 import type { Session } from "../session.ts";
-import { currentFiles } from "./shared.ts";
 
 const JobId = z.string().min(1).describe("Job id returned by simulation.start.");
 
@@ -115,7 +114,7 @@ export const simulationStart = defineCommand({
     },
   ],
   handler: async (input, { session }) => {
-    const { project, layout } = currentFiles(session);
+    const { project, layout } = session.runFiles();
     const base = project.runSettings;
     const reseed = input.seed !== undefined || input.replications !== undefined;
     const replications = input.replications ?? base.replications;

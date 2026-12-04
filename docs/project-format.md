@@ -25,3 +25,9 @@ runs/
 ```
 
 Crash-recovery copies of unsaved work never go into the project folder. They live in the per-user app data folder as `recovery/<sha256(absolute project path)>.json`: `~/Library/Application Support/Torvel` on macOS, `%APPDATA%\Torvel` on Windows, `$XDG_DATA_HOME/Torvel` (default `~/.local/share/Torvel`) on Linux, or `$TORVEL_DATA_DIR` when set. `project.open` offers a copy only when it is newer than the saved `project.json`.
+
+## Viewer parameters
+
+`project.json` may list `viewerParameters`: the fields someone who opens the project read-only may change. Each names one object field (`objectId`, `path`), a typed `range` (`{ "kind": "number", "min", "max", "integer" }`) and optionally the `scenarios` it applies to (every scenario when absent). Validation refuses a range whose either end makes the model invalid, so a viewer can never break it. `viewer.allow` and `viewer.disallow` edit the list; the key is absent when the list is empty.
+
+A viewer's changes (`viewer.set`) never touch the folder. They live in the server session, per scenario, and runs and experiments of that scenario use them. `viewer.export_scenario` writes them as one scenario JSON file (the scenario's own patches, then the changes) that the owner can pass to `scenario.create`.

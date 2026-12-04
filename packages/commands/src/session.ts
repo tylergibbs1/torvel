@@ -13,6 +13,7 @@ import {
   type ReplicationExecutor,
   upgradeResult,
 } from "@torvel/experiments";
+import { withViewerValues } from "@torvel/model";
 import {
   Autosaver,
   DEFAULT_RESULT_RETENTION,
@@ -52,6 +53,7 @@ import {
 import { FULL_ACCESS, type PermissionPolicy, READ_ONLY } from "./scope.ts";
 import { suggestingErrors, unknownCommandMessage } from "./suggest.ts";
 import { ViewCaptures } from "./view.ts";
+import { ViewerOverlay } from "./viewer-overlay.ts";
 import type { WorkspaceSnapshot } from "./workspace.ts";
 
 /**
@@ -189,6 +191,8 @@ export class Session {
   workspace: WorkspaceSnapshot = { workspace: null, updatedAt: null };
   /** Non-null when privileged GUI commands need a presence proof (desktop app). */
   readonly presence: PresenceGate | null;
+  /** A viewer's parameter changes (viewer.set); runs and experiments use them via runFiles. */
+  readonly viewer = new ViewerOverlay();
 
   private readonly registry: Registry;
   private doc: OpenDocument | null = null;
@@ -279,6 +283,24 @@ export class Session {
       );
     }
     return this.doc;
+  }
+
+  /**
+   * The files runs and experiments use: the open project with the viewer's changes applied
+   * (withViewerValues). Without changes, the open files themselves.
+   */
+  runFiles(): ProjectFiles {
+    const files = this.requireDoc().files;
+    if (this.viewer.isEmpty) return files;
+    const applied = withViewerValues(files.project, this.viewer.current);
+    if (!applied.ok) {
+      throw new TorvelError(
+        "validation_failed",
+        `The viewer's changes do not apply: ${applied.issues[0]?.message ?? "invalid"}. viewer.reset clears them.`,
+        applied.issues,
+      );
+    }
+    return { ...files, project: applied.project };
   }
 
   isDirty(): boolean {
@@ -541,6 +563,7 @@ export class Session {
     // Write, never drop, the replaced project's pending copy: discarding unsaved work (switching
     // projects after "Don't save") keeps it recoverable until that project is next opened.
     void this.autosaver?.flush();
+    this.viewer.clear();
     this.doc = doc;
     this.savedFiles = saved ? doc.files : null;
     return this.bump(meta.command, meta.actor, null);

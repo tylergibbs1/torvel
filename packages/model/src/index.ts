@@ -41,3 +41,10 @@ export { type Route, type RoutePoint, Router, type Spot, spotOf } from "./space/
 export { distributionTicks, durationTicks, travelTicks } from "./ticks.ts";
 export { validateModel } from "./validate-model.ts";
 export { type ValidationReport, validateProject } from "./validate-project.ts";
+export {
+  type ViewerProjectResult,
+  type ViewerValues,
+  validateViewerParameters,
+  viewerParameterValue,
+  withViewerValues,
+} from "./viewer.ts";

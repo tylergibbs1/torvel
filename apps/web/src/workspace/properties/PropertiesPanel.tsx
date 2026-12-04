@@ -40,6 +40,7 @@ import { markupKind, markupName, SpaceProperties } from "../layout/space/SpacePr
 import { parseRef } from "../movement/edit.ts";
 import { MovementProperties } from "../movement/MovementProperties.tsx";
 import { ReadOnlyScope } from "../ReadOnlyScope.tsx";
+import { ViewerParameters } from "../viewer/ViewerParameters.tsx";
 import { AssumptionControl } from "./fields.tsx";
 import {
   applyPatch,
@@ -59,6 +60,7 @@ export function PropertiesPanel() {
   const single = blocks.length === 1 ? blocks[0] : undefined;
   const drawn = selection.length === 1 && selection[0] ? parseRef(selection[0]) : null;
   const marked = selection.length === 1 && selection[0] ? parseSpaceRef(selection[0]) : null;
+  const viewing = useModel((s) => s.access.kind === "view") && source.viewer !== null;
 
   return (
     <aside
@@ -103,6 +105,10 @@ export function PropertiesPanel() {
         below={<LiveLine block={single ?? null} />}
       />
       <ScrollArea className="min-h-0 flex-1">
+        {/* What a viewer may change stays live above the disabled rest. */}
+        {viewing && !drawn && blocks.length <= 1 && (
+          <ViewerParameters {...(single ? { objectId: single.id } : {})} />
+        )}
         <ReadOnlyScope handle="properties">
           {single ? (
             <div className="flex flex-col" key={single.id}>

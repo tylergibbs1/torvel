@@ -2,6 +2,7 @@ import type { Layout, Project, ValidationIssue } from "@torvel/contracts";
 import { resolveRunSettings } from "./run-settings.ts";
 import { applyScenario } from "./scenario.ts";
 import { validateModel } from "./validate-model.ts";
+import { validateViewerParameters } from "./viewer.ts";
 
 export interface ValidationReport {
   /** True when there are no errors (warnings allowed). */
@@ -37,5 +38,6 @@ export function validateProject(
       }
     }
   }
+  issues.push(...validateViewerParameters(project));
   return { ok: !issues.some((i) => i.severity === "error"), issues };
 }

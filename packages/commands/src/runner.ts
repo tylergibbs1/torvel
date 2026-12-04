@@ -36,7 +36,7 @@ export function startBatchJob(
   observe?: ObserveOptions,
 ): Job {
   const { seeds, horizon, warmup } = plan.settings;
-  const project = session.requireDoc().files.project;
+  const project = session.runFiles().project;
   const job = session.jobs.create("simulation", [scenario], seeds.length, session.revision);
   const signal = job.abort.signal;
   session.jobs.run(job, async () => {
@@ -126,7 +126,7 @@ export function startExperimentJob(
   definition: ExperimentDefinition,
   expect: readonly ArmExpectation[] = [],
 ): Job {
-  const { project, layout } = session.requireDoc().files;
+  const { project, layout } = session.runFiles();
   const revision = session.revision;
   const base = baseModelHash(project);
   let job: Job | null = null;

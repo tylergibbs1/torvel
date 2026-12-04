@@ -28,6 +28,7 @@ import { SettingsDialog } from "./SettingsDialog.tsx";
 import { ShortcutsDialog, useGlobalShortcuts, useMenuCommands } from "./shortcuts.tsx";
 import { Toolbar } from "./Toolbar.tsx";
 import { useUnsavedGuard } from "./unsaved-guard.ts";
+import { ExportScenarioDialog } from "./viewer/ExportScenarioDialog.tsx";
 import { useWindowTitle } from "./window-title.ts";
 
 export function Shell() {
@@ -129,6 +130,7 @@ export function Shell() {
       <CommandPalette commands={commands} />
       <ShortcutsDialog />
       <ProjectPrompts />
+      <ExportScenarioDialog />
       <SettingsDialog />
       <RunAnnouncer />
     </div>
