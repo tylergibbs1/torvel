@@ -1,0 +1,18 @@
+import { byKind, type KindTable } from "@torvel/contracts";
+import type { EngineNode } from "@torvel/engine";
+import type { CompileContext, FlowObject, NodeCompilers } from "./context.ts";
+import { PROCESS_COMPILERS } from "./process.ts";
+import { RESOURCES_COMPILERS } from "./resources.ts";
+import { SPACE_COMPILERS } from "./space.ts";
+
+// One compiler file per object family (packages/contracts/src/objects); a family adds its
+// file and its line below. A flow kind without its compiler fails to compile.
+const COMPILE_NODE: NodeCompilers<FlowObject> = {
+  ...PROCESS_COMPILERS,
+  ...RESOURCES_COMPILERS,
+  ...SPACE_COMPILERS,
+};
+const TABLE: KindTable<FlowObject, EngineNode, [CompileContext]> = COMPILE_NODE;
+
+/** The engine node for a flow object, with references resolved through `cx`. */
+export const compileNode = (o: FlowObject, cx: CompileContext): EngineNode => byKind(TABLE, o, cx);

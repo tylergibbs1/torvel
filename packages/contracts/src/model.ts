@@ -23,6 +23,7 @@ export {
   OBJECT_KINDS,
   type ObjectFamilyName,
   type ObjectKind,
+  type ObjectOfFamily,
   type ObjectOfKind,
 } from "./objects/index.ts";
 export {

@@ -9,7 +9,7 @@ import { SPACE_FAMILY } from "./space.ts";
  * Every object family, in palette order. A family is one file in this folder (its schemas,
  * labels and metrics); adding one is a file there and a line here. The model compiler, the
  * validator, the engine and the palette key their family folders by these names
- * (packages/model/test/families.test.ts).
+ * (packages/fixtures/test/families.test.ts).
  */
 const OBJECT_FAMILIES = {
   process: PROCESS_FAMILY,
@@ -17,6 +17,10 @@ const OBJECT_FAMILIES = {
   space: SPACE_FAMILY,
 } as const;
 export type ObjectFamilyName = keyof typeof OBJECT_FAMILIES;
+/** The model objects of one family. */
+export type ObjectOfFamily<F extends ObjectFamilyName> = z.infer<
+  (typeof OBJECT_FAMILIES)[F]["objects"][number]
+>;
 
 type Family = (typeof OBJECT_FAMILIES)[ObjectFamilyName];
 type ObjectSchema = Family["objects"][number];
