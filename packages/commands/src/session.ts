@@ -231,10 +231,14 @@ export class Session {
             delayMs: recovery.autosaveDelayMs,
             write: (p) => store.write(p.dir, p.snapshot),
             onError: () => {},
+            prepare: () => store.removeStaleTemps(),
           });
   }
 
-  /** Resolves once any scheduled crash-recovery copy has been written. */
+  /**
+   * Resolves once any scheduled crash-recovery copy has been written (and the stale temps an
+   * earlier, killed process left in the store have been removed).
+   */
   flushAutosave(): Promise<void> {
     return this.autosaver?.flush() ?? Promise.resolve();
   }

@@ -1,8 +1,8 @@
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SimSnapshot } from "@torvel/contracts";
-import { hashProjectDir, RecentProjects, RecoveryStore } from "@torvel/persistence";
+import { hashProjectDir, RecentProjects, RecoveryStore, STALE_TEMP_MS } from "@torvel/persistence";
 import { describe, expect, it, vi } from "vitest";
 import type { JobStatus } from "../src/index.ts";
 import { type JobKind, type JobState, jobTransition } from "../src/jobs.ts";
@@ -370,6 +370,21 @@ describe("project files", () => {
     await ok(t, "project.open", { path: dir, recover: true, discardUnsaved: true });
     expect(t.requireDoc().files.project.runSettings.horizon).toEqual({ value: 3, unit: "h" });
     expect((await ok<{ kind: string }>(t, "results.get", { runId })).kind).toBe("run");
+  });
+
+  it("removes the temp file a killed autosave left, once the next session starts", async () => {
+    const store = new RecoveryStore(join(await tempDir("torvel-appdata-"), "recovery"));
+    await mkdir(store.dir, { recursive: true });
+    const copy = store.fileFor(await tempDir("torvel-cmd-"));
+    const name = copy.split("/").pop();
+    const killed = join(store.dir, `.${name}.0123456789ab.tmp`);
+    await writeFile(copy, "{}");
+    await writeFile(killed, "{");
+    const crashed = (Date.now() - STALE_TEMP_MS - 1000) / 1000;
+    await utimes(killed, crashed, crashed);
+    const s = session({ recovery: { store, autosaveDelayMs: 5 } });
+    await s.flushAutosave();
+    expect(await readdir(store.dir)).toEqual([name]);
   });
 
   it("drops the recovery copy on save and offers none afterwards", async () => {
