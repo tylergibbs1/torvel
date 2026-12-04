@@ -5,9 +5,12 @@ import {
   type MotionLog,
   type ObjectId,
   type ObjectMetrics,
+  type ObservedSeries,
   type ReplicationResult,
   type RunHistory,
   type SimSnapshot,
+  type Sketch,
+  type Tallies,
   TorvelError,
   type Trace,
   type TraceKind,
@@ -70,12 +73,24 @@ export interface SimulationOptions {
   readonly traceLimit?: number;
   /** Report time-weighted WIP in this many equal buckets of [warmup, horizon). Default: none. */
   readonly wipBuckets?: number;
+  /** Opt-in observations kept for analysis (results.series, results.distribution). Default: none. */
+  readonly observe?: ObserveOptions;
   /** Livelock bound: events allowed at one instant before failing. */
   readonly maxEventsPerInstant?: number;
   /** Record every object's state history (bounded). Default: not recorded. */
   readonly history?: HistoryOptions;
   /** Record where every entity was over time (bounded). Default: not recorded. */
   readonly motion?: MotionOptions;
+}
+
+/**
+ * `buckets`: time-weighted mean WIP and flow-object occupancy in this many equal buckets of
+ * [warmup, horizon). `tallies`: per-entity observations (cycle time, time in object, queue wait)
+ * in relative-accuracy sketches. Both only observe: results and traces are unchanged.
+ */
+export interface ObserveOptions {
+  readonly buckets?: number | undefined;
+  readonly tallies?: boolean | undefined;
 }
 
 export interface CancellationControl {
@@ -146,6 +161,9 @@ function checkOptions(o: SimulationOptions): void {
   const b = o.wipBuckets;
   if (b !== undefined && (!Number.isInteger(b) || b < 1 || b > MAX_SERIES_BUCKETS))
     bad(`wipBuckets must be an integer in [1, ${MAX_SERIES_BUCKETS}]`);
+  const ob = o.observe?.buckets;
+  if (ob !== undefined && (!Number.isInteger(ob) || ob < 1 || ob > MAX_SERIES_BUCKETS))
+    bad(`observe.buckets must be an integer in [1, ${MAX_SERIES_BUCKETS}]`);
   if (o.history !== undefined) checkHistoryOptions(o.history);
   if (o.motion !== undefined) checkMotionOptions(o.motion);
 }
@@ -167,6 +185,8 @@ class SimulationImpl implements MotionSimulation, SimContext {
   private readonly schedules: ScheduleRuntime[];
   private readonly tracer: TraceRecorder | null;
   private readonly wipSeries: BucketSeries | null;
+  /** Observed WIP then one series per flow node, in node order; null when not observing buckets. */
+  private observed: { wip: BucketSeries; nodes: BucketSeries[] } | null = null;
   private readonly recorder: HistoryRecorder | null;
   private readonly motionRecorder: MotionRecorder | null;
   private readonly maxPerInstant: number;
@@ -195,6 +215,7 @@ class SimulationImpl implements MotionSimulation, SimContext {
     this.pools = model.pools.map((p) => new PoolRuntime(this, p, this.arbiter));
     this.nodes = model.nodes.map((n, i) => this.buildNode(n, i));
     this.wire();
+    this.startObserving(options.observe);
     this.recorder =
       options.history === undefined
         ? null
@@ -354,9 +375,28 @@ class SimulationImpl implements MotionSimulation, SimContext {
     }
   }
 
+  private startObserving(observe: ObserveOptions | undefined): void {
+    const buckets = observe?.buckets;
+    if (buckets !== undefined) {
+      const series = () => new BucketSeries(this.warmup, this.horizon, buckets);
+      this.observed = { wip: series(), nodes: this.nodes.map(series) };
+    }
+    if (observe?.tallies === true) {
+      for (const c of this.system.cycleTime) c.track(MS_TO_S);
+      this.system.queueWait.track(MS_TO_S);
+      for (const n of this.nodes) n.trackTallies(MS_TO_S);
+    }
+  }
+
   private moveClock(t: number): void {
     if (t > this.now) this.recorder?.observe(this.now);
     this.wipSeries?.add(this.now, t, this.system.wip.current);
+    const observed = this.observed;
+    if (observed !== null && t > this.now) {
+      observed.wip.add(this.now, t, this.system.wip.current);
+      for (const [i, n] of this.nodes.entries())
+        observed.nodes[i]?.add(this.now, t, n.occupancyNow);
+    }
     if (!this.warmedUp && t >= this.warmup) {
       this.warmedUp = true;
       this.system.reset(this.warmup);
@@ -547,7 +587,37 @@ class SimulationImpl implements MotionSimulation, SimContext {
               means: this.wipSeries.means(),
             },
           }),
+      ...(this.observed === null ? {} : { series: this.observedSeries(this.observed) }),
+      ...(this.options.observe?.tallies === true ? { tallies: this.tallies() } : {}),
     };
+  }
+
+  private observedSeries(o: { wip: BucketSeries; nodes: BucketSeries[] }): ObservedSeries {
+    const objects: Record<ObjectId, number[]> = {};
+    this.nodes.forEach((n, i) => {
+      const s = o.nodes[i];
+      if (s) objects[n.id] = s.means();
+    });
+    return {
+      startSeconds: this.warmup * MS_TO_S,
+      bucketSeconds: o.wip.bucketWidth * MS_TO_S,
+      wip: o.wip.means(),
+      objects,
+    };
+  }
+
+  private tallies(): Tallies {
+    const cycleTime: Record<EntityTypeId, Sketch> = {};
+    this.model.entityTypes.forEach((t, i) => {
+      const s = this.system.cycleTime[i]?.sketch();
+      if (s) cycleTime[t.id] = s;
+    });
+    const timeInObject: Record<ObjectId, Sketch> = {};
+    for (const n of this.nodes) {
+      const s = n.timeInSketch();
+      if (s) timeInObject[n.id] = s;
+    }
+    return { cycleTime, timeInObject, queueWait: this.system.queueWait.sketch() };
   }
 
   trace(): Trace | null {

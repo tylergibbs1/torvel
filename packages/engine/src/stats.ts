@@ -1,4 +1,5 @@
-import type { SampleStat, TimeWeightedStat } from "@torvel/contracts";
+import type { SampleStat, Sketch, TimeWeightedStat } from "@torvel/contracts";
+import { SketchRecorder } from "./sketch-recorder.ts";
 
 /** Piecewise-constant signal integrated over time since the last reset. */
 export class TimeWeighted {
@@ -56,6 +57,19 @@ export class SampleAccumulator {
   private m2 = 0;
   private lo = Number.POSITIVE_INFINITY;
   private hi = Number.NEGATIVE_INFINITY;
+  private tally: SketchRecorder | null = null;
+  private tallyScale = 1;
+
+  /** Also keep every value, times `scale`, in a quantile sketch (opt-in: costs a log per value). */
+  track(scale: number): void {
+    this.tally = new SketchRecorder();
+    this.tallyScale = scale;
+  }
+
+  /** The tracked values' sketch; null when not tracked or empty. */
+  sketch(): Sketch | null {
+    return this.tally?.sketch() ?? null;
+  }
 
   get count(): number {
     return this.n;
@@ -74,9 +88,11 @@ export class SampleAccumulator {
     this.m2 += d * (x - this.mean);
     if (x < this.lo) this.lo = x;
     if (x > this.hi) this.hi = x;
+    this.tally?.add(x * this.tallyScale);
   }
 
   reset(): void {
+    this.tally?.reset();
     this.n = 0;
     this.sum = 0;
     this.mean = 0;

@@ -4,7 +4,13 @@ import {
   type ScenarioRef,
   TorvelError,
 } from "@torvel/contracts";
-import { createSimulation, DEFAULT_HISTORY, DEFAULT_MOTION, runReplication } from "@torvel/engine";
+import {
+  createSimulation,
+  DEFAULT_HISTORY,
+  DEFAULT_MOTION,
+  type ObserveOptions,
+  runReplication,
+} from "@torvel/engine";
 import { type ReplicationTally, startExperiment } from "@torvel/experiments";
 import { baseModelHash, type RunPlan } from "@torvel/model";
 import { newExperimentId, newRunId } from "@torvel/persistence";
@@ -27,6 +33,7 @@ export function startBatchJob(
   plan: RunPlan,
   scenario: ScenarioRef,
   expect: readonly RunExpectation[] = [],
+  observe?: ObserveOptions,
 ): Job {
   const { seeds, horizon, warmup } = plan.settings;
   const project = session.requireDoc().files.project;
@@ -44,7 +51,7 @@ export function startBatchJob(
       }
       const outcome = runReplication(
         plan.engineModel,
-        { seed, horizon, warmup, replication },
+        { seed, horizon, warmup, replication, ...(observe ? { observe } : {}) },
         { isCancelled: () => signal.aborted },
       );
       if (outcome.status === "failed") {

@@ -1,6 +1,6 @@
 ---
 name: torvel-experiments
-description: Compare alternatives in Torvel with scenarios and experiments, read Holm-adjusted verdicts correctly, and assert expected KPIs so a change that does not help is caught. Read this before answering "does X improve Y" or "which option is best".
+description: Compare alternatives with experiments, read Holm-adjusted verdicts, assert expected KPIs, and run studies (sweeps, sensitivity, optimization, calibration, precision). Read before answering "does X improve Y", "which option is best" or "which settings fit".
 ---
 
 # Experiments in Torvel
@@ -9,12 +9,13 @@ description: Compare alternatives in Torvel with scenarios and experiments, read
 
 - **One what-if:** `scenario_create {expectedRevision, scenario: {id, name, patches}}` keeps the baseline untouched. Run it with `simulation_start {scenario, wait: true}`.
 - **Is it really better?** `experiment_run {wait: true, definition}` runs the baseline and every candidate on the same seeds (common random numbers) and judges each paired difference. Use it whenever the answer drives a decision; one run each is not evidence.
-- **Several options:** list them all as `candidates` in one experiment. Comparisons against the baseline on a metric are judged together, so adding candidates makes each one harder to call significant. That is the price of not fooling yourself.
+- **Ranges of parameter values:** `experiment_study {wait: true, definition}` (sweep, Monte Carlo, Morris, Sobol, optimize, calibrate, precision). See `studies.md`.
+- **Several options:** list them all as `candidates` in one experiment. Comparisons on a metric are judged together, so each added candidate makes every one harder to call significant.
 
 ## Workflow
 
 1. Say what you expect before running: which metric, which direction, roughly how much.
-2. Start with `experiment_run {wait: true, definition: {name, horizon, warmup, replications, candidates, objectives}}`. Ten replications is a reasonable first pass; add more only if the verdict says the interval is too wide.
+2. Start with `experiment_run {wait: true, definition: {name, horizon, warmup, replications, candidates, objectives}}`. Ten replications is a fair first pass; add more only if the interval is too wide.
 3. Read the reply with `results_get {experimentId}`, or `job_status {jobId}` while it runs.
 4. Report the verdict, the paired difference with its interval, and the number of replications. Never report a "best" option the verdict does not name.
 
@@ -36,4 +37,4 @@ Both `simulation_start` and `experiment_run` take `expect`, a list of `{metric, 
 - Raising capacity on a station that is not the bottleneck shows `no-difference`; that is a finding, not an error.
 - Long experiments: without `wait`, poll `job_status {jobId}`; `job_cancel {jobId}` stops one and keeps finished replications.
 
-`reference.md` has a worked example that Torvel's tests run.
+`reference.md` and `studies.md` have worked examples that Torvel's tests run.

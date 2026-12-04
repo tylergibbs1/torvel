@@ -370,6 +370,64 @@ export const TASKS: readonly Task[] = [
     },
   },
   {
+    id: "p95-lead-time",
+    policy: FULL,
+    prompt: () =>
+      "For the open production line, what is the 95th percentile cycle time of a part over a 24-hour day (no warm-up)? Give the value in minutes with its 95% confidence interval.",
+    setup: async ({ session }) => {
+      await gui(session, "sample.open", { name: "production-line" });
+    },
+    solve: async (call) => {
+      const run = await call("simulation_start", {
+        wait: true,
+        replications: 5,
+        seed: 1,
+        horizon: SHORT,
+        warmup: { value: 0, unit: "s" },
+        observe: { tallies: true },
+      });
+      const d = await call("results_distribution", {
+        runId: run.runId,
+        tally: { kind: "cycleTime", entityTypeId: "part" },
+        percentiles: [0.95],
+      });
+      const e = d.percentiles[0].acrossReplications;
+      const min = (s: number) => (s / 60).toFixed(2);
+      return `95th percentile cycle time: ${min(e.mean)} min (95% CI ${min(e.ci.lower)} to ${min(e.ci.upper)} min, across ${d.replications} replications).`;
+    },
+    verify: async ({ session }, answer) => {
+      const reasons: string[] = [];
+      const runs = session.memoryRuns().filter((r) => r.replications.some((x) => x.tallies));
+      check(
+        reasons,
+        runs.length > 0,
+        "no run recorded per-entity tallies (simulation.start observe)",
+      );
+      const run = runs.at(-1);
+      if (run === undefined) return verdict(reasons);
+      const d = await gui(session, "results.distribution", {
+        runId: run.runId,
+        tally: { kind: "cycleTime", entityTypeId: "part" },
+        percentiles: [0.95],
+      });
+      const e = d.percentiles[0].acrossReplications;
+      const pooled = d.percentiles[0].pooled / 60;
+      check(
+        reasons,
+        mentions(answer, e.mean / 60, 0.02) || mentions(answer, pooled, 0.02),
+        `answer lacks the 95th percentile (${(e.mean / 60).toFixed(2)} min)`,
+      );
+      check(
+        reasons,
+        e.kind === "interval" &&
+          mentions(answer, e.ci.lower / 60, 0.03) &&
+          mentions(answer, e.ci.upper / 60, 0.03),
+        "answer lacks the interval across replications",
+      );
+      return verdict(reasons);
+    },
+  },
+  {
     id: "compare-earlier-runs",
     policy: policy([]),
     prompt: () =>

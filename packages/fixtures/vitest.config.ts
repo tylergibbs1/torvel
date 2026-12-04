@@ -10,6 +10,14 @@ export const HEAVY = [
   "../../apps/cli/test/pipe.test.ts",
   // Monte Carlo check of Holm's family-wise error rate: about a second of pure CPU.
   "../../packages/experiments/test/holm.test.ts",
+  // Monte Carlo check of KN's probability of correct selection: 2000 selections.
+  "../../packages/experiments/test/study-kn.test.ts",
+  // Batch-means coverage on AR(1) processes: about 3 s of pure CPU.
+  "../../packages/experiments/test/batch-means-coverage.test.ts",
+  // Sobol' indices on Ishigami (24 576 evaluations, bootstrap) and the variance split.
+  "../../packages/experiments/test/study-sensitivity.test.ts",
+  // Optimize, calibrate, Monte Carlo and Morris studies against M/M/c answers: about 2 s.
+  "../../packages/experiments/test/study-known.test.ts",
 ];
 
 export default defineConfig({

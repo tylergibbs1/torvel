@@ -173,15 +173,49 @@ export const ConciseExperiment = z
         .strict(),
     ),
     note: z.string(),
+    /** Present for a study: its finding without the point list (results.get detailed has it). */
+    study: z
+      .object({
+        method: z.string(),
+        statement: z.string(),
+        budget: z.object({ points: z.number().int(), runs: z.number().int() }).strict(),
+        analysis: z.record(z.string(), z.unknown()),
+        references: z.array(z.string()),
+        /** Arms listed above out of all arms; the rest are design points. */
+        armsShown: z.number().int(),
+        armsTotal: z.number().int(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type ConciseExperiment = z.infer<typeof ConciseExperiment>;
+
+/** Most arms a concise study lists: the baseline and the points its analysis names. */
+const STUDY_ARMS = 12;
+
+/** Arms a study's concise view lists: the baseline, then the points its analysis singles out. */
+function studyArms(result: ExperimentResult): Set<string> {
+  const a = result.study?.analysis;
+  const named: string[] = ["baseline"];
+  if (a?.kind === "optimize") {
+    if (a.selection.selected !== null) named.push(a.selection.selected);
+    named.push(...a.selection.finalists, ...a.history.map((h) => h.arm).reverse());
+  }
+  if (a?.kind === "calibrate" && a.best !== null) named.push(a.best.arm);
+  if (a?.kind === "precision") named.push(...result.arms.map((x) => x.id));
+  if (a?.kind === "sweep") named.push(...a.points.map((p) => p.arm));
+  return new Set(named.slice(0, STUDY_ARMS));
+}
 
 export function conciseExperiment(
   experimentId: string,
   result: ExperimentResult,
 ): ConciseExperiment {
   const metricName = (key: string) => key.split(".").at(-1) ?? key;
+  const shown = result.study === undefined ? null : studyArms(result);
+  const arms = shown === null ? result.arms : result.arms.filter((a) => shown.has(a.id));
+  const study = result.study;
   return {
     kind: "experiment",
     responseFormat: "concise",
@@ -192,7 +226,7 @@ export function conciseExperiment(
     objectives: result.definition.objectives.map((o) => `${metricKey(o.metric)} (${o.direction})`),
     verdict: result.ranking?.verdict ?? null,
     ranking: result.ranking?.entries.map((e) => ({ rank: e.rank, arm: e.arm })) ?? [],
-    arms: result.arms.map((arm) => ({
+    arms: arms.map((arm) => ({
       id: arm.id,
       label: arm.label,
       role: arm.role,
@@ -231,5 +265,20 @@ export function conciseExperiment(
       }),
     })),
     note: 'Paired differences use common random numbers. Each metric\'s comparisons against the baseline are judged together with Holm\'s step-down (family-wise error ≤ 5%): "significant" means the Holm-adjusted p-value is ≤ 0.05, and "half" is the interval at "level", which excludes zero exactly then. The verdict names a best observed arm only when its comparison is significant within that family; it is never a proven optimum. responseFormat "detailed" adds per-replication values, quantiles, manifests and assumptions.',
+    ...(study === undefined
+      ? {}
+      : {
+          study: {
+            method: study.analysis.kind,
+            statement: study.statement,
+            budget: study.budget,
+            analysis: Object.fromEntries(
+              Object.entries(study.analysis).filter(([k]) => k !== "points" && k !== "kind"),
+            ),
+            references: study.references,
+            armsShown: arms.length,
+            armsTotal: result.arms.length,
+          },
+        }),
   };
 }

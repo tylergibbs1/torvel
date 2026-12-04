@@ -2,6 +2,7 @@ import { z } from "zod";
 import { EntityTypeId, ObjectId } from "./ids.ts";
 import { OBJECT_KINDS } from "./model.ts";
 import { Seed } from "./run.ts";
+import { Sketch } from "./sketch.ts";
 
 const count = z.number().int().nonnegative();
 const seconds = z.number().finite().nonnegative();
@@ -116,6 +117,36 @@ export const WipSeries = z
   .strict();
 export type WipSeries = z.infer<typeof WipSeries>;
 
+/**
+ * Opt-in time series (`observe.buckets`): time-weighted mean WIP and mean occupancy of every flow
+ * object per equal bucket of the observation window, oldest first.
+ */
+export const ObservedSeries = z
+  .object({
+    startSeconds: seconds,
+    bucketSeconds: z.number().finite().positive(),
+    wip: z.array(z.number().finite().nonnegative()).min(1).max(MAX_SERIES_BUCKETS),
+    objects: z.record(
+      ObjectId,
+      z.array(z.number().finite().nonnegative()).min(1).max(MAX_SERIES_BUCKETS),
+    ),
+  })
+  .strict();
+export type ObservedSeries = z.infer<typeof ObservedSeries>;
+
+/**
+ * Opt-in per-entity observations (`observe.tallies`) in seconds, as relative-accuracy sketches of
+ * the same values the matching SampleStat summarises. A key is missing when nothing was observed.
+ */
+export const Tallies = z
+  .object({
+    cycleTime: z.record(EntityTypeId, Sketch),
+    timeInObject: z.record(ObjectId, Sketch),
+    queueWait: Sketch.nullable(),
+  })
+  .strict();
+export type Tallies = z.infer<typeof Tallies>;
+
 export const ReplicationResult = z
   .object({
     replication: z.number().int().nonnegative(),
@@ -140,6 +171,10 @@ export const ReplicationResult = z
     objects: z.record(ObjectId, ObjectMetrics),
     /** Present when the run was asked for a WIP series. */
     wipSeries: WipSeries.optional(),
+    /** Present when the run was asked to observe buckets. */
+    series: ObservedSeries.optional(),
+    /** Present when the run was asked to observe tallies. */
+    tallies: Tallies.optional(),
   })
   .strict();
 export type ReplicationResult = z.infer<typeof ReplicationResult>;

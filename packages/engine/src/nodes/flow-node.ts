@@ -1,4 +1,4 @@
-import type { ObjectId, ObjectKind, ObjectMetrics, ObjectState } from "@torvel/contracts";
+import type { ObjectId, ObjectKind, ObjectMetrics, ObjectState, Sketch } from "@torvel/contracts";
 import {
   type Dispatchable,
   type EntityView,
@@ -144,6 +144,16 @@ export abstract class FlowNode implements Dispatchable, Observed {
 
   protected get downstream(): FlowNode | null {
     return this.nextNode;
+  }
+
+  /** Keep a quantile sketch of time in object (seconds), when this object measures it. */
+  trackTallies(scale: number): void {
+    this.timeIn?.track(scale);
+  }
+
+  /** Time-in-object sketch, when tracked and non-empty. */
+  timeInSketch(): Sketch | null {
+    return this.timeIn?.sketch() ?? null;
   }
 
   resetStats(t: number): void {
