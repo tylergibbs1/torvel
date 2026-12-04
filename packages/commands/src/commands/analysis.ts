@@ -100,6 +100,12 @@ export const resultsSeries = defineCommand({
       .nonnegative()
       .default(0)
       .describe("Replication index used for the batch-means steady-state interval."),
+    truncate: z
+      .enum(["none", "mser"])
+      .default("none")
+      .describe(
+        'Steady-state interval window. "none" (default): the whole measured window. "mser": also an interval after the MSER-5 cut, applied only when the cut is reliable (first half of the window). In coverage tests truncation did not improve coverage (whole window 0.953, guarded MSER cut 0.955; an unguarded cut 0.90), so it is opt-in.',
+      ),
     format: z.enum(["json", "csv"]).default("json"),
   },
   output: z
@@ -131,7 +137,14 @@ export const resultsSeries = defineCommand({
         .object({
           replication: z.number().int(),
           fullWindow: SteadyState.nullable(),
-          afterWarmup: SteadyState.nullable(),
+          truncation: z
+            .enum(["none", "mser", "mser-unreliable"])
+            .describe(
+              '"mser-unreliable": truncation was asked for but the MSER cut fell in the second half, so none was applied.',
+            ),
+          afterWarmup: SteadyState.nullable().describe(
+            'The interval after the MSER cut; null unless truncation is "mser".',
+          ),
         })
         .strict(),
       notes: z.array(z.string()),
@@ -186,6 +199,14 @@ export const resultsSeries = defineCommand({
       notes.push(
         "MSER put the warm-up in the second half of the window: the series may not have settled; run longer.",
       );
+    // An unreliable cut is never applied: those cuts are what lost coverage in the tests
+    // (packages/experiments/test/batch-means-coverage.test.ts).
+    const truncation =
+      input.truncate === "none"
+        ? ("none" as const)
+        : cut?.reliable
+          ? ("mser" as const)
+          : ("mser-unreliable" as const);
     if (buckets < 10)
       notes.push("Fewer than 10 buckets: no batch-means interval; observe more buckets.");
     const label = which.kind === "wip" ? "Work in process" : `Occupancy of ${which.objectId}`;
@@ -217,7 +238,11 @@ export const resultsSeries = defineCommand({
       steadyState: {
         replication: input.replication,
         fullWindow: steady(batchMeans(one)),
-        afterWarmup: steady(cut === null ? null : batchMeans(one.slice(cut.truncate))),
+        truncation,
+        afterWarmup:
+          truncation === "mser" && cut !== null
+            ? steady(batchMeans(one.slice(cut.truncate)))
+            : null,
       },
       notes,
       csv,

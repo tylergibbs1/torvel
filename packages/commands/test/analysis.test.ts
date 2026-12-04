@@ -22,7 +22,11 @@ interface SeriesOut {
   replications: number;
   points: { timeSeconds: number; mean: number; ci95: { lower: number; upper: number } | null }[];
   warmup: { method: string; suggestedSeconds: number; reliable: boolean } | null;
-  steadyState: { fullWindow: { batches: number; verdict: string } | null };
+  steadyState: {
+    fullWindow: { batches: number; verdict: string } | null;
+    truncation: string;
+    afterWarmup: { batches: number } | null;
+  };
   csv: string | null;
 }
 
@@ -43,6 +47,21 @@ describe("results.series", () => {
       series: { kind: "occupancy", objectId: "proc_assembly" },
     });
     expect(occupancy.points).toHaveLength(48);
+  });
+
+  it("truncates the steady-state window only when asked and only at a reliable cut", async () => {
+    const { s, runId } = await observedRun();
+    const plain = await ok<SeriesOut>(s, "results.series", { runId });
+    expect(plain.steadyState.truncation).toBe("none");
+    expect(plain.steadyState.afterWarmup).toBeNull();
+    const cut = await ok<SeriesOut>(s, "results.series", { runId, truncate: "mser" });
+    if (cut.warmup?.reliable) {
+      expect(cut.steadyState.truncation).toBe("mser");
+      expect(cut.steadyState.afterWarmup).not.toBeNull();
+    } else {
+      expect(cut.steadyState.truncation).toBe("mser-unreliable");
+      expect(cut.steadyState.afterWarmup).toBeNull();
+    }
   });
 
   it("says how to record a series when the run has none", async () => {
