@@ -11,7 +11,7 @@ import type { EntityPlacement, FloorLayout, ModelDocument } from "../../data/typ
 import { latestSample, mixPoint, placeToken, playheadMs } from "../../state/frame-bus.ts";
 import { entityShapes } from "./entity-meshes.ts";
 import { floorToWorld } from "./framing.ts";
-import { clay, signalMaterial, withTintGlow } from "./materials.ts";
+import { clay, floorPaint, signalMaterial, withTintGlow } from "./materials.ts";
 import { useMeshPack } from "./mesh-pack.ts";
 import { type Holder, holders, placeAt, poses } from "./motion/place.ts";
 import { pendingRings } from "./pending-outline.ts";
@@ -235,7 +235,7 @@ export function Paths({ doc, theme }: { doc: ModelDocument; theme: SceneTheme })
                       key={dz}
                       position={[0, 0.009, dz]}
                       rotation-x={-Math.PI / 2}
-                      material={clay(theme, "machineShade")}
+                      material={floorPaint(theme)}
                       raycast={noRaycast}
                     >
                       <planeGeometry args={[len + 1.4, 0.08]} />

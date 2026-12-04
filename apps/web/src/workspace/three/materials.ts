@@ -22,6 +22,21 @@ export function clay(theme: SceneTheme, role: SurfaceRole): MeshStandardMaterial
   return m;
 }
 
+const paints = new Map<string, MeshBasicMaterial>();
+
+/**
+ * Lines painted on the floor (aisle edges): unlit, so a bright key light cannot wash a light
+ * line into a light floor, in the edge colour scene-themes.test.ts holds apart from the ground.
+ */
+export function floorPaint(theme: SceneTheme): MeshBasicMaterial {
+  let m = paints.get(theme.appearance);
+  if (!m) {
+    m = new MeshBasicMaterial({ color: new Color(theme.movement.roadEdge) });
+    paints.set(theme.appearance, m);
+  }
+  return m;
+}
+
 /** Unlit, per-instance coloured material for state lights and entity tokens. */
 export function signalMaterial(): MeshBasicMaterial {
   return new MeshBasicMaterial({ toneMapped: false });

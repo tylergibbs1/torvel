@@ -65,6 +65,16 @@ describe("scene themes", () => {
     });
   }
 
+  // Floor paint (aisle and road edges) marks where walking units and vehicles go; it must read
+  // against the ground in both themes, not fade into it.
+  for (const [name, theme] of Object.entries(SCENE_THEMES)) {
+    it(`${name}: paints floor edges well apart from the ground`, () => {
+      expect(
+        deltaE(composite(theme.movement.roadEdge), composite(theme.ground)),
+      ).toBeGreaterThanOrEqual(25);
+    });
+  }
+
   it("inks dark lines on light scenes and lifted lines on dark ones", () => {
     expect(inkColorFor(SCENE_THEMES.light.background)).toBe("#1a1d24");
     const dark = inkColorFor(SCENE_THEMES.dark.background);
