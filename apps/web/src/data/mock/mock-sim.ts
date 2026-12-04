@@ -1,4 +1,5 @@
 import { isArrival } from "@torvel/contracts";
+import { rackCapacity } from "@torvel/model";
 import { BLOCK_STATES } from "@torvel/ui";
 import { byKind, type KindTable } from "../block-kinds.ts";
 import { sampleSeconds, type Timing } from "../distribution.ts";
@@ -269,6 +270,10 @@ export class MockSim {
     resourcePool: () => {},
     fleet: () => {},
     fleetTransport: (b, r) => this.pushOut(b.id, r.queue, "out"),
+    rack: (b, r) => this.pushOut(b.id, r.queue, "out"),
+    pickTour: (b, r) => this.pushOut(b.id, r.queue, "out"),
+    crane: (b, r) => this.pushOut(b.id, r.queue, "out"),
+    lift: (b, r) => this.pushOut(b.id, r.queue, "out"),
   };
 
   private tickSource(b: Extract<Block, { kind: "source" }>, r: Runtime, t: number) {
@@ -457,6 +462,10 @@ export class MockSim {
     resourcePool: () => true,
     fleet: () => true,
     fleetTransport: (b, _r, load) => belowCapacity(b, load),
+    rack: (b, _r, load) => load < rackCapacity(b.structure),
+    pickTour: (b, _r, load) => load < b.pickers * b.batch.size,
+    crane: (b, _r, load) => load < b.cranes,
+    lift: (b, _r, load) => load < b.cabin,
     batch: () => true,
     split: () => true,
   };
@@ -509,6 +518,10 @@ export class MockSim {
     gate: (_b, _r, recent) => (recent ? "busy" : "idle"),
     fleet: () => "idle",
     fleetTransport: (_b, _r, recent) => (recent ? "busy" : "idle"),
+    rack: (_b, _r, recent) => (recent ? "busy" : "idle"),
+    pickTour: (_b, _r, recent) => (recent ? "busy" : "idle"),
+    crane: (_b, _r, recent) => (recent ? "busy" : "idle"),
+    lift: (_b, _r, recent) => (recent ? "busy" : "idle"),
     match: (_b, _r, recent) => (recent ? "busy" : "idle"),
     assemble: (_b, _r, recent) => (recent ? "busy" : "idle"),
     unbatch: (_b, _r, recent) => (recent ? "busy" : "idle"),
@@ -553,6 +566,10 @@ const CAPACITY: KindTable<Block, number | null> = {
   resourcePool: (b) => b.capacity,
   fleet: (b) => b.vehicles,
   fleetTransport: finite,
+  rack: (b) => rackCapacity(b.structure),
+  pickTour: (b) => b.pickers * b.batch.size,
+  crane: (b) => b.cranes,
+  lift: (b) => b.cabin,
   queue: finite,
   storage: finite,
   delay: finite,

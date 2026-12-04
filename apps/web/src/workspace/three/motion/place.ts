@@ -1,8 +1,9 @@
-import type { ActiveStays, MotionIndex } from "@torvel/contracts";
+import type { ActiveStays, MotionIndex, RackStructure } from "@torvel/contracts";
 import { beltPolyline } from "../../../data/belt-geometry.ts";
 import { byKind, type KindTable } from "../../../data/block-kinds.ts";
 import { pathPoints } from "../../../data/geometry.ts";
 import type { Block, Footprint, ModelDocument, XY } from "../../../data/types.ts";
+import { type RackFrame, rackFrame, slotPlace } from "../rack-geometry.ts";
 
 /**
  * Where an entity is drawn, from the stays active at the playhead: pure arithmetic on the
@@ -28,6 +29,13 @@ export type Holder =
       readonly length: number;
       readonly speed: number;
       readonly top: number;
+    }
+  /** A rack: each load in the slot the log says it took (`spot`), at its place on the shelf. */
+  | {
+      readonly kind: "slots";
+      readonly fp: Footprint;
+      readonly structure: RackStructure;
+      readonly frame: RackFrame;
     }
   | { readonly kind: "none" };
 
@@ -106,6 +114,10 @@ const HOLDER: KindTable<Block, Holder, [fp: Footprint, infeed: boolean]> = {
   // Parts waiting for a vehicle, or riding one, show on the transport's own spot.
   fleetTransport: floorGrid,
   router: noHolder,
+  rack: (b, fp) => ({ kind: "slots", fp, structure: b.structure, frame: rackFrame(b.structure) }),
+  pickTour: floorGrid,
+  crane: floorGrid,
+  lift: floorGrid,
 };
 
 function route(points: readonly XY[], speed: number, conveyor: boolean): Holder {
@@ -168,6 +180,8 @@ export function placeAt(
   const store = index.store;
   let n = 0;
   let ahead = Number.POSITIVE_INFINITY;
+  /** Loads already placed in each slot of the rack being placed. */
+  const inSlot = new Map<number, number>();
   for (let i = 0; i < active.count && n < out.x.length; i++) {
     const s = active.stay[i] as number;
     const h = hold[store.object[s] as number];
@@ -193,6 +207,16 @@ export function placeAt(
       n++;
       continue;
     }
+    if (h.kind === "slots") {
+      if (rank === 0) inSlot.clear();
+      const spot = store.spot[s] as number;
+      const k = inSlot.get(spot) ?? 0;
+      inSlot.set(spot, k + 1);
+      // Loads on their way in or out wait at the rack's front.
+      if (!rackSlot(h, spot, k, out, n)) gridSlot(ioPoint(h.fp), rank, out, n);
+      n++;
+      continue;
+    }
     if (h.kind === "station") stationSlot(h, rank, out, n);
     else gridSlot(h, rank, out, n);
     n++;
@@ -213,8 +237,36 @@ function pointOn(h: Extract<Holder, { kind: "route" }>, f: number, out: Poses, n
   out.yaw[n] = Math.atan2(q.y - p.y, q.x - p.x);
 }
 
+type GridHolder = Extract<Holder, { kind: "grid" }>;
+
+const ioPoint = (fp: Footprint): GridHolder => ({
+  kind: "grid",
+  fp: { ...fp, w: 1, d: 1 },
+  top: SURFACE.floor,
+  pitch: GRID_PITCH,
+});
+
+/** A stored load on its shelf, turned with the rack; false while it has no slot. */
+function rackSlot(
+  h: Extract<Holder, { kind: "slots" }>,
+  spot: number,
+  k: number,
+  out: Poses,
+  n: number,
+): boolean {
+  const at = spot < 0 ? null : slotPlace(h.structure, h.frame, spot, k);
+  if (at === null) return false;
+  const [lx, y, lz] = at;
+  const a = (h.fp.rotation * Math.PI) / 180;
+  out.x[n] = h.fp.x + lx * Math.cos(a) - lz * Math.sin(a);
+  out.y[n] = h.fp.y + lx * Math.sin(a) + lz * Math.cos(a);
+  out.z[n] = y;
+  out.yaw[n] = a;
+  return true;
+}
+
 /** Rows across the footprint from its outfeed (+x) back; full layers stack upward. */
-function gridSlot(h: Extract<Holder, { kind: "grid" }>, rank: number, out: Poses, n: number) {
+function gridSlot(h: GridHolder, rank: number, out: Poses, n: number) {
   const { fp, pitch } = h;
   const cols = Math.max(1, Math.floor((fp.w - 0.2) / pitch));
   const rows = Math.max(1, Math.floor((fp.d - 0.2) / pitch));

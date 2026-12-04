@@ -54,6 +54,12 @@ export {
   type TableImport,
   type TableTarget,
 } from "./table-import.ts";
+export {
+  aisleGrid,
+  rackCapacity,
+  type Slot,
+  slotsOf,
+} from "./storage/geometry.ts";
 export { distributionTicks, durationTicks, travelTicks } from "./ticks.ts";
 export { validateModel } from "./validate-model.ts";
 export { type ValidationReport, validateProject } from "./validate-project.ts";

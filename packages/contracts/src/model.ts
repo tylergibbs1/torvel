@@ -59,6 +59,16 @@ export {
   type ResourceSet,
 } from "./objects/resources.ts";
 export { Travel } from "./objects/space.ts";
+export {
+  FloorLanes,
+  Lift,
+  PickBatch,
+  PickTour,
+  PutAwayRule,
+  RackFaces,
+  RackHandling,
+  RackStructure,
+} from "./objects/storage.ts";
 
 // ---------------------------------------------------------------- entity types
 

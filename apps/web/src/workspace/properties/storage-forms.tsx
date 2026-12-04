@@ -1,0 +1,399 @@
+import {
+  ObjectId as ContractObjectId,
+  FloorLanes,
+  type Length,
+  Lift,
+  METRES_PER_LENGTH_UNIT,
+  METRES_PER_SECOND_PER_SPEED_UNIT,
+  PickBatch,
+  PickTour,
+  RackFaces,
+  RackHandling,
+  type RackStructure,
+  type Speed,
+} from "@torvel/contracts";
+import { objectId } from "../../data/types.ts";
+import { t } from "../../locales/t.ts";
+import {
+  choice,
+  contractRange,
+  duration,
+  kindChoice,
+  type NumberRange,
+  number,
+} from "./controls.tsx";
+import { fieldsFor, type SectionSpec } from "./forms.tsx";
+
+// Properties of the storage family (packages/contracts/src/objects/storage.ts). Rules that read
+// attributes or tables (class and zone put-away, order lines) are set through model.apply.
+
+const rack = fieldsFor<"rack">();
+const tour = fieldsFor<"pickTour">();
+const crane = fieldsFor<"crane">();
+const lift = fieldsFor<"lift">();
+
+const POSITIVE: NumberRange = { integer: false, min: 0.01, max: null };
+
+const metresOf = (l: Length) => l.value * METRES_PER_LENGTH_UNIT[l.unit];
+const mpsOf = (s: Speed) => s.value * METRES_PER_SECOND_PER_SPEED_UNIT[s.unit];
+const m = (value: number): Length => ({ value, unit: "m" });
+const mps = (value: number): Speed => ({ value, unit: "m/s" });
+
+const MOTION = [
+  { value: "simultaneous", label: () => t("form.storage.simultaneous") },
+  { value: "sequential", label: () => t("form.storage.sequential") },
+] as const;
+
+/** A rack's structure in the other layout, keeping its aisles and widths. */
+function restructure(s: RackStructure, kind: RackStructure["kind"]): RackStructure {
+  if (s.kind === kind) return s;
+  return s.kind === "rack"
+    ? {
+        kind: "floor",
+        aisles: s.aisles,
+        lanes: s.bays,
+        laneDepth: 4,
+        stack: 1,
+        laneWidth: s.bayWidth,
+        aisleWidth: s.aisleWidth,
+        loadDepth: s.faceDepth,
+      }
+    : {
+        kind: "rack",
+        aisles: s.aisles,
+        bays: s.lanes,
+        levels: 4,
+        slotsPerBay: 1,
+        deep: "single",
+        bayWidth: s.laneWidth,
+        levelHeight: m(1.5),
+        aisleWidth: s.aisleWidth,
+        faceDepth: s.loadDepth,
+      };
+}
+
+/** A count field of the structure that only one layout has. */
+function structureCount(
+  key: "bays" | "levels" | "slotsPerBay" | "lanes" | "laneDepth" | "stack",
+  of: RackStructure["kind"],
+  range: NumberRange,
+) {
+  return rack({
+    id: `structure.${key}`,
+    label: () => t(`form.rack.${key}`),
+    visible: (b) => b.structure.kind === of,
+    control: number(range),
+    fromModel: (b) => ((b.structure as Record<string, unknown>)[key] as number | undefined) ?? 1,
+    toCommand: (v, b) => ({ structure: { ...b.structure, [key]: v } as RackStructure }),
+  });
+}
+
+const RACK_FORM: readonly SectionSpec<"rack">[] = [
+  {
+    id: "structure",
+    disclosure: "essential",
+    title: () => t("form.rack.structure"),
+    fields: [
+      rack({
+        id: "structure.kind",
+        label: () => t("form.rack.layout"),
+        control: choice(
+          [
+            { value: "rack", label: () => t("form.rack.shelving") },
+            { value: "floor", label: () => t("form.rack.floorLanes") },
+          ],
+          "segmented",
+        ),
+        fromModel: (b) => b.structure.kind,
+        toCommand: (kind, b) => ({ structure: restructure(b.structure, kind) }),
+      }),
+      rack({
+        id: "structure.aisles",
+        label: () => t("form.rack.aisles"),
+        control: number(contractRange(RackFaces.shape.aisles)),
+        fromModel: (b) => b.structure.aisles,
+        toCommand: (aisles, b) => ({ structure: { ...b.structure, aisles } }),
+      }),
+      structureCount("bays", "rack", contractRange(RackFaces.shape.bays)),
+      structureCount("levels", "rack", contractRange(RackFaces.shape.levels)),
+      structureCount("slotsPerBay", "rack", contractRange(RackFaces.shape.slotsPerBay)),
+      rack({
+        id: "structure.deep",
+        label: () => t("form.rack.deep"),
+        visible: (b) => b.structure.kind === "rack",
+        control: choice(
+          [
+            { value: "single", label: () => t("form.rack.single") },
+            { value: "double", label: () => t("form.rack.double") },
+          ],
+          "segmented",
+        ),
+        fromModel: (b) => (b.structure.kind === "rack" ? b.structure.deep : "single"),
+        toCommand: (deep, b) => ({
+          structure: b.structure.kind === "rack" ? { ...b.structure, deep } : b.structure,
+        }),
+      }),
+      structureCount("lanes", "floor", contractRange(FloorLanes.shape.lanes)),
+      structureCount("laneDepth", "floor", contractRange(FloorLanes.shape.laneDepth)),
+      structureCount("stack", "floor", contractRange(FloorLanes.shape.stack)),
+    ],
+  },
+  {
+    id: "handling",
+    disclosure: "essential",
+    title: () => t("form.rack.handling"),
+    fields: [
+      rack({
+        id: "handling.units",
+        label: () => t("form.rack.units"),
+        hint: () => t("form.rack.unitsHint"),
+        control: number(contractRange(RackHandling.shape.units)),
+        fromModel: (b) => b.handling.units,
+        toCommand: (units, b) => ({ handling: { ...b.handling, units } }),
+      }),
+      ...(["horizontal", "vertical"] as const).map((key) =>
+        rack({
+          id: `handling.${key}`,
+          label: () => t(`form.rack.${key}`),
+          control: number(POSITIVE, { step: 0.1, unit: "unit.mps" }),
+          fromModel: (b) => mpsOf(b.handling[key]),
+          toCommand: (v, b) => ({ handling: { ...b.handling, [key]: mps(v) } }),
+        }),
+      ),
+      rack({
+        id: "handling.motion",
+        label: () => t("form.storage.motion"),
+        control: choice(MOTION, "segmented"),
+        fromModel: (b) => b.handling.motion,
+        toCommand: (motion, b) => ({ handling: { ...b.handling, motion } }),
+      }),
+      rack({
+        id: "handling.handleTime",
+        label: () => t("form.rack.handleTime"),
+        assumption: "handling.handleTime",
+        control: duration(),
+        fromModel: (b) => b.handling.handleTime,
+        toCommand: (handleTime, b) => ({ handling: { ...b.handling, handleTime } }),
+      }),
+    ],
+  },
+  {
+    id: "rules",
+    disclosure: "more",
+    title: () => t("form.rack.rules"),
+    fields: [
+      rack({
+        id: "putAway",
+        label: () => t("form.rack.putAway"),
+        visible: (b) => b.putAway.kind === "nearest" || b.putAway.kind === "random",
+        control: choice(
+          [
+            { value: "nearest", label: () => t("form.rack.nearestFree") },
+            { value: "random", label: () => t("form.rack.random") },
+          ],
+          "segmented",
+        ),
+        fromModel: (b) => (b.putAway.kind === "random" ? "random" : "nearest"),
+        toCommand: (kind) => ({ putAway: { kind } }),
+      }),
+      rack({
+        id: "putAway.byModel",
+        label: () => t("form.rack.putAway"),
+        visible: (b) => b.putAway.kind !== "nearest" && b.putAway.kind !== "random",
+        control: choice([
+          { value: "class", label: () => t("form.rack.byClass") },
+          { value: "zone", label: () => t("form.rack.byZone") },
+          { value: "expression", label: () => t("form.rack.byExpression") },
+        ]),
+        fromModel: (b) =>
+          b.putAway.kind === "zone"
+            ? "zone"
+            : b.putAway.kind === "expression"
+              ? "expression"
+              : "class",
+        readOnly: () => t("form.storage.byModel"),
+      }),
+      rack({
+        id: "pick",
+        label: () => t("form.rack.pick"),
+        visible: (b) => b.pick.kind !== "attribute",
+        control: choice([
+          { value: "fifo", label: () => t("form.rack.fifo") },
+          { value: "lifo", label: () => t("form.rack.lifo") },
+          { value: "nearest", label: () => t("form.rack.nearestLoad") },
+        ]),
+        fromModel: (b) => (b.pick.kind === "attribute" ? "fifo" : b.pick.kind),
+        toCommand: (kind) => ({ pick: { kind } }),
+      }),
+      rack({
+        id: "pick.byModel",
+        label: () => t("form.rack.pick"),
+        visible: (b) => b.pick.kind === "attribute",
+        control: choice([{ value: "attribute", label: () => t("form.rack.byAttribute") }]),
+        fromModel: () => "attribute" as const,
+        readOnly: () => t("form.storage.byModel"),
+      }),
+    ],
+  },
+];
+
+const ROUTING = [
+  { value: "sShape", label: () => t("form.pickTour.sShape") },
+  { value: "largestGap", label: () => t("form.pickTour.largestGap") },
+  { value: "nearestNeighbour", label: () => t("form.pickTour.nearestNeighbour") },
+] as const;
+
+const TOUR_FORM: readonly SectionSpec<"pickTour">[] = [
+  {
+    id: "tour",
+    disclosure: "essential",
+    title: () => t("form.pickTour.tour"),
+    fields: [
+      tour({
+        id: "rack",
+        label: () => t("form.pickTour.rack"),
+        control: kindChoice("rack", () => t("form.pickTour.rackNone")),
+        fromModel: (b) => objectId(b.rack),
+        toCommand: (r) => (r === null ? {} : { rack: ContractObjectId.parse(r) }),
+      }),
+      tour({
+        id: "routing",
+        label: () => t("form.pickTour.routing"),
+        hint: () => t("form.pickTour.routingHint"),
+        control: choice(ROUTING),
+        fromModel: (b) => b.routing,
+        toCommand: (routing) => ({ routing }),
+      }),
+      tour({
+        id: "pickers",
+        label: () => t("form.pickTour.pickers"),
+        control: number(contractRange(PickTour.shape.pickers)),
+        fromModel: (b) => b.pickers,
+        toCommand: (pickers) => ({ pickers }),
+      }),
+      tour({
+        id: "speed",
+        label: () => t("props.speed"),
+        control: number(POSITIVE, { step: 0.1, unit: "unit.mps" }),
+        fromModel: (b) => mpsOf(b.speed),
+        toCommand: (v) => ({ speed: mps(v) }),
+      }),
+      tour({
+        id: "batch.size",
+        label: () => t("form.pickTour.batch"),
+        hint: () => t("form.pickTour.batchHint"),
+        control: number(contractRange(PickBatch.shape.size)),
+        fromModel: (b) => b.batch.size,
+        toCommand: (size, b) => ({ batch: { ...b.batch, size } }),
+      }),
+    ],
+  },
+  {
+    id: "times",
+    disclosure: "more",
+    title: () => t("form.pickTour.times"),
+    fields: (["pickTime", "setupTime"] as const).map((key) =>
+      tour({
+        id: key,
+        label: () => t(`form.pickTour.${key}`),
+        assumption: key,
+        control: duration(),
+        fromModel: (b) => b[key],
+        toCommand: (d) => ({ [key]: d }),
+      }),
+    ),
+  },
+];
+
+const CRANE_FORM: readonly SectionSpec<"crane">[] = [
+  {
+    id: "cranes",
+    disclosure: "essential",
+    title: () => t("form.crane.cranes"),
+    fields: [
+      crane({
+        id: "cranes",
+        label: () => t("form.crane.count"),
+        hint: () => t("form.crane.countHint"),
+        control: choice(
+          [
+            { value: "1", label: () => t("form.crane.one") },
+            { value: "2", label: () => t("form.crane.two") },
+          ],
+          "segmented",
+        ),
+        fromModel: (b) => (b.cranes === 2 ? "2" : "1"),
+        toCommand: (v) => ({ cranes: v === "2" ? 2 : 1 }),
+      }),
+      ...(["bridge", "trolley", "hoist"] as const).map((key) =>
+        crane({
+          id: key,
+          label: () => t(`form.crane.${key}`),
+          control: number(POSITIVE, { step: 0.1, unit: "unit.mps" }),
+          fromModel: (b) => mpsOf(b[key]),
+          toCommand: (v) => ({ [key]: mps(v) }),
+        }),
+      ),
+      crane({
+        id: "motion",
+        label: () => t("form.storage.motion"),
+        control: choice(MOTION, "segmented"),
+        fromModel: (b) => b.motion,
+        toCommand: (motion) => ({ motion }),
+      }),
+    ],
+  },
+  {
+    id: "hook",
+    disclosure: "more",
+    title: () => t("form.crane.hook"),
+    fields: (["lift", "clearance"] as const).map((key) =>
+      crane({
+        id: key,
+        label: () => t(`form.crane.${key}`),
+        control: number(POSITIVE, { step: 0.5, unit: "unit.m" }),
+        fromModel: (b) => metresOf(b[key]),
+        toCommand: (v) => ({ [key]: m(v) }),
+      }),
+    ),
+  },
+];
+
+const LIFT_FORM: readonly SectionSpec<"lift">[] = [
+  {
+    id: "cabin",
+    disclosure: "essential",
+    title: () => t("form.lift.cabin"),
+    fields: [
+      lift({
+        id: "cabin",
+        label: () => t("form.lift.holds"),
+        control: number(contractRange(Lift.shape.cabin), { unit: "unit.entities" }),
+        fromModel: (b) => b.cabin,
+        toCommand: (cabin) => ({ cabin }),
+      }),
+      lift({
+        id: "speed",
+        label: () => t("props.speed"),
+        control: number(POSITIVE, { step: 0.1, unit: "unit.mps" }),
+        fromModel: (b) => mpsOf(b.speed),
+        toCommand: (v) => ({ speed: mps(v) }),
+      }),
+      lift({
+        id: "doorTime",
+        label: () => t("form.lift.doorTime"),
+        assumption: "doorTime",
+        control: duration(),
+        fromModel: (b) => b.doorTime,
+        toCommand: (doorTime) => ({ doorTime }),
+      }),
+    ],
+  },
+];
+
+export const STORAGE_FORMS = {
+  rack: RACK_FORM,
+  pickTour: TOUR_FORM,
+  crane: CRANE_FORM,
+  lift: LIFT_FORM,
+};

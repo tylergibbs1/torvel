@@ -7,6 +7,7 @@ import {
   type Movement,
   OBJECT_KINDS,
   type ObjectKind,
+  type ObjectOfKind,
   type SpaceMarkup,
   type StudyRecord,
   type Table,
@@ -300,7 +301,17 @@ export type Block =
       capacity: Capacity;
       loadTime: Distribution | null;
       unloadTime: Distribution | null;
-    });
+    })
+  | (BlockBase & { kind: "rack" } & ContractFields<"rack">)
+  | (BlockBase & { kind: "pickTour" } & ContractFields<"pickTour">)
+  | (BlockBase & { kind: "crane" } & ContractFields<"crane">)
+  | (BlockBase & { kind: "lift" } & ContractFields<"lift">);
+
+/** A kind the editor keeps exactly as the contract writes it (the storage family). */
+export type ContractFields<K extends ObjectKind> = Omit<
+  ObjectOfKind<K>,
+  "id" | "name" | "description" | "kind"
+>;
 
 /** What happens to an entity whose units a higher-ranked request takes (see the model contract). */
 export type PreemptionPolicy = "none" | "wait" | "seizeAnyOther" | "terminate";

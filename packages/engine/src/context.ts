@@ -69,6 +69,19 @@ export interface SimContext {
   record(kind: TraceKind, objectId: ObjectId, entity: Entity | null): void;
   /** `objectId` took `e` (motion recording); never affects the simulation. */
   entered(objectId: ObjectId, e: Entity): void;
+  /** `e` is in slot `spot` of `objectId` (a rack's address order), -1 none (motion recording). */
+  placed(objectId: ObjectId, e: Entity, spot: number): void;
+  /**
+   * Device `unit` of `objectId` (a crane, a lift cabin) moves from `from` to `to`, in the object's
+   * own metres (along, across, up), over the next `ticks` (motion recording).
+   */
+  moved(
+    objectId: ObjectId,
+    unit: number,
+    from: readonly [number, number, number],
+    to: readonly [number, number, number],
+    ticks: number,
+  ): void;
   /** A unit of `pool` walks from `from` to `to` for `ticks` from now (motion recording). */
   walked(pool: ObjectId, from: string, to: string, ticks: number): void;
   /**

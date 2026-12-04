@@ -7,6 +7,7 @@ import { FLEET_FAMILY } from "./fleet.ts";
 import { PROCESS_FAMILY } from "./process.ts";
 import { RESOURCES_FAMILY } from "./resources.ts";
 import { SPACE_FAMILY } from "./space.ts";
+import { STORAGE_FAMILY } from "./storage.ts";
 
 /**
  * Every object family, in palette order. A family is one file in this folder (its schemas,
@@ -20,6 +21,7 @@ const OBJECT_FAMILIES = {
   space: SPACE_FAMILY,
   conveyor: CONVEYOR_FAMILY,
   fleet: FLEET_FAMILY,
+  storage: STORAGE_FAMILY,
   data: DATA_FAMILY,
 } as const;
 export type ObjectFamilyName = keyof typeof OBJECT_FAMILIES;

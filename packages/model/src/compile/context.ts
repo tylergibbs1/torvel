@@ -20,6 +20,7 @@ import type {
 import type { FleetRoutes } from "../fleet/routes.ts";
 import type { FlowGraph } from "../graph.ts";
 import type { Travels } from "../space/index.ts";
+import type { StoragePlaces } from "../storage/geometry.ts";
 import type { distributionTicks } from "../ticks.ts";
 
 /** Invariant guaranteed by validation; reaching the throw is a compiler bug. */
@@ -35,6 +36,8 @@ export interface CompileContext {
   readonly travels: Travels;
   /** Each fleet's sites, routes and zones. */
   readonly fleets: FleetRoutes;
+  /** Each crane's places and each lift's levels, from the floor plan. */
+  readonly storage: StoragePlaces;
   readonly entityTypes: readonly EngineEntityType[];
   /** Index of the attribute `name` in entity type `type`, or null when the type lacks it. */
   attrIndex(type: number, name: string): number | null;

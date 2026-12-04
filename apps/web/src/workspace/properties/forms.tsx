@@ -52,6 +52,7 @@ import {
 } from "./controls.tsx";
 import { divertRule, mergeRule, stationList } from "./conveyor-controls.tsx";
 import { live } from "./live-controls.tsx";
+import { STORAGE_FORMS } from "./storage-forms.tsx";
 
 const PREEMPTION = [
   { value: "none", label: () => t("props.preemptNone") },
@@ -196,7 +197,7 @@ export function toggleCommand<K extends BlockKind>(
 }
 
 /** Binds K so that V is inferred per field and checked against fromModel and toCommand. */
-function fieldsFor<K extends BlockKind>() {
+export function fieldsFor<K extends BlockKind>() {
   return <V,>(spec: FieldSpec<K, V>): FormField<K> => {
     // Writing back the value the model already holds is never a command: it would reset
     // lossy fields (a mode switch restores defaults) and add an empty undo step.
@@ -647,6 +648,7 @@ const FLEET_TRANSPORT_FORM: readonly SectionSpec<"fleetTransport">[] = [
 export type FormRegistry = { readonly [K in BlockKind]: readonly SectionSpec<K>[] };
 
 export const FORMS: FormRegistry = {
+  ...STORAGE_FORMS,
   source: [
     {
       id: "arrivals",

@@ -1,4 +1,10 @@
-import { type MotionLog, type MotionWalks, type ObjectId, TorvelError } from "@torvel/contracts";
+import {
+  type MotionDevices,
+  type MotionLog,
+  type MotionWalks,
+  type ObjectId,
+  TorvelError,
+} from "@torvel/contracts";
 
 export interface MotionOptions {
   /** Most stays kept; later ones are counted as dropped. About 40 bytes per stay. */
@@ -46,6 +52,17 @@ export class MotionRecorder {
   private inMs = new Float64Array(INITIAL);
   private doneMs = new Float64Array(INITIAL);
   private outMs = new Float64Array(INITIAL);
+  /** The slot of each stay (-1 none); kept once an object reports one. */
+  private spot: Int32Array | null = null;
+  /** Device moves, in start order (cranes, lift cabins). */
+  private readonly devices: {
+    object: number[];
+    unit: number[];
+    startMs: number[];
+    endMs: number[];
+    from: (readonly [number, number, number])[];
+    to: (readonly [number, number, number])[];
+  } = { object: [], unit: [], startMs: [], endMs: [], from: [], to: [] };
   /** Entity id → its open stay. */
   private readonly open = new Map<number, number>();
   /** Walks of resource units, in start order (few: one per unit per job). */
@@ -80,7 +97,76 @@ export class MotionRecorder {
     this.inMs[s] = now;
     this.doneMs[s] = OPEN;
     this.outMs[s] = OPEN;
+    if (this.spot !== null) this.spot[s] = -1;
     this.open.set(entity, s);
+  }
+
+  /** `entity`'s open stay is in slot `spot` of its object. */
+  placed(entity: number, spot: number): void {
+    const s = this.open.get(entity);
+    if (s === undefined) return;
+    this.spot ??= new Int32Array(this.entity.length).fill(-1);
+    this.spot[s] = spot;
+  }
+
+  /** Unit `unit` of `objectId` moves from `from` to `to` over `[start, end]`. */
+  moved(
+    objectId: ObjectId,
+    unit: number,
+    from: readonly [number, number, number],
+    to: readonly [number, number, number],
+    start: number,
+    end: number,
+  ): void {
+    const d = this.devices;
+    if (d.startMs.length + this.walks.startMs.length + this.length >= this.capacity) {
+      this.dropped++;
+      return;
+    }
+    d.object.push(this.index.get(objectId) ?? 0);
+    d.unit.push(unit);
+    d.startMs.push(start);
+    d.endMs.push(end);
+    d.from.push(from);
+    d.to.push(to);
+  }
+
+  /** Device moves overlapping `[from, to]`. */
+  private devicesIn(from: number, to: number): MotionDevices {
+    const d = this.devices;
+    const out: MotionDevices = {
+      id: [],
+      object: [],
+      unit: [],
+      startMs: [],
+      endMs: [],
+      fromX: [],
+      fromY: [],
+      fromZ: [],
+      toX: [],
+      toY: [],
+      toZ: [],
+    };
+    for (let i = 0; i < d.startMs.length; i++) {
+      const start = d.startMs[i] as number;
+      const end = d.endMs[i] as number;
+      if (start > to) break;
+      if (end < from) continue;
+      const a = d.from[i] as readonly [number, number, number];
+      const b = d.to[i] as readonly [number, number, number];
+      out.id.push(i);
+      out.object.push(d.object[i] as number);
+      out.unit.push(d.unit[i] as number);
+      out.startMs.push(start);
+      out.endMs.push(end);
+      out.fromX.push(a[0]);
+      out.fromY.push(a[1]);
+      out.fromZ.push(a[2]);
+      out.toX.push(b[0]);
+      out.toY.push(b[1]);
+      out.toZ.push(b[2]);
+    }
+    return out;
   }
 
   /** The timed activity of `entity` where it is now has finished. */
@@ -166,6 +252,8 @@ export class MotionRecorder {
       doneMs: [],
       outMs: [],
       ...(this.places.length === 0 ? {} : { walks: this.walksIn(from, to) }),
+      ...(this.spot === null ? {} : { spot: [] }),
+      ...(this.devices.startMs.length === 0 ? {} : { devices: this.devicesIn(from, to) }),
     };
     const end = this.firstStartingAtOrAfter(to + 1);
     for (let s = 0; s < end; s++) {
@@ -178,6 +266,7 @@ export class MotionRecorder {
       log.inMs.push(a);
       log.doneMs.push(this.doneMs[s] as number);
       log.outMs.push(b);
+      log.spot?.push(this.spot?.[s] ?? -1);
     }
     return log;
   }
@@ -207,5 +296,10 @@ export class MotionRecorder {
     const obj = new Uint32Array(size);
     obj.set(this.object);
     this.object = obj;
+    if (this.spot !== null) {
+      const spot = new Int32Array(size).fill(-1);
+      spot.set(this.spot);
+      this.spot = spot;
+    }
   }
 }

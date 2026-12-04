@@ -1,4 +1,4 @@
-import type { MotionLog, MotionWalks } from "./motion.ts";
+import type { MotionDevices, MotionLog, MotionWalks } from "./motion.ts";
 
 /**
  * Every stay a reader has merged from motion windows, dense by stay id. A stay
@@ -14,16 +14,21 @@ export class MotionStore {
   inMs = new Float64Array(256);
   doneMs = new Float64Array(256);
   outMs = new Float64Array(256);
+  /** The slot each stay took inside its object (a rack's address order), -1 none. */
+  spot = new Int32Array(256).fill(-1);
   /** Bumped by every merge that changed something; readers rebuild their index on change. */
   version = 0;
   /** Walks of resource units merged so far, by walk id (see `MotionWalks`). */
   readonly walks = new WalkStore();
+  /** Device moves merged so far (crane bridges, lift cabins). */
+  readonly devices = new DeviceStore();
 
   merge(log: MotionLog): void {
     if (this.objects.length === 0) this.objects = log.objects;
     this.complete = this.complete && log.complete;
     this.nowMs = Math.max(this.nowMs, log.nowMs);
     if (log.walks) this.walks.merge(log.walks);
+    if (log.devices) this.devices.merge(log.devices, log.objects);
     for (let i = 0; i < log.id.length; i++) {
       const s = log.id[i] as number;
       if (s >= this.entity.length) this.grow(s + 1);
@@ -32,6 +37,7 @@ export class MotionStore {
       this.inMs[s] = log.inMs[i] as number;
       this.doneMs[s] = log.doneMs[i] as number;
       this.outMs[s] = log.outMs[i] as number;
+      this.spot[s] = log.spot?.[i] ?? -1;
       // Stays that were zero-length or ended before every window ever read are never sent:
       // mark the gap so they are never active.
       for (let g = this.count; g < s; g++) this.object[g] = -1;
@@ -55,6 +61,9 @@ export class MotionStore {
     const o = new Int32Array(size);
     o.set(this.object);
     this.object = o;
+    const spot = new Int32Array(size).fill(-1);
+    spot.set(this.spot);
+    this.spot = spot;
   }
 }
 
@@ -119,6 +128,87 @@ class WalkStore {
       });
     }
     return out.reverse();
+  }
+}
+
+/** Where one device unit is at some time, in its object's own metres (along, across, up). */
+export interface DeviceAt {
+  readonly object: string;
+  readonly unit: number;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+/**
+ * Device moves, dense by move id; moves start in time order. Between moves a unit stands where
+ * its last move ended; before its first it stands where that move starts.
+ */
+class DeviceStore {
+  readonly object: string[] = [];
+  readonly unit: number[] = [];
+  readonly startMs: number[] = [];
+  readonly endMs: number[] = [];
+  readonly from: [number, number, number][] = [];
+  readonly to: [number, number, number][] = [];
+  /** Every object and unit seen, as "object unit". */
+  private readonly units = new Set<string>();
+
+  merge(d: MotionDevices, objects: readonly string[]): void {
+    for (let i = 0; i < d.id.length; i++) {
+      const id = d.id[i] as number;
+      while (this.startMs.length < id) {
+        this.object.push("");
+        this.unit.push(-1);
+        this.startMs.push(0);
+        this.endMs.push(0);
+        this.from.push([0, 0, 0]);
+        this.to.push([0, 0, 0]);
+      }
+      this.object[id] = objects[d.object[i] as number] ?? "";
+      this.unit[id] = d.unit[i] as number;
+      this.startMs[id] = d.startMs[i] as number;
+      this.endMs[id] = d.endMs[i] as number;
+      this.from[id] = [d.fromX[i] as number, d.fromY[i] as number, d.fromZ[i] as number];
+      this.to[id] = [d.toX[i] as number, d.toY[i] as number, d.toZ[i] as number];
+      this.units.add(`${this.object[id]} ${this.unit[id]}`);
+    }
+  }
+
+  /** Every unit that has moved at all, where it is at `t`, in object and unit order. */
+  at(t: number): DeviceAt[] {
+    let hi = this.startMs.length;
+    let lo = 0;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((this.startMs[mid] as number) < t) lo = mid + 1;
+      else hi = mid;
+    }
+    const where = new Map<string, DeviceAt>();
+    const place = (i: number) => {
+      const object = this.object[i] as string;
+      const key = `${object} ${this.unit[i]}`;
+      if (object === "" || where.has(key)) return;
+      const start = this.startMs[i] as number;
+      const end = this.endMs[i] as number;
+      const k = start >= t ? 0 : end <= t ? 1 : (t - start) / (end - start);
+      const a = this.from[i] as [number, number, number];
+      const b = this.to[i] as [number, number, number];
+      where.set(key, {
+        object,
+        unit: this.unit[i] as number,
+        x: a[0] + (b[0] - a[0]) * k,
+        y: a[1] + (b[1] - a[1]) * k,
+        z: a[2] + (b[2] - a[2]) * k,
+      });
+    };
+    // The latest move begun before `t` says where each unit is; units yet to move stand where
+    // their first move starts.
+    for (let i = lo - 1; i >= 0 && where.size < this.units.size; i--) place(i);
+    for (let i = lo; i < this.startMs.length && where.size < this.units.size; i++) place(i);
+    return [...where.values()].sort((p, q) =>
+      p.object === q.object ? p.unit - q.unit : p.object < q.object ? -1 : 1,
+    );
   }
 }
 

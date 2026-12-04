@@ -28,6 +28,7 @@ import {
   type WalkDistances,
   walkDistances,
 } from "./space/index.ts";
+import { resolveStoragePlaces, type StoragePlaces } from "./storage/geometry.ts";
 import { distributionTicks, durationTicks, travelTicks } from "./ticks.ts";
 import { validateModel } from "./validate-model.ts";
 
@@ -62,16 +63,18 @@ export function compile(
   const travels = resolveTravels(belted, options.layout, graph);
   const walks = walkDistances(belted, options.layout).byPool;
   const fleets = resolveFleetRoutes(belted, options.layout, graph);
+  const storage = resolveStoragePlaces(belted, options.layout, graph);
   const resolved = resolvePaths(belted, travels);
   // Walking distances and fleet routes come from the layout, so moving the floor plan changes
   // the hash; a model with neither keeps the hash of the model alone.
   const fromLayout = {
     ...(walks.size === 0 ? {} : { walks: Object.fromEntries(walks) }),
     ...(fleets.size === 0 ? {} : { fleets: Object.fromEntries(fleets) }),
+    ...(storage.size === 0 ? {} : { storage: Object.fromEntries(storage) }),
   };
   return {
     ok: true,
-    engineModel: toEngineModel(belted, travels, walks, fleets),
+    engineModel: toEngineModel(belted, travels, walks, fleets, storage),
     model: applied.model,
     modelHash:
       Object.keys(fromLayout).length === 0
@@ -86,6 +89,7 @@ function toEngineModel(
   travels: Travels,
   walks: ReadonlyMap<string, WalkDistances>,
   fleets: FleetRoutes,
+  storage: StoragePlaces,
 ): EngineModel {
   const graph = flowGraph(model);
   const flow = model.objects.filter((o) => o.kind !== "resourcePool");
@@ -136,6 +140,7 @@ function toEngineModel(
     graph,
     travels,
     fleets,
+    storage,
     entityTypes,
     attrIndex,
     node,
