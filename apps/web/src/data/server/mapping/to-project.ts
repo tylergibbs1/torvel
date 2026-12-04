@@ -174,8 +174,11 @@ export function documentToFiles(doc: ModelDocument, base: ServerFiles): ToFilesR
   for (const id of doc.order) {
     const block = doc.blocks[id];
     const fp = doc.layout.footprints[id];
-    if (!block || !fp) continue;
     const p = keyed(base.layout.objects)[id];
+    // A belt-drawn conveyor's placement is not shown (to-document): keep it as it was.
+    if (block && !fp && p && doc.space.belts.some((b) => (b.id as string) === id))
+      placements[id] = p;
+    if (!block || !fp) continue;
     placements[id] =
       p && sameJson(footprintOf(p), fp)
         ? p

@@ -436,9 +436,11 @@ function floorOf(
 ): FloorLayout {
   const editor = files.layout.editor;
   const footprints: Record<string, Footprint> = {};
+  // A conveyor drawn as a belt is drawn by the belt alone: its placement, if any, is not shown.
+  const belts = new Set<string>(files.layout.belts.map((b) => b.id));
   for (const o of objects) {
     const p = files.layout.objects[o.id];
-    if (p) footprints[o.id] = footprintOf(p);
+    if (p && !belts.has(o.id)) footprints[o.id] = footprintOf(p);
   }
   const extent = Object.values(footprints).reduce(
     (acc, f) => ({

@@ -52,6 +52,8 @@ export abstract class BeltNode extends JunctionNode {
   private running = true;
   private entryEvent: SimEvent | null = null;
   private entryClear = true;
+  /** Stations working on an item now. */
+  private stationsBusy = 0;
 
   constructor(ctx: SimContext, belt: EngineBelt) {
     super(ctx, belt.id, "conveyor", belt.merge, belt.divert);
@@ -105,6 +107,7 @@ export abstract class BeltNode extends JunctionNode {
     this.entryClear = false;
     if (!t.moving || !this.running) {
       this.cancelEntry();
+      this.checkGridlock();
       return;
     }
     const at = this.ctx.now + (this.belt.pitch - t.position);
@@ -114,6 +117,25 @@ export abstract class BeltNode extends JunctionNode {
       this.entryEvent = null;
       this.armEntry();
     });
+  }
+
+  /** Stops the station working on a removed item. */
+  protected cancelStation(item: BeltItem): void {
+    if (item.station === null) return;
+    item.station.cancelled = true;
+    item.station = null;
+    this.stationsBusy--;
+  }
+
+  /** The front item when it waits at the end for an output that refused it. */
+  protected abstract waitingAtEnd(): BeltItem | null;
+
+  /** Waits only on its front item's output: full, no item moving, no station working. */
+  stuckOn(): FlowNode | null {
+    const front = this.waitingAtEnd();
+    if (front === null || front.target === null || this.canAccept()) return null;
+    if (this.stationsBusy > 0 || this.tail()?.moving === true) return null;
+    return front.target;
   }
 
   private cancelEntry(): void {
@@ -138,7 +160,9 @@ export abstract class BeltNode extends JunctionNode {
     if (station === undefined) throw new Error(`${this.id}: no station ${item.nextStation}`);
     this.ctx.record("start", this.id, item.entity);
     const ticks = sampleTiming(station.time, this.stationRng, item.entity, this.ctx.now);
+    this.stationsBusy++;
     item.station = this.ctx.schedule(ticks, Phase.Departure, this, () => {
+      this.stationsBusy--;
       item.station = null;
       item.nextStation++;
       this.ctx.record("finish", this.id, item.entity);

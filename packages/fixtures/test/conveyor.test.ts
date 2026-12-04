@@ -1,4 +1,11 @@
-import { Layout, type LayoutInput, ObjectId, Project, type ProjectInput } from "@torvel/contracts";
+import {
+  Layout,
+  type LayoutInput,
+  ObjectId,
+  Project,
+  type ProjectInput,
+  TorvelError,
+} from "@torvel/contracts";
 import { createSimulation } from "@torvel/engine";
 import { compile } from "@torvel/model";
 import { describe, expect, it } from "vitest";
@@ -191,6 +198,73 @@ describe("conveyors", () => {
     } as LayoutInput;
     const again = compile(Project.parse(input), { layout: Layout.parse(redrawn) });
     expect(again.ok && again.modelHash).not.toBe(compiled.modelHash);
+  });
+
+  /** Every item goes round the loop and the source keeps merging more in, until it locks. */
+  const loop = (devices: object[], connections: object[]) =>
+    project(
+      "loop",
+      {
+        entityTypes: PART,
+        objects: [
+          {
+            kind: "source",
+            id: "src",
+            name: "Src",
+            entityType: "part",
+            interarrival: constant(1),
+          },
+          ...devices,
+          { kind: "sink", id: "exit", name: "Exit" },
+        ] as NonNullable<ProjectInput["model"]>["objects"],
+        connections: connections as NonNullable<ProjectInput["model"]>["connections"],
+      },
+      { horizon: seconds(600) },
+    );
+  const back = { kind: "condition", cases: [{ when: "true", to: "a" }], default: "exit" };
+
+  it.each([
+    [
+      "two belts",
+      loop(
+        [belt("a", 4), belt("b", 4, { divert: back })],
+        [...chain("src", "a", "b", "a"), ...chain("b", "exit")],
+      ),
+      ['"a" waits for "b"', '"b" waits for "a"'],
+    ],
+    [
+      "a belt, a fixed-spacing belt and a turntable",
+      loop(
+        [
+          belt("a", 4),
+          belt("b", 4, { belt: { kind: "nonAccumulating", stations: [] } }),
+          {
+            kind: "transfer",
+            id: "turn",
+            name: "Turn",
+            device: "turntable",
+            passTime: seconds(1),
+            turnTime: seconds(2),
+            divert: back,
+          },
+        ],
+        [...chain("src", "a", "b", "turn", "a"), ...chain("turn", "exit")],
+      ),
+      ['"a" waits for "b"', '"b" waits for "turn"', '"turn" waits for "a"'],
+    ],
+  ])("stops with a gridlock naming the loop: %s", (_name, input, waits) => {
+    const { sim } = simulate(input, 600_000);
+    let thrown: unknown;
+    try {
+      sim.runToHorizon();
+    } catch (e) {
+      thrown = e;
+    }
+    expect(thrown).toBeInstanceOf(TorvelError);
+    const error = thrown as TorvelError;
+    expect(error.code).toBe("gridlock");
+    for (const w of waits) expect(error.message).toContain(w);
+    expect(sim.results().objects[ObjectId.parse("exit")]?.entered ?? 0).toBe(0);
   });
 
   it("refuses what cannot run, naming the conveyor", () => {
