@@ -1,5 +1,6 @@
 import type { SpaceMarkup } from "@torvel/contracts";
-import { GESTURE } from "../../canvas/accent.ts";
+import { GESTURE, SELECTION } from "../../canvas/accent.ts";
+import { parseSpaceRef, type SpaceRef } from "./edit.ts";
 import { segmentsOn } from "./hit.ts";
 import { useSpace } from "./space-store.ts";
 
@@ -8,9 +9,20 @@ type View = { readonly s: number; readonly tx: number; readonly ty: number };
 
 /**
  * The plan's SVG marks for space markup on the level shown: which way one-way aisles run,
- * area names, the shape being drawn and the two points measured on a floor plan.
+ * area names, the selection's outline, the shape being drawn and the two points measured on a
+ * floor plan.
  */
-export function SpaceMarks({ space, v, labels }: { space: SpaceMarkup; v: View; labels: boolean }) {
+export function SpaceMarks({
+  space,
+  v,
+  labels,
+  selection,
+}: {
+  space: SpaceMarkup;
+  v: View;
+  labels: boolean;
+  selection: readonly string[];
+}) {
   const draft = useSpace((s) => s.draft);
   const tool = useSpace((s) => s.tool);
   const level = useSpace((s) => s.level);
@@ -19,7 +31,14 @@ export function SpaceMarks({ space, v, labels }: { space: SpaceMarkup; v: View; 
   const y = (p: Pt) => v.ty + p[1] * v.s;
   const path = (pts: readonly Pt[]) =>
     pts.map((p, i) => `${i ? "L" : "M"}${x(p)} ${y(p)}`).join("");
-  const oneWay = segmentsOn(space, level).filter((s) => s.oneWay);
+  const drawn = segmentsOn(space, level);
+  const oneWay = drawn.filter((s) => s.oneWay);
+  const outlines = selection.flatMap((id) => {
+    const ref = parseSpaceRef(id);
+    if (!ref) return [];
+    const o = outlineOf(space, drawn, level, ref);
+    return o ? [{ id, ...o }] : [];
+  });
   return (
     <g data-space-marks>
       {oneWay.flatMap((s) =>
@@ -57,6 +76,15 @@ export function SpaceMarks({ space, v, labels }: { space: SpaceMarkup; v: View; 
             })}
         </g>
       )}
+      {outlines.map((o) => (
+        <path
+          key={o.id}
+          d={path(o.pts) + (o.closed ? "Z" : "")}
+          fill="none"
+          stroke={SELECTION.stroke}
+          strokeWidth={2}
+        />
+      ))}
       {tool && draft.kind === "polyline" && (
         <>
           <path
@@ -99,6 +127,37 @@ export function SpaceMarks({ space, v, labels }: { space: SpaceMarkup; v: View; 
       )}
     </g>
   );
+}
+
+/** The outline Layout draws around a selected aisle, lift, wall or area on the level shown. */
+function outlineOf(
+  space: SpaceMarkup,
+  drawn: ReturnType<typeof segmentsOn>,
+  level: string | null,
+  ref: SpaceRef,
+): { pts: readonly Pt[]; closed: boolean } | null {
+  if (ref.kind === "area") {
+    const a = space.areas.find((x) => x.id === ref.id && (x.level ?? null) === level);
+    return a ? { pts: a.polygon.map((p): Pt => [p.x, p.y]), closed: true } : null;
+  }
+  if (ref.kind !== "segment") {
+    const w = space.walls.find((x) => x.id === ref.id && (x.level ?? null) === level);
+    return w ? { pts: w.points.map((p): Pt => [p.x, p.y]), closed: false } : null;
+  }
+  const { network, id } = ref;
+  const s = drawn.find((x) => x.network === network && x.id === id);
+  if (!s) return null;
+  if (s.kind !== "lift") return { pts: s.points, closed: false };
+  // A lift: the square of its shaft, around its foot.
+  const [fx, fy] = s.points[0] as Pt;
+  const h = 0.9;
+  const square: Pt[] = [
+    [fx - h, fy - h],
+    [fx + h, fy - h],
+    [fx + h, fy + h],
+    [fx - h, fy + h],
+  ];
+  return { pts: square, closed: true };
 }
 
 const centre = (poly: readonly Pt[]): Pt => [

@@ -32,7 +32,7 @@ export function SpaceScene({
   selection,
 }: {
   space: SpaceMarkup;
-  layout: Pick<FloorLayout, "width" | "depth">;
+  layout: Pick<FloorLayout, "width" | "depth" | "footprints">;
   theme: SceneTheme;
   flat?: boolean;
   shown?: LevelId | null;
@@ -46,7 +46,8 @@ export function SpaceScene({
     [layout],
   );
   const levels: (LevelId | null)[] = flat ? [shown] : [null, ...space.levels.map((l) => l.id)];
-  const selected = new Set(selection);
+  // Layout outlines the selection in its SVG layer; 3D fills it with the accent.
+  const selected = new Set(flat ? [] : selection);
   return (
     <group>
       {levels.map((level) => (
@@ -55,7 +56,13 @@ export function SpaceScene({
           position={[0, flat ? 0 : elevationOf(space.levels, level ?? undefined), 0]}
         >
           {!flat && level !== null && (
-            <Slab space={space} level={level} world={world} theme={theme} />
+            <Slab
+              space={space}
+              footprints={layout.footprints}
+              level={level}
+              world={world}
+              theme={theme}
+            />
           )}
           {space.underlays
             .filter((u) => (u.level ?? null) === level)
@@ -131,48 +138,66 @@ function Plan({ underlay, world }: { underlay: Underlay; world: ToWorld }) {
   );
 }
 
-/** Corners of everything drawn on `level`, for its slab. */
-function cornersOn(space: SpaceMarkup, level: LevelId): Pt[] {
+/** Corners of everything drawn or standing on `level`, for its slab. */
+function cornersOn(
+  space: SpaceMarkup,
+  footprints: FloorLayout["footprints"],
+  level: LevelId,
+): Pt[] {
   const on = (l: string | undefined) => l === level;
   return [
     ...space.walls.filter((w) => on(w.level)).flatMap((w) => w.points),
     ...space.areas.filter((a) => on(a.level)).flatMap((a) => a.polygon),
     ...space.networks.flatMap((n) => n.nodes.filter((x) => on(x.level))),
+    ...Object.values(footprints)
+      .filter((f) => on(f.level))
+      .flatMap((f) => [
+        { x: f.x - f.w / 2, y: f.y - f.d / 2 },
+        { x: f.x + f.w / 2, y: f.y + f.d / 2 },
+      ]),
   ].map((p): Pt => [p.x, p.y]);
 }
 
 /** An upper level's floor: a translucent slab under what is drawn on it, a metre beyond. */
 function Slab({
   space,
+  footprints,
   level,
   world,
   theme,
 }: {
   space: SpaceMarkup;
+  footprints: FloorLayout["footprints"];
   level: LevelId;
   world: ToWorld;
   theme: SceneTheme;
 }) {
-  const geometry = useMemo(() => {
-    const pts = cornersOn(space, level);
+  const shape = useMemo(() => {
+    const pts = cornersOn(space, footprints, level);
     if (pts.length === 0) return null;
     const xs = pts.map((p) => p[0]);
     const ys = pts.map((p) => p[1]);
     const [x0, x1] = [Math.min(...xs) - 1, Math.max(...xs) + 1];
     const [y0, y1] = [Math.min(...ys) - 1, Math.max(...ys) + 1];
-    return polygonGeometry(
-      [
-        [x0, y0],
-        [x1, y0],
-        [x1, y1],
-        [x0, y1],
-      ],
-      world,
-      0,
-    );
-  }, [space, level, world]);
-  if (!geometry) return null;
-  return <Flat geometry={geometry} color={theme.space.slab} opacity={0.55} />;
+    const square: Pt[] = [
+      [x0, y0],
+      [x1, y0],
+      [x1, y1],
+      [x0, y1],
+    ];
+    return {
+      floor: polygonGeometry(square, world, 0),
+      // Its edge, so the floor reads as one even where little is drawn on it.
+      edge: ribbonGeometry([...square, square[0] as Pt], 0.08, world, Y.mark),
+    };
+  }, [space, footprints, level, world]);
+  if (!shape) return null;
+  return (
+    <>
+      <Flat geometry={shape.floor} color={theme.space.slab} opacity={0.6} />
+      <Flat geometry={shape.edge} color={theme.space.aisleEdge} opacity={1} />
+    </>
+  );
 }
 
 function Areas({
@@ -209,7 +234,7 @@ function Areas({
         <Flat
           key={s.id}
           geometry={s.g}
-          color={selected.has(s.id) ? theme.outline.selected : s.color}
+          color={selected.has(s.id) ? theme.outline.occluded : s.color}
           opacity={0.32}
         />
       ))}
@@ -245,9 +270,7 @@ function Aisles({
           ];
           return [{ key: id, id, g: polygonGeometry(square, world, Y.aisle), lift: true }];
         }
-        const out = [
-          { key: id, id, g: ribbonGeometry(s.points, AISLE_HALF * 2, world, Y.aisle), lift: false },
-        ];
+        const out = [{ key: id, id, g: aisleGeometry(s.points, world), lift: false }];
         // A one-way aisle carries its direction as a line along its left edge.
         if (s.oneWay)
           out.push({
@@ -268,7 +291,7 @@ function Aisles({
           geometry={s.g}
           color={
             selected.has(s.id)
-              ? theme.outline.selected
+              ? theme.outline.occluded
               : s.lift
                 ? theme.space.lift
                 : s.key.endsWith(":edge")
@@ -280,6 +303,32 @@ function Aisles({
       ))}
     </>
   );
+}
+
+/**
+ * An aisle's floor: one rectangle per straight piece, each running half an aisle past its ends,
+ * so corners come out square and full width.
+ */
+function aisleGeometry(points: readonly Pt[], world: ToWorld): THREE.BufferGeometry {
+  const pos: number[] = [];
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1] as Pt;
+    const b = points[i] as Pt;
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.sqrt(dx * dx + dy * dy) || 1;
+    const [ux, uy] = [(dx / len) * AISLE_HALF, (dy / len) * AISLE_HALF];
+    const corner = (p: Pt, along: number, side: number) =>
+      world([p[0] + ux * along - uy * side, p[1] + uy * along + ux * side]);
+    const q = [corner(a, -1, -1), corner(b, 1, -1), corner(b, 1, 1), corner(a, -1, 1)];
+    for (const k of [0, 1, 2, 0, 2, 3]) {
+      const c = q[k] as readonly [number, number];
+      pos.push(c[0], Y.aisle, c[1]);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  return g;
 }
 
 /** The polyline moved `d` metres to its left (the side a mover's left hand is on). */
@@ -322,25 +371,42 @@ function Walls({
       ),
     [walls, world, flat, selected],
   );
+  // One batch per colour: a material keeps the colour it was built with.
+  return (
+    <>
+      <WallBatch pieces={pieces.filter((p) => !p.on)} color={theme.movement.wall} flat={flat} />
+      <WallBatch pieces={pieces.filter((p) => p.on)} color={theme.outline.occluded} flat={flat} />
+    </>
+  );
+}
+
+type WallPiece = ReturnType<typeof segments>[number] & { thick: number; high: number };
+
+function WallBatch({
+  pieces,
+  color,
+  flat,
+}: {
+  pieces: readonly WallPiece[];
+  color: string;
+  flat: boolean;
+}) {
   const mesh = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
     const m = mesh.current;
     if (!m) return;
     const o = new THREE.Object3D();
-    const color = new THREE.Color();
     pieces.forEach((p, i) => {
       o.position.set(p.x, p.high / 2, p.z);
       o.rotation.set(0, p.angle, 0);
       o.scale.set(p.length + p.thick, p.high, p.thick);
       o.updateMatrix();
       m.setMatrixAt(i, o.matrix);
-      m.setColorAt(i, color.set(p.on ? theme.outline.selected : theme.movement.wall));
     });
     m.count = pieces.length;
     m.instanceMatrix.needsUpdate = true;
-    if (m.instanceColor) m.instanceColor.needsUpdate = true;
     m.computeBoundingSphere();
-  }, [pieces, theme]);
+  }, [pieces]);
   if (pieces.length === 0) return null;
   return (
     <instancedMesh
@@ -351,7 +417,7 @@ function Walls({
       receiveShadow
     >
       <boxGeometry />
-      <meshStandardMaterial roughness={0.9} />
+      <meshStandardMaterial color={color} roughness={0.9} />
     </instancedMesh>
   );
 }
@@ -394,7 +460,7 @@ function Shafts({
         <mesh key={s.id} position={[s.x, s.bottom + s.high / 2, s.z]} castShadow>
           <boxGeometry args={[SHAFT, s.high, SHAFT]} />
           <meshStandardMaterial
-            color={selected.has(s.id) ? theme.outline.selected : theme.space.lift}
+            color={selected.has(s.id) ? theme.outline.occluded : theme.space.lift}
             transparent
             opacity={0.45}
             roughness={0.8}

@@ -2,9 +2,16 @@
  * Drawing space markup on Layout: the gestures as pure steps, the edits they make, and that
  * what they draw routes the way the engine reads it.
  */
-import { emptyLayout, Layout, type LevelId, type SpaceMarkup } from "@torvel/contracts";
+import {
+  emptyLayout,
+  Layout,
+  type LevelId,
+  type SpaceMarkup,
+  withBoundPaths,
+} from "@torvel/contracts";
 import { Router, spotOf } from "@torvel/model";
 import { describe, expect, it } from "vitest";
+import { sampleDocument } from "../src/data/mock/sample-line.ts";
 import { finish, press, release } from "../src/workspace/layout/space/draw.ts";
 import {
   addAisle,
@@ -15,7 +22,8 @@ import {
   type SpaceEdit,
   spaceRefId,
 } from "../src/workspace/layout/space/edit.ts";
-import { hitSpace } from "../src/workspace/layout/space/hit.ts";
+import { hitSpace, segmentsOn } from "../src/workspace/layout/space/hit.ts";
+import { onLevel } from "../src/workspace/layout/space/levels.ts";
 
 const SMALL = { width: 0.5, depth: 0.5, height: 1 };
 const empty = (): SpaceMarkup => emptyLayout();
@@ -78,6 +86,21 @@ describe("space markup edits", () => {
     expect(() => Layout.parse({ ...emptyLayout(), ...lift.space })).not.toThrow();
   });
 
+  it("leaves a Move To object's path to that object: markup neither draws nor picks it", () => {
+    const belt = {
+      id: "belt",
+      transportLink: "belt",
+      points: [
+        { x: 0, y: 0 },
+        { x: 8, y: 0 },
+      ],
+    };
+    const space = { ...empty(), networks: withBoundPaths([], [belt as never]) };
+    expect(space.networks[0]?.segments).toHaveLength(1);
+    expect(segmentsOn(space, null)).toEqual([]);
+    expect(hitSpace(space, null, [4, 0], 0.1)).toBeNull();
+  });
+
   it("removes a segment with the nodes nothing else uses, and names it by its ref", () => {
     const a = ok(
       addAisle(
@@ -118,5 +141,16 @@ describe("space drawing gestures", () => {
     expect(finish("wall", { kind: "polyline", points: [[0, 0]], cursor: null }, d).edit).toBe(
       undefined,
     );
+  });
+});
+
+describe("the level Layout shows", () => {
+  it("keeps only the paths whose two ends stand on it, so no path is drawn without ends", () => {
+    const doc = sampleDocument();
+    expect(doc.layout.paths.length).toBeGreaterThan(0);
+    const upper = onLevel(doc, "mezz" as LevelId);
+    expect(Object.keys(upper.layout.footprints)).toEqual([]);
+    expect(upper.layout.paths).toEqual([]);
+    expect(onLevel(doc, null).layout.paths).toEqual(doc.layout.paths);
   });
 });

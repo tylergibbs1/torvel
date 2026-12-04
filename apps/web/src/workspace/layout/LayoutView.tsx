@@ -533,7 +533,7 @@ export function LayoutView() {
           className="absolute inset-0 block touch-none"
           style={{ cursor: spaceHeld ? "grab" : tool || spaceTool ? "crosshair" : policy.cursor }}
         >
-          <SpaceMarks space={doc.space} v={v} labels={labelsOn} />
+          <SpaceMarks space={doc.space} v={v} labels={labelsOn} selection={selection} />
           <MovementMarks movement={doc.movement} v={v} selection={selection} labels={labelsOn} />
           {doc.order.map((id) => {
             const fp = layout.footprints[id];

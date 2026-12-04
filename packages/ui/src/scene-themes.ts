@@ -140,7 +140,7 @@ export const SCENE_THEMES: Readonly<Record<ThemeName, SceneTheme>> = {
       aisle: "#55555d",
       aisleEdge: "#7a7a83",
       lift: "#8a8f99",
-      slab: "#3a3a40",
+      slab: "#45454d",
       area: { noGo: "#a04a44", speedLimit: "#b08d3c", service: "#4f86b8", parking: "#7d8a96" },
     },
   },

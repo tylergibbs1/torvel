@@ -34,11 +34,8 @@ export function markupName(space: SpaceMarkup, at: SpaceRef): string {
 
 /** What the selected markup is, beside its name. */
 export function markupKind(space: SpaceMarkup, at: SpaceRef): string {
-  if (at.kind !== "segment") {
-    if (at.kind === "wall") return t("space.kind.wall");
-    const rule = space.areas.find((a) => a.id === at.id)?.rule.kind;
-    return rule ? t(`space.rule.${rule}`) : t("space.kind.area");
-  }
+  // An area's rule is in its form (and often its name), so the header just says Area.
+  if (at.kind !== "segment") return t(at.kind === "wall" ? "space.kind.wall" : "space.kind.area");
   const segment = space.networks
     .find((n) => n.id === at.network)
     ?.segments.find((s) => s.id === at.id);

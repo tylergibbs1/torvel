@@ -26,13 +26,21 @@ export function levelFloors(
   return floors.filter((f) => f.level === null || Object.keys(f.doc.layout.footprints).length > 0);
 }
 
-/** The document with only the footprints standing on `level`. */
+/**
+ * The document with only the footprints standing on `level`, and the paths whose two ends do
+ * (a path is drawn between its ends, so one without them has nothing to draw).
+ */
 export function onLevel(doc: ModelDocument, level: LevelId | null): ModelDocument {
   const all = Object.entries(doc.layout.footprints);
   const kept = all.filter(([, fp]) => (fp.level ?? null) === level);
   if (kept.length === all.length) return doc;
+  const footprints = Object.fromEntries(kept) as Record<string, Footprint>;
   return {
     ...doc,
-    layout: { ...doc.layout, footprints: Object.fromEntries(kept) as Record<string, Footprint> },
+    layout: {
+      ...doc.layout,
+      footprints,
+      paths: doc.layout.paths.filter((p) => footprints[p.from] && footprints[p.to]),
+    },
   };
 }

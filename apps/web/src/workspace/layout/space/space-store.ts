@@ -45,17 +45,20 @@ export function areaRuleOf(tool: SpaceTool): AreaRuleKind | null {
 
 type Pt = readonly [number, number];
 
+/** Two points measured on a floor plan. */
+export type Measured = { readonly from: Pt; readonly to: Pt };
+
 interface SpaceUi {
   readonly tool: SpaceTool | null;
   readonly draft: Draft;
   /** The level Layout shows and draws on; null is the ground floor. */
   readonly level: LevelId | null;
   /** Two points measured on the floor plan, waiting for their real distance. */
-  readonly measured: { readonly from: Pt; readonly to: Pt } | null;
+  readonly measured: Measured | null;
   setTool(tool: SpaceTool | null): void;
   setDraft(draft: Draft): void;
   setLevel(level: LevelId | null): void;
-  setMeasured(measured: { readonly from: Pt; readonly to: Pt } | null): void;
+  setMeasured(measured: Measured | null): void;
 }
 
 const NO_DRAFT: Draft = { kind: "none" };

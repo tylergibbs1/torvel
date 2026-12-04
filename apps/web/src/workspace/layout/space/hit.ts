@@ -14,10 +14,14 @@ export interface DrawnSegment {
 
 const onLevel = (level: string | undefined, shown: LevelId | null) => (level ?? null) === shown;
 
-/** The segments with an end on `level`: paths along their corners, lifts as their foot. */
+/**
+ * The segments with an end on `level`: paths along their corners, lifts as their foot. A path a
+ * Move To object owns is left out: Layout and 3D draw it, and edit it, as that object's path.
+ */
 export function segmentsOn(m: SpaceMarkup, level: LevelId | null): DrawnSegment[] {
   return m.networks.flatMap((n) =>
     n.segments.flatMap((s) => {
+      if (s.kind === "path" && s.transportLink !== undefined) return [];
       const corners = segmentCorners(n, s);
       const from = n.nodes.find((x) => x.id === s.from);
       const to = n.nodes.find((x) => x.id === s.to);
