@@ -207,31 +207,6 @@
     }
   }
 
-  /* A read-only scope (a project opened read-only) shows values, not fields: its controls keep
-     their place and value but lose the frame, fill and chevrons, and the value keeps the normal
-     text colour. apps/web/test/read-only-fields.test.tsx fails when a framed control is missing. */
-  [data-slot="field-scope"]
-    :is(
-      [data-slot="input-group"],
-      [data-slot="input-group-control"],
-      [data-slot="select-trigger"],
-      [data-slot="unit-select"]
-    ) {
-    background: transparent;
-    box-shadow: none;
-    color: var(--color-foreground);
-    cursor: default;
-  }
-  [data-slot="field-scope"] :is([data-slot="input-group-control"], [data-slot="select-trigger"]) {
-    padding-inline-start: 0;
-  }
-  [data-slot="field-scope"] [data-slot="unit-select"] {
-    padding-inline: 0.25rem 0;
-  }
-  [data-slot="field-scope"] :is([data-slot="select-trigger"], [data-slot="unit-select"]) > svg {
-    display: none;
-  }
-
   * {
     scrollbar-width: thin;
     scrollbar-color: var(--line-strong) transparent;
@@ -410,4 +385,30 @@
       animation-delay: 0.32s;
     }
   }
+}
+
+/* Unlayered, so it beats the controls' own utility classes. A read-only scope (a project
+   opened read-only) shows values, not fields: its controls keep
+   their place and value but lose the frame, fill and chevrons, and the value keeps the normal
+   text colour. apps/web/test/read-only-fields.test.tsx fails when a framed control is missing. */
+[data-slot="field-scope"]
+  :is(
+    [data-slot="input-group"],
+    [data-slot="input-group-control"],
+    [data-slot="select-trigger"],
+    [data-slot="unit-select"]
+  ) {
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-foreground);
+  cursor: default;
+}
+[data-slot="field-scope"] :is([data-slot="input-group-control"], [data-slot="select-trigger"]) {
+  padding-inline-start: 0;
+}
+[data-slot="field-scope"] [data-slot="unit-select"] {
+  padding-inline: 0.25rem 0;
+}
+[data-slot="field-scope"] :is([data-slot="select-icon"], [data-slot="unit-select"] > svg) {
+  display: none;
 }

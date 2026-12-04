@@ -32,6 +32,10 @@ function neutralized(): Set<string> {
   );
   const rule =
     /\[data-slot="field-scope"\]\s*:is\(([^)]*)\)\s*\{[^}]*background:\s*transparent/.exec(css);
+  // It must sit at the top level: inside an @layer it loses to the controls' utility classes.
+  const before = css.slice(0, rule?.index ?? 0);
+  const depth = (before.match(/\{/g)?.length ?? 0) - (before.match(/\}/g)?.length ?? 0);
+  if (depth !== 0) return new Set();
   return new Set([...(rule?.[1] ?? "").matchAll(/data-slot="([\w-]+)"/g)].map((m) => m[1] ?? ""));
 }
 

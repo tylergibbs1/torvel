@@ -44,7 +44,10 @@ function SelectTrigger({
       {...props}
     >
       {children}
-      <SelectPrimitive.Icon className="pointer-events-none text-muted-foreground">
+      <SelectPrimitive.Icon
+        data-slot="select-icon"
+        className="pointer-events-none text-muted-foreground"
+      >
         <Icon name="caret-sort" />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
