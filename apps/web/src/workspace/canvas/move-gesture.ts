@@ -108,6 +108,8 @@ export function beginMove(opts: {
   }
   const wasSelected = ui.selection.includes(opts.id);
   if (!wasSelected) ui.select([opts.id]);
+  // Read-only: a press selects (to inspect), and nothing moves.
+  if (opts.store.getState().access.kind === "view") return;
   const ids = (wasSelected ? ui.selection : [opts.id]).filter((x) => doc.layout.footprints[x]);
   spatial().dispatch(opts.canvas, { type: "press-object", id: opts.id, at: opts.floor });
 

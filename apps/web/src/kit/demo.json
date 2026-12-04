@@ -184,5 +184,7 @@
   "metres": "m",
   "swapRun": "Run",
   "swapPause": "Pause",
-  "swapResume": "Resume"
+  "swapResume": "Resume",
+  "scopeReason": "Read-only project",
+  "scopeLabel": "Batch size"
 }

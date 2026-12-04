@@ -7,6 +7,7 @@ import {
   SelectItem as ShadSelectItem,
 } from "#components/select";
 import { cn } from "#lib/utils";
+import { useScopeReason } from "./edit-scope.ts";
 import { useFieldControl } from "./Field.tsx";
 
 export interface SelectItem<T extends string> {
@@ -47,6 +48,7 @@ export function Select<T extends string>({
 }: SelectProps<T>) {
   const current = items.find((i) => i.value === value);
   const field = useFieldControl();
+  const scoped = useScopeReason();
   const inField = field !== null && appearance === "field";
   return (
     <ShadSelect
@@ -54,7 +56,7 @@ export function Select<T extends string>({
       onValueChange={(next) => {
         if (next !== null) onValueChange(next as T);
       }}
-      disabled={disabled ?? (inField && field.state.kind === "disabled")}
+      disabled={disabled ?? ((inField && field.state.kind === "disabled") || scoped !== null)}
     >
       <SelectTrigger
         size="sm"

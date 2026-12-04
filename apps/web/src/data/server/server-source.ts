@@ -204,6 +204,7 @@ export class ServerWorkspaceSource implements WorkspaceSource {
                 path: target.path,
                 recover: target.recover ?? false,
                 discardUnsaved: true,
+                readOnly: target.readOnly ?? false,
               }),
       );
       this.dir = opened.dir;
@@ -329,6 +330,10 @@ export class ServerWorkspaceSource implements WorkspaceSource {
     return {
       project: projectSummary(files.project, this.serverRevision),
       document: filesToDocument(files),
+      access:
+        info.open && info.readOnly && info.dir !== null
+          ? { kind: "view", dir: info.dir }
+          : { kind: "edit" },
       // Only a folder can differ from what is open; a sample or new project is clean until edited.
       unsaved: info.open && info.dirty && info.dir !== null,
     };

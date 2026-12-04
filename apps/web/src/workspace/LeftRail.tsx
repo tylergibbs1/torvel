@@ -30,6 +30,7 @@ import {
   persistUserLayout,
   RegisteredPanel,
 } from "./PanelSplit.tsx";
+import { ReadOnlyScope } from "./ReadOnlyScope.tsx";
 
 export function LeftRail() {
   const paletteOpen = useUi((s) => !panelCollapsed(s.panels, "palette"));
@@ -273,47 +274,49 @@ function Palette() {
       {groups.length === 0 && (
         <p className="px-1 py-3 text-12 text-faint">{t("palette.noMatch", { query })}</p>
       )}
-      {groups.map((g) => (
-        <div key={g.kinds[0]} className="flex flex-col gap-1">
-          <div className="px-1 pt-1 text-12 text-faint">{g.label}</div>
-          {/* Two columns at the default rail (docs/audits/DECISIONS.md), one when the rail is
+      <ReadOnlyScope handle="palette">
+        {groups.map((g) => (
+          <div key={g.kinds[0]} className="flex flex-col gap-1">
+            <div className="px-1 pt-1 text-12 text-faint">{g.label}</div>
+            {/* Two columns at the default rail (docs/audits/DECISIONS.md), one when the rail is
               dragged narrower, so "ResourcePool" and other long labels are never cut. */}
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(27),1fr))] gap-1">
-            {g.kinds.map((kind) => (
-              <li key={kind}>
-                <Tooltip
-                  content={
-                    <span className="flex max-w-60 flex-col gap-0.5">
-                      <span className="font-medium">{BLOCK_LABEL[kind]}</span>
-                      <span>{BLOCK_DESCRIPTION[kind]}</span>
-                    </span>
-                  }
-                  side="right"
-                >
-                  <Pressable
-                    variant="tile"
-                    draggable
-                    data-handle={`palette:${kind}`}
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData(DRAG_MIME, kind);
-                      e.dataTransfer.effectAllowed = "copy";
-                    }}
-                    onClick={() => add(kind)}
-                    aria-label={t("palette.add", { kind: BLOCK_LABEL[kind] })}
-                    className="h-7 cursor-grab active:cursor-grabbing"
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(27),1fr))] gap-1">
+              {g.kinds.map((kind) => (
+                <li key={kind}>
+                  <Tooltip
+                    content={
+                      <span className="flex max-w-60 flex-col gap-0.5">
+                        <span className="font-medium">{BLOCK_LABEL[kind]}</span>
+                        <span>{BLOCK_DESCRIPTION[kind]}</span>
+                      </span>
+                    }
+                    side="right"
                   >
-                    <BlockIcon
-                      kind={kind}
-                      className="text-faint transition-colors group-hover:text-fg"
-                    />
-                    <span className="truncate">{BLOCK_LABEL[kind]}</span>
-                  </Pressable>
-                </Tooltip>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
+                    <Pressable
+                      variant="tile"
+                      draggable
+                      data-handle={`palette:${kind}`}
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData(DRAG_MIME, kind);
+                        e.dataTransfer.effectAllowed = "copy";
+                      }}
+                      onClick={() => add(kind)}
+                      aria-label={t("palette.add", { kind: BLOCK_LABEL[kind] })}
+                      className="h-7 cursor-grab active:cursor-grabbing"
+                    >
+                      <BlockIcon
+                        kind={kind}
+                        className="text-faint transition-colors group-hover:text-fg"
+                      />
+                      <span className="truncate">{BLOCK_LABEL[kind]}</span>
+                    </Pressable>
+                  </Tooltip>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </ReadOnlyScope>
     </div>
   );
 }

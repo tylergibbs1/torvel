@@ -59,7 +59,7 @@ import { FLOW_WHEEL } from "../canvas/wheel.ts";
 import { ColourByMenu, ColourLegend } from "../colour-by/ColourBy.tsx";
 import type { ColourField } from "../colour-by/field.ts";
 import { watchColourField } from "../colour-by/live.ts";
-import { findCommand, useCommands } from "../commands.tsx";
+import { findCommand, useCommands, useEditing } from "../commands.tsx";
 import { DRAG_MIME } from "../LeftRail.tsx";
 import { type BlockFlowNode, BlockNode } from "./BlockNode.tsx";
 import { FlowEdge, UsesEdge } from "./edges.tsx";
@@ -155,6 +155,7 @@ function Canvas() {
   const theme = useUi((s) => s.theme);
   const toast = useToast();
   const flow = useReactFlow();
+  const edits = useEditing();
 
   const interaction = useInteraction("process");
   const policy = overlayPolicy(interaction);
@@ -206,13 +207,13 @@ function Canvas() {
   const onDrop = useCallback(
     (e: DragEvent) => {
       const kind = e.dataTransfer.getData(DRAG_MIME) as BlockKind;
-      if (!kind) return;
+      if (!kind || !edits.ok) return;
       e.preventDefault();
       const p = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
       const id = store.getState().addBlock(kind, { x: p.x - NODE_W / 2, y: p.y - NODE_H / 2 });
       useUi.getState().select([id]);
     },
-    [flow, store],
+    [flow, store, edits.ok],
   );
 
   const [announcement, setAnnouncement] = useState("");
@@ -346,7 +347,9 @@ function Canvas() {
           }}
           onEdgeClick={(_, edge) => useUi.getState().select([edge.id])}
           onPaneClick={() => useUi.getState().select([])}
-          onNodeDoubleClick={(_, node) => useUi.getState().setRenaming(node.id)}
+          onNodeDoubleClick={(_, node) => {
+            if (edits.ok) useUi.getState().setRenaming(node.id);
+          }}
           onNodeContextMenu={(_, node) => {
             if (!useUi.getState().selection.includes(node.id)) useUi.getState().select([node.id]);
           }}
@@ -359,6 +362,9 @@ function Canvas() {
               toast({ title: t("connect.failed"), description: rejectionMessage(result) });
           }}
           isValidConnection={(c) => c.source !== c.target}
+          // Viewer mode: blocks stay selectable and inspectable, but do not move or connect.
+          nodesDraggable={edits.ok}
+          nodesConnectable={edits.ok}
           connectionLineType={ConnectionLineType.SmoothStep}
           connectionLineStyle={{ stroke: GESTURE.stroke, strokeWidth: 1 }}
           deleteKeyCode={null}

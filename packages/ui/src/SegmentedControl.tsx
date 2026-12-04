@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ToggleGroup, ToggleGroupItem } from "#components/toggle-group";
 import { cn } from "#lib/utils";
+import { useScopeReason } from "./edit-scope.ts";
 import { useFieldControl } from "./Field.tsx";
 
 export interface SegmentOption<T extends string> {
@@ -37,9 +38,10 @@ export function SegmentedControl<T extends string>({
   className?: string;
 }) {
   const field = useFieldControl();
+  const scoped = useScopeReason();
   return (
     <ToggleGroup
-      disabled={disabled ?? field?.state.kind === "disabled"}
+      disabled={disabled ?? (field?.state.kind === "disabled" || scoped !== null)}
       {...(field ? { "aria-describedby": field.helpId } : {})}
       aria-label={label}
       data-handle={handle}

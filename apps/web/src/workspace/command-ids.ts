@@ -13,6 +13,8 @@ export const COMMAND_IDS = [
   "project.sample.shiftChange",
   "project.sample.siteEntrance",
   "project.open",
+  "project.openReadOnly",
+  "project.openForEditing",
   "project.save",
   "project.saveAs",
   "edit.undo",

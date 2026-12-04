@@ -29,7 +29,7 @@ function mount() {
     id: "edit.delete",
     label: "Delete",
     icon: "trash",
-    scope: "write",
+    scope: "edit",
     keys: ["Delete"],
     enabled: { ok: true },
     run,

@@ -1,6 +1,7 @@
 import type { Movement } from "@torvel/contracts";
 import { createContext, createElement, type ReactNode, useContext } from "react";
 import { createStore, type StoreApi, useStore } from "zustand";
+import { EDIT_ACCESS, type ProjectAccess } from "../data/source.ts";
 import type {
   BlockKind,
   Footprint,
@@ -30,6 +31,8 @@ import { nextSave, type SaveState } from "./save-state.ts";
 
 export interface ModelState {
   project: ProjectSummary;
+  /** Edit, or view: opened read-only, every edit affordance off (`editing` in commands.tsx). */
+  readonly access: ProjectAccess;
   history: History<ModelDocument>;
   /** What the folder holds and what a save is writing (see save-state.ts). */
   save: SaveState;
@@ -90,6 +93,8 @@ export interface ModelState {
 export function createModelStore(init: {
   project: ProjectSummary;
   document: ModelDocument;
+  /** Default edit; the workspace passes what the server reported. */
+  access?: ProjectAccess;
   /** Starts unsaved (a recovery copy): no document on screen matches the folder yet. */
   unsaved?: boolean;
 }): StoreApi<ModelState> {
@@ -101,6 +106,7 @@ export function createModelStore(init: {
     };
     return {
       project: init.project,
+      access: init.access ?? EDIT_ACCESS,
       history: createHistory(init.document),
       save: { kind: "idle", saved: init.unsaved ? null : init.document },
 

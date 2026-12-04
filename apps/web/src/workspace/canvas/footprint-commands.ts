@@ -14,7 +14,7 @@ export interface FootprintCommand {
   id: CommandId;
   label: string;
   icon: IconName;
-  scope: "write";
+  scope: "edit";
   enabled: Enabled;
   run: () => void;
 }
@@ -81,7 +81,7 @@ export function footprintCommands(ctx: FootprintContext): FootprintCommand[] {
       id: n.id,
       label: t(`cmd.${n.id}`),
       icon: n.icon,
-      scope: "write" as const,
+      scope: "edit" as const,
       enabled: onPlan,
       run: nudge(n.direction),
     })),
@@ -89,7 +89,7 @@ export function footprintCommands(ctx: FootprintContext): FootprintCommand[] {
       id: "edit.rotateClockwise",
       label: t("cmd.edit.rotateClockwise"),
       icon: "rotate-cw",
-      scope: "write",
+      scope: "edit",
       enabled: onFloor,
       run: turn(1),
     },
@@ -97,7 +97,7 @@ export function footprintCommands(ctx: FootprintContext): FootprintCommand[] {
       id: "edit.rotateCounterclockwise",
       label: t("cmd.edit.rotateCounterclockwise"),
       icon: "rotate-ccw",
-      scope: "write",
+      scope: "edit",
       enabled: onFloor,
       run: turn(-1),
     },

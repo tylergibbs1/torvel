@@ -69,6 +69,7 @@ const CHECKBOX: ReadonlySet<CommandId> = new Set([
 const GROUPS = {
   app: ["view.settings"],
   open: ["project.new", "project.open"],
+  viewer: ["project.openReadOnly", "project.openForEditing"],
   file: ["project.save", "project.saveAs"],
   samples: [
     "project.sample.productionLine",
@@ -260,6 +261,8 @@ export function menuTemplate(o: MenuOptions): MenuItemConstructorOptions[] {
         { label: o.text.openRecent, submenu: recentItems(o) },
         sep,
         ...group(GROUPS.file),
+        sep,
+        ...group(GROUPS.viewer),
         ...(o.isMac ? [] : [sep, ...group(GROUPS.app)]),
         sep,
         o.isMac ? { role: "close" } : { role: "quit" },

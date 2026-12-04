@@ -32,6 +32,7 @@ const server = vi.hoisted(() => {
 });
 vi.mock("../src/data/source.ts", () => ({
   source: { dynamics: server, subscribeRevision: () => () => {} },
+  EDIT_ACCESS: { kind: "edit" },
 }));
 
 describe("dynamics undo", () => {

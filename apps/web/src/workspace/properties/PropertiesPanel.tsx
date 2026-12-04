@@ -34,8 +34,10 @@ import { useDoc, useModel, useModelStore } from "../../state/model-store.ts";
 import { useBlockLive, useRunStatus } from "../../state/run-store.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { BlockIcon } from "../BlockIcon.tsx";
+import { useEditing } from "../commands.tsx";
 import { parseRef } from "../movement/edit.ts";
 import { MovementProperties } from "../movement/MovementProperties.tsx";
+import { ReadOnlyScope } from "../ReadOnlyScope.tsx";
 import { AssumptionControl } from "./fields.tsx";
 import {
   applyPatch,
@@ -96,20 +98,22 @@ export function PropertiesPanel() {
         below={<LiveLine block={single ?? null} />}
       />
       <ScrollArea className="min-h-0 flex-1">
-        {single ? (
-          <div className="flex flex-col" key={single.id}>
-            <BlockForm block={single} doc={doc} />
-            <SpaceSection block={single} doc={doc} />
-          </div>
-        ) : drawn ? (
-          <div className="flex flex-col" key={selection[0]}>
-            <MovementProperties movement={doc.movement} at={drawn} />
-          </div>
-        ) : blocks.length > 1 ? (
-          <MultiSelection blocks={blocks} />
-        ) : (
-          <ModelProperties doc={doc} />
-        )}
+        <ReadOnlyScope handle="properties">
+          {single ? (
+            <div className="flex flex-col" key={single.id}>
+              <BlockForm block={single} doc={doc} />
+              <SpaceSection block={single} doc={doc} />
+            </div>
+          ) : drawn ? (
+            <div className="flex flex-col" key={selection[0]}>
+              <MovementProperties movement={doc.movement} at={drawn} />
+            </div>
+          ) : blocks.length > 1 ? (
+            <MultiSelection blocks={blocks} />
+          ) : (
+            <ModelProperties doc={doc} />
+          )}
+        </ReadOnlyScope>
       </ScrollArea>
     </aside>
   );
@@ -134,6 +138,7 @@ function ModelHeading() {
 /** Kind icon, the editable name and the kind, on the panel's one header row. */
 function BlockHeading({ block }: { block: Block }) {
   const store = useModelStore();
+  const edits = useEditing();
   const [draft, setDraft] = useState<string | null>(null);
   const name = draft ?? block.name;
   const invalid = name.trim() === "";
@@ -158,7 +163,8 @@ function BlockHeading({ block }: { block: Block }) {
           appearance="inline"
           aria-label={t("props.name")}
           aria-invalid={invalid}
-          title={invalid ? t("props.nameRequired") : name}
+          title={!edits.ok ? edits.reason : invalid ? t("props.nameRequired") : name}
+          readOnly={!edits.ok}
           data-handle={`props:${block.kind}.name`}
           frameClassName="col-start-1 row-start-1 -mx-0 h-7 w-full min-w-0"
           className="w-full min-w-0 truncate px-1 text-13 font-semibold md:text-13"

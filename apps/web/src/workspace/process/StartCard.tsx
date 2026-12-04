@@ -1,4 +1,4 @@
-import { Button, Icon, Shortcut } from "@torvel/ui";
+import { Button, Icon, Shortcut, Tooltip } from "@torvel/ui";
 import { type ReactNode, useEffect, useState } from "react";
 import { sampleDocument } from "../../data/mock/sample-line.ts";
 import { source } from "../../data/source.ts";
@@ -7,7 +7,7 @@ import { useModel, useModelStore } from "../../state/model-store.ts";
 import { panelCollapsed } from "../../state/panels.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { BlockIcon } from "../BlockIcon.tsx";
-import { findCommand, useCommands } from "../commands.tsx";
+import { type Enabled, findCommand, useCommands, useEditing } from "../commands.tsx";
 import { insertBlock } from "../insert.ts";
 import { newFromSample, openFolder, useRecentProjects } from "../project-actions.ts";
 import { blockMemory, showsStartCard } from "./start-card.ts";
@@ -42,6 +42,7 @@ export function EmptyFlowchart({ blockCount }: { blockCount: number }) {
 function StartCard() {
   const store = useModelStore();
   const commands = useCommands();
+  const edits = useEditing();
   const palette = findCommand(commands, "view.commandPalette");
   const open = findCommand(commands, "project.open");
   const recent = useRecentProjects();
@@ -72,12 +73,14 @@ function StartCard() {
             icon={<BlockIcon kind="source" />}
             label={t("start.addSource")}
             handle="start:add-source"
+            enabled={edits}
             onClick={() => insertBlock(store, "source")}
           />
           <StartRow
             icon={<Icon name="book" />}
             label={t("start.openSample")}
             handle="start:open-sample"
+            enabled={source.projects !== null ? { ok: true } : edits}
             onClick={() => {
               // With a server the sample opens as its own unsaved copy, through the guard;
               // offline it fills this empty model in place (one undo step).
@@ -140,26 +143,40 @@ function StartRow({
   label,
   keys,
   handle,
+  enabled = { ok: true },
   onClick,
 }: {
   icon: ReactNode;
   label: string;
   keys?: string;
   handle: string;
+  enabled?: Enabled;
   onClick: () => void;
 }) {
+  const button = (
+    <Button
+      variant="ghost"
+      className="h-8 w-full justify-start gap-2 px-2 text-13 text-foreground aria-disabled:opacity-50"
+      data-handle={handle}
+      aria-disabled={!enabled.ok || undefined}
+      onClick={() => {
+        if (enabled.ok) onClick();
+      }}
+    >
+      <span className="text-muted-foreground">{icon}</span>
+      <span className="flex-1 text-left">{label}</span>
+      {keys && <Shortcut keys={keys} />}
+    </Button>
+  );
   return (
     <li>
-      <Button
-        variant="ghost"
-        className="h-8 w-full justify-start gap-2 px-2 text-13 text-foreground"
-        data-handle={handle}
-        onClick={onClick}
-      >
-        <span className="text-muted-foreground">{icon}</span>
-        <span className="flex-1 text-left">{label}</span>
-        {keys && <Shortcut keys={keys} />}
-      </Button>
+      {enabled.ok ? (
+        button
+      ) : (
+        <Tooltip content={enabled.reason} side="right">
+          {button}
+        </Tooltip>
+      )}
     </li>
   );
 }

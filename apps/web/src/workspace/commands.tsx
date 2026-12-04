@@ -1,6 +1,6 @@
 import { type IconName, useToast } from "@torvel/ui";
 import { useMemo } from "react";
-import { source } from "../data/source.ts";
+import { type ProjectAccess, source } from "../data/source.ts";
 import { isLiveStatus } from "../data/status-sets.ts";
 import { t } from "../locales/t.ts";
 import { blockClipboard, useClipboard } from "../state/clipboard.ts";
@@ -20,7 +20,13 @@ import { type CommandId, KEYMAPS } from "./keymap.ts";
 import { movementCommands } from "./movement/commands.ts";
 import { useMovement } from "./movement/movement-store.ts";
 import { hasDrawnMovement } from "./movement/run.ts";
-import { newFromSample, newProject, startOpen, startSaveAs } from "./project-actions.ts";
+import {
+  newFromSample,
+  newProject,
+  openFolder,
+  startOpen,
+  startSaveAs,
+} from "./project-actions.ts";
 import { saveProject } from "./save.ts";
 import { timelineCommands } from "./timeline/commands.ts";
 import { useTimeline } from "./timeline/timeline-store.ts";
@@ -31,6 +37,14 @@ export const disabledEntry = (e: Enabled) => (e.ok ? {} : { disabled: { reason: 
 const OK: Enabled = { ok: true };
 const no = (reason: string): Enabled => ({ ok: false, reason });
 
+/** Whether the open document may be edited: off, with the reason, in viewer mode. */
+export function editing(access: ProjectAccess): Enabled {
+  return access.kind === "edit" ? OK : no(t("viewer.editReason"));
+}
+
+/** Edits off in viewer mode: every edit control reads this, so a viewer sees why. */
+export const useEditing = (): Enabled => editing(useModel((s) => s.access));
+
 /**
  * Local command catalog shaped like @torvel/commands' CommandSpec. Toolbar, ⌘K palette and
  * shortcuts all read this list, so swapping in the server's catalog later is one change.
@@ -39,7 +53,11 @@ export interface CommandSpec {
   id: CommandId;
   label: string;
   icon: IconName;
-  scope: "read" | "write" | "run" | "export" | "ui";
+  /**
+   * `edit` changes the open document, so it is off in viewer mode (with the reason); `project`
+   * opens, creates or switches projects, which a viewer may do.
+   */
+  scope: "read" | "edit" | "project" | "run" | "export" | "ui";
   /** On the toolbar: `help` is the tooltip body, `help.<id>` in the catalog (what, then when). */
   toolbar?: { group: "run" | "edit" | "view"; order: number; help: string };
   keys: readonly string[];
@@ -93,6 +111,7 @@ export function useCommands(): readonly CommandSpec[] {
   const tool = useMovement((s) => s.tool);
   const density = useMovement((s) => s.density);
   const movementRun = useMovement((s) => s.playback.kind);
+  const access = useModel((s) => s.access);
 
   return useMemo(() => {
     const ui = () => useUi.getState();
@@ -179,7 +198,7 @@ export function useCommands(): readonly CommandSpec[] {
         id: "project.save",
         label: t("cmd.project.save"),
         icon: "save",
-        scope: "write",
+        scope: "edit",
         global: true,
         enabled: dirty ? OK : no(t("save.cleanReason", { revision })),
         run: () => void saveProject(store),
@@ -188,7 +207,7 @@ export function useCommands(): readonly CommandSpec[] {
         id: "project.saveAs",
         label: t("cmd.project.saveAs"),
         icon: "save",
-        scope: "write",
+        scope: "edit",
         global: true,
         enabled: projects,
         run: () => void startSaveAs(store),
@@ -197,7 +216,7 @@ export function useCommands(): readonly CommandSpec[] {
         id: "project.new",
         label: t("cmd.project.new"),
         icon: "file-plus",
-        scope: "write",
+        scope: "project",
         global: true,
         enabled: projects,
         run: () => void newProject(store),
@@ -206,16 +225,34 @@ export function useCommands(): readonly CommandSpec[] {
         id: "project.open",
         label: t("cmd.project.open"),
         icon: "folder-open",
-        scope: "write",
+        scope: "project",
         global: true,
         enabled: projects,
         run: () => void startOpen(store),
       },
       {
+        id: "project.openReadOnly",
+        label: t("cmd.project.openReadOnly"),
+        icon: "lock",
+        scope: "project",
+        enabled: projects,
+        run: () => void startOpen(store, { readOnly: true }),
+      },
+      {
+        id: "project.openForEditing",
+        label: t("cmd.project.openForEditing"),
+        icon: "edit",
+        scope: "project",
+        enabled: access.kind === "view" ? projects : no(t("viewer.alreadyEditing")),
+        run: () => {
+          if (access.kind === "view") void openFolder(store, access.dir);
+        },
+      },
+      {
         id: "project.sample.productionLine",
         label: t("cmd.project.sample.productionLine"),
         icon: "book",
-        scope: "write",
+        scope: "project",
         enabled: projects,
         run: () => void newFromSample(store, "production-line"),
       },
@@ -223,7 +260,7 @@ export function useCommands(): readonly CommandSpec[] {
         id: "project.sample.warehouse",
         label: t("cmd.project.sample.warehouse"),
         icon: "book",
-        scope: "write",
+        scope: "project",
         enabled: projects,
         run: () => void newFromSample(store, "warehouse"),
       },
@@ -231,7 +268,7 @@ export function useCommands(): readonly CommandSpec[] {
         id: "project.sample.shiftChange",
         label: t("cmd.project.sample.shiftChange"),
         icon: "book",
-        scope: "write",
+        scope: "project",
         enabled: projects,
         run: () => void newFromSample(store, "shift-change"),
       },
@@ -239,7 +276,7 @@ export function useCommands(): readonly CommandSpec[] {
         id: "project.sample.siteEntrance",
         label: t("cmd.project.sample.siteEntrance"),
         icon: "book",
-        scope: "write",
+        scope: "project",
         enabled: projects,
         run: () => void newFromSample(store, "site-entrance"),
       },
@@ -247,7 +284,7 @@ export function useCommands(): readonly CommandSpec[] {
         id: "edit.undo",
         label: t("cmd.edit.undo"),
         icon: "undo",
-        scope: "write",
+        scope: "edit",
         toolbar: { group: "edit", order: 0, help: t("help.edit.undo") },
         enabled: undoable ? OK : no(t("edit.nothingToUndo")),
         run: () => undoStep(store, toast),
@@ -256,7 +293,7 @@ export function useCommands(): readonly CommandSpec[] {
         id: "edit.redo",
         label: t("cmd.edit.redo"),
         icon: "redo",
-        scope: "write",
+        scope: "edit",
         toolbar: { group: "edit", order: 1, help: t("help.edit.redo") },
         enabled: redoable ? OK : no(t("edit.nothingToRedo")),
         run: () => redoStep(store, toast),
@@ -265,7 +302,7 @@ export function useCommands(): readonly CommandSpec[] {
         id: "edit.cut",
         label: t("cmd.edit.cut"),
         icon: "cut",
-        scope: "write",
+        scope: "edit",
         enabled: blocksSelected.length ? OK : no(t("edit.selectFirst")),
         run: () => {
           const clip = blockClipboard(model().history.present, blocksSelected);
@@ -290,7 +327,7 @@ export function useCommands(): readonly CommandSpec[] {
         id: "edit.paste",
         label: t("cmd.edit.paste"),
         icon: "paste",
-        scope: "write",
+        scope: "edit",
         enabled: copied ? OK : no(t("edit.nothingToPaste")),
         run: () => {
           if (copied) ui().select(model().paste(copied));
@@ -300,7 +337,7 @@ export function useCommands(): readonly CommandSpec[] {
         id: "edit.duplicate",
         label: t("cmd.edit.duplicate"),
         icon: "duplicate",
-        scope: "write",
+        scope: "edit",
         enabled: blocksSelected.length ? OK : no(t("edit.selectFirst")),
         run: () => ui().select(model().duplicate(blocksSelected)),
       },
@@ -308,7 +345,7 @@ export function useCommands(): readonly CommandSpec[] {
         id: "edit.rename",
         label: t("cmd.edit.rename"),
         icon: "edit",
-        scope: "write",
+        scope: "edit",
         enabled: blocksSelected.length === 1 ? OK : no(t("edit.selectOne")),
         run: () => {
           if (ui().tab !== "process") ui().setTab("process");
@@ -319,7 +356,7 @@ export function useCommands(): readonly CommandSpec[] {
         id: "edit.delete",
         label: t("cmd.edit.delete"),
         icon: "trash",
-        scope: "write",
+        scope: "edit",
         enabled: selection.length ? OK : no(t("edit.selectFirst")),
         run: () => {
           model().deleteObjects(selection);
@@ -330,7 +367,7 @@ export function useCommands(): readonly CommandSpec[] {
         id: "edit.insert",
         label: t("cmd.edit.insert"),
         icon: "plus",
-        scope: "write",
+        scope: "edit",
         enabled: OK,
         run: () => ui().setCommandOpen(true, "insert"),
       },
@@ -483,8 +520,10 @@ export function useCommands(): readonly CommandSpec[] {
         hasRun: movementRun === "ready",
       }),
     ];
+    const edits = editing(access);
     return list.map((c) => ({
       ...c,
+      ...(c.scope === "edit" && !edits.ok ? { enabled: edits } : {}),
       ...(c.id === "view.split" ? { checked: split } : {}),
       keys: keymap[c.id] ?? [],
     }));
@@ -512,6 +551,7 @@ export function useCommands(): readonly CommandSpec[] {
     tool,
     density,
     movementRun,
+    access,
   ]);
 }
 

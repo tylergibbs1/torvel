@@ -60,7 +60,7 @@ import { useSpatial } from "../canvas/spatial-store.ts";
 import { wheelIntent } from "../canvas/wheel.ts";
 import { ColourByMenu, ColourLegend } from "../colour-by/ColourBy.tsx";
 import { useColourMode } from "../colour-by/live.ts";
-import { useCommands } from "../commands.tsx";
+import { useCommands, useEditing } from "../commands.tsx";
 import { AgentPlaybackCard } from "../dynamics/AgentPlaybackCard.tsx";
 import { AgentsLayer } from "../dynamics/AgentsLayer.tsx";
 import { DRAG_MIME } from "../LeftRail.tsx";
@@ -282,6 +282,8 @@ export function LayoutView() {
   const drawing = useDrawing(store, v.s);
   const playing = usePlaying();
   const tool = useMovement((s) => s.tool);
+  // Read-only: no resize or rotate grips; the properties panel says why.
+  const editable = useEditing().ok;
   const sx = (x: number) => v.tx + x * v.s;
   const sy = (y: number) => v.ty + y * v.s;
   const local = (clientX: number, clientY: number) => {
@@ -435,7 +437,7 @@ export function LayoutView() {
     const kind = e.dataTransfer.getData(DRAG_MIME) as BlockKind;
     const at = placeAt(e);
     endPlace();
-    if (!kind) return;
+    if (!kind || !editable) return;
     e.preventDefault();
     useUi.getState().select([store.getState().placeBlock(kind, at)]);
   };
@@ -568,7 +570,7 @@ export function LayoutView() {
               selected={selected}
             />
           </g>
-          {handledFp && handlesFor && (
+          {handledFp && handlesFor && editable && (
             <g className={`transition-opacity duration-150 ${visibilityClass(handlesVisibility)}`}>
               <FootprintHandles
                 fp={handledFp}

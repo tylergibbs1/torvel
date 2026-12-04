@@ -1,6 +1,7 @@
 import { type ComponentProps, forwardRef } from "react";
 import { Button as ShadButton } from "#components/button";
 import { cn } from "#lib/utils";
+import { useScopeReason } from "./edit-scope.ts";
 
 /**
  * Clickable rows, tiles, chips, links and triggers: shadcn Button (ghost or link) restyled per
@@ -25,15 +26,18 @@ export interface PressableProps extends Omit<ComponentProps<"button">, "ref"> {
 }
 
 export const Pressable = forwardRef<HTMLButtonElement, PressableProps>(function Pressable(
-  { variant, className, type = "button", ...rest },
+  { variant, className, type = "button", disabled, ...rest },
   ref,
 ) {
+  const scoped = useScopeReason();
   return (
     <ShadButton
       ref={ref}
       type={type}
       variant={variant === "field" ? "outline" : "ghost"}
       className={cn("active:translate-y-0", variants[variant], className)}
+      disabled={disabled ?? scoped !== null}
+      {...(scoped !== null && disabled === undefined ? { title: scoped } : {})}
       {...rest}
     />
   );

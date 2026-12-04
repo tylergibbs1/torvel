@@ -71,9 +71,20 @@ export interface SaveResult {
   readonly savedTo: string | null;
 }
 
+/**
+ * How the open project may be used: edited, or viewed (opened read-only from its folder, so runs
+ * and inspection work and every edit is off). A viewed project always has its folder.
+ */
+export type ProjectAccess =
+  | { readonly kind: "edit" }
+  | { readonly kind: "view"; readonly dir: string };
+
+export const EDIT_ACCESS: ProjectAccess = { kind: "edit" };
+
 export interface LoadedProject {
   readonly project: ProjectSummary;
   readonly document: ModelDocument;
+  readonly access: ProjectAccess;
   /** The document differs from its folder (a recovery copy was opened): it starts unsaved. */
   readonly unsaved: boolean;
 }
@@ -170,7 +181,13 @@ export interface WorkspaceSource {
 /** What replaces the open project: a blank one, a folder on the server's disk, or a sample copy. */
 export type OpenTarget =
   | { readonly kind: "new"; readonly name: string }
-  | { readonly kind: "folder"; readonly path: string; readonly recover?: boolean }
+  | {
+      readonly kind: "folder";
+      readonly path: string;
+      readonly recover?: boolean;
+      /** Opens it in viewer mode: runs and inspection only. */
+      readonly readOnly?: boolean;
+    }
   | { readonly kind: "sample"; readonly name: SampleName };
 
 export interface OpenedProject {
@@ -373,6 +390,7 @@ export function createMockSource(): WorkspaceSource {
       return {
         project: { ...sampleProject, revision },
         document: sampleDocument(),
+        access: EDIT_ACCESS,
         unsaved: false,
       };
     },
