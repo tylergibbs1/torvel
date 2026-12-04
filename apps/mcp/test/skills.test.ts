@@ -127,7 +127,7 @@ describe("skill worked examples run as documented", () => {
           const said = JSON.stringify(result.content).slice(0, 600);
           expect(result.isError === true, `${call.tool}: ${said}`).toBe(call.expectError === true);
           for (const o of objects) {
-            for (const key of ["revision", "runId", "experimentId", "jobId"]) {
+            for (const key of ["revision", "runId", "experimentId", "jobId", "envId"]) {
               if (o[key] !== undefined && o[key] !== null) seen[key] = o[key];
             }
           }

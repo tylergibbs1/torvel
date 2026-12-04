@@ -52,6 +52,8 @@ export type EngineRouterRule =
     }
   | { readonly kind: "roundRobin"; readonly targets: readonly number[] }
   | { readonly kind: "shortestQueue"; readonly targets: readonly number[] }
+  /** Chosen through a `DecisionSimulation`; round-robin in an ordinary simulation. */
+  | { readonly kind: "external"; readonly targets: readonly number[] }
   | {
       readonly kind: "byAttribute";
       /** Attribute index for each entity type (by type index); null if the type lacks it. */

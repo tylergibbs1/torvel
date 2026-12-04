@@ -8,9 +8,10 @@ description: Compare alternatives with experiments, read Holm-adjusted verdicts,
 ## When to use what
 
 - **One what-if:** `scenario_create {expectedRevision, scenario: {id, name, patches}}` keeps the baseline untouched. Run it with `simulation_start {scenario, wait: true}`.
-- **Is it really better?** `experiment_run {wait: true, definition}` runs the baseline and every candidate on the same seeds (common random numbers) and judges each paired difference. Use it whenever the answer drives a decision; one run each is not evidence.
+- **Is it really better?** `experiment_run {wait: true, definition}` runs the baseline and every candidate on the same seeds (common random numbers) and judges each paired difference. One run each is not evidence.
 - **Ranges of parameter values:** `experiment_study {wait: true, definition}` (sweep, Monte Carlo, Morris, Sobol, optimize, calibrate, precision). See `studies.md`.
-- **Several options:** list them all as `candidates` in one experiment. Comparisons on a metric are judged together, so each added candidate makes every one harder to call significant.
+- **Routing policy (RL):** router rule `{kind: "external", to}`, then `env_reset` / `env_step`. See `policies.md`.
+- **Several options:** list them all as `candidates` in one experiment; they are judged together, so each added one makes every one harder to call significant.
 
 ## Workflow
 
@@ -22,13 +23,13 @@ description: Compare alternatives with experiments, read Holm-adjusted verdicts,
 ## Reading the result
 
 - `verdict.kind` is `best` (one candidate beat the baseline and no other is indistinguishable from it), `tie` (several improved, leader within noise), `no-difference` (with `reason`: `within-noise`, `worse`, `unchanged` or `too-few-replications`) or `no-candidate`.
-- Per arm and metric, `vsBaseline.mean` is candidate minus baseline, paired by seed. `vsBaseline.judged` says how it was judged: `method` is `holm`, `familySize` is how many comparisons shared the 5% error budget, `adjustedP` is the Holm-adjusted p-value and `significant` is true exactly when it is at most 0.05. `half` is the interval half-width at `judged.level`; that interval excludes zero exactly when the comparison is significant.
+- Per arm and metric, `vsBaseline.mean` is candidate minus baseline, paired by seed. `vsBaseline.judged` says how it was judged: `method` is `holm`, `familySize` comparisons shared the 5% error budget; `significant` is true exactly when `adjustedP` (Holm-adjusted) is at most 0.05. `half` is the interval half-width at `judged.level`; that interval excludes zero exactly when the comparison is significant.
 - `judged: null` means too few pairs to test; treat it as not significant.
 - "Best observed" is never "proven optimal". Say which options were compared.
 
 ## Asserting expectations
 
-Both `simulation_start` and `experiment_run` take `expect`, a list of `{metric, min?, max?, ciExcludes?}`. On an experiment, add `arm` (default: the baseline) and `of`: `"mean"` or `"difference"` (candidate minus baseline). A missed expectation returns an error result naming what was measured; the run is kept, so read it instead of re-running. Use `{"of": "difference", "ciExcludes": 0}` to require that a change moves the metric at all.
+Both `simulation_start` and `experiment_run` take `expect`, a list of `{metric, min?, max?, ciExcludes?}`. On an experiment, add `arm` (default: the baseline) and `of`: `"mean"` or `"difference"` (candidate minus baseline). A miss returns an error naming what was measured; the run is kept, so read it instead of re-running. Use `{"of": "difference", "ciExcludes": 0}` to require that a change moves the metric at all.
 
 ## Known traps
 
@@ -37,4 +38,4 @@ Both `simulation_start` and `experiment_run` take `expect`, a list of `{metric, 
 - Raising capacity on a station that is not the bottleneck shows `no-difference`; that is a finding, not an error.
 - Long experiments: without `wait`, poll `job_status {jobId}`; `job_cancel {jobId}` stops one and keeps finished replications.
 
-`reference.md` and `studies.md` have worked examples that Torvel's tests run.
+`reference.md`, `studies.md` and `policies.md` have worked examples that Torvel's tests run.

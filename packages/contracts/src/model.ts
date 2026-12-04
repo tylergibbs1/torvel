@@ -229,6 +229,12 @@ export const RouterRule = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("roundRobin"), to: z.array(ObjectId).min(1) }).strict(),
   z.object({ kind: z.literal("shortestQueue"), to: z.array(ObjectId).min(1) }).strict(),
   z
+    .object({ kind: z.literal("external"), to: z.array(ObjectId).min(1) })
+    .strict()
+    .describe(
+      "A decision point for an outside policy: under env.reset / env.step (torvel env) the agent picks the target of each entity; in every other run it routes round-robin.",
+    ),
+  z
     .object({
       kind: z.literal("byAttribute"),
       attribute: AttributeName,
@@ -244,7 +250,8 @@ export type RouterRule = z.infer<typeof RouterRule>;
  * target once per entity and wait for that target. Shortest-queue picks, among
  * targets able to accept now, the least loaded (entities inside the target; for
  * a queue, plus those in the station it feeds; ties: listed order). If none can
- * accept, it decides again when one frees up.
+ * accept, it decides again when one frees up. External rules are chosen by an
+ * agent through env.step and route round-robin in ordinary runs.
  */
 export const Router = z.object({ ...base, kind: z.literal("router"), rule: RouterRule }).strict();
 

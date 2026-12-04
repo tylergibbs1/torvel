@@ -9,6 +9,7 @@ import {
 import { resultsDistribution, resultsSeries } from "./commands/analysis.ts";
 import { designGet } from "./commands/design.ts";
 import { systemDoctor } from "./commands/doctor.ts";
+import { envReset, envStep } from "./commands/env.ts";
 import {
   experimentCancel,
   experimentRun,
@@ -109,6 +110,8 @@ export const COMMANDS: readonly Command[] = [
   resultsCompare,
   resultsExport,
   resultsSeries,
+  envReset,
+  envStep,
   resultsDistribution,
   resultsQuery,
   dataImportCsv,

@@ -1,4 +1,5 @@
 import {
+  type AttributeValue,
   type EntityTypeId,
   type EntityTypeMetrics,
   MAX_SERIES_BUCKETS,
@@ -26,6 +27,7 @@ import {
   type SimContext,
   type SimEvent,
 } from "./context.ts";
+import { DecisionQueue } from "./decisions.ts";
 import type { EngineModel, EngineNode } from "./engine-model.ts";
 import type { Entity } from "./entity.ts";
 import { EventHeap } from "./heap.ts";
@@ -81,6 +83,34 @@ export interface SimulationOptions {
   readonly history?: HistoryOptions;
   /** Record where every entity was over time (bounded). Default: not recorded. */
   readonly motion?: MotionOptions;
+  /** External routers stop the run for an outside decision (`DecisionSimulation`). Default: they route round-robin. */
+  readonly decisions?: boolean;
+}
+
+/** An external router waiting for its choice, as an outside policy sees it. */
+export interface DecisionPoint {
+  readonly routerId: ObjectId;
+  readonly entity: {
+    readonly id: number;
+    readonly type: EntityTypeId;
+    readonly attributes: Readonly<Record<string, AttributeValue>>;
+  };
+  /** The router's targets in rule order; the choice is an index into this list. */
+  readonly options: readonly {
+    readonly objectId: ObjectId;
+    readonly load: number;
+    readonly canAccept: boolean;
+  }[];
+}
+
+/** A simulation created with `decisions: true`: it pauses where an outside policy must choose. */
+export interface DecisionSimulation extends Simulation {
+  /** Runs until an external router needs a choice; null once the horizon is reached. */
+  nextDecision(): DecisionPoint | null;
+  /** Answers the decision `nextDecision` returned with an index into its options. */
+  decide(option: number): void;
+  /** Entities that left through sinks since time 0 (the warm-up does not reset it). */
+  readonly completedTotal: number;
 }
 
 /**
@@ -143,6 +173,10 @@ export function createSimulation(
   model: EngineModel,
   options: SimulationOptions & { readonly history: HistoryOptions },
 ): RecordingSimulation;
+export function createSimulation(
+  model: EngineModel,
+  options: SimulationOptions & { readonly decisions: true },
+): DecisionSimulation;
 export function createSimulation(model: EngineModel, options: SimulationOptions): Simulation;
 export function createSimulation(model: EngineModel, options: SimulationOptions): Simulation {
   return new SimulationImpl(model, options);
@@ -168,7 +202,7 @@ function checkOptions(o: SimulationOptions): void {
   if (o.motion !== undefined) checkMotionOptions(o.motion);
 }
 
-class SimulationImpl implements MotionSimulation, SimContext {
+class SimulationImpl implements MotionSimulation, DecisionSimulation, SimContext {
   now = 0;
   eventCount = 0;
   finished = false;
@@ -196,6 +230,8 @@ class SimulationImpl implements MotionSimulation, SimContext {
 
   private readonly model: EngineModel;
   private readonly options: SimulationOptions;
+  readonly decisions: DecisionQueue | null;
+  private completedBeforeWarmup = 0;
 
   constructor(model: EngineModel, options: SimulationOptions) {
     this.model = model;
@@ -206,6 +242,7 @@ class SimulationImpl implements MotionSimulation, SimContext {
     this.maxPerInstant = options.maxEventsPerInstant ?? DEFAULT_MAX_EVENTS_PER_INSTANT;
     this.tracer = options.traceLimit === undefined ? null : new TraceRecorder(options.traceLimit);
     this.system = new SystemStats(model.entityTypes.length);
+    this.decisions = options.decisions === true ? new DecisionQueue() : null;
     this.wipSeries =
       options.wipBuckets === undefined
         ? null
@@ -399,6 +436,7 @@ class SimulationImpl implements MotionSimulation, SimContext {
     }
     if (!this.warmedUp && t >= this.warmup) {
       this.warmedUp = true;
+      this.completedBeforeWarmup = this.system.completions;
       this.system.reset(this.warmup);
       this.recorder?.countersReset();
       for (const n of this.nodes) n.resetStats(this.warmup);
@@ -445,6 +483,46 @@ class SimulationImpl implements MotionSimulation, SimContext {
     while (this.processNext(limit));
     if (limit === this.horizon) this.finish();
     else this.moveClock(limit);
+  }
+
+  get completedTotal(): number {
+    return this.completedBeforeWarmup + this.system.completions;
+  }
+
+  nextDecision(): DecisionPoint | null {
+    const queue = this.decisions;
+    if (queue === null)
+      throw new TorvelError("internal", "nextDecision needs a simulation created with decisions");
+    while (queue.head === undefined) if (!this.step()) return null;
+    const { router, entity } = queue.head;
+    const type = this.model.entityTypes[entity.type];
+    return {
+      routerId: router.id,
+      entity: {
+        id: entity.id,
+        type: this.typeId(entity.type),
+        attributes: Object.fromEntries(
+          (type?.attributes ?? []).map((a, i) => [a.name, entity.attrs[i] ?? a.default]),
+        ),
+      },
+      options: router.options.map((o) => ({
+        objectId: o.id,
+        load: o.load(),
+        canAccept: o.canAccept(entity),
+      })),
+    };
+  }
+
+  decide(option: number): void {
+    const head = this.decisions?.head;
+    if (head === undefined) throw new TorvelError("invalid_input", "No decision is pending.");
+    if (!Number.isInteger(option) || option < 0 || option >= head.router.options.length) {
+      throw new TorvelError(
+        "invalid_input",
+        `${head.router.id} has ${head.router.options.length} options; the choice must be an index in [0, ${head.router.options.length - 1}].`,
+      );
+    }
+    this.decisions?.answer(option);
   }
 
   runToHorizon(control?: CancellationControl): "completed" | "cancelled" {

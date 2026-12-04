@@ -86,7 +86,7 @@ export const resultsSeries = defineCommand({
   title: "Time series",
   use: "Use to plot WIP or an object's occupancy over time, find a warm-up period, or get a steady-state interval from one long run.",
   description:
-    "Time-weighted (time-persistent) series of a batch run recorded with simulation.start observe.buckets: per equal time bucket, the mean across replications with a 95% Student-t band. Adds an MSER-5 warm-up suggestion (White 1997) on the replication-averaged series, flagged unreliable when it falls in the second half (run longer), and for one replication the non-overlapping batch-means 95% interval of the long-run mean over the full window and after the suggested truncation (Schmeiser 1982; Law ch. 9), with a correlation verdict. format csv adds the table as text.",
+    'Time-weighted (time-persistent) series of a batch run recorded with simulation.start observe.buckets: per equal time bucket, the mean across replications with a 95% Student-t band. Adds an MSER-5 warm-up suggestion (White 1997) on the replication-averaged series, flagged unreliable when it falls in the second half (run longer), and for one replication the non-overlapping batch-means 95% interval of the long-run mean over the whole window (Schmeiser 1982; Law ch. 9), with a correlation verdict; truncate: "mser" adds one after a reliable MSER cut. format csv adds the table as text.',
   scope: "read",
   ui: { label: "Time Series", icon: "timeline" },
   input: {

@@ -45,6 +45,8 @@ export {
   type CancellationControl,
   createSimulation,
   DEFAULT_MAX_EVENTS_PER_INSTANT,
+  type DecisionPoint,
+  type DecisionSimulation,
   type MotionSimulation,
   type ObserveOptions,
   type RecordingSimulation,

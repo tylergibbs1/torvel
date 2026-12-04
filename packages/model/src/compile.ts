@@ -121,6 +121,8 @@ function toEngineModel(model: Model, lengths: PathLengths): EngineModel {
         return { kind: "roundRobin", targets: r.to.map(node) };
       case "shortestQueue":
         return { kind: "shortestQueue", targets: r.to.map(node) };
+      case "external":
+        return { kind: "external", targets: r.to.map(node) };
       case "byAttribute":
         return {
           kind: "byAttribute",
