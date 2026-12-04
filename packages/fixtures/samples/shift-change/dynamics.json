@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "model": {
+    "couplings": [
+      {
+        "kind": "walkerStaff",
+        "walkers": "arriving",
+        "pool": "pool_crew"
+      }
+    ]
+  },
+  "diagram": {
+    "stockFlow": {},
+    "statechart": {}
+  }
+}

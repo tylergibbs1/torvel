@@ -24,6 +24,10 @@ Both run a whole scenario in one call and return a summary; neither touches the 
 - Traffic: `sources[].waiting` is the backlog at the entry. When it grows the first road is full: demand exceeds capacity somewhere downstream. `roads[].spillbackS` is how long a queue filled a whole road.
 - `travelTimeS` covers only those who left. For traffic it starts when the vehicle arrives at its source, so entry backlog counts as delay.
 
+## Linked to the project
+
+`hybrid_run` joins drawn walkers and vehicles to the process through couplings (`reference.md`).
+
 ## Known traps
 
 - Every route must end at an `exit` area (pedestrians); every consecutive pair of roads on a route needs a `turn` (traffic). The schema says which one is missing.

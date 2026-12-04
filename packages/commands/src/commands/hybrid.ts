@@ -24,6 +24,17 @@ const DEMAND: HybridModelInput = {
   couplings: [{ kind: "arrivals", source: "src_raw", rate: "Demand" }],
 };
 
+/**
+ * For the site-entrance sample: trucks that turn into the site off the main road become
+ * arrivals at the dock, and every truck that leaves the dock drives out through the junction.
+ */
+const TRUCKS: HybridModelInput = {
+  couplings: [
+    { kind: "vehicleArrivals", road: "site-in", source: "src_trucks" },
+    { kind: "vehicleDepartures", sink: "sink_away", vehicles: "outbound-trucks" },
+  ],
+};
+
 /** Plans the open project's scenario and checks the hybrid model against it. */
 function prepare(session: Session, given: HybridModel | undefined, scenario: ScenarioRef) {
   const { project, layout, dynamics } = currentFiles(session);
@@ -38,7 +49,7 @@ function prepare(session: Session, given: HybridModel | undefined, scenario: Sce
   }
   const { horizon, warmup, seeds } = planned.plan.settings;
   return {
-    prepared: prepareHybrid(model, planned.plan.engineModel, horizon),
+    prepared: prepareHybrid(model, planned.plan.engineModel, horizon, layout.movement),
     horizon,
     warmup,
     seed: seeds[0] ?? 1,
@@ -52,13 +63,16 @@ export const hybridValidate = defineCommand({
   title: "Check hybrid model",
   use: "Use before hybrid.run to list every problem joining a system dynamics or agent-based model to the open project.",
   description:
-    "Checks a hybrid model (default: the project's own, from dynamics.get) against the open project's scenario: the sd and abm parts, their stop times (each must equal the project's run horizon), and every coupling (driven sources exist and are driven once, rates are sd variables, measures feed sd parameters, agents release only into agentSource sources). ok is true when there are no issues.",
+    "Checks a hybrid model (default: the project's own, from dynamics.get) against the open project's scenario: the sd and abm parts, their stop times (each must equal the project's run horizon), and every coupling (driven sources exist and are driven once, rates are sd variables, measures feed sd parameters, agents release only into agentSource sources, movement couplings name drawn service areas, walker sources, road ends and vehicle sources of the project's layout). ok is true when there are no issues.",
   scope: "read",
   enabled: needsProject,
   ui: { label: "Check Hybrid Model", icon: "check" },
   input: { model: HybridModel.optional(), scenario: ScenarioRef.default("baseline") },
   output: Check,
-  examples: [{ title: "Demand-driven arrivals", input: { model: DEMAND } }],
+  examples: [
+    { title: "Demand-driven arrivals", input: { model: DEMAND } },
+    { title: "Trucks through the site entrance", input: { model: TRUCKS } },
+  ],
   handler: ({ model, scenario }, { session }) => {
     const { prepared } = prepare(session, model, scenario);
     return prepared.ok ? { ok: true, issues: [] } : { ok: false, issues: [...prepared.issues] };
@@ -75,12 +89,35 @@ const AbmTrackOut = z
   })
   .strict();
 
+const Trips = z
+  .object({ in: z.number().int(), out: z.number().int(), meanTripS: z.number() })
+  .strict();
+const Linked = z
+  .object({
+    served: z
+      .record(z.string(), z.number().int())
+      .describe("Walkers each service area handed to the process."),
+    staff: z
+      .record(z.string(), z.number().int())
+      .describe("Units each staffed pool had at the end."),
+    delivered: z
+      .record(z.string(), z.number().int())
+      .describe("Vehicles each road delivered to the process."),
+    sent: z
+      .record(z.string(), z.number().int())
+      .describe("Vehicles each source sent as entities left."),
+    walkers: Trips.nullable(),
+    vehicles: Trips.nullable(),
+  })
+  .strict()
+  .describe("Walkers and vehicles joined to the process; null when no coupling links them.");
+
 export const hybridRun = defineCommand({
   name: "hybrid.run",
   title: "Run hybrid model",
   use: "Use to run the open project together with a system dynamics or agent-based model that drives it or reads it.",
   description:
-    "Runs the open project's scenario with the sd and abm parts (default: the project's own dynamics) on one clock (docs/hybrid-time.md), once per replication (seeds seed, seed + 1, ...; default the project's first seed). Each run reports the process KPIs, the entities the couplings created per driven source, the sd final values and the agents' final states. first holds the first run's sd series and agent counts over time; track: true adds first.abm.track, every agent's position and state at each sample (positions in environment units, lanes indexing states) for playback on a floor. Fails with validation_failed when hybrid.validate would list issues, and livelock when parts keep waking each other at one instant.",
+    "Runs the open project's scenario with the sd and abm parts (default: the project's own dynamics) and the walkers and vehicles its movement couplings link, on one clock (docs/hybrid-time.md), once per replication (seeds seed, seed + 1, ...; default the project's first seed). Each run reports the process KPIs, the entities the couplings created per driven source, the sd final values, the agents' final states and, when walkers or vehicles are linked, what crossed each link and how many walked or drove. first holds the first run's sd series and agent counts over time; track: true adds first.abm.track, every agent's position and state at each sample (positions in environment units, lanes indexing states) for playback on a floor. Fails with validation_failed when hybrid.validate would list issues, and livelock when parts keep waking each other at one instant.",
   scope: "run",
   enabled: needsProject,
   effects: { destructive: false, idempotent: true, openWorld: false },
@@ -111,6 +148,7 @@ export const hybridRun = defineCommand({
             driven: z.record(z.string(), z.number().int()),
             sd: z.record(z.string(), z.number()).nullable(),
             abm: ByState.nullable(),
+            movement: Linked.nullable(),
           })
           .strict(),
       ),
@@ -176,6 +214,28 @@ export const hybridRun = defineCommand({
         driven: r.driven,
         sd: r.sd?.final ?? null,
         abm: r.abm?.final ?? null,
+        movement: r.movement
+          ? {
+              served: r.movement.served,
+              staff: r.movement.staff,
+              delivered: r.movement.delivered,
+              sent: r.movement.sent,
+              walkers: r.movement.pedestrians
+                ? {
+                    in: r.movement.pedestrians.spawned,
+                    out: r.movement.pedestrians.exited,
+                    meanTripS: r.movement.pedestrians.travelTimeS.mean,
+                  }
+                : null,
+              vehicles: r.movement.traffic
+                ? {
+                    in: r.movement.traffic.entered,
+                    out: r.movement.traffic.exited,
+                    meanTripS: r.movement.traffic.travelTimeS.mean,
+                  }
+                : null,
+            }
+          : null,
       })),
       first: {
         sd: first?.sd ? { times: first.sd.times, series: first.sd.series } : null,
