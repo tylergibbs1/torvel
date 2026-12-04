@@ -11,6 +11,7 @@
     "@torvel/contracts": "workspace:*",
     "@torvel/hybrid": "workspace:*",
     "@torvel/model": "workspace:*",
+    "read-excel-file": "9.3.20",
     "zod": "^4.6.7"
   },
   "devDependencies": {

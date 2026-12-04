@@ -5,6 +5,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createSession, policy } from "@torvel/commands";
 import { describe, expect, it } from "vitest";
+import { xlsx } from "../../../packages/persistence/test/fixtures/xlsx.ts";
 import { createMcpServer, localBackend } from "../src/index.ts";
 
 // Tables through MCP: import a CSV (dry run, then for real), drive a Table source and a
@@ -164,5 +165,38 @@ describe("data tools", () => {
     });
     expect(fit.empirical).toEqual({ kind: "empirical", values: [0.5, 1.25, 4], unit: "s" });
     expect(fit.method).toContain("Law");
+  });
+
+  it("import one sheet of an .xlsx workbook", async () => {
+    const { root, call, revision } = await setup();
+    writeFileSync(
+      join(root, "plan.xlsx"),
+      xlsx({
+        Cover: [["Weekly plan"]],
+        Rates: [
+          ["From (h)", "Per hour"],
+          [0, 60],
+          [0.5, 240],
+        ],
+      }),
+    );
+    const done = await call("data_import_table", {
+      expectedRevision: await revision(),
+      path: join(root, "plan.xlsx"),
+      sheet: "Rates",
+      id: "rates",
+    });
+    expect(done.report).toMatchObject({ rows: 2, issues: [] });
+    expect((await call("model_inspect")).tables).toEqual([
+      { id: "rates", name: "rates", columns: ["from_h (number)", "per_hour (number)"], rows: 2 },
+    ]);
+    await expect(
+      call("data_import_table", {
+        expectedRevision: await revision(),
+        path: join(root, "plan.xlsx"),
+        sheet: "Missing",
+        id: "other",
+      }),
+    ).rejects.toThrow(/no sheet .{0,2}Missing/);
   });
 });

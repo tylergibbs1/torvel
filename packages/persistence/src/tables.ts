@@ -8,6 +8,14 @@ import {
   TorvelError,
   type ValidationIssue,
 } from "@torvel/contracts";
+import {
+  type CellValue,
+  InvalidInputError,
+  InvalidSpreadsheetError,
+  readSheet,
+  type SheetData,
+  SheetNotFoundError,
+} from "read-excel-file/node";
 import { z } from "zod";
 import { formatCsv, parseCsv } from "./csv.ts";
 
@@ -67,6 +75,8 @@ function inferred(
   });
 }
 
+type Target = { readonly id: string; readonly name: string };
+
 /**
  * Reads `text` as a table. `columns` maps headers to typed columns (all headers, guessed as
  * number or text, when omitted). Every cell is checked against its column; the report lists
@@ -74,15 +84,60 @@ function inferred(
  */
 export function importTableCsv(
   text: string,
-  target: { readonly id: string; readonly name: string },
+  target: Target,
   columns?: readonly ColumnMapping[],
 ): TableImport {
-  const [rawHeader, ...rows] = parseCsv(text);
-  if (rawHeader === undefined) throw new TorvelError("invalid_input", "CSV is empty");
+  return importTableGrid(parseCsv(text), target, columns);
+}
+
+/** A spreadsheet cell as the text a CSV of it would hold (dates as ISO 8601, empty as ""). */
+function sheetCellText(cell: CellValue | null): string {
+  if (cell === null) return "";
+  if (cell instanceof Date) return cell.toISOString();
+  return String(cell);
+}
+
+/**
+ * Reads one sheet of an .xlsx workbook (the first when `sheet` is omitted) as a table, exactly
+ * as `importTableCsv` reads a CSV of it: the first row is the header.
+ */
+export async function importTableXlsx(
+  bytes: Uint8Array,
+  target: Target,
+  columns?: readonly ColumnMapping[],
+  sheet?: string,
+): Promise<TableImport> {
+  let data: SheetData;
+  try {
+    data =
+      sheet === undefined
+        ? await readSheet(Buffer.from(bytes))
+        : await readSheet(Buffer.from(bytes), sheet);
+  } catch (err) {
+    if (err instanceof SheetNotFoundError)
+      throw new TorvelError("invalid_input", `The workbook has no sheet "${sheet}"`);
+    if (err instanceof InvalidInputError || err instanceof InvalidSpreadsheetError)
+      throw new TorvelError("invalid_input", `Not a readable .xlsx workbook: ${err.message}`);
+    throw err;
+  }
+  return importTableGrid(
+    data.map((row) => row.map(sheetCellText)),
+    target,
+    columns,
+  );
+}
+
+function importTableGrid(
+  grid: readonly (readonly string[])[],
+  target: Target,
+  columns?: readonly ColumnMapping[],
+): TableImport {
+  const [rawHeader, ...rows] = grid;
+  if (rawHeader === undefined) throw new TorvelError("invalid_input", "The file is empty");
   if (rows.length > MAX_TABLE_ROWS)
     throw new TorvelError(
       "too_large",
-      `CSV has ${rows.length} rows; a table holds ${MAX_TABLE_ROWS}`,
+      `The file has ${rows.length} rows; a table holds ${MAX_TABLE_ROWS}`,
     );
   const header = rawHeader.map((h) => h.trim());
   const mapping = columns ?? inferred(header, rows);
@@ -94,7 +149,7 @@ export function importTableCsv(
     if (i < 0)
       throw new TorvelError(
         "invalid_input",
-        `CSV has no "${m.from}" column; found: ${header.join(", ") || "(none)"}`,
+        `The file has no "${m.from}" column; found: ${header.join(", ") || "(none)"}`,
       );
     return i;
   });
