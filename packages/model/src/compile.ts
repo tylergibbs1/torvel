@@ -102,6 +102,20 @@ function toEngineModel(model: Model, lengths: PathLengths): EngineModel {
     start: must(durationTicks(i.start), `${what} start`),
     end: must(durationTicks(i.end), `${what} end`),
   });
+  /** Listed pairs first; any other pair of different types takes `otherwise`. */
+  const setupMatrix = (
+    rule: NonNullable<Extract<ModelObject, { kind: "processor" }>["setup"]>,
+    id: string,
+  ) =>
+    model.entityTypes.map((from, i) =>
+      model.entityTypes.map((to, j) => {
+        const listed = rule.changeovers.find((c) => c.from === from.id && c.to === to.id);
+        if (listed) return dist(listed.time, `${id}.setup ${from.id}>${to.id}`);
+        return i === j || rule.otherwise === undefined
+          ? null
+          : dist(rule.otherwise, `${id}.setup.otherwise`);
+      }),
+    );
   const schedule = (id: string | undefined) =>
     id === undefined ? null : must(scheduleIndex.get(id), `unknown schedule ${id}`);
 
@@ -204,6 +218,7 @@ function toEngineModel(model: Model, lengths: PathLengths): EngineModel {
                 preemption: "none",
               }
             : null,
+          setup: o.setup === undefined ? null : setupMatrix(o.setup, o.id),
           releaseOn: o.releaseOn,
           resourcePriority: o.resourcePriority === undefined ? null : priority(o.resourcePriority),
         };

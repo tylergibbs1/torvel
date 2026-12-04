@@ -6,8 +6,8 @@ import { loadSample, type SampleName } from "../src/index.ts";
 // Same seed ⇒ same bits, on Node (V8) and Bun (JavaScriptCore) alike. CI runs
 // the suite under both runtimes, so a golden that only one of them produces
 // fails there. Update a golden only for an intended engine or sample change. Last update: the
-// production-line sample gained a belt and a rework cart aisle (Move To objects with layout
-// paths); arrivals and completions are unchanged, WIP and queue waits move slightly.
+// station states gained `setup`, so every processor's `states` carries `"setup": 0`; with that
+// key removed the outcomes hash to the previous goldens (e2081e81…, b93ee981…), bit for bit.
 const GOLDEN: Record<SampleName, string> = {
   "production-line": "e2081e812c0bcb60f0ec0fe1c1b74000a2752e18c70496dda21b866e099bc2e7",
   warehouse: "b93ee98136d3632417dcab1ffa9776b1835d2e3d297cc42c4f27deea3e035704",

@@ -32,6 +32,7 @@ export const STATE_FRACTION_METRICS = {
   waitingResource: "waitingResourceFraction",
   down: "downFraction",
   offShift: "offShiftFraction",
+  setup: "setupFraction",
 } as const satisfies Record<StationState, `${string}Fraction`>;
 
 export const OBJECT_METRICS = [

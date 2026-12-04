@@ -44,6 +44,7 @@ function line(stochastic = false): EngineModel {
         schedule: null,
         downtime: null,
         maintenance: null,
+        setup: null,
         releaseOn: "exit",
         resourcePriority: null,
       },

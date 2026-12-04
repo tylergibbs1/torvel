@@ -36,8 +36,18 @@ export const STATION_STATES = [
   "waitingResource",
   "down",
   "offShift",
+  "setup",
 ] as const;
 export const StationState = z.enum(STATION_STATES);
+
+/** Seconds per state; a state added after a result was stored reads as 0 s there. */
+const StateSeconds = z.preprocess(
+  (raw) =>
+    typeof raw === "object" && raw !== null && !Array.isArray(raw)
+      ? { ...Object.fromEntries(STATION_STATES.map((s) => [s, 0])), ...raw }
+      : raw,
+  z.record(StationState, seconds),
+);
 export type StationState = z.infer<typeof StationState>;
 
 export const Utilization = z
@@ -63,7 +73,7 @@ export const ObjectMetrics = z
     /** Seconds from entering to leaving, for entities that left during the window. */
     timeInObject: SampleStat.nullable(),
     /** Seconds spent in each station state (processors only). */
-    states: z.record(StationState, seconds).nullable(),
+    states: StateSeconds.nullable(),
     utilization: Utilization.nullable(),
     /** Entities a full queue with `whenFull: "drop"` removed during the window. */
     dropped: count.default(0),

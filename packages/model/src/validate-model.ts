@@ -171,6 +171,11 @@ function referenceIssues(model: Model): ValidationIssue[] {
     if (o.kind === "source") missingType(o, o.entityType, "entityType");
     if (o.kind === "batch" || o.kind === "split")
       missingType(o, o.outputEntityType, "outputEntityType");
+    if (o.kind === "processor")
+      for (const c of o.setup?.changeovers ?? []) {
+        missingType(o, c.from, "setup");
+        missingType(o, c.to, "setup");
+      }
     if ((o.kind === "processor" || o.kind === "resourcePool") && o.schedule !== undefined) {
       usedSchedules.add(o.schedule);
       if (!schedules.has(o.schedule)) {

@@ -95,6 +95,22 @@ export const Downtime = z
   .strict();
 export type Downtime = z.infer<typeof Downtime>;
 
+const Changeover = z.object({ from: EntityTypeId, to: EntityTypeId, time: Distribution }).strict();
+
+/**
+ * Sequence-dependent setup: before a Service processes an entity whose type
+ * differs from the type it started last, it spends the changeover time for
+ * that pair, or `otherwise` when the pair is not listed (no setup when
+ * neither is given). The first entity and an entity of the same type need no
+ * setup unless a changeover lists that pair.
+ */
+const SetupRule = z
+  .object({
+    changeovers: z.array(Changeover).max(400).default([]),
+    otherwise: Distribution.optional(),
+  })
+  .strict();
+
 /**
  * Planned maintenance: the station stops for `duration` once `every` has
  * passed since the last maintenance ended (`calendar`) or once it has
@@ -239,6 +255,7 @@ export const Processor = z
     schedule: ScheduleId.optional(),
     downtime: Downtime.optional(),
     maintenance: Maintenance.optional(),
+    setup: SetupRule.optional(),
     releaseOn: z.enum(["exit", "processEnd"]).default("exit"),
     resourcePriority: PriorityRule.optional(),
   })

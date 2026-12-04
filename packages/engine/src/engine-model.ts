@@ -149,6 +149,8 @@ export type EngineNode =
         readonly downtime: EngineDowntime | null;
         /** Planned stops: a downtime whose work in progress always finishes first. */
         readonly maintenance: EngineDowntime | null;
+        /** Changeover time by [type it started last][next type]; null: no setup. */
+        readonly setup: readonly (readonly (TickDistribution | null)[])[] | null;
         readonly releaseOn: ReleaseOn;
         /** Ranks this station's resource requests; null ranks them 0. */
         readonly resourcePriority: EnginePriority | null;

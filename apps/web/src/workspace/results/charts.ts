@@ -120,6 +120,14 @@ function stateDecal(state: UtilState, ink: Ink) {
       };
     case "offShift":
       return { color, symbol: "rect", dashArrayX: [1, 0], dashArrayY: [1, 4] };
+    case "setup":
+      return {
+        color,
+        symbol: "rect",
+        dashArrayX: [1, 0],
+        dashArrayY: [3, 1],
+        rotation: Math.PI / 2,
+      };
   }
 }
 

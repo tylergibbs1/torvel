@@ -42,6 +42,7 @@ export const OBJECT_METRIC_INFO = {
   waitingResourceFraction: { label: "Waiting for resources (share of time)", quantity: "ratio" },
   downFraction: { label: "Down (share of time)", quantity: "ratio" },
   offShiftFraction: { label: "Off shift (share of time)", quantity: "ratio" },
+  setupFraction: { label: "Setup (share of time)", quantity: "ratio" },
   entered: { label: "Entered", quantity: "count" },
   exited: { label: "Exited", quantity: "count" },
   dropped: { label: "Dropped (queue full)", quantity: "count" },

@@ -58,6 +58,7 @@ const STATE_METRICS: Readonly<Record<UtilState, readonly StationState[]>> = {
   starved: ["starved", "waitingResource"],
   down: ["down"],
   offShift: ["offShift"],
+  setup: ["setup"],
 };
 
 /** WIP buckets per replication: half-hour steps over a shift, bounded by the server's limit. */

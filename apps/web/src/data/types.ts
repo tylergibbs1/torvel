@@ -587,6 +587,7 @@ export const UTIL_STATES = [
   "starved",
   "down",
   "offShift",
+  "setup",
 ] as const satisfies readonly BlockState[];
 export type UtilState = (typeof UTIL_STATES)[number];
 

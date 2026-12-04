@@ -149,3 +149,77 @@ export const plannedMaintenance: ReferenceFixture = {
     },
   },
 };
+
+/**
+ * Changeovers: red then blue takes 3 s, blue then red 2 s, same colour none.
+ * Red parts at 0, 1, 2 s, a blue one at 1.5 s, 1 s each. Red 0-1, red 1-2,
+ * blue sets up 2-5 and runs 5-6, red sets up 6-8 and runs 8-9. Busy 4 s,
+ * setup 5 s, starved 1 s of 10. Ids: red 0, 1, blue 2, red 3.
+ */
+export const setupMatrix: ReferenceFixture = {
+  id: "setup-matrix",
+  title: "Sequence-dependent setup by entity type",
+  kind: "deterministic",
+  project: project(
+    "setup matrix",
+    {
+      entityTypes: [
+        { id: "red", name: "Red" },
+        { id: "blue", name: "Blue" },
+      ],
+      objects: [
+        {
+          kind: "source",
+          id: "src_red",
+          name: "Red parts",
+          entityType: "red",
+          interarrival: constant(1),
+          maxArrivals: 3,
+        },
+        {
+          kind: "source",
+          id: "src_blue",
+          name: "Blue parts",
+          entityType: "blue",
+          interarrival: constant(100),
+          startAt: { value: 1.5, unit: "s" },
+          maxArrivals: 1,
+        },
+        BUFFER,
+        {
+          kind: "processor",
+          id: "proc",
+          name: "Paint",
+          processTime: constant(1),
+          setup: {
+            changeovers: [
+              { from: "red", to: "blue", time: constant(3) },
+              { from: "blue", to: "red", time: constant(2) },
+            ],
+          },
+        },
+        { kind: "sink", id: "exit", name: "Exit" },
+      ],
+      connections: [
+        ...chain("src_red", "buf", "proc", "exit"),
+        { id: "c_src_blue_buf", from: "src_blue", to: "buf" },
+      ],
+    },
+    { horizon: seconds(10), trace: TRACE },
+  ),
+  expected: {
+    completions: 4,
+    entityTypes: {
+      red: { completed: 3, meanCycleSeconds: 3 },
+      blue: { completed: 1, meanCycleSeconds: 4.5 },
+    },
+    objects: { proc: { states: { busy: 4, setup: 5, starved: 1 } } },
+    trace: {
+      kinds: ["setup"],
+      rows: [
+        [2000, "setup", "proc", 2],
+        [6000, "setup", "proc", 3],
+      ],
+    },
+  },
+};

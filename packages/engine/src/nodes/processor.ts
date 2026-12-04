@@ -29,14 +29,18 @@ type BlockedSlot =
     }
   | { readonly status: "blocked"; readonly releaseOn: "processEnd"; readonly entity: Entity };
 
+/** A slot first sets up for a changeover, then processes. */
+type Stage = "setup" | "process";
+
 type Slot =
   | { readonly status: "idle" }
   | (Working & {
       readonly status: "processing";
+      readonly stage: Stage;
       readonly endTime: number;
       readonly event: SimEvent;
     })
-  | (Working & { readonly status: "paused"; readonly remaining: number })
+  | (Working & { readonly status: "paused"; readonly stage: Stage; readonly remaining: number })
   | BlockedSlot;
 
 /**
@@ -51,6 +55,10 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
   private readonly blockedSlots = new Deque<number>();
   private freeSlots: number;
   private processing = 0;
+  private settingUp = 0;
+  /** Entity type the station started last: what a changeover is from. */
+  private lastType: number | null = null;
+  private readonly setupRng: Pcg32 | null;
   private onShift = true;
   private readonly busyUnits = new TimeWeighted(0);
   private readonly available = new TimeWeighted(0, 1);
@@ -73,6 +81,7 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
     this.slots = Array.from({ length: spec.slots }, () => ({ status: "idle" }));
     this.freeSlots = spec.slots;
     this.processRng = ctx.stream(spec.id, "process");
+    this.setupRng = spec.setup === null ? null : ctx.stream(spec.id, "setup");
     this.claim = arbiter.claim(
       this,
       spec.resources.map((r) => {
@@ -126,25 +135,47 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
     const index = this.slots.findIndex((s) => s.status === "idle");
     this.markEnter(e);
     this.freeSlots--;
-    this.begin(index, {
-      entity: e,
-      lease,
-      total: sampleTicks(this.spec.processTime, this.processRng),
-    });
+    const work = { entity: e, lease, total: sampleTicks(this.spec.processTime, this.processRng) };
+    const setup = this.changeover(e.type);
+    if (setup > 0) {
+      this.begin(index, work, setup, "setup");
+      this.ctx.record("setup", this.id, e);
+    } else this.begin(index, work);
     this.ctx.record("start", this.id, e);
     this.settle();
   }
 
-  private begin(index: number, work: Working, remaining = work.total): void {
+  /** Setup ticks before an entity of `type`, after the type started last. */
+  private changeover(type: number): number {
+    const from = this.lastType;
+    this.lastType = type;
+    const time = from === null ? null : (this.spec.setup?.[from]?.[type] ?? null);
+    return time === null || this.setupRng === null ? 0 : sampleTicks(time, this.setupRng);
+  }
+
+  private begin(index: number, work: Working, remaining = work.total, stage: Stage = "process") {
     const event = this.ctx.schedule(remaining, Phase.Departure, this, () => this.finish(index));
-    this.slots[index] = { ...work, status: "processing", endTime: event.time, event };
-    this.processing++;
-    this.busyUnits.add(this.ctx.now, 1);
+    this.slots[index] = { ...work, status: "processing", stage, endTime: event.time, event };
+    this.count(stage, 1);
+  }
+
+  private count(stage: Stage, delta: 1 | -1): void {
+    if (stage === "setup") this.settingUp += delta;
+    else {
+      this.processing += delta;
+      this.busyUnits.add(this.ctx.now, delta);
+    }
   }
 
   private finish(index: number): void {
     const slot = this.slots[index];
     if (slot?.status !== "processing") return;
+    if (slot.stage === "setup") {
+      this.count("setup", -1);
+      this.begin(index, slot);
+      this.settle();
+      return;
+    }
     this.slots[index] = this.blocked(slot);
     this.processing--;
     this.busyUnits.add(this.ctx.now, -1);
@@ -187,7 +218,7 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
   // ---------------------------------------------------------------- failures (FailureHost)
 
   isBusy(): boolean {
-    return this.processing > 0;
+    return this.processing + this.settingUp > 0;
   }
 
   failurePending(): void {
@@ -207,10 +238,10 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
     const slot = this.slots[index];
     if (slot?.status !== "processing") return;
     slot.event.cancelled = true;
-    const { entity, lease, total } = slot;
-    this.slots[index] = { status: "paused", entity, lease, total, remaining: slot.endTime - now };
-    this.processing--;
-    this.busyUnits.add(now, -1);
+    const { entity, lease, total, stage } = slot;
+    const remaining = slot.endTime - now;
+    this.slots[index] = { status: "paused", entity, lease, total, stage, remaining };
+    this.count(stage, -1);
   }
 
   // ---------------------------------------------------------------- preemption (Resident)
@@ -226,7 +257,7 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
     const slot = this.slots[index];
     if (slot?.status === "paused" && !this.down) {
       const { entity, lease, total } = slot;
-      this.begin(index, { entity, lease, total }, slot.remaining);
+      this.begin(index, { entity, lease, total }, slot.remaining, slot.stage);
       this.settle();
     } else this.ctx.requestDispatch(this);
   }
@@ -237,8 +268,7 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
     if (slot === undefined || slot.status === "idle") return;
     if (slot.status === "processing") {
       slot.event.cancelled = true;
-      this.processing--;
-      this.busyUnits.add(this.ctx.now, -1);
+      this.count(slot.stage, -1);
     }
     if (slot.status === "blocked") this.blockedSlots.remove(index);
     this.slots[index] = { status: "idle" };
@@ -253,7 +283,7 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
       this.slots.forEach((slot, i) => {
         if (slot.status !== "paused" || slot.entity.reseizing !== null) return;
         const { entity, lease, total } = slot;
-        this.begin(i, { entity, lease, total }, slot.remaining);
+        this.begin(i, { entity, lease, total }, slot.remaining, slot.stage);
       });
     this.ctx.record(cause === "failure" ? "repair" : "maintenanceEnd", this.id, null);
     this.wakeUpstream();
@@ -272,6 +302,7 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
   state(): StationState {
     if (this.down) return "down";
     if (this.processing > 0) return "busy";
+    if (this.settingUp > 0) return "setup";
     if (this.blockedSlots.length > 0) return "blocked";
     if (!this.onShift) return "offShift";
     // A paused slot while up holds an entity waiting to get preempted units back.
@@ -289,7 +320,7 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
     this.recordState();
     const now = this.ctx.now;
     const up = !this.down;
-    this.available.set(now, up && (this.onShift || this.processing > 0) ? 1 : 0);
+    this.available.set(now, up && (this.onShift || this.isBusy()) ? 1 : 0);
   }
 
   /** Time in each state follows `state()`; history hears of the change too. */
@@ -306,14 +337,20 @@ export class ProcessorNode extends FlowNode implements ShiftListener, Claimant, 
           out.push({
             entity: slot.entity,
             activity: "processing",
-            progress: slot.total > 0 ? 1 - (slot.endTime - now) / slot.total : 1,
+            progress:
+              slot.stage === "setup"
+                ? 0
+                : slot.total > 0
+                  ? 1 - (slot.endTime - now) / slot.total
+                  : 1,
           });
           break;
         case "paused":
           out.push({
             entity: slot.entity,
             activity: "processing",
-            progress: slot.total > 0 ? 1 - slot.remaining / slot.total : 1,
+            progress:
+              slot.stage === "setup" ? 0 : slot.total > 0 ? 1 - slot.remaining / slot.total : 1,
           });
           break;
         case "blocked":

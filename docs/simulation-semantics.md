@@ -34,3 +34,11 @@ Each contract below is pinned by the reference fixtures named after it (`package
 - Duty changes run in the failure phase, so work that ends at the same instant finishes first.
 - **Maintenance** on a Service is a planned stop of `duration` once `every` has passed since the last one ended (`calendar`) or after `every` of processing (`busy`). When it falls due, the job in progress finishes and no new one starts; then the station is `down` for the duration (trace `maintenanceStart`, `maintenanceEnd`). It runs independently of random `downtime`: the station is down while either holds it, and paused work resumes only when both have let go.
 - Fixtures: `breaks-and-exceptions`, `shift-capacity`, `planned-maintenance`.
+
+### Setup (changeovers)
+
+- A Service with `setup` remembers the entity type it started last (one per station, whatever the slot). Before processing an entity it first spends the changeover time listed for (that type → this type), else `otherwise` when the types differ, else nothing. The first entity of a run needs no setup.
+- The setup time is sampled when the entity is accepted, after its process time, from its own stream. Setup and processing run back to back in the same slot and hold the same resource units; a failure, maintenance or preemption pauses either and resumes it with the time left.
+- Station state `setup` covers time when no slot is processing and at least one is setting up (busy wins over setup). Setup is not counted as busy in utilization. Trace `setup` marks the start of a setup.
+- Results stored before the `setup` state existed read 0 s for it.
+- Fixture: `setup-matrix`.

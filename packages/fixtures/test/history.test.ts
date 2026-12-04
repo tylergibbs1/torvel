@@ -141,7 +141,9 @@ describe("state history", () => {
     sim.runToHorizon();
     const h = sim.history({ fromMs: 0 });
     const objects = Object.keys(h.objects).length;
-    expect(sim.historyBytes).toBeLessThanOrEqual((objects + 1) * 64 * (34 + 8 * 7));
+    // Per segment: 34 bytes of fixed fields and one float64 of time per state.
+    const segment = 34 + 8 * HISTORY_STATES.length;
+    expect(sim.historyBytes).toBeLessThanOrEqual((objects + 1) * 64 * segment);
     expect(h.resolutionMs).toBeGreaterThanOrEqual(Math.ceil((4 * c.horizon) / 64));
     expect(() => createSimulation(c.model, { ...c, history: { capacity: 7 } })).toThrow(
       /even integer/,
