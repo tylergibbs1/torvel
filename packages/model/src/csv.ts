@@ -1,32 +1,31 @@
 import { TorvelError } from "@torvel/contracts";
+import { IMPORT_LIMITS, type Limits, within } from "./import-limits.ts";
 
-export const CSV_LIMITS = { maxBytes: 16 * 1024 * 1024, maxRows: 200_000, maxColumns: 256 };
-
-/** RFC 4180 parser (quoted fields, CRLF or LF, optional BOM). Blank lines are skipped. */
-export function parseCsv(text: string, limits = CSV_LIMITS): string[][] {
-  if (text.length > limits.maxBytes) {
-    throw new TorvelError("too_large", `CSV is larger than ${limits.maxBytes} bytes`);
-  }
+/**
+ * RFC 4180 parser (quoted fields, CRLF or LF, optional BOM). Blank lines are skipped. A file
+ * over an import limit is refused with that limit as soon as the parser reaches it.
+ */
+export function parseCsv(text: string, limits: Limits = IMPORT_LIMITS): string[][] {
+  within("fileBytes", text.length, limits);
   const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
   let quoted = false;
+  /** Whether the row had a quoted field: `""` alone is a row holding one empty cell. */
+  let rowQuoted = false;
   let i = 0;
   const endField = () => {
     row.push(field);
     field = "";
-    if (row.length > limits.maxColumns) {
-      throw new TorvelError("too_large", `CSV has more than ${limits.maxColumns} columns`);
-    }
+    within("columns", row.length, limits);
   };
   const endRow = () => {
     endField();
-    if (!(row.length === 1 && row[0] === "")) rows.push(row);
+    if (rowQuoted || !(row.length === 1 && row[0] === "")) rows.push(row);
     row = [];
-    if (rows.length > limits.maxRows) {
-      throw new TorvelError("too_large", `CSV has more than ${limits.maxRows} rows`);
-    }
+    rowQuoted = false;
+    within("rows", rows.length, limits);
   };
   while (i < src.length) {
     const c = src[i];
@@ -42,8 +41,10 @@ export function parseCsv(text: string, limits = CSV_LIMITS): string[][] {
       i++;
       continue;
     }
-    if (c === '"' && field === "") quoted = true;
-    else if (c === ",") endField();
+    if (c === '"' && field === "") {
+      quoted = true;
+      rowQuoted = true;
+    } else if (c === ",") endField();
     else if (c === "\n") endRow();
     else if (c === "\r") {
       if (src[i + 1] === "\n") i++;

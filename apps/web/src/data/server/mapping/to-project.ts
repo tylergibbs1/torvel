@@ -206,6 +206,8 @@ export function documentToFiles(doc: ModelDocument, base: ServerFiles): ToFilesR
       connections,
       assumptions,
       schedules: doc.schedules.map(scheduleFile),
+      // Absent, not [], when there are none: a model without tables keeps its hash.
+      tables: doc.tables.length > 0 ? doc.tables : undefined,
     },
   });
   const { movement: _drawn, ...baseLayout } = base.layout;
@@ -449,14 +451,14 @@ const TO_OBJECT: KindTable<Block, Json | null, [draft: ObjectDraft]> = {
     if (block.condition !== null) {
       const yes = outgoing.find((c) => c.fromPort === "outT");
       const no = outgoing.find((c) => c.fromPort === "outF");
-      const { attribute, op, value } = block.condition;
-      if (yes === undefined || no === undefined || attribute === null) {
+      const when = block.condition.trim();
+      if (yes === undefined || no === undefined || when === "") {
         ctx.problem(block.id, `${block.name}: choose its condition and connect both outputs.`);
         return null;
       }
       out.rule = {
         kind: "condition",
-        cases: [{ when: { attribute, op, value }, to: ctx.modelTarget(yes.to) }],
+        cases: [{ when, to: ctx.modelTarget(yes.to) }],
         default: ctx.modelTarget(no.to),
       };
       return out;

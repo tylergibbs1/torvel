@@ -6,7 +6,13 @@ import { DetMath, type Distribution, type TimeUnit } from "@torvel/contracts";
 
 const { exp, log } = DetMath;
 
-export const FIT_FAMILIES = ["exponential", "lognormal", "erlang", "uniform"] as const;
+export const FIT_FAMILIES = [
+  "exponential",
+  "lognormal",
+  "erlang",
+  "uniform",
+  "triangular",
+] as const;
 export type FitFamily = (typeof FIT_FAMILIES)[number];
 
 export interface Fit {
@@ -127,6 +133,76 @@ function models(xs: readonly number[], unit: TimeUnit): Record<FitFamily, Model 
         : n > 0 && lo < 0
           ? "needs values of at least 0"
           : "needs values that differ",
+    triangular: triangularModel(xs, unit),
+  };
+}
+
+/** log(x), or -Infinity where the density is 0. */
+const logOrMinusInf = (x: number) => (x > 0 ? log(x) : Number.NEGATIVE_INFINITY);
+
+/**
+ * Triangular: the end points are the sample extremes widened by one sample spacing,
+ * (max - min) / (n - 1) on each side (not below 0), so no observation sits where the density
+ * is 0; the mode is then its maximum-likelihood value, which is one of the observations
+ * (Kotz and van Dorp, Beyond Beta, 2004, §1.6), found in one pass with running sums.
+ */
+function triangularModel(sorted: readonly number[], unit: TimeUnit): Model | string {
+  const n = sorted.length;
+  const lo = sorted[0] as number;
+  const hi = sorted[n - 1] as number;
+  if (!(hi > lo)) return "needs values that differ";
+  if (lo < 0) return "needs values of at least 0";
+  const spacing = (hi - lo) / (n - 1);
+  const a = Math.max(0, lo - spacing);
+  const b = hi + spacing;
+  // log M(r) = sum_{i<r} ln(x_i - a) - (r-1) ln(x_r - a) + sum_{i>r} ln(b - x_i) - (n-r) ln(b - x_r)
+  const left = sorted.map((x) => logOrMinusInf(x - a));
+  const right = sorted.map((x) => logOrMinusInf(b - x));
+  let below = 0;
+  let above = right.reduce((s, v) => s + v, 0);
+  let best = { c: lo, score: Number.NEGATIVE_INFINITY };
+  sorted.forEach((x, r) => {
+    above -= right[r] as number;
+    const score =
+      (r === 0 ? 0 : below - r * (left[r] as number)) +
+      (r === n - 1 ? 0 : above - (n - 1 - r) * (right[r] as number));
+    if (score > best.score) best = { c: x, score };
+    below += left[r] as number;
+  });
+  const c = best.c;
+  return {
+    distribution: { kind: "triangular", min: a, mode: c, max: b, unit },
+    cdf: (x) =>
+      x <= a
+        ? 0
+        : x >= b
+          ? 1
+          : x <= c
+            ? ((x - a) * (x - a)) / ((b - a) * (c - a))
+            : 1 - ((b - x) * (b - x)) / ((b - a) * (b - c)),
+    logPdf: (x) =>
+      x < c
+        ? logOrMinusInf((2 * (x - a)) / ((b - a) * (c - a)))
+        : x > c
+          ? logOrMinusInf((2 * (b - x)) / ((b - a) * (b - c)))
+          : log(2 / (b - a)),
+  };
+}
+
+/**
+ * The data as a stored empirical distribution: each distinct value weighted by how often it
+ * occurs. It reproduces the sample exactly (D = 0 against its own data), so it is offered
+ * beside the ranked fits, not among them.
+ */
+export function empiricalOf(values: readonly number[], unit: TimeUnit): Distribution {
+  const counts = new Map<number, number>();
+  for (const v of [...values].sort((x, y) => x - y)) counts.set(v, (counts.get(v) ?? 0) + 1);
+  const weights = [...counts.values()];
+  return {
+    kind: "empirical",
+    values: [...counts.keys()],
+    ...(weights.every((w) => w === 1) ? {} : { weights }),
+    unit,
   };
 }
 

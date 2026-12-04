@@ -10,6 +10,7 @@ import {
   type ObjectKind,
   type SpaceMarkup,
   type StudyRecord,
+  type Table,
   type TableArrivals,
   type Timing,
   type Vehicle,
@@ -115,16 +116,6 @@ export interface EntityTypeRef {
   numbers: readonly string[];
 }
 
-export const CONDITION_OPS = ["=", "!=", "<", "<=", ">", ">="] as const;
-export type ConditionOp = (typeof CONDITION_OPS)[number];
-
-/** A router's test for its true output; `attribute` null until one is chosen. */
-export interface RouteCondition {
-  attribute: string | null;
-  op: ConditionOp;
-  value: number | string;
-}
-
 /** When a Gate is open: on a schedule's shifts (null: none chosen yet), or `count` per `interval`. */
 export type GateControl =
   | { mode: "schedule"; schedule: string | null }
@@ -189,8 +180,11 @@ export type Block =
   | (BlockBase & {
       kind: "router";
       probabilityTrue: number;
-      /** When set, entities that satisfy it take the true output and the rest the false one. */
-      condition: RouteCondition | null;
+      /**
+       * When set, entities for which this condition expression (docs/expressions.md) holds take
+       * the true output and the rest the false one; empty until one is typed.
+       */
+      condition: string | null;
     })
   | (BlockBase & { kind: "batch"; size: number })
   | (BlockBase & { kind: "split"; copies: number })
@@ -363,6 +357,8 @@ export interface ModelDocument {
   /** Levels, networks, walls, semantic areas and floor-plan underlays (layout markup). */
   space: SpaceMarkup;
   schedules: readonly WorkSchedule[];
+  /** Model tables (the contract's own type: typed columns and rows), edited in the Data section. */
+  tables: readonly Table[];
   /** Entity types, read-only here: the axes of a changeover table. */
   entityTypes: readonly EntityTypeRef[];
 }

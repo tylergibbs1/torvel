@@ -15,6 +15,7 @@ import { useViewLayout } from "../state/view-layout.ts";
 import { footprintCommands } from "./canvas/footprint-commands.ts";
 import { showsShortcutHud, spatialCommands } from "./canvas/spatial-commands.ts";
 import { useSpatial } from "./canvas/spatial-store.ts";
+import { addTable } from "./data/add-table.ts";
 import { type CommandId, KEYMAPS } from "./keymap.ts";
 import { spaceCommands } from "./layout/space/commands.ts";
 import { useShownLevel } from "./layout/space/levels.ts";
@@ -378,6 +379,22 @@ export function useCommands(): readonly CommandSpec[] {
         scope: "edit",
         enabled: OK,
         run: () => ui().setCommandOpen(true, "insert"),
+      },
+      {
+        id: "data.newTable",
+        label: t("cmd.data.newTable"),
+        icon: "table",
+        scope: "edit",
+        enabled: OK,
+        run: () => addTable(store, false),
+      },
+      {
+        id: "data.importTable",
+        label: t("cmd.data.importTable"),
+        icon: "file-plus",
+        scope: "edit",
+        enabled: OK,
+        run: () => addTable(store, true),
       },
       {
         id: "edit.selectAll",

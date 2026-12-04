@@ -11,7 +11,6 @@ import {
 import { memo, type ReactNode, type RefObject, useMemo, useRef, useState } from "react";
 import { byKind, type KindTable } from "../../data/block-kinds.ts";
 import { formatTiming } from "../../data/distribution.ts";
-import { conditionText } from "../../data/route-condition.ts";
 import { BLOCK_LABEL, type Block, type BlockOfKind } from "../../data/types.ts";
 import { t } from "../../locales/t.ts";
 import { useDoc, useModelStore } from "../../state/model-store.ts";
@@ -370,7 +369,9 @@ const SUMMARY: KindTable<Block, string> = {
           t: Math.round(block.probabilityTrue * 100),
           f: Math.round((1 - block.probabilityTrue) * 100),
         })
-      : t("node.routerIf", { condition: conditionText(block.condition) }),
+      : block.condition === ""
+        ? t("props.conditionUnset")
+        : t("node.routerIf", { condition: block.condition }),
   batch: (block) => t("node.batch", { n: block.size }),
   split: (block) => t("node.split", { count: block.copies }),
   transportLink: (block) => t("node.speed", { n: block.speed }),

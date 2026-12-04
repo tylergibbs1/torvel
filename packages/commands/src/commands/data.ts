@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import {
   Cell,
   Column,
@@ -10,12 +9,13 @@ import {
   TorvelError,
   ValidationIssue,
 } from "@torvel/contracts";
-import { FIT_FAMILIES, fitDistributions } from "@torvel/model";
+import { ColumnMapping, empiricalOf, FIT_FAMILIES, fitDistributions } from "@torvel/model";
 import {
-  ColumnMapping,
   exportTableCsv,
   importTableCsv,
+  importTableXlsx,
   type ProjectFiles,
+  readImportFile,
   writeFileAtomic,
 } from "@torvel/persistence";
 import { z } from "zod";
@@ -64,16 +64,21 @@ const ImportReport = z
 export const dataImportTable = defineEdit({
   name: "data.import_table",
   title: "Import table",
-  use: "Use to bring a CSV (arrival logs, rate profiles, times per product) into the model as a typed table that expressions and Table sources read.",
+  use: "Use to bring a CSV or .xlsx sheet (arrival logs, rate profiles, times per product) into the model as a typed table that expressions and Table sources read.",
   destructive: true,
   description:
-    'Reads a CSV file into model table `id`. `columns` maps CSV headers to typed columns (number, string, duration with unit, enum, object); without it every header becomes a number or text column. dryRun: true checks every cell and returns the report without changing the model. A cell that does not fit its column fails the import with the list. Expressions read tables with lookup("table", "key column", key, "value column").',
+    'Reads a CSV file, or one sheet of an .xlsx workbook (`sheet`, the first by default), into model table `id`. `columns` maps headers to typed columns (number, string, duration with unit, enum, object); without it every header becomes a number or text column. dryRun: true checks every cell and returns the report without changing the model. A cell that does not fit its column fails the import with the list. Expressions read tables with lookup("table", "key column", key, "value column").',
   ui: { label: "Import Table", icon: "table" },
   input: {
     path: z.string().min(1),
     id: TableId,
     name: z.string().trim().min(1).max(120).optional(),
     columns: z.array(ColumnMapping).min(1).optional(),
+    sheet: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("Sheet name, for an .xlsx file; the first sheet when omitted."),
     dryRun: z.boolean().default(false),
     replace: z.boolean().default(false),
   },
@@ -103,14 +108,14 @@ export const dataImportTable = defineEdit({
   ],
   handler: async (input, { session, actor, commit }) => {
     const path = session.resolvePath(actor, input.path);
-    const text = await readFile(path, "utf8").catch(() => {
-      throw new TorvelError("not_found", `Cannot read ${path}`);
-    });
-    const { table, report } = importTableCsv(
-      text,
-      { id: input.id, name: input.name ?? input.id },
-      input.columns,
-    );
+    const bytes = await readImportFile(path);
+    const target = { id: input.id, name: input.name ?? input.id };
+    const workbook = path.toLowerCase().endsWith(".xlsx");
+    if (!workbook && input.sheet !== undefined)
+      throw new TorvelError("invalid_input", "sheet applies to an .xlsx file only");
+    const { table, report } = workbook
+      ? await importTableXlsx(bytes, target, input.columns, input.sheet)
+      : importTableCsv(bytes.toString("utf8"), target, input.columns);
     if (input.dryRun) return { applied: false, revision: session.revision, report };
     if (table === null)
       throw new TorvelError(
@@ -181,6 +186,9 @@ export const dataFitDistribution = defineCommand({
           .strict(),
       ),
       unfitted: z.array(z.object({ family: z.enum(FIT_FAMILIES), reason: z.string() }).strict()),
+      empirical: Distribution.describe(
+        "The data itself as an empirical distribution (each distinct value, weighted by its count): use it when no family fits.",
+      ),
       method: z.string(),
     })
     .strict(),
@@ -210,8 +218,9 @@ export const dataFitDistribution = defineCommand({
       n: values.length,
       fits,
       unfitted,
+      empirical: empiricalOf(values, unit),
       method:
-        "Maximum likelihood (Law 2015, §6.5; Erlang shape from the gamma MLE, rounded to the likelier integer); ranked by the Kolmogorov-Smirnov D (§6.6.2).",
+        "Maximum likelihood (Law 2015, §6.5; Erlang shape from the gamma MLE, rounded to the likelier integer; triangular end points widened one sample spacing past the extremes, mode by maximum likelihood, Kotz and van Dorp 2004, §1.6); ranked by the Kolmogorov-Smirnov D (§6.6.2).",
     };
   },
 });

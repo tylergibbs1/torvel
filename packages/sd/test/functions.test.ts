@@ -150,4 +150,10 @@ describe("test inputs and operators", () => {
       expect(parseExpr(printExpr(ast))).toEqual(ast);
     }
   });
+
+  it("reads the spellings of Torvel's expression language too: != and %", () => {
+    expect(parseExpr("if a != 1 then b % 3 else 0")).toEqual(
+      parseExpr("IF a <> 1 THEN b MOD 3 ELSE 0"),
+    );
+  });
 });

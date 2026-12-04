@@ -5,7 +5,7 @@ import {
   METRES_PER_LENGTH_UNIT,
   METRES_PER_SECOND_PER_SPEED_UNIT,
 } from "@torvel/contracts";
-import { BASE_SCENARIO_NAME, comparisonOf } from "@torvel/model";
+import { BASE_SCENARIO_NAME } from "@torvel/model";
 import { layeredDiagram } from "../../../workspace/process/auto-layout.ts";
 import { byKind, type KindTable } from "../../block-kinds.ts";
 import { formatDistribution } from "../../distribution.ts";
@@ -21,7 +21,6 @@ import {
   objectId,
   type PortId,
   type ProjectSummary,
-  type RouteCondition,
   type Scenario,
   type Setup,
   type WorkSchedule,
@@ -91,6 +90,7 @@ export function filesToDocument(files: ServerFiles): ModelDocument {
       belts: files.layout.belts,
     },
     schedules: model.schedules.map(scheduleOf),
+    tables: model.tables ?? [],
     entityTypes: model.entityTypes.map((t) => ({
       id: t.id,
       name: t.name,
@@ -346,15 +346,9 @@ const TO_BLOCK: KindTable<C.ModelObject, Block, [base: BaseFields, ctx: BlockCon
   }),
 };
 
-/**
- * A one-case condition rule is the editor's two-way condition. A condition other than one
- * attribute compared with a value (set through the CLI or MCP) shows with no attribute chosen;
- * the model keeps it until the condition is edited here.
- */
-function whenOf(rule: Extract<C.RouterRule, { kind: "condition" }>): RouteCondition | null {
-  const when = rule.cases[0]?.when;
-  if (when === undefined) return null;
-  return comparisonOf(when) ?? { attribute: null, op: "=", value: 0 };
+/** A one-case condition rule is the editor's two-way condition, as its expression text. */
+function whenOf(rule: Extract<C.RouterRule, { kind: "condition" }>): string | null {
+  return rule.cases[0]?.when ?? null;
 }
 
 /**

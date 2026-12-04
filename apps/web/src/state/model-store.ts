@@ -1,4 +1,4 @@
-import type { Movement, SpaceMarkup } from "@torvel/contracts";
+import type { Movement, SpaceMarkup, Table } from "@torvel/contracts";
 import { createContext, createElement, type ReactNode, useContext } from "react";
 import { createStore, type StoreApi, useStore } from "zustand";
 import { EDIT_ACCESS, type ProjectAccess } from "../data/source.ts";
@@ -45,6 +45,9 @@ export interface ModelState {
   rename(id: string, name: string): void;
   /** Replaces the shift calendars in one undo step. */
   setSchedules(schedules: readonly WorkSchedule[], label: string): void;
+  /** Adds a model table or replaces the one with its id, in one undo step. */
+  setTable(table: Table, label: string): void;
+  removeTable(id: string): void;
   update: <K extends BlockKind>(
     id: string,
     kind: K,
@@ -138,6 +141,12 @@ export function createModelStore(init: {
       },
       setSchedules(schedules, label) {
         apply(label, (d) => ops.setSchedules(d, schedules));
+      },
+      setTable(table, label) {
+        apply(label, (d) => ops.setTable(d, table));
+      },
+      removeTable(id) {
+        apply("Delete table", (d) => ops.removeTable(d, id));
       },
       update(id, kind, label, fn) {
         apply(label, (d) => ops.updateBlock(d, id, kind, fn));

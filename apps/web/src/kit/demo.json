@@ -186,5 +186,6 @@
   "swapPause": "Pause",
   "swapResume": "Resume",
   "scopeReason": "Read-only project",
-  "scopeLabel": "Batch size"
+  "scopeLabel": "Batch size",
+  "chooseFile": "Choose a file"
 }

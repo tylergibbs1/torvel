@@ -51,7 +51,12 @@ export type ExpressionIssue =
       readonly table: string;
       readonly column: string;
       readonly near: string | null;
-    };
+    }
+  // statechart conditions
+  | { readonly code: "guardShape" }
+  | { readonly code: "guardValue" }
+  | { readonly code: "guardQuantity"; readonly name: string; readonly near: string | null }
+  | { readonly code: "guardArgument"; readonly fn: "neighbors" | "neighbor_share" | "similar" };
 
 export type ExpressionIssueCode = ExpressionIssue["code"];
 
@@ -103,6 +108,17 @@ const ENGLISH: Wording = {
   literalArg: (i) => `${i.fn} needs the ${i.what} written as text in quotes`,
   unknownTable: (i) => `No table "${i.name}"${near(i.near)}`,
   unknownColumn: (i) => `Table "${i.table}" has no column "${i.column}"${near(i.near)}`,
+  guardShape: () =>
+    "A statechart condition is comparisons joined by and, such as infected > 0 and neighbors(Sick) >= 2",
+  guardValue: () => "Compare with a number, such as 2 or 0.5",
+  guardQuantity: (i) =>
+    i.near === null
+      ? `Unknown function "${i.name}". Use neighbors, neighbor_share or similar`
+      : `Unknown function "${i.name}": did you mean ${i.near}?`,
+  guardArgument: (i) =>
+    i.fn === "similar"
+      ? "similar takes one variable name, such as similar(group)"
+      : `${i.fn} takes a state name or nothing, such as ${i.fn}(Sick)`,
 };
 
 function expressionMessage(issue: ExpressionIssue): string {

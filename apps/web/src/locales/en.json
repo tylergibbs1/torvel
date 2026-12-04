@@ -740,7 +740,7 @@
   "props.resourceSet": "Resource set",
   "props.resources": "Resources",
   "props.routeShare": "{p}% → {t} · {q}% → {f}",
-  "props.routing": "Routing by probability",
+  "props.routing": "Routing",
   "props.runSettings": "Run settings",
   "props.runSettingsReason": "Saved with the project. Experiments set their own.",
   "props.scenario": "Scenario",

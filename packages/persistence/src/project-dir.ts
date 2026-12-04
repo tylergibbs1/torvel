@@ -13,6 +13,7 @@ import { type FileContent, writeFilesAtomic } from "./atomic-write.ts";
 import { serializeDocument } from "./document.ts";
 import { readJsonFile, readTextFile } from "./json-file.ts";
 import { projectMigrator } from "./migrations.ts";
+import { inlineTableFiles, removeFiles, splitTableFiles, writeTableFiles } from "./table-files.ts";
 
 export const PROJECT_FILE = "project.json";
 export const LAYOUT_FILE = "layout.json";
@@ -32,6 +33,8 @@ export interface LoadedProject extends ProjectFiles {
   readonly dir: string;
   /** Schema version found on disk when it was migrated, else null. */
   readonly migratedFrom: number | null;
+  /** Tables whose CSV file was edited outside Torvel since the last save (read as they are now). */
+  readonly tablesChangedOnDisk: readonly string[];
 }
 
 export { emptyLayout };
@@ -112,7 +115,12 @@ export async function readProjectDir(dir: string): Promise<LoadedProject> {
     readJsonFile(join(dir, LAYOUT_FILE)),
     readJsonFile(join(dir, DYNAMICS_FILE)),
   ]);
-  return { dir, ...parseProjectFiles(rawProject, rawLayout, rawDynamics, dir) };
+  const tables = await inlineTableFiles(rawProject, dir);
+  return {
+    dir,
+    ...parseProjectFiles(tables.raw, rawLayout, rawDynamics, dir),
+    tablesChangedOnDisk: tables.changedOnDisk,
+  };
 }
 
 /** What a new project folder ignores in version control (see README, "Project format"). */
@@ -143,9 +151,12 @@ export async function writeProjectDir(dir: string, files: ProjectFiles): Promise
       ? []
       : [{ name: DYNAMICS_FILE, data: serializeDocument(files.dynamics), old: oldDynamics }];
   if (oldProject !== null) refuseNewerSchema(oldProject, projectPath);
+  // Table rows go to tables/<id>.csv first, so project.json never names a file not yet written.
+  const { stored, files: tableFiles } = splitTableFiles(files.project);
+  const stale = await writeTableFiles(dir, tableFiles);
   const next: FileContent[] = [
     { name: LAYOUT_FILE, data: serializeDocument(files.layout), old: oldLayout },
-    { name: PROJECT_FILE, data: serializeDocument(files.project), old: oldProject },
+    { name: PROJECT_FILE, data: serializeDocument(stored), old: oldProject },
     ...dynamics,
     ...(oldIgnore === null ? [{ name: GITIGNORE_FILE, data: PROJECT_GITIGNORE, old: null }] : []),
   ]
@@ -153,6 +164,7 @@ export async function writeProjectDir(dir: string, files: ProjectFiles): Promise
     .map(({ name, data }) => ({ name, data }));
   await mkdir(join(dir, ASSETS_DIR), { recursive: true });
   if (next.length > 0) await writeFilesAtomic(dir, next);
+  await removeFiles(stale);
 }
 
 function refuseNewerSchema(text: string, path: string): void {

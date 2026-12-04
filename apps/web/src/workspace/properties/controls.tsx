@@ -16,6 +16,7 @@ import {
   formatTiming,
   type Timing,
 } from "../../data/distribution.ts";
+import { docScope } from "../../data/expression.ts";
 import type {
   Block,
   BlockKind,
@@ -69,9 +70,9 @@ export const distribution = (): Control<Distribution> => ({
 
 /** A Delay or Service time, which may be an expression computed per entity. */
 export const timing = (): Control<Timing> => ({
-  render: ({ value, onChange, label, handle }) => (
+  render: ({ value, onChange, label, handle, doc }) => (
     <div data-handle={handle}>
-      <TimingField label={label} value={value} onChange={onChange} />
+      <TimingField label={label} value={value} onChange={onChange} scope={docScope(doc)} />
     </div>
   ),
   display: (value) => formatTiming(value),

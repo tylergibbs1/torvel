@@ -88,6 +88,18 @@ Each field says which types it takes and whether there is an entity (only fields
 | Assign or source value (`expression`)   | the attribute's type                     | yes    |
 | Delay `duration`, Service `processTime` | number (in the field's unit) or duration | yes    |
 
+### Statechart conditions
+
+An agent's condition transitions and guards use the same grammar, read by the same parser (`parseGuard`), restricted to what a statechart evaluates: comparisons of a quantity with a number, joined by `and`. A quantity is one of the agent's variables, `neighbors()` or `neighbors(State)` (how many neighbours, in that state), `neighbor_share(…)` (what share of them) or `similar(variable)` (the share with the same value). Anything else (`or`, `not`, `if`, a unit, a variable on the right) is refused with its position. They are stored as comparisons, so models saved before this language load unchanged.
+
+### System dynamics equations
+
+Stock, flow and auxiliary equations keep the syntax of XMILE 1.0 (OASIS, 2015), the standard that system dynamics tools exchange, so imported models need no translation. The two languages share their arithmetic, comparisons, `and`, `or`, `not` and `if … then … else`; an equation also reads this language's `!=` (XMILE `<>`) and `%` (XMILE `MOD`).
+
+### In the editor
+
+Each field above is one text field. It is read as you type: a parse or type issue shows in the row's helper line with the full message as its tooltip, and Enter puts the caret where the issue is. Names that fit at the caret are listed below the field (attributes, functions and keywords; inside `lookup("` the tables, then that table's columns; inside `neighbors(` the agent's states). Arrow keys move through the list, Enter or Tab inserts, Escape closes it. A draft that does not read never reaches the model.
+
 ## Evaluation
 
 - Durations are milliseconds at run time; a time field's value is rounded half to even to whole ticks. A time field whose value is negative or not finite fails the run with `expression_failed`, naming the object and field.

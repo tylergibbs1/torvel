@@ -3,7 +3,7 @@
  * scratch copy of a sample. Shared by the conformance scan and the layout-shift scan.
  */
 import { type ChildProcess, spawn } from "node:child_process";
-import { cpSync, mkdtempSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -91,13 +91,32 @@ export interface Server {
   readonly token: string;
 }
 
-/** A Torvel server on a scratch copy of the production-line sample (samples refuse saves). */
+const sampleJson = (path: string): unknown =>
+  JSON.parse(readFileSync(join(REPO, "packages/fixtures/samples", path), "utf8"));
+
+/**
+ * A Torvel server on a scratch copy of the production-line sample (samples refuse saves). With
+ * `dynamics`, the copy also holds the segregation statechart (its conditions in the stored
+ * comparison form) and the Bass adoption stock-and-flow model, so their editors have content.
+ */
 export async function startScratchServer(
   origin: string,
+  { dynamics = false }: { dynamics?: boolean } = {},
 ): Promise<{ server: Server; child: ChildProcess; dir: string }> {
   const dir = mkdtempSync(join(tmpdir(), "torvel-scan-server-"));
   const project = join(dir, "production-line");
   cpSync(join(REPO, "packages/fixtures/samples/production-line"), project, { recursive: true });
+  if (dynamics) {
+    const doc = {
+      schemaVersion: 1,
+      model: {
+        sd: sampleJson("bass-adoption/sd.json"),
+        abm: sampleJson("segregation/abm.json"),
+        couplings: [],
+      },
+    };
+    writeFileSync(join(project, "dynamics.json"), `${JSON.stringify(doc, null, 2)}\n`);
+  }
   const { child, match } = spawnUntil(
     process.execPath,
     [

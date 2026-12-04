@@ -1,13 +1,10 @@
 import type { Distribution, TimeUnit, Timing } from "@torvel/contracts";
 import {
-  type ConditionComparison,
   distributionMean,
   type ExprIssueText,
   exprMessage,
-  formatCondition,
   formatDistribution as formatExpression,
   formatTiming as formatTimingText,
-  parseConditionExpr,
   parseDistributionExpr,
   parseTimingExpr,
 } from "@torvel/model";
@@ -66,13 +63,6 @@ const ISSUE_TEXT: ExprIssueText = {
   uniform: () => t("dist.uniform"),
   triMinMax: () => t("dist.triMinMax"),
   triMode: () => t("dist.triMode"),
-  emptyCondition: () => t("dist.emptyCondition"),
-  expectQuantity: () => t("dist.expectQuantity"),
-  unknownQuantity: (i) =>
-    i.near === null
-      ? t("dist.unknownQuantity", { name: i.name })
-      : t("dist.unknownQuantityNear", { name: i.name, near: i.near }),
-  expectComparison: (i) => t("dist.expectComparison", { head: i.head }),
 };
 
 /** Reads a field's text with the model's parser; a bare number or no unit takes `unit`. */
@@ -103,20 +93,6 @@ export function formatTiming(d: Timing): string {
 export function timingMeanSeconds(d: Timing): number | null {
   return d.kind === "expression" ? null : meanSeconds(d);
 }
-
-export type ConditionRead =
-  | { ok: true; value: readonly ConditionComparison[] }
-  | { ok: false; error: ReadError };
-
-/** Reads a statechart condition (`infected > 0 and neighbors(Sick) >= 2`) with the model's parser. */
-export function readCondition(text: string): ConditionRead {
-  const r = parseConditionExpr(text);
-  return r.ok
-    ? { ok: true, value: r.value }
-    : { ok: false, error: { message: exprMessage(r.issue, ISSUE_TEXT), at: r.offset } };
-}
-
-export { formatCondition };
 
 /** The field's text for a distribution: the model's form without the unit, noise rounded away. */
 export function formatDistribution(d: Distribution): string {

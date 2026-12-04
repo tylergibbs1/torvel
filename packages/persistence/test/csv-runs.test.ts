@@ -2,12 +2,11 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadSample } from "@torvel/fixtures";
-import { planRun } from "@torvel/model";
+import { formatCsv, parseCsv, planRun } from "@torvel/model";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
   ExperimentId,
-  formatCsv,
   hashProjectDir,
   importArrivalScheduleCsv,
   importEmpiricalCsv,
@@ -16,7 +15,6 @@ import {
   loadResult,
   newExperimentId,
   newRunId,
-  parseCsv,
   type ResultId,
   RunId,
   resultCreatedAt,

@@ -13,6 +13,13 @@
     "do": "Give every icon button a label that names the action.",
     "dont": "Don't use an icon button for an action that has no widely understood icon."
   },
+  "fileButton": {
+    "name": "FileButton",
+    "what": "A button that opens the system file picker and hands back the one file picked.",
+    "usage": "Importing a file into the model, such as a CSV or workbook into a table. Say what kinds of file it takes next to it.",
+    "do": "Set accept to the file types the import reads.",
+    "dont": "Don't render a visible file input; its browser text is neither translated nor styled."
+  },
   "pressable": {
     "name": "Pressable",
     "what": "Clickable rows, tiles, chips, links and triggers that are not standard buttons.",

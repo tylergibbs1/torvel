@@ -28,15 +28,7 @@ import { type ExprIssue, exprMessage } from "./expression-issues.ts";
  * as the equivalent mean and sd. `erlang(k, mean)`: k phases (1..1000) with total
  * mean `mean` (rate per phase k / mean).
  * Units: ms, s/sec/seconds, min/minutes, h/hr/hours.
- *
- * Conditions (agent statechart guards) share the tokenizer:
- *
- *   condition     := comparison ("and" comparison)*        "infected > 0 and age >= 18"
- *   comparison    := quantity op number                    op: < <= > >= = !=
- *   quantity      := name                                  the agent's own variable
- *                  | neighbors "(" [state] ")"             how many neighbours (in state)
- *                  | neighbor_share "(" [state] ")"        what share of neighbours (in state)
- *                  | similar "(" name ")"                  share of neighbours with the same value
+
  *
  * This is the only parser of the language: the editor's fields call it too (a lint rule in
  * apps/web/scripts/check-ui-discipline.ts refuses another one there).
@@ -438,107 +430,4 @@ export function completeExpression(text: string): readonly string[] {
   const insideCall = /\)\s*[A-Za-z_]*$/.test(text) || /\d\s+[A-Za-z_]*$/.test(text);
   const pool = insideCall ? ["ms", "s", "min", "h"] : [...DISTRIBUTION_FUNCTIONS];
   return pool.filter((c) => c.startsWith(prefix));
-}
-
-/** What a condition compares: the agent's own variable, or something about its neighbours. */
-export type ConditionQuantity =
-  | { readonly kind: "variable"; readonly name: string }
-  | {
-      readonly kind: "neighbors";
-      readonly state?: string | undefined;
-      readonly measure: "count" | "fraction";
-    }
-  | { readonly kind: "similarNeighbors"; readonly variable: string };
-
-export interface ConditionComparison {
-  readonly quantity: ConditionQuantity;
-  readonly op: CompareOp;
-  readonly value: number;
-}
-
-const QUANTITY_FUNCTIONS = ["neighbors", "neighbor_share", "similar"] as const;
-const NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
-
-function quantity(p: Parser): ConditionQuantity {
-  const head = p.next();
-  if (head === undefined || head.kind !== "ident")
-    throw new ExprError({ code: "expectQuantity" }, head?.at ?? p.offset());
-  const name = (): string => {
-    const t = p.peek();
-    if (t?.kind !== "ident" || !NAME.test(t.raw))
-      throw new ExprError({ code: "expectQuantity" }, p.offset());
-    p.next();
-    return t.raw;
-  };
-  const close = () => {
-    if (!p.punct(")")) throw new ExprError({ code: "missingClose" }, p.offset());
-  };
-  const call = p.peek();
-  if (!(call?.kind === "punct" && call.value === "(")) {
-    if (!NAME.test(head.raw)) throw new ExprError({ code: "expectQuantity" }, head.at);
-    return { kind: "variable", name: head.raw };
-  }
-  p.next();
-  switch (head.value) {
-    case "neighbors":
-    case "neighbor_share": {
-      const measure = head.value === "neighbors" ? "count" : "fraction";
-      if (p.punct(")")) return { kind: "neighbors", measure };
-      const state = name();
-      close();
-      return { kind: "neighbors", state, measure };
-    }
-    case "similar": {
-      const variable = name();
-      close();
-      return { kind: "similarNeighbors", variable };
-    }
-    default: {
-      const near = closest(head.value, QUANTITY_FUNCTIONS) ?? null;
-      throw new ExprError({ code: "unknownQuantity", name: head.raw, near }, head.at);
-    }
-  }
-}
-
-/** `"infected > 0 and neighbors(Sick) >= 2"` → comparisons that must all hold. */
-export function parseConditionExpr(text: string): ExprResult<readonly ConditionComparison[]> {
-  return run(text, (p) => {
-    if (p.peek() === undefined) throw new ExprError({ code: "emptyCondition" }, 0);
-    const comparison = (): ConditionComparison => {
-      const q = quantity(p);
-      const op = p.next();
-      if (op?.kind !== "op")
-        throw new ExprError(
-          { code: "expectComparison", head: text.slice(0, op?.at ?? text.length).trim() },
-          op?.at ?? text.length,
-        );
-      return { quantity: q, op: op.value, value: p.number(true) };
-    };
-    const isAnd = () => {
-      const t = p.peek();
-      return t?.kind === "ident" && t.value === "and";
-    };
-    const all = [comparison()];
-    while (isAnd()) {
-      p.next();
-      all.push(comparison());
-    }
-    return all;
-  });
-}
-
-function formatQuantity(q: ConditionQuantity): string {
-  switch (q.kind) {
-    case "variable":
-      return q.name;
-    case "neighbors":
-      return `${q.measure === "count" ? "neighbors" : "neighbor_share"}(${q.state ?? ""})`;
-    case "similarNeighbors":
-      return `similar(${q.variable})`;
-  }
-}
-
-/** The text form `parseConditionExpr` reads back. */
-export function formatCondition(all: readonly ConditionComparison[]): string {
-  return all.map((c) => `${formatQuantity(c.quantity)} ${c.op} ${c.value}`).join(" and ");
 }

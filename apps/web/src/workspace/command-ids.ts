@@ -28,6 +28,8 @@ export const COMMAND_IDS = [
   "edit.selectAll",
   "edit.deselect",
   "edit.insert",
+  "data.newTable",
+  "data.importTable",
   "edit.nudgeLeft",
   "edit.nudgeRight",
   "edit.nudgeUp",

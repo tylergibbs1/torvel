@@ -21,7 +21,6 @@ import type {
   ObjectId,
   PoolMovement,
   QueueTimeout,
-  RouteCondition,
 } from "../../data/types.ts";
 import { t } from "../../locales/t.ts";
 import { defaultBlock } from "../../state/document-ops.ts";
@@ -268,7 +267,7 @@ const ROUTE_MODES = [
   { value: "condition", label: () => t("props.routeCondition") },
 ] as const;
 
-const NEW_CONDITION: RouteCondition = { attribute: null, op: "=", value: 0 };
+const NEW_CONDITION = "";
 
 /** Walking at 1 m/s from the pool's own place, back home after each job. */
 const NEW_MOVEMENT: Omit<PoolMovement, "home"> = { speed: 1, return: "home" };

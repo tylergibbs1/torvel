@@ -47,7 +47,8 @@ describe.each(["contracts", "engine", "model"])("@torvel/%s boundaries", (pkg) =
     const allowed: Record<string, readonly string[]> = {
       contracts: ["zod"],
       engine: ["@torvel/contracts"],
-      model: ["@torvel/contracts", "@torvel/engine", "zod"],
+      // fflate (MIT, pure JS): the import limits count an .xlsx's inflated bytes (SECURITY.md).
+      model: ["@torvel/contracts", "@torvel/engine", "fflate", "zod"],
     };
     for (const f of files) {
       const imports = [...readFileSync(f, "utf8").matchAll(/from "([^".][^"]*)"/g)].map(

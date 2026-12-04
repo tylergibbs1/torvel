@@ -34,11 +34,7 @@ export type ExprIssue =
   | { readonly code: "erlangMean" }
   | { readonly code: "uniform" }
   | { readonly code: "triMinMax" }
-  | { readonly code: "triMode" }
-  | { readonly code: "emptyCondition" }
-  | { readonly code: "expectQuantity" }
-  | { readonly code: "unknownQuantity"; readonly name: string; readonly near: string | null }
-  | { readonly code: "expectComparison"; readonly head: string };
+  | { readonly code: "triMode" };
 
 export type ExprIssueCode = ExprIssue["code"];
 
@@ -74,14 +70,6 @@ const ENGLISH: ExprIssueText = {
   uniform: () => "uniform(min, max) needs min < max",
   triMinMax: () => "triangular(min, mode, max) needs min < max",
   triMode: () => "triangular(min, mode, max) needs min ≤ mode ≤ max",
-  emptyCondition: () => "Enter a condition such as infected > 0",
-  expectQuantity: () =>
-    "Expected a variable, neighbors(state), neighbor_share(state) or similar(variable)",
-  unknownQuantity: (i) =>
-    i.near === null
-      ? `Unknown function "${i.name}". Use neighbors, neighbor_share or similar`
-      : `Unknown function "${i.name}": did you mean ${i.near}?`,
-  expectComparison: (i) => `Expected <, <=, >, >=, = or != after ${i.head}`,
 };
 
 /** Words an issue with `text` (the editor's catalogue), or in English by default. */

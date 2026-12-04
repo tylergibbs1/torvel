@@ -43,6 +43,7 @@ export const SURFACES = [
   "Dynamics: stock and flow",
   "Dynamics: statecharts",
   "Dialogs",
+  "Table editor",
   "Empty project",
   "Boot / connecting / offline",
 ] as const;
@@ -83,11 +84,14 @@ export type Step =
   | { readonly do: "wait"; readonly ms: number }
   | { readonly do: "waitFor"; readonly target: string };
 
+export type Backend = "sample" | "server" | "dynamics" | "offline";
+
 export type Source =
   | { readonly kind: "kit"; readonly fixture: KitFixtureId }
   | {
       readonly kind: "app";
-      readonly backend: "sample" | "server" | "offline";
+      /** `dynamics`: a scratch server whose project has a statechart and a stock-and-flow model. */
+      readonly backend: Backend;
       readonly tab?: WorkspaceTab;
       readonly dockTab?: DockTab;
     };
@@ -126,6 +130,7 @@ export const h = (handle: string) => `[data-handle="${handle}"]`;
 export const KIT_FIXTURES_SCANNED = [
   "button",
   "iconButton",
+  "fileButton",
   "pressable",
   "input",
   "numberInput",
@@ -276,6 +281,23 @@ const KIT_STATES: readonly Scenario[] = [
   ]),
 ];
 
+const node = (id: string) => h(`canvas:node:${id}`);
+/** Selects the inspection router, routes it by condition and focuses the empty condition. */
+const ROUTE_BY_CONDITION: readonly Step[] = [
+  { do: "click", target: h("tree:route_inspect") },
+  { do: "waitFor", target: h("segment:condition") },
+  { do: "click", target: h("segment:condition") },
+  { do: "waitFor", target: h("props:router.condition") },
+  { do: "click", target: h("props:router.condition") },
+];
+
+/** Opens the Data group in the project tree and makes a new, empty table in the editor. */
+const NEW_TABLE: readonly Step[] = [
+  { do: "click", target: h("tree:group:data") },
+  { do: "click", target: h("tree:data:new") },
+  { do: "waitFor", target: h("table:addRow") },
+];
+
 const app = (
   id: string,
   surface: Surface,
@@ -283,7 +305,7 @@ const app = (
   extra: {
     tab?: WorkspaceTab;
     dockTab?: DockTab;
-    backend?: "sample" | "server" | "offline";
+    backend?: Backend;
     steps?: readonly Step[];
     layout?: true;
     checks?: readonly LayoutCheck[];
@@ -304,9 +326,27 @@ const app = (
 });
 
 const RUN = h("toolbar:run.toggle");
+
+/** The segregation statechart's first transition, whose condition is stored in the old form. */
+const GUARD: readonly Step[] = [
+  { do: "waitFor", target: h("segment:statechart") },
+  { do: "click", target: h("segment:statechart") },
+  { do: "waitFor", target: '[data-testid="rf__edge-tr:resident:0"]' },
+  // The diagram fits itself to the pane once it has measured its nodes; a click before then misses.
+  { do: "wait", ms: 1200 },
+  { do: "click", target: '[data-testid="rf__edge-tr:resident:0"] .react-flow__edge-interaction' },
+  { do: "waitFor", target: h("dynamics:condition") },
+];
+
+/** The Bass model's adoption flow, its equation field focused. */
+const EQUATION: readonly Step[] = [
+  { do: "waitFor", target: h("dynamics:node:adoption") },
+  { do: "click", target: h("dynamics:node:adoption") },
+  { do: "waitFor", target: h("dynamics:equation") },
+  { do: "click", target: h("dynamics:equation") },
+];
 /** Run stays under the pointer whatever the run is doing. */
 const RUN_STAYS: readonly LayoutCheck[] = [{ kind: "sameLeft", target: RUN, group: "run-button" }];
-const node = (id: string) => h(`canvas:node:${id}`);
 const run = (ms = 1500): Step[] => [
   { do: "click", target: RUN },
   { do: "wait", ms },
@@ -389,6 +429,25 @@ const APP_STATES: readonly Scenario[] = [
   }),
   app("selected-router", "Properties: Select Output", "selected", {
     steps: [{ do: "click", target: node("route_inspect") }],
+  }),
+  app("expr-suggest", "Properties: Select Output", "focus", {
+    steps: [
+      ...ROUTE_BY_CONDITION,
+      { do: "type", text: "r" },
+      { do: "waitFor", target: '[role="listbox"]' },
+    ],
+  }),
+  app("expr-error", "Properties: Select Output", "error", {
+    steps: [...ROUTE_BY_CONDITION, { do: "type", text: "size > 1" }, { do: "key", key: "Enter" }],
+  }),
+  app("expr-timing", "Properties: Service", "focus", {
+    steps: [
+      { do: "click", target: node("proc_cutting") },
+      { do: "click", target: h("props:processor.duration") },
+      { do: "key", key: "End" },
+      { do: "type", text: " * r" },
+      { do: "waitFor", target: '[role="listbox"]' },
+    ],
   }),
   app("selected-sink", "Properties: Sink", "selected", {
     steps: [{ do: "click", target: node("sink_exit") }],
@@ -527,6 +586,40 @@ const APP_STATES: readonly Scenario[] = [
     layout: true,
     checks: fits(),
   }),
+  app("table-empty", "Table editor", "empty", {
+    steps: NEW_TABLE,
+    layout: true,
+    checks: fits(),
+  }),
+  app("table-rows", "Table editor", "idle", {
+    steps: [
+      ...NEW_TABLE,
+      { do: "click", target: h("table:addRow") },
+      { do: "click", target: h("table:addRow") },
+      { do: "click", target: h("table:cell:1:0") },
+      { do: "type", text: "42" },
+      { do: "key", key: "Enter" },
+    ],
+    layout: true,
+    checks: fits(),
+  }),
+  app("table-refused", "Table editor", "error", {
+    steps: [
+      ...NEW_TABLE,
+      { do: "click", target: h("table:addRow") },
+      { do: "click", target: h("table:cell:0:0") },
+      { do: "type", text: "soon" },
+      { do: "key", key: "Enter" },
+    ],
+  }),
+  app("table-column", "Table editor", "open", {
+    steps: [...NEW_TABLE, { do: "click", target: h("table:column:value") }],
+  }),
+  app("table-import", "Table editor", "focus", {
+    steps: [...NEW_TABLE, { do: "click", target: h("table:import") }],
+    layout: true,
+    checks: fits(),
+  }),
   app("empty", "Empty project", "empty", {
     steps: [
       { do: "click", target: node("src_arrivals") },
@@ -564,6 +657,56 @@ const APP_STATES: readonly Scenario[] = [
       { do: "waitFor", target: h("segment:plots") },
       { do: "click", target: h("segment:plots") },
       { do: "waitFor", target: h("dynamics:plots") },
+    ],
+  }),
+  // The expression fields of the dynamics editors, on a project with a statechart and a
+  // stock-and-flow model. They type but never commit (Enter on an invalid draft only moves the
+  // caret), so the shared server is unchanged.
+  app("dynamics-guard", "Dynamics: statecharts", "selected", {
+    tab: "dynamics",
+    backend: "dynamics",
+    steps: GUARD,
+  }),
+  app("dynamics-guard-suggest", "Dynamics: statecharts", "focus", {
+    tab: "dynamics",
+    backend: "dynamics",
+    steps: [
+      ...GUARD,
+      { do: "click", target: h("dynamics:condition") },
+      { do: "key", key: "End" },
+      { do: "type", text: " and gr" },
+      { do: "waitFor", target: '[role="listbox"]' },
+    ],
+  }),
+  app("dynamics-guard-error", "Dynamics: statecharts", "error", {
+    tab: "dynamics",
+    backend: "dynamics",
+    steps: [
+      ...GUARD,
+      { do: "click", target: h("dynamics:condition") },
+      { do: "key", key: "End" },
+      { do: "type", text: " and size > 1" },
+      { do: "key", key: "Enter" },
+    ],
+  }),
+  app("dynamics-equation-suggest", "Dynamics: stock and flow", "focus", {
+    tab: "dynamics",
+    backend: "dynamics",
+    steps: [
+      ...EQUATION,
+      { do: "key", key: "End" },
+      { do: "type", text: " * im" },
+      { do: "waitFor", target: '[role="listbox"]' },
+    ],
+  }),
+  app("dynamics-equation-error", "Dynamics: stock and flow", "error", {
+    tab: "dynamics",
+    backend: "dynamics",
+    steps: [
+      ...EQUATION,
+      { do: "key", key: "End" },
+      { do: "type", text: " * (" },
+      { do: "key", key: "Enter" },
     ],
   }),
 ];

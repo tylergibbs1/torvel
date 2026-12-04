@@ -159,8 +159,17 @@ export async function launchChrome(): Promise<Browser> {
 const MODIFIER = { Alt: 1, Control: 2, Meta: 4, Shift: 8 } as const;
 export type Modifier = keyof typeof MODIFIER;
 
-/** Keys the scenarios press, with the codes CDP needs to make them real keyboard events. */
-const KEYS: Record<string, { code: string; keyCode: number; text?: string }> = {
+/**
+ * Keys the scenarios press, with the codes CDP needs to make them real keyboard events. A key
+ * that moves the caret names its editing command too: Chrome on macOS takes caret moves from the
+ * system's key bindings, which a synthetic event skips, so without it End would do nothing there.
+ */
+const KEYS: Record<
+  string,
+  { code: string; keyCode: number; text?: string; commands?: readonly string[] }
+> = {
+  End: { code: "End", keyCode: 35, commands: ["moveToEndOfLine"] },
+  Home: { code: "Home", keyCode: 36, commands: ["moveToBeginningOfLine"] },
   Enter: { code: "Enter", keyCode: 13, text: "\r" },
   Escape: { code: "Escape", keyCode: 27 },
   Tab: { code: "Tab", keyCode: 9 },
@@ -338,6 +347,7 @@ export class Page {
       windowsVirtualKeyCode: keyCode,
       modifiers,
       ...(text ? { text, unmodifiedText: text } : {}),
+      ...(known?.commands ? { commands: known.commands } : {}),
     });
     await this.send("Input.dispatchKeyEvent", {
       type: "keyUp",

@@ -98,6 +98,8 @@ const Opened = z
     name: z.string(),
     dir: z.string().nullable(),
     migratedFrom: z.number().int().nullable(),
+    /** Tables whose tables/<id>.csv was edited outside Torvel since the last save. */
+    tablesChangedOnDisk: z.array(z.string()).optional(),
     recovered: z.boolean(),
     recoveryAvailable: z
       .object({ savedAt: z.string(), revision: z.number().int() })
@@ -230,7 +232,8 @@ export const projectOpen = defineCommand({
         access,
       },
       { command: "project.open", actor },
-      loaded.migratedFrom === null,
+      // A migrated project, or a table file edited outside, is unsaved until saved again.
+      loaded.migratedFrom === null && loaded.tablesChangedOnDisk.length === 0,
     );
     if (saveTo !== null) await remember(session, saveTo, loaded.project.name);
     return {
@@ -238,6 +241,9 @@ export const projectOpen = defineCommand({
       name: loaded.project.name,
       dir: saveTo,
       migratedFrom: loaded.migratedFrom,
+      ...(loaded.tablesChangedOnDisk.length > 0
+        ? { tablesChangedOnDisk: [...loaded.tablesChangedOnDisk] }
+        : {}),
       recovered: false,
       recoveryAvailable: recovery
         ? { savedAt: recovery.savedAt, revision: recovery.revision }

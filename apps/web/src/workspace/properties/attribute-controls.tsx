@@ -1,18 +1,17 @@
-import type { AttributeAssignment, AttributeValue } from "@torvel/contracts";
-import { Icon, IconButton, Input, Select, Tooltip } from "@torvel/ui";
-import { useState } from "react";
-import { conditionText, OP_LABEL } from "../../data/route-condition.ts";
-import type {
-  BlockOfKind,
-  ConditionOp,
-  ModelDocument,
-  ObjectId,
-  RouteCondition,
-} from "../../data/types.ts";
-import { CONDITION_OPS } from "../../data/types.ts";
+import type { AttributeAssignment } from "@torvel/contracts";
+import { Icon, IconButton, Select, Tooltip } from "@torvel/ui";
+import {
+  assignedValue,
+  checkText,
+  docScope,
+  scopeVocabulary,
+  valueText,
+} from "../../data/expression.ts";
+import type { BlockOfKind, ModelDocument, ObjectId } from "../../data/types.ts";
 import { t } from "../../locales/t.ts";
 import { BlockIcon } from "../BlockIcon.tsx";
 import type { Control } from "./controls.tsx";
+import { ExpressionInput } from "./ExpressionInput.tsx";
 
 /** Every attribute name any entity type defines, sorted. */
 const attributeNames = (doc: ModelDocument) =>
@@ -22,96 +21,51 @@ const attributeNames = (doc: ModelDocument) =>
 const isNumeric = (doc: ModelDocument, name: string) =>
   doc.entityTypes.some((x) => x.numbers.includes(name));
 
-/**
- * One attribute value, typed in and committed on blur or Enter: a number for a number
- * attribute (anything else is marked invalid and not committed), text otherwise.
- */
-function ValueCell({
-  label,
-  value,
-  numeric,
-  onCommit,
-  handle,
-}: {
-  label: string;
-  value: AttributeValue;
-  numeric: boolean;
-  onCommit: (v: AttributeValue) => void;
-  handle: string;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const text = draft ?? String(value);
-  const parsed: AttributeValue | null = numeric
-    ? text.trim() !== "" && Number.isFinite(Number(text))
-      ? Number(text)
-      : null
-    : text;
-  const finish = () => {
-    if (draft !== null && parsed !== null && parsed !== value) onCommit(parsed);
-    setDraft(null);
-  };
-  return (
-    <Input
-      aria-label={label}
-      aria-invalid={parsed === null}
-      data-handle={handle}
-      inputMode={numeric ? "decimal" : "text"}
-      frameClassName="h-7 w-20"
-      className={numeric ? "px-1.5 text-right tnum" : "px-1.5"}
-      value={text}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={finish}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
-        if (e.key === "Escape") setDraft(null);
-      }}
-    />
-  );
-}
-
-const shown = (a: AttributeAssignment) => {
-  switch (a.value.kind) {
-    case "fixed":
-      return String(a.value.value);
-    case "choice":
-      return t("props.assignOneOf", {
-        values: a.value.options.map((o) => String(o.value)).join(", "),
-      });
-    case "expression":
-      return a.value.expr;
-  }
-};
+const shown = (a: AttributeAssignment) =>
+  a.value.kind === "choice"
+    ? t("props.assignOneOf", { values: a.value.options.map((o) => String(o.value)).join(", ") })
+    : valueText(a.value);
 
 /**
- * Attributes an Assign sets: one row each, a fixed value typed in. A random choice made
- * through the CLI or MCP shows its options and can only be removed here.
+ * Attributes an Assign sets: one row each, a value or an expression computed per entity
+ * (`weight * 1.2`, `lookup("rates", "size", size, "minutes")`), typed against the attribute.
+ * A random choice made through the CLI or MCP shows its options and can only be removed here.
  */
 export const assignments = (): Control<readonly AttributeAssignment[]> => ({
   render: ({ value, onChange, handle, doc }) => {
     const unused = attributeNames(doc).filter((n) => !value.some((a) => a.attribute === n));
+    const scope = docScope(doc);
+    const vocabulary = scopeVocabulary(scope);
     return (
       <div className="flex flex-col gap-1" data-handle={handle}>
         {value.map((a, i) => (
           <div key={a.attribute} data-reveal-scope className="flex items-center gap-1">
-            <span className="flex h-7 min-w-0 flex-1 items-center text-13">
+            <span className="flex h-7 w-20 shrink-0 items-center text-13">
               <span className="truncate">{a.attribute}</span>
             </span>
-            {a.value.kind === "fixed" ? (
-              <ValueCell
+            {a.value.kind === "choice" ? (
+              <span className="flex h-7 min-w-0 flex-1 items-center truncate text-13 text-muted-foreground">
+                {shown(a)}
+              </span>
+            ) : (
+              <ExpressionInput
+                className="flex-1"
                 label={t("props.assignValue", { name: a.attribute })}
-                value={a.value.value}
-                numeric={isNumeric(doc, a.attribute)}
+                value={valueText(a.value)}
+                read={(text) =>
+                  checkText(text, scope, [isNumeric(doc, a.attribute) ? "number" : "string"])
+                }
+                vocabulary={vocabulary}
+                messages="shared"
                 handle={`${handle}:${a.attribute}`}
-                onCommit={(v) =>
+                onCommit={(text) =>
                   onChange(
                     value.map((x, j) =>
-                      j === i ? { attribute: x.attribute, value: { kind: "fixed", value: v } } : x,
+                      j === i ? { attribute: x.attribute, value: assignedValue(text) } : x,
                     ),
                   )
                 }
               />
-            ) : (
-              <span className="truncate text-13 text-muted-foreground">{shown(a)}</span>
             )}
             <Tooltip content={t("props.assignRemove", { name: a.attribute })}>
               <IconButton
@@ -148,48 +102,26 @@ export const assignments = (): Control<readonly AttributeAssignment[]> => ({
       : value.map((a) => `${a.attribute} = ${shown(a)}`).join(", "),
 });
 
-/** The true branch's test: an attribute, a comparison and a value. */
-export const routeCondition = (): Control<RouteCondition> => ({
+/**
+ * The true branch's test, a condition expression over the entity's attributes and the model's
+ * tables (`size >= 3 and colour = "red"`); empty until one is typed.
+ */
+export const routeCondition = (): Control<string> => ({
   render: ({ value, onChange, label, handle, doc }) => {
-    const names = attributeNames(doc);
-    const offered =
-      value.attribute === null || names.includes(value.attribute)
-        ? names
-        : [value.attribute, ...names];
-    const numeric = value.attribute !== null && isNumeric(doc, value.attribute);
-    const ops = numeric ? CONDITION_OPS : (["=", "!="] as const);
+    const scope = docScope(doc);
     return (
-      <div className="flex items-center gap-1" data-handle={handle}>
-        <Select<string>
-          aria-label={label}
-          value={value.attribute ?? ""}
-          placeholder={t("props.conditionAttribute")}
-          onValueChange={(attribute) =>
-            onChange({
-              attribute,
-              op: isNumeric(doc, attribute) ? value.op : "=",
-              value: isNumeric(doc, attribute) ? 0 : "",
-            })
-          }
-          items={offered.map((n) => ({ value: n, label: n }))}
-        />
-        <Select<ConditionOp>
-          aria-label={t("props.conditionOp")}
-          value={value.op}
-          onValueChange={(op) => onChange({ ...value, op })}
-          items={ops.map((op) => ({ value: op, label: OP_LABEL[op]() }))}
-        />
-        <ValueCell
-          label={t("props.conditionCompare")}
-          value={value.value}
-          numeric={numeric}
-          handle={`${handle}:value`}
-          onCommit={(v) => onChange({ ...value, value: v })}
-        />
-      </div>
+      <ExpressionInput
+        label={label}
+        value={value}
+        read={(text) => checkText(text, scope, ["bool"])}
+        vocabulary={scopeVocabulary(scope)}
+        placeholder={t("props.conditionPlaceholder")}
+        handle={handle}
+        onCommit={onChange}
+      />
     );
   },
-  display: (value) => conditionText(value),
+  display: (value) => (value === "" ? t("props.conditionUnset") : value),
 });
 
 /** Measure starts by name, added from a list and removed one by one (a Measure end's starts). */

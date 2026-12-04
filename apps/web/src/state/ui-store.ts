@@ -49,6 +49,8 @@ interface UiState {
   setShortcutsOpen(open: boolean): void;
   setSettingsOpen(open: boolean): void;
   setAgentOpen(open: boolean): void;
+  /** Opens the table editor on model table `id`, on its import step when `importing`. */
+  openTable(id: string, importing?: boolean): void;
   closeModal(): void;
 }
 
@@ -66,8 +68,10 @@ const systemTheme = (): Theme =>
 export const useUi = create<UiState>()(
   persist(
     (set, get) => {
-      const toggle = (kind: ModalKind, open: boolean) =>
-        set({ modal: nextModal(get().modal, { type: open ? "open" : "close", kind }) });
+      const toggle = (kind: Exclude<ModalKind, "table">, open: boolean) =>
+        set({
+          modal: nextModal(get().modal, open ? { type: "open", kind } : { type: "close", kind }),
+        });
       return {
         theme: systemTheme(),
         themePreference: "system",
@@ -114,6 +118,8 @@ export const useUi = create<UiState>()(
         setShortcutsOpen: (open) => toggle("shortcuts", open),
         setSettingsOpen: (open) => toggle("settings", open),
         setAgentOpen: (open) => toggle("agent", open),
+        openTable: (table, importing = false) =>
+          set({ modal: nextModal(get().modal, { type: "open-table", table, importing }) }),
         closeModal: () => set({ modal: nextModal(get().modal, { type: "close-any" }) }),
       };
     },

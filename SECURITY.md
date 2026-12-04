@@ -20,6 +20,7 @@ Torvel lets an AI agent act on your models, and the person at the keyboard is me
 - **Agent tokens leak.** A token appears in logs, autosave or recovery files, error messages, exported reports or anything an agent can read back.
 - **Updates or downloads can be tampered with**, so that you run something other than what was published.
 - **A remote worker or its coordinator can be driven without the key** (see below), a worker runs anything other than a model document, or a coordinator accepts results the worker did not sign.
+- **An imported spreadsheet or CSV gets past the import limits.** A file is untrusted input: importing one (`data.import_table`, the table editor's Import) must stay within the limits below, run no formula and fetch nothing.
 - **A viewer-mode project changes.** A project opened read-only (`project.open` with `readOnly`) is edited, saved, or has files written into its folder.
 
 ## Remote workers
@@ -32,6 +33,20 @@ Torvel lets an AI agent act on your models, and the person at the keyboard is me
 - **Plaintext only on loopback.** `torvel worker --insecure-local` serves without TLS, but always bound to 127.0.0.1, it takes no `--host`, and it drops any peer that is not loopback. The coordinator refuses an `http://` worker URL whose host is not loopback. That mode is for the far end of an SSH tunnel or a test on one machine. Tests: `packages/experiments/test/remote.test.ts` ("refuse plaintext from a non-loopback address", "send nothing to a worker whose certificate is not the pinned one") and `apps/cli/test/remote-worker.test.ts`.
 
 Out of scope: a key holder using a worker's CPU (it is their compute), and what the person running a worker can see of the models sent to it.
+
+## Imported spreadsheets and CSV
+
+CSV, tab-separated and `.xlsx` files are checked at the boundary, before a cell is parsed, by one set of limits in `packages/model/src/import-limits.ts` (`IMPORT_LIMITS`), the same in the CLI, MCP and the editor. Each refusal is an `ImportLimitError` (`too_large`) that names the limit it broke:
+
+| Limit               | Value   | What it bounds                                                         |
+| ------------------- | ------- | ---------------------------------------------------------------------- |
+| `fileBytes`         | 16 MiB  | the file as given, checked from its size before it is read             |
+| `uncompressedBytes` | 64 MiB  | all parts of an `.xlsx` together, counted while each part inflates     |
+| `zipEntries`        | 1,000   | parts in an `.xlsx` zip                                                |
+| `rows`              | 200,000 | rows of a CSV or a sheet, header included (a table then holds 100,000) |
+| `columns`           | 256     | columns of a CSV or a sheet                                            |
+
+A zip may lie about its sizes, so every part is inflated once with a running count that stops at the limit (a zip bomb is refused after at most one 16 KiB compressed slice past it), before the workbook reader sees the file. Formula cells import as the value saved with them, or empty when none was saved; no formula is evaluated and no link is followed. Tests: `packages/persistence/test/import-limits.test.ts` (an 80 MiB zip bomb that claims 1 KiB, too many parts, an oversized CSV, too many rows and columns, a formula) and `apps/web/test/table-import-limits.test.ts`.
 
 ## What we do not treat as a vulnerability
 

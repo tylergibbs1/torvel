@@ -48,6 +48,7 @@ export {
   type SectionToggle,
   useFieldControl,
 } from "./Field.tsx";
+export { FileButton, type FileButtonProps } from "./FileButton.tsx";
 export {
   DockButton,
   type DockButtonProps,
