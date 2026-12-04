@@ -1,11 +1,12 @@
 import type { Layout, Model, ValidationIssue } from "@torvel/contracts";
 import { error } from "./issues.ts";
 import { travelTicks } from "./ticks.ts";
-import { servicesOf, walkDistances } from "./walks.ts";
+import { takersOf, walkDistances } from "./walks.ts";
 
 /**
- * Pools with movement: home exists, only Services take them, and home and
- * every such Service stand on the floor plan at a walk the engine can time.
+ * Pools with movement: home exists, no Seize may have their units preempted,
+ * and home and every Service and Seize that takes them stand on the floor
+ * plan at a walk the engine can time.
  */
 export function movementIssues(model: Model, layout: Layout | undefined): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
@@ -25,18 +26,20 @@ export function movementIssues(model: Model, layout: Layout | undefined): Valida
       continue;
     }
     for (const o of model.objects) {
-      const seizes =
-        o.kind === "seize" && o.resourceSets.some((set) => set.some((n) => n.pool === pool.id));
-      if (seizes)
+      const preempts =
+        o.kind === "seize" &&
+        o.preemption !== "none" &&
+        o.resourceSets.some((set) => set.some((n) => n.pool === pool.id));
+      if (preempts)
         issues.push(
           error(
             "moving_resource",
-            `seize "${o.id}" takes ${name}, whose units walk; only Services can take walking units`,
-            { objectId: o.id },
+            `seize "${o.id}" lets ${name}'s units be preempted, but they walk; set preemption to "none"`,
+            { objectId: o.id, path: ["preemption"] },
           ),
         );
     }
-    const unplaced = [home, ...servicesOf(model, pool.id)].filter((s) => !layout?.objects[s]);
+    const unplaced = [home, ...takersOf(model, pool.id)].filter((s) => !layout?.objects[s]);
     for (const site of new Set(unplaced))
       issues.push(
         error("moving_resource", `${name} needs "${site}" placed on the floor plan to walk there`, {

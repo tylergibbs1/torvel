@@ -106,37 +106,35 @@ export class PoolRuntime implements ShiftListener, Observed {
   dispatch(quantity: number, at: string): number {
     if (this.walks === null) return 0;
     let longest = 0;
-    for (const ticks of this.walks.send(quantity, at)) {
+    for (const { from, ticks } of this.walks.send(quantity, at)) {
       longest = Math.max(longest, ticks);
-      this.walk(ticks, () => {});
+      this.walk(from, at, ticks, 1, () => {});
     }
     return longest;
   }
 
   /** Gives back `quantity` units used at `at`; with movement they may walk home first. */
   releaseFrom(quantity: number, at: string): void {
-    const back = this.walks?.leave(quantity, at) ?? 0;
-    if (back === 0) {
+    const walks = this.walks;
+    const back = walks?.leave(quantity, at) ?? 0;
+    if (walks === null || back === 0) {
       this.release(quantity);
       return;
     }
-    this.walk(
-      back,
-      () => {
-        this.walks?.home(quantity);
-        this.release(quantity);
-        this.arbiter.grant();
-      },
-      quantity,
-    );
+    this.walk(at, walks.home, back, quantity, () => {
+      walks.arrivedHome(quantity);
+      this.release(quantity);
+      this.arbiter.grant();
+    });
   }
 
-  /** `units` walk for `ticks`, then `arrive`. */
-  private walk(ticks: number, arrive: () => void, units = 1): void {
+  /** `units` walk from `from` to `to` for `ticks`, then `arrive`. */
+  private walk(from: string, to: string, ticks: number, units: number, arrive: () => void): void {
     if (ticks === 0 || this.walks === null) {
       arrive();
       return;
     }
+    for (let u = 0; u < units; u++) this.ctx.walked(this.id, from, to, ticks);
     const walking = this.walks.walking;
     walking.add(this.ctx.now, units);
     this.ctx.schedule(ticks, Phase.Departure, this, () => {

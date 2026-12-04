@@ -7,6 +7,29 @@ const MaybeMs = z.number().int().min(-1);
 const Index = z.number().int().nonnegative();
 
 /**
+ * Walks of resource units between places (a pool's home, the objects that take
+ * it): walk `id[i]` of a unit of pool `places[pool[i]]` left `places[from[i]]` at
+ * `startMs[i]` and reached `places[to[i]]` at `endMs[i]`. Each walk is known
+ * whole when it starts, so a window lists those overlapping it, by id.
+ */
+export const MotionWalks = z
+  .object({
+    places: z.array(ObjectId),
+    id: z.array(Index),
+    pool: z.array(Index),
+    from: z.array(Index),
+    to: z.array(Index),
+    startMs: z.array(Ms),
+    endMs: z.array(Ms),
+  })
+  .strict()
+  .refine(
+    (w) => [w.pool, w.from, w.to, w.startMs, w.endMs].every((c) => c.length === w.id.length),
+    { message: "every walk column must have one entry per walk" },
+  );
+export type MotionWalks = z.infer<typeof MotionWalks>;
+
+/**
  * Where every entity was, as stays: entity `entity[i]` was inside object
  * `objects[object[i]]` from `inMs[i]` until `outMs[i]` (-1: still there at
  * `nowMs`). `doneMs[i]` is when its timed activity there (processing, travel,
@@ -33,6 +56,8 @@ export const MotionLog = z
     inMs: z.array(Ms),
     doneMs: z.array(MaybeMs),
     outMs: z.array(MaybeMs),
+    /** Walks of resource units; absent when no pool walks. */
+    walks: MotionWalks.optional(),
   })
   .strict()
   .refine(

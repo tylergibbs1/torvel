@@ -1,5 +1,5 @@
 import type { ObjectState, PreemptionPolicy } from "@torvel/contracts";
-import type { EntityView, SimContext } from "../context.ts";
+import { type EntityView, Phase, type SimContext, type SimEvent } from "../context.ts";
 import { Deque } from "../deque.ts";
 import type { EngineNodeOfKind } from "../engine-model.ts";
 import type { Entity } from "../entity.ts";
@@ -12,13 +12,16 @@ import type { Need, ResourceArbiter } from "./resource-arbiter.ts";
 /**
  * Entities wait here, each with its own request, until one of the Seize's
  * sets is granted in full; they then hold the units and leave in the order
- * they were granted, as downstream accepts them.
+ * they were granted, as downstream accepts them. Units of a walking pool walk
+ * to the Seize first; the entity waits for the last one to arrive.
  */
 export class SeizeNode extends FlowNode implements SeizeOrigin {
   readonly sets: readonly (readonly Need[])[];
   readonly preemption: PreemptionPolicy;
   /** Entities still waiting for units, with their requests, in arrival order. */
   private readonly waiting = new Map<Entity, EntityRequest>();
+  /** Entities holding units that are still walking here, with the arrival of the last. */
+  private readonly arriving = new Map<Entity, SimEvent>();
   /** Entities holding their units, waiting to leave, in grant order. */
   private readonly granted = new Deque<Entity>();
   private blocked = false;
@@ -46,7 +49,7 @@ export class SeizeNode extends FlowNode implements SeizeOrigin {
   }
 
   canAccept(): boolean {
-    return this.waiting.size + this.granted.length < this.spec.capacity;
+    return this.waiting.size + this.arriving.size + this.granted.length < this.spec.capacity;
   }
 
   protected accept(e: Entity): void {
@@ -57,15 +60,31 @@ export class SeizeNode extends FlowNode implements SeizeOrigin {
     const since = ctx.now;
     const request = new EntityRequest(e, rank, since, this.sets, (index) => {
       this.waiting.delete(e);
-      ctx.holdings.take(e, this.sets[index] ?? [], rank, since, this);
+      const set = this.sets[index] ?? [];
+      ctx.holdings.take(e, set, rank, since, this);
       ctx.record("seize", this.id, e);
-      this.granted.pushBack(e);
-      ctx.requestDispatch(this);
+      const walk = Math.max(0, ...set.map((n) => n.pool.dispatch(n.quantity, this.id)));
+      if (walk === 0) this.ready(e);
+      else
+        this.arriving.set(
+          e,
+          ctx.schedule(walk, Phase.Departure, this, () => {
+            this.arriving.delete(e);
+            this.ready(e);
+          }),
+        );
       ctx.changed(this);
     });
     this.waiting.set(e, request);
     this.arbiter.enqueue(request);
     this.arbiter.grant();
+  }
+
+  /** `e` has its units here and may leave. */
+  private ready(e: Entity): void {
+    this.granted.pushBack(e);
+    this.ctx.requestDispatch(this);
+    this.ctx.changed(this);
   }
 
   override dispatch(): void {
@@ -85,6 +104,12 @@ export class SeizeNode extends FlowNode implements SeizeOrigin {
   }
 
   protected remove(e: Entity): void {
+    const walk = this.arriving.get(e);
+    if (walk !== undefined) {
+      walk.cancelled = true;
+      this.arriving.delete(e);
+      return;
+    }
     const request = this.waiting.get(e);
     if (request === undefined) {
       this.granted.remove(e);
@@ -101,12 +126,12 @@ export class SeizeNode extends FlowNode implements SeizeOrigin {
 
   state(): ObjectState {
     if (this.blocked && this.granted.length > 0) return "blocked";
-    if (this.waiting.size > 0) return "waitingResource";
+    if (this.waiting.size + this.arriving.size > 0) return "waitingResource";
     return this.granted.length > 0 ? "busy" : "idle";
   }
 
   contents(out: EntityView[]): void {
-    for (const entity of this.waiting.keys())
+    for (const entity of [...this.waiting.keys(), ...this.arriving.keys()])
       out.push({ entity, activity: "waiting", progress: null });
     for (const entity of this.granted) out.push({ entity, activity: "blocked", progress: null });
   }

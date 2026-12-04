@@ -22,6 +22,7 @@ export {
 } from "./expressions.ts";
 export { baseModelHash, hashModel } from "./hash.ts";
 export { type ParseResult, parseLayout, parseProject } from "./parse.ts";
+export { PathNetwork, type Spot, spotOf } from "./path-network.ts";
 export { executeRun, type PlanResult, planRun, type RunOutput, type RunPlan } from "./run.ts";
 export {
   type ResolvedRunSettings,

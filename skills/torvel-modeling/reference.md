@@ -593,7 +593,7 @@ To choose a branch by attribute, an `Assign` sets values (`"assign": [{"attribut
 
 ## An operator who walks to the work
 
-A pool's `movement` makes its units walk, straight across the floor plan at `speed`, from `home` to each Service that takes them; `return` says whether they walk back home after each job (`"home"`, the default) or wait where they worked (`"stay"`). Home and every such Service need a placement. While a unit walks it counts as in use; the Service waits for it in the waiting-for-resources state. The pool's `travelShare` is the share of its unit time spent walking. Only Services take walking units, not Seize.
+A pool's `movement` makes its units walk at `speed` from `home` to each Service or Seize that takes them, along the drawn layout paths (straight across the floor where no path joins the two); `return` says whether they walk back home after each job (`"home"`, the default) or wait where they worked (`"stay"`). Home and every taker need a placement. While a unit walks it counts as in use; the taker waits for it in the waiting-for-resources state. The pool's `travelShare` is the share of its unit time spent walking. A Seize taking walking units must not allow preemption.
 
 Here the operator's home is 60 m from the station and walks 1 m/s. Parts arrive every 10 minutes and take 2 minutes.
 

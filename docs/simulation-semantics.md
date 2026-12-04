@@ -72,10 +72,10 @@ Each contract below is pinned by the reference fixtures named after it (`package
 
 ### Walking resources
 
-- A resource pool with `movement` has units that walk. Each unit stands at a site: the pool's `home` or a Service that takes the pool. All start at home.
-- When a Service takes units, each is the idle unit nearest that Service (ties go to home, then to Services in model order). The Service's slot waits until the last one arrives, in the waiting-for-resources state, then sets up if its changeover asks and processes. A walking unit counts as in use.
-- Walking time is the straight-line distance between the two placements' centres on the floor plan divided by `speed`, rounded to whole milliseconds. Moving a placement changes the run's model hash.
-- When the Service gives the units back, with `return: "home"` they walk home and stay in use until they arrive; with `"stay"` they are idle at once, at that Service.
-- Only Services take walking units: a Seize that names such a pool is an error (`moving_resource`), as is home or a Service without a placement.
-- The pool's `travelShare` (result field `utilization.travel`) is unit-time spent walking over capacity times the window.
-- Fixtures: `walk-to-work-and-back`, `walk-and-stay`.
+- A resource pool with `movement` has units that walk. Each unit stands at a site: the pool's `home`, or a Service or Seize that takes the pool. All start at home.
+- When a Service or Seize takes units, each is the idle unit nearest that object (ties go to home, then to the others in model order). A Service's slot waits until the last one arrives, in the waiting-for-resources state, then sets up if its changeover asks and processes; an entity granted units at a Seize waits there the same way before it may leave. A walking unit counts as in use.
+- A walk follows the drawn layout paths (the transport links' polylines) as one network: path corners within 1 mm are one junction, and an object joins the network at every corner inside its floor box, walking straight from its centre to that corner. The walk is the shortest way through the network; where the network does not join the two objects, it is the straight line between their centres. Walking time is that distance over `speed`, rounded to whole milliseconds. Moving a placement or redrawing a path changes the run's model hash.
+- When the units are given back, with `return: "home"` they walk home and stay in use until they arrive; with `"stay"` they are idle at once. Units taken at a Seize count as standing at that Seize while held, wherever the entity takes them, so they walk home from there or wait there.
+- Walking units cannot be preempted: a Seize that names such a pool with `preemption` other than `none` is an error (`moving_resource`), as is home or a taker without a placement.
+- The pool's `travelShare` (result field `utilization.travel`) is unit-time spent walking over capacity times the window. The motion log lists every walk (`walks`: pool, from, to, start and end), so playback draws units on their way.
+- Fixtures: `walk-to-work-and-back`, `walk-and-stay`, `walk-along-aisle`, `seize-walking-units`.
