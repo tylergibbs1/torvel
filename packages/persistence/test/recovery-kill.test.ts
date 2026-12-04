@@ -6,7 +6,7 @@ import { createInterface } from "node:readline";
 import { afterEach, describe, expect, it } from "vitest";
 import { RecoveryStore, STALE_TEMP_MS } from "../src/recovery.ts";
 
-const writer = join(import.meta.dirname, "fixtures/write-recovery-forever.ts");
+const writer = join(import.meta.dirname, "fixtures/write-recovery-then-stall.ts");
 
 let root: string | null = null;
 afterEach(async () => {
@@ -15,21 +15,23 @@ afterEach(async () => {
 });
 
 /**
- * Kills the writer once it reports `line`: a revision written (the next write is then in flight,
- * at whatever step it reached) or, with `stall`, "stalled" (the next write's temp is on disk).
+ * Writes `written` copies in a child process, then SIGKILLs it while its next write hangs in an
+ * fsync: the temp file's ("file", before the rename) or the folder's ("dir", after it). The kill
+ * waits for the child to say it is there, so it lands at that point whatever the machine's load.
  */
-function killAt(
+function killMidWrite(
   store: RecoveryStore,
   projectDir: string,
-  line: string,
-  stall?: number,
-): Promise<void> {
-  const args = [writer, store.dir, projectDir, ...(stall === undefined ? [] : [String(stall)])];
-  const child = spawn(process.execPath, args, { stdio: ["ignore", "pipe", "inherit"] });
+  written: number,
+  at: "file" | "dir",
+) {
+  const child = spawn(process.execPath, [writer, store.dir, projectDir, String(written), at], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
   const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
-  return new Promise((resolve) => {
-    createInterface({ input: child.stdout }).on("line", (got) => {
-      if (got !== line) return;
+  return new Promise<void>((resolve) => {
+    createInterface({ input: child.stdout }).on("line", (line) => {
+      if (line !== "stalled") return;
       child.kill("SIGKILL");
       void exited.then(resolve);
     });
@@ -44,21 +46,12 @@ async function setup() {
   return { store: new RecoveryStore(join(root, "recovery")), projectDir: join(root, "line") };
 }
 
-describe("recovery copies", () => {
-  // The desktop SIGKILLs a server that has not exited within its grace period, and a crash can
-  // land anywhere. Neither may leave a torn copy that loses the last complete one.
-  it("stay complete and loadable when the writer is killed mid-write", async () => {
+// The desktop SIGKILLs a server that has not exited within its grace period, and a crash can land
+// anywhere. Neither may leave a torn copy that loses the last complete one.
+describe("a recovery copy whose writer is killed mid-write", () => {
+  it("before the rename, keeps the last complete copy; the stale temp goes later", async () => {
     const { store, projectDir } = await setup();
-    for (const revision of [1, 2, 5, 9]) {
-      await killAt(store, projectDir, String(revision));
-      const copy = await store.read(projectDir);
-      expect(copy?.revision).toBeGreaterThanOrEqual(revision);
-    }
-  });
-
-  it("lose the temp file a killed write left once it is stale, and still load", async () => {
-    const { store, projectDir } = await setup();
-    await killAt(store, projectDir, "stalled", 3);
+    await killMidWrite(store, projectDir, 3, "file");
     const left = await temps(store);
     expect(left).toHaveLength(1);
     const [killed] = left as [string];
@@ -67,7 +60,7 @@ describe("recovery copies", () => {
     const now = Date.now();
     const crashed = (now - STALE_TEMP_MS - 1000) / 1000;
     await utimes(join(store.dir, killed), crashed, crashed);
-    // A write another process is running right now, and files that are not copies' temps.
+    // A write another process is running right now, and a file that is not a copy's temp.
     const liveTemp = `.${basename(store.fileFor(join(projectDir, "..", "other")))}.0123456789ab.tmp`;
     const foreign = ".notes.txt.0123456789ab.tmp";
     for (const name of [liveTemp, foreign]) await writeFile(join(store.dir, name), "{");
@@ -79,7 +72,16 @@ describe("recovery copies", () => {
     expect((await store.read(projectDir))?.revision).toBe(3);
   });
 
-  it("are tidied with nothing to do when the store does not exist yet", async () => {
+  it("after the rename, holds the new copy complete and leaves no temp", async () => {
+    const { store, projectDir } = await setup();
+    await killMidWrite(store, projectDir, 3, "dir");
+    expect(await temps(store)).toEqual([]);
+    expect((await store.read(projectDir))?.revision).toBe(4);
+  });
+});
+
+describe("removing stale temps", () => {
+  it("has nothing to do when the store does not exist yet", async () => {
     const { store } = await setup();
     await expect(store.removeStaleTemps()).resolves.toBeUndefined();
   });

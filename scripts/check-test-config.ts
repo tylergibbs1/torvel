@@ -1,11 +1,12 @@
-// Proves the shared test settings (vitest.shared.ts) reach every project, and that a `.only` left
-// in a test fails the run under CI. Projects with their own config file inherit nothing from the
+// Proves the shared test settings (vitest.shared.ts) reach every project, that a `.only` left
+// in a test fails the run under CI, and that tests starting Node processes run in the heavy lane. Projects with their own config file inherit nothing from the
 // root, so a new one that forgets `...sharedTest` would otherwise retry flaky tests or let `.only`
 // skip the suite in CI without anyone noticing.
-import { spawnSync } from "node:child_process";
-import { rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { createVitest } from "vitest/node";
+import { HEAVY } from "../packages/fixtures/vitest.config.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const errors: string[] = [];
@@ -51,10 +52,27 @@ if (!probePasses(FAKE(false), {}))
 if (!probePasses(FAKE(true), { TORVEL_FAKE_TIMERS: "1" }))
   errors.push("TORVEL_FAKE_TIMERS=1 does not put tests on fake timers (vitest.shared.ts)");
 
+// A test that starts a Node process (a CLI, the server, a fixture script) waits seconds for it to
+// type-strip its imports, and far longer under a full run's load: such files time out in the
+// parallel lanes. They belong in HEAVY (packages/fixtures/vitest.config.ts), run one at a time.
+const startsNode = (source: string) => /process\.execPath|spawnServer\(/.test(source);
+if (!startsNode("spawn(process.execPath, [script])") || startsNode('spawn("git", ["show"])'))
+  errors.push("the Node-process detector no longer tells a Node child from another program");
+const heavy = new Set(HEAVY.map((f) => relative(ROOT, join(ROOT, "packages/fixtures", f))));
+const testFiles = execFileSync("git", ["ls-files", "*.test.ts", "*.test.tsx"], { cwd: ROOT })
+  .toString()
+  .split("\n")
+  .filter((f) => f.length > 0);
+const outside = testFiles.filter(
+  (f) => !heavy.has(f) && startsNode(readFileSync(join(ROOT, f), "utf8")),
+);
+for (const f of outside)
+  errors.push(`${f} starts a Node process: list it in HEAVY (packages/fixtures/vitest.config.ts)`);
+
 if (errors.length > 0) {
   for (const error of errors) console.error(error);
   process.exit(1);
 }
 console.log(
-  `Test config: ${vitest.projects.length} projects share retry 0 and allowOnly !CI; the fake-timer switch works`,
+  `Test config: ${vitest.projects.length} projects share retry 0 and allowOnly !CI; the fake-timer switch works; ${heavy.size} heavy files hold every test that starts Node`,
 );
