@@ -19,6 +19,7 @@ import {
 } from "@torvel/persistence";
 import { z } from "zod";
 import { defineCommand } from "../command.ts";
+import { Group, GroupBy, groupRows } from "../query-groups.ts";
 import { metricValues, type RunRecord } from "../results.ts";
 import type { Session } from "../session.ts";
 
@@ -56,6 +57,14 @@ const Row = z
       z.object({ objectId: z.string(), path: z.array(z.string()), value: z.json() }),
     ),
     replications: z.number().int().nonnegative(),
+    /** Run: its engine version and model hash. Null for an experiment arm. */
+    engineVersion: z.string().nullable(),
+    modelHash: z.string().nullable(),
+    /**
+     * False for a run stored before runs recorded their patches: `patches` are then its
+     * scenario's current ones, which may have changed since.
+     */
+    inputsRecorded: z.boolean(),
     /** Mean across replications per requested metric key; null when the result lacks it. */
     means: z.record(z.string(), z.number().nullable()),
   })
@@ -95,8 +104,11 @@ function runRow(
     title: run.manifest.scenario,
     arm: null,
     scenario: run.manifest.scenario,
-    patches: [...patches],
+    patches: [...(run.manifest.patches ?? patches)],
     replications: run.replications.length,
+    engineVersion: run.manifest.engineVersion,
+    modelHash: run.manifest.modelHash,
+    inputsRecorded: run.manifest.patches !== undefined,
     means: Object.fromEntries(
       refs.map((r) => [metricKey(r), meanOf(metricValues(run.replications, r))]),
     ),
@@ -117,6 +129,9 @@ function experimentRows(
     scenario: arm.scenario,
     patches: arm.patches,
     replications: arm.replications.filter((r) => r.status === "completed").length,
+    engineVersion: null,
+    modelHash: null,
+    inputsRecorded: true,
     means: Object.fromEntries(
       refs.map((r) => {
         const key = metricKey(r);
@@ -142,7 +157,7 @@ export const resultsQuery = defineCommand({
   title: "Query results",
   use: "Use to find past runs or experiment arms by scenario, parameter value or metric level, e.g. every run with throughput at least 40 per hour.",
   description:
-    "Read-only run database over this project's runs and experiments (stored in runs/ and this session's), newest first. Filters are typed and combined with AND: kind, scenario (a run's scenario or an arm's), name (substring of an experiment's name), created range (ISO 8601), patch (an arm whose patches set objectId.path to value; runs carry their scenario's current patches) and where (metric mean compared with a value). Each row is a run or one experiment arm with the mean of each requested metric. An experiment only has the metrics it tracked; others read null. Scans at most the newest 500 results.",
+    "Read-only run database over this project's runs and experiments (stored in runs/ and this session's), newest first. Filters are typed and combined with AND: kind, scenario (a run's scenario or an arm's), name (substring of an experiment's name), created range (ISO 8601), patch (an arm or run whose patches set objectId.path to value; runs record the patches in force when they ran, and older runs read their scenario's current ones, flagged inputsRecorded: false) and where (metric mean compared with a value). groupBy groups every matching row by scenario, engine version, model hash or a patched field's value, each group with the mean and 95% interval of its rows' means; base compares every other group with that one (Welch). Each row is a run or one experiment arm with the mean of each requested metric. An experiment only has the metrics it tracked; others read null. Scans at most the newest 500 results.",
   scope: "read",
   ui: { label: "Query Results", icon: "search" },
   input: {
@@ -158,6 +173,14 @@ export const resultsQuery = defineCommand({
       .max(20)
       .default([{ scope: "system", metric: "throughputPerHour" }])
       .describe("Metrics to report per row; `where` metrics are added."),
+    groupBy: GroupBy.optional(),
+    base: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        'With groupBy: the group every other is compared with (Welch interval on the row means), e.g. "baseline" or "2" for a patched value.',
+      ),
     limit: z.number().int().min(1).max(100).default(20),
     cursor: z.string().regex(/^\d+$/).optional().describe("nextCursor from the previous page."),
   },
@@ -169,6 +192,8 @@ export const resultsQuery = defineCommand({
       nextCursor: z.string().nullable(),
       /** True when the project holds more results than one query scans. */
       truncated: z.boolean(),
+      /** With groupBy: every matching row (all pages) grouped, the base group first. */
+      groups: z.array(Group).nullable(),
     })
     .strict(),
   examples: [
@@ -186,10 +211,21 @@ export const resultsQuery = defineCommand({
         metrics: [{ scope: "entityType", entityTypeId: "part", metric: "cycleTimeMean" }],
       },
     },
+    {
+      title: "Throughput by assembler count, against two",
+      input: {
+        kind: "run",
+        groupBy: { objectId: "proc_assembly", path: ["capacity"] },
+        base: "2",
+      },
+    },
   ],
   handler: async (input, { session }) => {
     if (input.createdAfter && input.createdBefore && input.createdAfter > input.createdBefore) {
       throw new TorvelError("invalid_input", "createdAfter is later than createdBefore.");
+    }
+    if (input.base !== undefined && input.groupBy === undefined) {
+      throw new TorvelError("invalid_input", "base names a group: pass groupBy too.");
     }
     const listed = new Set(input.metrics.map(metricKey));
     const refs = [
@@ -242,11 +278,22 @@ export const resultsQuery = defineCommand({
     }
     const start = input.cursor === undefined ? 0 : Number(input.cursor);
     const end = start + input.limit;
+    const groups =
+      input.groupBy === undefined
+        ? null
+        : groupRows(rows, input.groupBy, refs.map(metricKey), input.base);
+    if (input.base !== undefined && groups !== null && !groups.some((g) => g.key === input.base)) {
+      throw new TorvelError(
+        "not_found",
+        `No group "${input.base}"; the groups are: ${groups.map((g) => g.key).join(", ") || "none"}.`,
+      );
+    }
     return {
       rows: rows.slice(start, end),
       total: rows.length,
       nextCursor: end < rows.length ? String(end) : null,
       truncated,
+      groups,
     };
   },
 });

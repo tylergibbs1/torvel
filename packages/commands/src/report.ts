@@ -169,6 +169,14 @@ ${inputsSection(project)}
         ["RNG", m.rngAlgorithm],
         ["Tick", `${m.tickMs} ms`],
         ["Model hash", m.modelHash],
+        [
+          "Patches in force",
+          m.patches === undefined
+            ? "not recorded (run made before runs kept their patches)"
+            : m.patches
+                .map((p) => `${p.objectId}.${p.path.join(".")} = ${JSON.stringify(p.value)}`)
+                .join("; ") || "none (baseline)",
+        ],
         ["Project schema", String(m.projectSchemaVersion)],
       ],
     )}

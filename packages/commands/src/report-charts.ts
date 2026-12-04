@@ -27,7 +27,7 @@ export const esc = (s: string) =>
   );
 
 /** Four significant digits, no exponent below a million; the minus sign is U+2212. */
-export function num(n: number): string {
+function num(n: number): string {
   if (!Number.isFinite(n)) return "—";
   const text = Number.isInteger(n) ? String(n) : String(Number(n.toPrecision(4)));
   return text.replace("-", "−");
