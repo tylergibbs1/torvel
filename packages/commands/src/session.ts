@@ -42,6 +42,7 @@ import { JobTable } from "./jobs.ts";
 import { checkRoot, resolveUserPath } from "./paths.ts";
 import type { PresenceGate } from "./presence.ts";
 import { PresenceCommand, type PresenceLevel } from "./presence-wire.ts";
+import { RemoteWorkers } from "./remote-workers.ts";
 import {
   ExperimentManifest,
   type ExperimentRecord,
@@ -53,10 +54,18 @@ import { suggestingErrors, unknownCommandMessage } from "./suggest.ts";
 import { ViewCaptures } from "./view.ts";
 import type { WorkspaceSnapshot } from "./workspace.ts";
 
+/**
+ * "edit": the usual. "view": the project is open read-only: every edit command is refused
+ * (defineEdit composes the check into its `enabled`, so no spec can drop it), project.save is
+ * refused, and results stay in memory, so a viewer session never writes to the project folder.
+ */
+export type DocumentAccess = "edit" | "view";
+
 export interface OpenDocument {
   readonly files: ProjectFiles;
   /** Project directory, or null until first saved. */
   readonly dir: string | null;
+  readonly access: DocumentAccess;
 }
 
 export type CommandResult =
@@ -172,6 +181,8 @@ export class Session {
   readonly recoveryStore: RecoveryStore | null;
   readonly recent: RecentProjects | null;
   readonly agentTokens = new AgentTokens();
+  /** Remote workers experiments and studies run on (workers.connect); none: they run here. */
+  readonly workers = new RemoteWorkers();
   /** Policy for MCP actors without a token-bound policy (local stdio sessions). */
   agentPolicy: PermissionPolicy;
   /** What the GUI last said the user is looking at (workspace.publish / workspace.get). */
@@ -241,6 +252,11 @@ export class Session {
    */
   flushAutosave(): Promise<void> {
     return this.autosaver?.flush() ?? Promise.resolve();
+  }
+
+  /** Where the next experiment or study runs: the remote workers, else this process. */
+  get experimentExecutor(): ReplicationExecutor {
+    return this.workers.executorOr(this.executor);
   }
 
   get revision(): number {
@@ -543,7 +559,7 @@ export class Session {
   async markSaved(dir: string, files: ProjectFiles): Promise<void> {
     await this.autosaver?.cancel();
     if (this.doc && this.doc.files === files) {
-      this.doc = { files, dir };
+      this.doc = { files, dir, access: this.doc.access };
       this.savedFiles = files;
     }
     await this.recoveryStore?.clear(dir);
@@ -652,7 +668,7 @@ export class Session {
   }
 
   private async store(id: ResultId, manifest: unknown, summary: unknown): Promise<string | null> {
-    const dir = this.doc?.dir;
+    const dir = this.doc?.access === "edit" ? this.doc.dir : null;
     if (!dir || this.storedIn.get(id) === dir) return null;
     try {
       await saveResult(dir, { id, manifest, summary }, this.retention);

@@ -33,8 +33,8 @@ export interface Io {
 export const USAGE = `torvel — run it before you build it.
 
 Usage:
-  torvel <command> [--field value ...] [--input '<json>'] [--project <dir> | --sample <name>] [--save] [--json]
-  torvel run <projectDir> [--scenario id] [--replications n] [--seed n] [--horizon "8 h"] [--warmup "1 h"] [--json]
+  torvel <command> [--field value ...] [--input '<json>'] [--project <dir> [--read-only] | --sample <name>] [--save] [--json]
+  torvel run <projectDir> [--read-only] [--scenario id] [--replications n] [--seed n] [--horizon "8 h"] [--warmup "1 h"] [--json]
   torvel catalog [--name <command>] every command with scope and use; --name gives its schemas
   torvel doctor [--json]            check Node, the CLI, agent client configs, the app's server,
                                      tokens (never shown), the project folder, mesh pack and ports
@@ -49,6 +49,8 @@ Usage:
   torvel mcp setup <claude-code|claude-desktop|cursor|codex> [--root dir] [--connect url]
                                      add Torvel to an agent client's MCP config
   torvel serve [server options]     local HTTP/WebSocket server for the GUI
+  torvel worker --key-file <file>   run replications for remote coordinators (workers.connect);
+                                     torvel worker key <file> makes the key; see torvel worker --help
 
 Commands are the registry's (see \`torvel catalog\`), e.g. model.validate, model.apply, simulation.start.
 Flags become input fields (--expected-revision 3 → expectedRevision: 3; values are JSON when they parse).
@@ -131,6 +133,10 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
     return EXIT.ok;
   }
   if (first === "skill") return runSkill(rest, io);
+  if (first === "worker") {
+    const { runWorker } = await import("./worker.ts");
+    return runWorker(rest, io);
+  }
   if (first === "serve") {
     const { main } = await import("@torvel/server/main");
     await main(rest);
@@ -161,7 +167,7 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
     if (name === "run") {
       const dir = positionals[0] ?? args.project;
       if (!dir) throw new TorvelError("invalid_input", "torvel run needs a project directory");
-      await call(session, "project.open", { path: dir });
+      await call(session, "project.open", { path: dir, readOnly: args.readOnly });
       const { horizon, warmup, ...input } = args.input;
       const started = (await call(session, "simulation.start", {
         ...input,
@@ -220,7 +226,8 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
       );
       return EXIT.ok;
     }
-    if (args.project) await call(session, "project.open", { path: args.project });
+    if (args.project)
+      await call(session, "project.open", { path: args.project, readOnly: args.readOnly });
     if (args.sample) await call(session, "sample.open", { name: args.sample });
     if (name === "env") {
       if (positionals[0]) await call(session, "project.open", { path: positionals[0] });

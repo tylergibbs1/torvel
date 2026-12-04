@@ -109,7 +109,7 @@ We want a welcoming, rigorous project: small, verified changes, honest results a
 - The [code of conduct](CODE_OF_CONDUCT.md) is the Contributor Covenant 2.1: be kind, criticise work rather than people, and report unacceptable behaviour privately to the maintainers.
 - `corepack pnpm check` runs every check: formatting, lint guards, types and tests.
 - Issues labelled [good first issue](https://github.com/tylergibbs1/torvel/labels/good%20first%20issue) are a good place to start.
-- Architecture: [packages](docs/packages.md), [design system](docs/DESIGN.md), [UI architecture](docs/UI-ARCHITECTURE.md).
+- Architecture: [packages](docs/packages.md), [packaging the CLI](docs/PACKAGING.md), [design system](docs/DESIGN.md), [UI architecture](docs/UI-ARCHITECTURE.md).
 
 ## Licence
 

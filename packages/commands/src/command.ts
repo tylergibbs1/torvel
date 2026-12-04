@@ -14,9 +14,13 @@ export interface Committed {
   readonly diff: SemanticDiff;
 }
 
-export interface CommandContext {
+/** What every handler gets. Only edits (defineEdit) get `commit` and `travel`. */
+export interface ReadContext {
   readonly session: Session;
   readonly actor: Actor;
+}
+
+export interface CommandContext extends ReadContext {
   /** Records `next` as this command's single undoable transaction. Callable once. */
   readonly commit: (next: ProjectFiles) => Committed;
   /** Undoes or redoes the latest history step as this command's transaction. */
@@ -28,11 +32,23 @@ export type Enabled =
   | { readonly ok: true }
   | {
       readonly ok: false;
-      readonly code: "no_project" | "command_disabled";
+      readonly code: "no_project" | "command_disabled" | "read_only";
       readonly reason: string;
     };
 
 export const ENABLED: Enabled = { ok: true };
+
+/** Enabled only while a project is open for editing (not in viewer mode). */
+export function needsEditable(session: Session): Enabled {
+  const open = needsProject(session);
+  if (!open.ok || session.document?.access !== "view") return open;
+  return {
+    ok: false,
+    code: "read_only",
+    reason:
+      "The project is open read-only (viewer mode): run and inspect it, but it cannot be changed or saved. Open it again without readOnly to edit.",
+  };
+}
 
 /** Enabled only while a project is open. */
 export function needsProject(session: Session): Enabled {
@@ -191,7 +207,7 @@ interface SpecBase<S extends z.ZodRawShape, H extends z.ZodRawShape, O extends z
   };
   readonly handler: (
     input: z.output<z.ZodObject<H>>,
-    ctx: CommandContext,
+    ctx: ReadContext,
   ) => Promise<z.input<O>> | z.input<O>;
 }
 
@@ -241,6 +257,14 @@ export function defineCommand<S extends z.ZodRawShape, O extends z.ZodType>(
   };
 }
 
+/** An edit's own enabled rule, after the read-only check no edit can opt out of. */
+function editableAnd(rule: (session: Session) => Enabled): (session: Session) => Enabled {
+  return (session) => {
+    const editable = needsEditable(session);
+    return editable.ok || editable.code !== "read_only" ? rule(session) : editable;
+  };
+}
+
 type WithRevision<S extends z.ZodRawShape> = S & { expectedRevision: typeof Revision };
 
 /**
@@ -248,7 +272,11 @@ type WithRevision<S extends z.ZodRawShape> = S & { expectedRevision: typeof Revi
  * gains a required `expectedRevision`, so no edit can skip the conflict check.
  */
 export function defineEdit<S extends z.ZodRawShape, O extends z.ZodType>(
-  spec: Omit<SpecBase<S, WithRevision<S>, O>, "presence" | "job" | "media"> & {
+  spec: Omit<SpecBase<S, WithRevision<S>, O>, "presence" | "job" | "media" | "handler"> & {
+    readonly handler: (
+      input: z.output<z.ZodObject<WithRevision<S>>>,
+      ctx: CommandContext,
+    ) => Promise<z.input<O>> | z.input<O>;
     /** Whether it can remove or replace something (even undoably). False: it only adds. */
     readonly destructive: boolean;
     readonly preview?: (
@@ -282,7 +310,7 @@ export function defineEdit<S extends z.ZodRawShape, O extends z.ZodType>(
     revisioned: true,
     undoable: true,
     ui: spec.ui,
-    enabled: spec.enabled ?? needsProject,
+    enabled: editableAnd(spec.enabled ?? needsProject),
     actors: spec.actors ?? null,
     presence: null,
     execute: async (parsed, ctx) =>

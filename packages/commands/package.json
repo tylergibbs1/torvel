@@ -23,6 +23,7 @@
     "@torvel/traffic": "workspace:*",
     "@torvel/sd": "workspace:*",
     "@torvel/abm": "workspace:*",
-    "@torvel/hybrid": "workspace:*"
+    "@torvel/hybrid": "workspace:*",
+    "@torvel/replay": "workspace:*"
   }
 }

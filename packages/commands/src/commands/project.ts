@@ -8,7 +8,7 @@ import { baseModelHash } from "@torvel/model";
 import { emptyLayout, readProjectDir, writeProjectDir } from "@torvel/persistence";
 import { z } from "zod";
 import { actorLabel } from "../actor.ts";
-import { defineCommand, needsProject } from "../command.ts";
+import { defineCommand, needsEditable, needsProject } from "../command.ts";
 import type { Session } from "../session.ts";
 import { DiscardUnsaved } from "./shared.ts";
 
@@ -22,6 +22,8 @@ const ProjectInfo = z.discriminatedUnion("open", [
       description: z.string().nullable(),
       dir: z.string().nullable(),
       dirty: z.boolean(),
+      /** True in viewer mode (project.open readOnly): run and inspect only, edits and saves refused. */
+      readOnly: z.boolean(),
       /** SHA-256 of the base model (no scenario patches); an experiment's results.get reports the same as baseModelHash, so equal means its results are current. */
       modelHash: z.string(),
       schemaVersion: z.number().int(),
@@ -46,6 +48,7 @@ function info(session: Session): z.input<typeof ProjectInfo> {
     description: p.description ?? null,
     dir: doc.dir,
     dirty: session.isDirty(),
+    readOnly: doc.access === "view",
     modelHash: baseModelHash(p),
     schemaVersion: p.schemaVersion,
     objects: p.model.objects.length,
@@ -134,7 +137,11 @@ export const projectNew = defineCommand({
       runSettings: { horizon: { value: 8, unit: "h" } },
     });
     const revision = session.replaceDocument(
-      { files: { project, layout: emptyLayout(), dynamics: emptyDynamics() }, dir: null },
+      {
+        files: { project, layout: emptyLayout(), dynamics: emptyDynamics() },
+        dir: null,
+        access: "edit",
+      },
       { command: "project.new", actor },
       true,
     );
@@ -166,6 +173,12 @@ export const projectOpen = defineCommand({
   input: {
     path: z.string().min(1).describe("Project directory."),
     recover: z.boolean().default(false),
+    readOnly: z
+      .boolean()
+      .default(false)
+      .describe(
+        "Viewer mode: run, inspect and export only; every edit and save is refused and results are not written to the folder.",
+      ),
     discardUnsaved: DiscardUnsaved,
   },
   output: Opened,
@@ -175,10 +188,12 @@ export const projectOpen = defineCommand({
       title: "Open the autosaved copy after a crash",
       input: { path: "./projects/line-2", recover: true },
     },
+    { title: "Open read-only to review", input: { path: "./projects/line-2", readOnly: true } },
   ],
   handler: async (input, { session, actor }) => {
     session.ensureDiscardable(input.discardUnsaved);
     const dir = session.resolvePath(actor, input.path);
+    const access = input.readOnly ? "view" : "edit";
     const recovery = (await session.recoveryStore?.readNewerThanSaved(dir)) ?? null;
     if (input.recover) {
       if (!recovery) throw new TorvelError("not_found", `No recovery copy for ${dir}`);
@@ -190,6 +205,7 @@ export const projectOpen = defineCommand({
             dynamics: recovery.dynamics,
           },
           dir,
+          access,
         },
         { command: "project.open", actor },
         false,
@@ -211,6 +227,7 @@ export const projectOpen = defineCommand({
       {
         files: { project: loaded.project, layout: loaded.layout, dynamics: loaded.dynamics },
         dir: saveTo,
+        access,
       },
       { command: "project.open", actor },
       loaded.migratedFrom === null,
@@ -238,7 +255,7 @@ export const projectSave = defineCommand({
   scope: "write",
   effects: { destructive: true, idempotent: true, openWorld: true },
   ui: { label: "Save", icon: "save", toolbar: { group: "file", order: 3 }, key: "Mod+S" },
-  enabled: needsProject,
+  enabled: needsEditable,
   input: { path: z.string().min(1).optional() },
   output: z.object({ dir: z.string(), revision: z.number().int(), savedBy: z.string() }).strict(),
   examples: [
@@ -362,7 +379,7 @@ export const sampleOpen = defineCommand({
     session.ensureDiscardable(input.discardUnsaved);
     const { project, layout, dynamics } = loadSample(input.name);
     const revision = session.replaceDocument(
-      { files: { project, layout, dynamics }, dir: null },
+      { files: { project, layout, dynamics }, dir: null, access: "edit" },
       { command: "sample.open", actor },
       true,
     );

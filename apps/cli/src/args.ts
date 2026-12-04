@@ -9,9 +9,11 @@ export interface ParsedArgs {
   readonly help: boolean;
   readonly project: string | null;
   readonly sample: string | null;
+  /** `--read-only`: open --project (or `torvel run`'s folder) in viewer mode. */
+  readonly readOnly: boolean;
 }
 
-const RESERVED = new Set(["json", "save", "help", "project", "sample", "input"]);
+const RESERVED = new Set(["json", "save", "help", "project", "sample", "input", "read-only"]);
 
 const camel = (s: string) => s.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
 
@@ -71,5 +73,6 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
     help: flags.get("help") === true,
     project: str("project"),
     sample: str("sample"),
+    readOnly: flags.get("read-only") === true,
   };
 }

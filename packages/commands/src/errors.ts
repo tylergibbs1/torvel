@@ -139,6 +139,10 @@ const RECOVERY: Readonly<Record<ErrorCode, Recovery>> = {
     retry: "ask_user",
     next: "Use the text view in the message, or read it yourself: workspace.get (tab and selection) and model.inspect (objects and connections). To see pictures, ask the user to open the Torvel app and connect you to it (torvel mcp --connect with an agent token).",
   },
+  read_only: {
+    retry: "ask_user",
+    next: "The project is open in viewer mode: run, inspect and export it, but do not edit it. If the user wants changes, they reopen it with project.open without readOnly.",
+  },
 };
 
 export function recoveryFor(code: ErrorCode): Recovery {

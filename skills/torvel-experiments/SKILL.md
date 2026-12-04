@@ -11,12 +11,13 @@ description: Compare alternatives with experiments, read Holm-adjusted verdicts,
 - **Is it really better?** `experiment_run {wait: true, definition}` runs the baseline and every candidate on the same seeds (common random numbers) and judges each paired difference. One run each is not evidence.
 - **Ranges of parameter values:** `experiment_study {wait: true, definition}` (sweep, Monte Carlo, Morris, Sobol, optimize, calibrate, precision). See `studies.md`.
 - **Routing policy (RL):** router rule `{kind: "external", to}`, then `env_reset` / `env_step`. See `policies.md`.
-- **Several options:** list them all as `candidates` in one experiment; they are judged together, so each added one makes every one harder to call significant.
+- **Several options:** list them all as `candidates` in one experiment; each added one makes every one harder to call significant.
+- **More machines:** `workers_connect` first; see `remote.md`.
 
 ## Workflow
 
-1. Say what you expect before running: which metric, which direction, roughly how much.
-2. Start with `experiment_run {wait: true, definition: {name, horizon, warmup, replications, candidates, objectives}}`. Ten replications is a fair first pass; add more only if the interval is too wide.
+1. Say what you expect first: metric, direction, roughly how much.
+2. Start with `experiment_run {wait: true, definition: {name, horizon, warmup, replications, candidates, objectives}}`. Ten replications is a fair first pass.
 3. Read the reply with `results_get {experimentId}`, or `job_status {jobId}` while it runs.
 4. Report the verdict, the paired difference with its interval, and the number of replications. Never report a "best" option the verdict does not name.
 

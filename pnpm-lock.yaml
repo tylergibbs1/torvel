@@ -231,6 +231,12 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.2
         version: 1.32.2(supports-color@7.2.0)(zod@4.6.7)
+      esbuild:
+        specifier: ^0.27.7
+        version: 0.27.7
+      postject:
+        specifier: 1.0.0-alpha.6
+        version: 1.0.0-alpha.6
 
   apps/desktop:
     dependencies:
@@ -512,6 +518,9 @@ importers:
       '@torvel/persistence':
         specifier: workspace:*
         version: link:../persistence
+      '@torvel/replay':
+        specifier: workspace:*
+        version: link:../replay
       '@torvel/sd':
         specifier: workspace:*
         version: link:../sd
@@ -650,6 +659,8 @@ importers:
       '@torvel/fixtures':
         specifier: workspace:*
         version: link:../fixtures
+
+  packages/replay: {}
 
   packages/sd:
     dependencies:
@@ -5779,8 +5790,7 @@ snapshots:
 
   commander@5.1.0: {}
 
-  commander@9.5.0:
-    optional: true
+  commander@9.5.0: {}
 
   compare-version@0.1.2: {}
 
@@ -6819,7 +6829,6 @@ snapshots:
   postject@1.0.0-alpha.6:
     dependencies:
       commander: 9.5.0
-    optional: true
 
   postprocessing@6.39.6(three@0.187.0):
     dependencies:

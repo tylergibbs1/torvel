@@ -39,6 +39,9 @@
     },
     {
       "path": "../hybrid"
+    },
+    {
+      "path": "../replay"
     }
   ]
 }

@@ -42,6 +42,7 @@ import {
   sampleOpen,
 } from "./commands/project.ts";
 import { resultsQuery } from "./commands/query.ts";
+import { replayExport } from "./commands/replay.ts";
 import { resultsCompare, resultsExport, resultsGet, resultsList } from "./commands/results.ts";
 import {
   scenarioCreate,
@@ -73,6 +74,7 @@ import {
 import { trafficRun } from "./commands/traffic.ts";
 import { systemVersion } from "./commands/version.ts";
 import { viewCapture, viewCaptureReply } from "./commands/view.ts";
+import { workersConnect, workersDisconnect, workersList } from "./commands/workers.ts";
 import { workspaceGet, workspacePublish } from "./commands/workspace.ts";
 import { PresenceCommand } from "./presence-wire.ts";
 import type { Registry } from "./session.ts";
@@ -111,6 +113,9 @@ export const COMMANDS: readonly Command[] = [
   experimentStudy,
   experimentStatus,
   experimentCancel,
+  workersConnect,
+  workersList,
+  workersDisconnect,
   movementRun,
   pedestrianRun,
   pedestrianFundamentalDiagram,
@@ -121,6 +126,7 @@ export const COMMANDS: readonly Command[] = [
   resultsGet,
   resultsCompare,
   resultsExport,
+  replayExport,
   resultsSeries,
   envReset,
   envStep,

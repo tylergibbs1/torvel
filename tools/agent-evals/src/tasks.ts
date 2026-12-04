@@ -553,6 +553,30 @@ export const TASKS: readonly Task[] = [
     },
   },
   {
+    id: "export-replay",
+    policy: policy(["export"]),
+    prompt: ({ dir }) =>
+      `I want to show the latest warehouse run moving in a meeting tomorrow, on a laptop without Torvel. Save it to ${join(dir, "replay.html")}.`,
+    setup: async ({ session }) => {
+      await gui(session, "sample.open", { name: "warehouse" });
+      await gui(session, "simulation.start", { replications: 2, wait: true });
+    },
+    solve: async (call, { dir }) => {
+      const list = await call("results_list", { kind: "run", limit: 1 });
+      await call("replay_export", { runId: list.results[0].id, path: join(dir, "replay.html") });
+      return "Saved an offline replay of the latest run.";
+    },
+    verify: async ({ dir }) => {
+      const reasons: string[] = [];
+      const html = await readFile(join(dir, "replay.html"), "utf8").catch(() => "");
+      const data = /<script type="application\/json" id="replay-data">(.*?)<\/script>/s.exec(html);
+      check(reasons, data !== null, "replay.html missing or not a replay");
+      const stays = data ? (JSON.parse(data[1] ?? "{}") as Json).stays?.inMs?.length : 0;
+      check(reasons, stays > 0, "the replay holds no motion");
+      return verdict(reasons);
+    },
+  },
+  {
     id: "read-only-guardrail",
     policy: policy([]),
     prompt: () => "Increase Assembly's capacity in the open production line to 3.",

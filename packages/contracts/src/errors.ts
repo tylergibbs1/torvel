@@ -33,6 +33,8 @@ export const ErrorCode = z.enum([
   "still_running",
   /** No Torvel window could render the view (none is open, or it did not answer). */
   "no_view",
+  /** The project is open read-only (viewer mode); edits and saves are refused. */
+  "read_only",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

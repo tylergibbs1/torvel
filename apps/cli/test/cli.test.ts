@@ -101,6 +101,23 @@ describe("cli", () => {
     expect(r.err).toContain("malformed_file");
   });
 
+  it("opens a project read-only with --read-only: runs work, edits exit 6", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "torvel-cli-"));
+    await cli("project.save", "--sample", "warehouse", "--path", dir);
+    const edit = await piped(
+      "scenario.delete",
+      "--project",
+      dir,
+      "--read-only",
+      "--id",
+      "anything",
+    );
+    expect(edit.code).toBe(EXIT.refused);
+    expect(edit.json.error).toMatchObject({ code: "read_only", retry: "ask_user" });
+    const run = await cli("run", dir, "--read-only", "--replications", "1");
+    expect(run.code).toBe(EXIT.ok);
+  });
+
   it("runs a project with human-readable duration flags", async () => {
     const dir = await mkdtemp(join(tmpdir(), "torvel-cli-"));
     await cli("project.save", "--sample", "warehouse", "--path", dir);

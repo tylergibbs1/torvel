@@ -8,7 +8,7 @@
   },
   "scripts": {
     "prepare": "node scripts/install-git-hooks.ts",
-    "check": "biome check . && pnpm check:lint-guards && pnpm check:name && pnpm check:clean-room && pnpm check:licences && pnpm check:agents && node scripts/check-layers.mjs && pnpm check:ui-discipline && pnpm check:components && pnpm check:design-md && pnpm check:skills && pnpm check:ban-messages && pnpm check:knip && pnpm check:test-config && tsc -b && pnpm test",
+    "check": "biome check . && pnpm check:lint-guards && pnpm check:name && pnpm check:clean-room && pnpm check:licences && pnpm check:agents && node scripts/check-layers.mjs && pnpm check:ui-discipline && pnpm check:components && pnpm check:design-md && pnpm check:skills && pnpm check:replay-player && pnpm check:ban-messages && pnpm check:knip && pnpm check:test-config && tsc -b && pnpm test",
     "test": "node scripts/test.ts",
     "format": "biome check --write .",
     "typecheck": "tsc -b",
@@ -18,12 +18,14 @@
     "check:components": "node packages/ui/scripts/check-components.ts",
     "check:design-md": "node scripts/gen-design-md.ts --check",
     "check:skills": "node scripts/gen-skills.ts --check",
+    "check:replay-player": "node --no-warnings=ExperimentalWarning scripts/gen-replay-player.ts --check",
     "check:conformance": "node apps/web/scripts/conformance/run.ts",
     "check:layout-shift": "node apps/web/scripts/layout-shift/run.ts",
     "check:timings": "node apps/web/scripts/timings/run.ts",
     "gen:tokens": "node packages/ui/scripts/gen-tokens.ts",
     "gen:design-md": "node scripts/gen-design-md.ts",
     "gen:skills": "node scripts/gen-skills.ts",
+    "gen:replay-player": "node --no-warnings=ExperimentalWarning scripts/gen-replay-player.ts",
     "gen:messages": "node apps/web/scripts/gen-messages.ts",
     "gen:brand": "node scripts/gen-brand-assets.ts",
     "gen:readme-media": "node scripts/gen-readme-media.ts",
@@ -39,7 +41,8 @@
     "check:knip": "node scripts/check-knip.ts",
     "check:test-config": "node scripts/check-test-config.ts",
     "check:ban-messages": "node scripts/check-ban-messages.ts",
-    "check:name": "node scripts/check-name.mjs"
+    "check:name": "node scripts/check-name.mjs",
+    "build:binary": "pnpm --filter @torvel/cli build:binary"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
