@@ -28,9 +28,9 @@ import { type PlainMessageId, t } from "../../locales/t.ts";
 import { defaultBlock } from "../../state/document-ops.ts";
 import {
   assignments,
-  expressionText,
   measureStarts,
   numberAttribute,
+  numberExpression,
   routeCondition,
 } from "./attribute-controls.tsx";
 import {
@@ -546,7 +546,7 @@ const FLEET_FORM: readonly SectionSpec<"fleet">[] = [
         id: "dispatch.expr",
         label: () => t("form.fleet.dispatchExpr"),
         visible: (b) => b.dispatch.kind === "expression",
-        control: expressionText(),
+        control: numberExpression(),
         fromModel: (b) => (b.dispatch.kind === "expression" ? b.dispatch.expr : ""),
         toCommand: (expr) => ({ dispatch: { kind: "expression", expr } }),
       }),
