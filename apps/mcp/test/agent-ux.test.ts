@@ -86,8 +86,14 @@ describe("tool definitions", () => {
     expect(JSON.stringify(apply?.inputSchema)).toContain(
       'catalog_list {\\"name\\":\\"model_apply\\"}',
     );
-    const total = tools.reduce((n, t) => n + JSON.stringify(t.inputSchema).length, 0);
-    expect(total).toBeLessThan(40 * NESTED_SCHEMA_BUDGET);
+    // "all" lists every command, so its total grows with the command count by design; the
+    // listing agents get by default is capped separately (core toolset, below). What must not
+    // grow is the cost per tool: the average stays within the nested-schema budget, and no
+    // single tool outgrows model_apply's ceiling.
+    const sizes = tools.map((t) => JSON.stringify(t.inputSchema).length);
+    const average = sizes.reduce((n, size) => n + size, 0) / sizes.length;
+    expect(average).toBeLessThan(NESTED_SCHEMA_BUDGET);
+    expect(Math.max(...sizes)).toBeLessThan(10_000);
   });
 });
 
