@@ -6,7 +6,7 @@ import {
   type McpClient,
   type ServerEntry,
 } from "../mcp-clients.ts";
-import { CLI_BIN, resolveProgram, runsThisInstall } from "./install.ts";
+import { installFile, resolveProgram, runsThisInstall } from "./install.ts";
 import { type Finding, fail, ok, warn } from "./report.ts";
 
 /** A server a client (or TORVEL_URL) drives with --connect, and the token it presents. */
@@ -78,7 +78,7 @@ export async function checkClient(client: McpClient, e: ClientEnv): Promise<Clie
       client,
       target,
       finding: fail(
-        `${file} starts ${starts}, not this install (${CLI_BIN})`,
+        `${file} starts ${starts}, not this install (${installFile()})`,
         setup(client, target),
       ),
     };

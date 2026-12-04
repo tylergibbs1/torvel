@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import {
   type ClientEnv,
   configPath,
+  installCommand,
   MCP_CLIENTS,
   type McpClient,
   SERVER_NAME,
@@ -179,14 +180,6 @@ export async function setupClient(
   return file;
 }
 
-/** This CLI as a client should start it: node with the entry script, or a packaged binary. */
-function currentSelf(): SetupEnv["self"] {
-  const script = process.argv[1];
-  return script
-    ? { command: process.execPath, args: [resolve(script)] }
-    : { command: "torvel", args: [] };
-}
-
 /** Runs `torvel mcp setup ...` and returns the exit code. */
 export async function runMcpSetup(
   argv: readonly string[],
@@ -196,7 +189,7 @@ export async function runMcpSetup(
     home: homedir(),
     platform: process.platform,
     env: process.env,
-    self: currentSelf(),
+    self: installCommand(),
   };
   let parsed: ReturnType<typeof parseSetup>;
   try {

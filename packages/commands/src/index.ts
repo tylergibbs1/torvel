@@ -59,6 +59,7 @@ export {
   summarizeDiff,
 } from "./diff.ts";
 export { DoctorReport } from "./doctor/index.ts";
+export { INSTALL, type Install, installCommand } from "./doctor/install.ts";
 export { type AgentError, agentError, type Recovery, type Retry, recoveryFor } from "./errors.ts";
 export { type SessionEvent, SessionEvent as SessionEventSchema } from "./events.ts";
 export { isTerminal, type JobStatus, JobStatus as JobStatusSchema } from "./jobs.ts";

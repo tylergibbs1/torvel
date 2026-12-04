@@ -24,7 +24,16 @@ interface Slot {
   held: EngineModel | null;
 }
 
-const WORKER_URL = new URL("./worker.ts", import.meta.url);
+/**
+ * Set by the single-file CLI build (esbuild `define`) to the bundled worker's source: a
+ * single-file binary has no worker.ts beside it, so the worker then runs from that string.
+ */
+declare const __TORVEL_WORKER_SOURCE__: string | undefined;
+
+const WORKER: { readonly script: string | URL; readonly eval: boolean } =
+  typeof __TORVEL_WORKER_SOURCE__ === "string"
+    ? { script: __TORVEL_WORKER_SOURCE__, eval: true }
+    : { script: new URL("./worker.ts", import.meta.url), eval: false };
 
 /**
  * Runs replications on a pool of worker threads, one replication per worker
@@ -46,7 +55,8 @@ export function createThreadExecutor(options: ThreadExecutorOptions = {}): Repli
 
   const spawn = (): Slot => {
     const cancelFlag = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
-    const worker = new Worker(WORKER_URL, {
+    const worker = new Worker(WORKER.script, {
+      eval: WORKER.eval,
       workerData: { cancelFlag: cancelFlag.buffer },
       resourceLimits: { maxOldGenerationSizeMb },
     });

@@ -4,22 +4,27 @@
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
+  "scripts": {
+    "build:binary": "node scripts/build-binary.ts"
+  },
   "exports": {
     ".": "./src/index.ts"
   },
   "dependencies": {
     "@torvel/commands": "workspace:*",
     "@torvel/contracts": "workspace:*",
-    "@torvel/mcp": "workspace:*",
-    "@torvel/server": "workspace:*",
-    "zod": "^4.6.7",
     "@torvel/experiments": "workspace:*",
-    "@torvel/model": "workspace:*"
+    "@torvel/mcp": "workspace:*",
+    "@torvel/model": "workspace:*",
+    "@torvel/server": "workspace:*",
+    "zod": "^4.6.7"
   },
   "bin": {
     "torvel": "./bin/torvel.js"
   },
   "devDependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2"
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "esbuild": "^0.27.7",
+    "postject": "1.0.0-alpha.6"
   }
 }

@@ -41,7 +41,8 @@
     "check:knip": "node scripts/check-knip.ts",
     "check:test-config": "node scripts/check-test-config.ts",
     "check:ban-messages": "node scripts/check-ban-messages.ts",
-    "check:name": "node scripts/check-name.mjs"
+    "check:name": "node scripts/check-name.mjs",
+    "build:binary": "pnpm --filter @torvel/cli build:binary"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",

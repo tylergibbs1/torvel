@@ -34,7 +34,11 @@
     },
     // Child processes the tests spawn by path.
     "packages/persistence": { "entry": ["test/fixtures/*.ts"] },
-    "apps/cli": { "entry": ["bin/*.js", "src/main.ts"] },
+    "apps/cli": {
+      "entry": ["bin/*.js", "src/main.ts", "scripts/*.ts"],
+      // scripts/build-binary.ts runs postject's CLI by its resolved path.
+      "ignoreDependencies": ["postject"]
+    },
     "apps/server": { "entry": ["bin/*.js"] },
     "apps/mcp": { "entry": ["src/main.ts"] },
     "apps/desktop": {

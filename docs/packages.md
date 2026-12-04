@@ -13,19 +13,20 @@ Core packages never import UI, 3D, Electron or the DOM (`scripts/check-layers.mj
 | `@torvel/traffic`     | Road traffic: IDM car-following, MOBIL lane changes, signals, gap acceptance, stops, track logs.                    |
 | `@torvel/abm`         | Agent-based models: statecharts, populations, messages, grid, continuous and network environments.                  |
 | `@torvel/hybrid`      | Runs the process model with SD and agent parts on one clock, joined by couplings (docs/hybrid-time.md).             |
-| `@torvel/experiments` | Replications on a worker pool, confidence intervals, paired comparisons, Holm-adjusted verdicts.                    |
+| `@torvel/experiments` | Replications on a worker pool or remote workers, confidence intervals, paired comparisons, Holm-adjusted verdicts.  |
 | `@torvel/commands`    | The one command registry behind the GUI, CLI and MCP: sessions, approvals, presence, agent tokens.                  |
 | `@torvel/persistence` | Atomic project saves, stored results, crash-recovery copies.                                                        |
 | `@torvel/fixtures`    | The reference suite (analytical and oracle truths), the sample projects and the SD, agent and hybrid sample models. |
+| `@torvel/replay`      | The offline replay page: a canvas player (top and 3D views) for one run's motion log, written by `replay.export`.   |
 | `@torvel/ui`          | Design tokens and the component kit (shadcn on Base UI), generated into `docs/DESIGN.md`.                           |
 
-| App            | Role                                                                                 |
-| -------------- | ------------------------------------------------------------------------------------ |
-| `apps/web`     | The workbench UI: React, React Flow, React Three Fiber, ECharts.                     |
-| `apps/server`  | Local HTTP + WebSocket server the UI talks to.                                       |
-| `apps/cli`     | `torvel`: every command from the terminal, JSON-first.                               |
-| `apps/mcp`     | `torvel mcp`: the MCP server for your own agent.                                     |
-| `apps/desktop` | Electron shell; starts the server and gates approvals with Touch ID / Windows Hello. |
+| App            | Role                                                                                                                          |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web`     | The workbench UI: React, React Flow, React Three Fiber, ECharts.                                                              |
+| `apps/server`  | Local HTTP + WebSocket server the UI talks to.                                                                                |
+| `apps/cli`     | `torvel`: every command from the terminal, JSON-first; also a single-file executable and container image (docs/PACKAGING.md). |
+| `apps/mcp`     | `torvel mcp`: the MCP server for your own agent.                                                                              |
+| `apps/desktop` | Electron shell; starts the server and gates approvals with Touch ID / Windows Hello.                                          |
 
 | Tool                   | Role                                                                       |
 | ---------------------- | -------------------------------------------------------------------------- |
