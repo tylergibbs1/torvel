@@ -1,4 +1,11 @@
-import type { AttributeAssignment, EditorPort, Movement, StudyRecord } from "@torvel/contracts";
+import {
+  type AttributeAssignment,
+  type EditorPort,
+  type Movement,
+  OBJECT_KINDS,
+  type ObjectKind,
+  type StudyRecord,
+} from "@torvel/contracts";
 import type { BlockState, Bounded } from "@torvel/ui";
 import { t } from "../locales/t.ts";
 import type { Distribution, TimeUnit } from "./distribution.ts";
@@ -12,50 +19,9 @@ declare const objectIdBrand: unique symbol;
 export type ObjectId = string & { readonly [objectIdBrand]: true };
 export const objectId = (s: string) => s as ObjectId;
 
-export type BlockKind =
-  | "source"
-  | "sink"
-  | "queue"
-  | "delay"
-  | "processor"
-  | "resourcePool"
-  | "router"
-  | "batch"
-  | "split"
-  | "transportLink"
-  | "storage"
-  | "seize"
-  | "release"
-  | "gate"
-  | "match"
-  | "assemble"
-  | "unbatch"
-  | "assign"
-  | "measureStart"
-  | "measureEnd";
-
-export const BLOCK_KINDS = [
-  "source",
-  "sink",
-  "queue",
-  "delay",
-  "processor",
-  "resourcePool",
-  "router",
-  "batch",
-  "split",
-  "transportLink",
-  "storage",
-  "seize",
-  "release",
-  "gate",
-  "match",
-  "assemble",
-  "unbatch",
-  "assign",
-  "measureStart",
-  "measureEnd",
-] as const satisfies readonly BlockKind[];
+/** Block kinds are the contract's object kinds, family by family (packages/contracts/src/objects). */
+export type BlockKind = ObjectKind;
+export const BLOCK_KINDS: readonly BlockKind[] = OBJECT_KINDS;
 
 export const BLOCK_LABEL: Readonly<Record<BlockKind, string>> = Object.fromEntries(
   BLOCK_KINDS.map((k) => [k, t(`block.${k}`)]),
