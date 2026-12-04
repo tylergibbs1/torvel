@@ -30,6 +30,7 @@ import {
   serversFor,
   space,
 } from "./edit.ts";
+import { ProcessLink, useLinked } from "./ProcessLink.tsx";
 import { SignalPlan } from "./SignalPlan.tsx";
 import { problemText } from "./useDrawing.ts";
 
@@ -91,6 +92,7 @@ const AREA_KINDS: readonly AreaKind[] = ["goal", "wait", "service", "exit"];
 
 function AreaForm({ area, commit }: { area: Area; commit: Commit }) {
   const label = t("movement.props.edit", { id: area.id });
+  const served = useLinked({ kind: "walkerService", area: area.id }) !== null;
   return (
     <>
       <Section title={t("movement.props.area")}>
@@ -145,13 +147,26 @@ function AreaForm({ area, commit }: { area: Area; commit: Commit }) {
               />
             </Field>
           </FieldPair>
-          <Field label={t("movement.props.serviceTime")}>
+          <Field
+            label={t("movement.props.serviceTime")}
+            {...(served
+              ? { state: { kind: "readOnly" as const, reason: t("movement.link.processTime") } }
+              : {})}
+          >
             <DistributionField
               label={t("movement.props.serviceTime")}
               value={area.serviceTime}
               onChange={(serviceTime) => commit({ ...area, serviceTime }, label)}
             />
           </Field>
+        </Section>
+      )}
+      {area.kind === "service" && (
+        <Section title={t("movement.props.process")}>
+          <ProcessLink
+            slot={{ kind: "walkerService", area: area.id }}
+            label={t("movement.link.servedAt")}
+          />
         </Section>
       )}
     </>
@@ -278,6 +293,12 @@ function WalkersForm({
           {t("movement.props.addLeg")}
         </Button>
       </Section>
+      <Section title={t("movement.props.process")}>
+        <ProcessLink
+          slot={{ kind: "walkerStaff", walkers: source.id }}
+          label={t("movement.link.staffFor")}
+        />
+      </Section>
     </>
   );
 }
@@ -295,6 +316,7 @@ function RoadForm({ movement, roadId }: { movement: Movement; roadId: string }) 
     else toast({ title: problemText(edit.problem) });
   };
   const entering = n.sources.filter((x) => x.routes[0]?.roads[0] === road.id);
+  const routeEnd = n.sources.some((x) => x.routes.some((r) => r.roads.at(-1) === road.id));
   return (
     <>
       <Section title={t("movement.props.road")}>
@@ -396,8 +418,20 @@ function RoadForm({ movement, roadId }: { movement: Movement; roadId: string }) 
           >
             {src.routes[0]?.roads.join(" → ")}
           </Field>
+          <ProcessLink
+            slot={{ kind: "vehicleDepartures", vehicles: src.id }}
+            label={t("movement.link.sentBy")}
+          />
         </Section>
       ))}
+      {routeEnd && (
+        <Section title={t("movement.props.process")}>
+          <ProcessLink
+            slot={{ kind: "vehicleArrivals", road: road.id }}
+            label={t("movement.link.arriveAt")}
+          />
+        </Section>
+      )}
     </>
   );
 }

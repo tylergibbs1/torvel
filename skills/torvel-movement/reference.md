@@ -195,3 +195,33 @@ At 1,200 an hour the same lane is over capacity: the line passes its capacity, n
   ]
 }
 ```
+
+## Linking walkers and vehicles to the open project
+
+`pedestrian_run` and `traffic_run` stand alone. To make what the project draws in Layout (`layout.json` `movement`) part of its process, add couplings with `dynamics_apply {ops: [{op: "set_couplings", couplings}]}` and run `hybrid_run`; `hybrid_validate` names what is not drawn.
+
+- `walkerService {area, source}`: a walker at a server of a service area becomes an entity at `source` and stands there until it leaves a sink. Seize a resource pool in the process to decide who serves it and for how long.
+- `walkerStaff {walkers, pool}`: the pool starts empty; each walker from that source who reaches its exit adds one unit.
+- `vehicleArrivals {road, source}`: each vehicle that leaves the network at the end of `road` arrives at `source`.
+- `vehicleDepartures {sink, vehicles}`: each entity leaving `sink` sends a vehicle from that source, which then makes no arrivals of its own.
+
+Read `runs[].movement`: `served`, `staff`, `delivered` and `sent` count what crossed each link.
+
+## Trucks through a site entrance, unloaded by the process
+
+The site-entrance sample draws a signalised junction and links it to its dock in `dynamics.json`: `vehicleArrivals` makes every truck that turns in on `site-in` an arrival at the source `src_trucks`, and `vehicleDepartures` sends a truck from `outbound-trucks` each time one leaves through `sink_away`. Trucks turn in at about 5 an hour, so the 24-hour run should deliver about 120 (Poisson, so 80 to 160), every one of them should be the dock's arrival, and about as many should drive away as the dock finished.
+
+```json
+{
+  "example": "site-entrance-linked",
+  "calls": [
+    { "tool": "sample_open", "arguments": { "name": "site-entrance" } },
+    { "tool": "hybrid_run", "arguments": {} }
+  ],
+  "check": [
+    { "path": "runs.0.movement.delivered.site-in", "min": 80, "max": 160 },
+    { "path": "runs.0.driven.src_trucks", "min": 80, "max": 160 },
+    { "path": "runs.0.movement.sent.outbound-trucks", "min": 70 }
+  ]
+}
+```

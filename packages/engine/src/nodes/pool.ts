@@ -224,12 +224,12 @@ export class PoolRuntime implements ShiftListener, Observed {
         capacity: this.units.reported(now),
         busyUnitSeconds: busyMs * MS_TO_S,
         availableSeconds: availableMs * MS_TO_S,
-        calendar: windowMs > 0 ? busyMs / unitMs : null,
+        calendar: unitMs > 0 ? busyMs / unitMs : null,
         scheduledAvailable: dutyMs > 0 ? busyMs / dutyMs : null,
         ...(this.walks === null
           ? {}
           : {
-              travel: windowMs > 0 ? this.walks.walking.integral(now) / unitMs : null,
+              travel: unitMs > 0 ? this.walks.walking.integral(now) / unitMs : null,
             }),
       },
       dropped: 0,

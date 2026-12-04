@@ -17,6 +17,7 @@ import {
   TICKS_PER_UNIT,
   timeUnitOf,
 } from "@torvel/stepper";
+import { type MovementResult, type MovementRuntime, startMovement } from "./movement.ts";
 import type { PreparedHybrid } from "./prepare.ts";
 import type { Coupling } from "./schema.ts";
 
@@ -54,6 +55,8 @@ export interface HybridResult {
   readonly abm: AbmResult | null;
   /** Entities the coupling created, per driven source. */
   readonly driven: Record<string, number>;
+  /** The walkers and vehicles joined to the process, when a coupling links them. */
+  readonly movement: MovementResult | null;
 }
 
 /** Instants one moment may be revisited (process and agents waking each other) before it is a livelock. */
@@ -61,6 +64,8 @@ const MAX_ROUNDS = 1000;
 
 interface Arrival extends HeapEvent {
   readonly source: ObjectId;
+  /** Hears the new entity's id (a walker waiting for it). */
+  readonly owned?: (entity: number) => void;
 }
 
 type ArrivalCoupling = Extract<Coupling, { kind: "arrivals" }>;
@@ -82,6 +87,7 @@ export function runHybridModel(prepared: PreparedHybrid, options: HybridRunOptio
   >();
   let completions = 0;
   let abm: AbmInstance | null = null;
+  let movement: MovementRuntime | null = null;
 
   const des = createCoupledSimulation(engine, {
     seed,
@@ -89,8 +95,9 @@ export function runHybridModel(prepared: PreparedHybrid, options: HybridRunOptio
     ...(options.warmup === undefined ? {} : { warmup: options.warmup }),
     coupling: {
       drivenSources: prepared.drivenSources,
-      onLeave(_sink, disposition, entities) {
+      onLeave(sink, disposition, entities) {
         if (disposition === "complete") completions++;
+        movement?.left(sink, entities);
         for (const id of entities) {
           const owner = owners.get(id);
           if (owner === undefined) continue;
@@ -115,10 +122,27 @@ export function runHybridModel(prepared: PreparedHybrid, options: HybridRunOptio
   };
   if (model.abm !== undefined) abm = startAbm(model.abm, seed, release, options.track ?? false);
 
-  // Arrivals driven by SD variables, sampled one SD step ahead.
+  // Arrivals driven by SD variables (sampled one SD step ahead) and by walkers and vehicles.
   const arrivals = new EventHeap<Arrival>();
   let arrivalSeq = 0;
   const components: ContinuousComponent[] = [];
+  const { movement: parts } = prepared;
+  if (parts.pedestrians !== null || parts.traffic !== null) {
+    movement = startMovement(parts, seed, {
+      arrive(source, at, owned) {
+        arrivals.push({
+          time: at,
+          phase: HybridPhase.Arrival,
+          seq: arrivalSeq++,
+          cancelled: false,
+          source,
+          ...(owned === undefined ? {} : { owned }),
+        });
+      },
+      staff: (pool, units, at) => des.setCapacity(pool, Math.min(MAX_UNITS, units), at),
+    });
+    components.push(...movement.components);
+  }
   let sdSeries: (() => HybridSdSeries) | null = null;
 
   if (prepared.sd !== null && model.sd !== undefined) {
@@ -262,7 +286,8 @@ export function runHybridModel(prepared: PreparedHybrid, options: HybridRunOptio
         des.runThrough(t);
         for (let a = arrivals.peek(); a !== undefined && a.time === t; a = arrivals.peek()) {
           arrivals.pop();
-          des.inject(a.source);
+          const entity = des.inject(a.source);
+          a.owned?.(entity);
           driven[a.source] = (driven[a.source] ?? 0) + 1;
         }
         des.runThrough(t);
@@ -286,5 +311,6 @@ export function runHybridModel(prepared: PreparedHybrid, options: HybridRunOptio
     sd: sdSeries?.() ?? null,
     abm: abm?.finish(options.agents ?? false) ?? null,
     driven,
+    movement: movement?.result() ?? null,
   };
 }

@@ -1,8 +1,9 @@
 import { validateAbm } from "@torvel/abm";
-import type { ObjectId } from "@torvel/contracts";
+import type { Movement, ObjectId } from "@torvel/contracts";
 import type { EngineModel } from "@torvel/engine";
 import { type CompiledSd, compileSd } from "@torvel/sd";
 import { TICKS_PER_UNIT, timeUnitOf } from "@torvel/stepper";
+import { type MovementParts, prepareMovement } from "./movement.ts";
 import type { HybridIssue, HybridModel } from "./schema.ts";
 
 /** A hybrid model checked against its process model and horizon, ready to run. */
@@ -10,19 +11,25 @@ export interface PreparedHybrid {
   readonly model: HybridModel;
   readonly engine: EngineModel;
   readonly sd: CompiledSd | null;
-  /** Sources whose arrivals the hybrid run creates (arrivals and agent couplings). */
+  /** Sources whose arrivals the hybrid run creates (arrivals, agent and movement couplings). */
   readonly drivenSources: readonly ObjectId[];
+  /** The drawn walkers and vehicles the couplings join to the process, ready to step. */
+  readonly movement: MovementParts;
 }
 
 export type PrepareResult =
   | { readonly ok: true; readonly prepared: PreparedHybrid }
   | { readonly ok: false; readonly issues: readonly HybridIssue[] };
 
-/** Checks every part and coupling; `horizon` is the process run's horizon in ticks. */
+/**
+ * Checks every part and coupling; `horizon` is the process run's horizon in ticks and
+ * `movement` what the project draws for people and vehicles (layout.json).
+ */
 export function prepareHybrid(
   model: HybridModel,
   engine: EngineModel,
   horizon: number,
+  movement: Movement = {},
 ): PrepareResult {
   const issues: HybridIssue[] = [];
   const issue = (code: HybridIssue["code"], path: string, message: string) =>
@@ -118,8 +125,24 @@ export function prepareHybrid(
         if (model.abm === undefined)
           issue("coupling", path, "this coupling needs an agent-based model (abm)");
         return;
+      case "walkerService":
+      case "vehicleArrivals":
+        drive(c.source, `${path}.source`);
+        return;
+      case "walkerStaff":
+        if (!sized.has(c.pool) || !engine.pools.some((p) => p.id === c.pool))
+          issue("coupling", `${path}.pool`, `${c.pool} is not a resource pool without movement`);
+        else if (resized.includes(c.pool))
+          issue("coupling", `${path}.pool`, `${c.pool} already has its capacity set`);
+        else resized.push(c.pool);
+        return;
+      case "vehicleDepartures":
+        if (!engine.nodes.some((n) => n.kind === "sink" && n.id === c.sink))
+          issue("coupling", `${path}.sink`, `${c.sink} is not a sink of the process model`);
+        return;
     }
   });
+  const parts = prepareMovement(model.couplings, movement, horizon, issue);
 
   if (model.abm !== undefined) {
     for (const i of validateAbm(model.abm, agentSources)) issue("abm", `abm.${i.path}`, i.message);
@@ -133,5 +156,14 @@ export function prepareHybrid(
     }
   }
   if (issues.length > 0) return { ok: false, issues };
-  return { ok: true, prepared: { model, engine, sd, drivenSources: driven } };
+  // A pool its walkers staff has no units until the first of them arrives.
+  const staffed = new Set(parts.staff.values());
+  const run =
+    staffed.size === 0
+      ? engine
+      : {
+          ...engine,
+          pools: engine.pools.map((p) => (staffed.has(p.id) ? { ...p, capacity: 0 } : p)),
+        };
+  return { ok: true, prepared: { model, engine: run, sd, drivenSources: driven, movement: parts } };
 }

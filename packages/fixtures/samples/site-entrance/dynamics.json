@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "model": {
+    "couplings": [
+      {
+        "kind": "vehicleArrivals",
+        "road": "site-in",
+        "source": "src_trucks"
+      },
+      {
+        "kind": "vehicleDepartures",
+        "sink": "sink_away",
+        "vehicles": "outbound-trucks"
+      }
+    ]
+  },
+  "diagram": {
+    "stockFlow": {},
+    "statechart": {}
+  }
+}

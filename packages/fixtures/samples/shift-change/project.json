@@ -75,7 +75,18 @@
           "unit": "min"
         },
         "releaseOn": "exit",
-        "resources": []
+        "resources": [
+          {
+            "pool": "pool_crew",
+            "quantity": 1
+          }
+        ]
+      },
+      {
+        "capacity": 4,
+        "id": "pool_crew",
+        "kind": "resourcePool",
+        "name": "Shift crew"
       },
       {
         "id": "sink_done",
