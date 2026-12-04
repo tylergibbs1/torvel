@@ -63,5 +63,22 @@
   "rail.handling": "Handling",
   "rail.handlingOff": "Loading and unloading take no time",
   "rail.loadTime": "Load time",
-  "rail.unloadTime": "Unload time"
+  "rail.unloadTime": "Unload time",
+  "cmd.space.draw.track": "Draw Track",
+  "space.problem.tooManyTracks": "A node joins at most three tracks: start the new track somewhere else",
+  "space.hint.track": "Click each corner; each leg is a track. Start or end on a node to join the line there; where three tracks meet, a switch is added. Double-click or Enter ends it",
+  "rail.kind.track": "Track",
+  "rail.kind.switch": "Switch",
+  "rail.runningLength": "Running length",
+  "rail.drawnLength": "Drawn length",
+  "rail.drawnReason": "Move the track's nodes in Layout to change it",
+  "rail.yardOf": "Yard",
+  "rail.switchStart": "At the start",
+  "rail.switchNormal": "Normal",
+  "rail.switchReverse": "Reverse",
+  "rail.throwTime": "Throw time",
+  "rail.switchRoutes": "Routes",
+  "rail.switchRoutesValue": "{toe} to {normal} or {reverse}",
+  "rail.yardReason": "A track stays in the yard it was drawn in",
+  "rail.routesReason": "The tracks drawn into the switch set its routes"
 }

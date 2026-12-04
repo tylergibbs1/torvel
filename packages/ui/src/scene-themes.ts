@@ -76,6 +76,18 @@ export interface SceneTheme {
     /** How strongly an area rule tints the floor under it. */
     readonly areaOpacity: number;
   };
+  /**
+   * Rail yards: the ballast bed and the rails on it, the marker at a switch, and trains (the
+   * locomotive, a car, and the load a car carries). Signal lamps use `movement.signal`.
+   */
+  readonly rail: {
+    readonly ballast: string;
+    readonly rail: string;
+    readonly switch: string;
+    readonly loco: string;
+    readonly car: string;
+    readonly load: string;
+  };
 }
 
 /** Pedestrian area kinds and walker sources, each tinted apart on the floor. */
@@ -157,6 +169,14 @@ export const SCENE_THEMES: Readonly<Record<ThemeName, SceneTheme>> = {
       },
       areaOpacity: 0.45,
     },
+    rail: {
+      ballast: "#3a3a40",
+      rail: "#a3a7ae",
+      switch: "#c9c7c1",
+      loco: "#c06a45",
+      car: "#8f8d88",
+      load: "#b08d3c",
+    },
   },
   light: {
     appearance: "light",
@@ -216,6 +236,14 @@ export const SCENE_THEMES: Readonly<Record<ThemeName, SceneTheme>> = {
         zone: "#2a8580",
       },
       areaOpacity: 0.45,
+    },
+    rail: {
+      ballast: "#b9b6ae",
+      rail: "#55585e",
+      switch: "#3a3a40",
+      loco: "#b45d39",
+      car: "#7f858e",
+      load: "#9c7a2a",
     },
   },
 };

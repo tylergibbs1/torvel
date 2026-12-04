@@ -33,6 +33,7 @@ import { SpaceScene } from "../layout/space/SpaceScene.tsx";
 import { PlaybackCard } from "../movement/MovementOverlays.tsx";
 import { MovementScene } from "../movement/MovementScene.tsx";
 import { usePlaying } from "../movement/movement-store.ts";
+import { RailScene } from "../rail/RailScene.tsx";
 import { animateRevision, useAgentFx } from "./agent-fx.ts";
 import { CameraRig } from "./CameraRig.tsx";
 import { FlowRibbons } from "./FieldOverlays.tsx";
@@ -251,6 +252,7 @@ export function ThreeView() {
         <Entities doc={doc} theme={theme} />
         <WalkingUnits doc={doc} theme={theme} />
         <StorageDevices doc={doc} theme={theme} />
+        <RailScene doc={doc} theme={theme} selection={selection} />
         <SpaceScene
           space={doc.space}
           layout={doc.layout}
