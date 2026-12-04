@@ -12,7 +12,7 @@ import { ZoneNames } from "./zones.ts";
 export type FleetRoute = EngineFleetRoute;
 
 /** A route's pieces as stretches: each run of pieces under one speed rule, empty ones dropped. */
-export function stretchesOf(pieces: readonly Piece[]): EngineStretch[] {
+function stretchesOf(pieces: readonly Piece[]): EngineStretch[] {
   const out: EngineStretch[] = [];
   for (const p of pieces) {
     if (p.metres === 0) continue;
