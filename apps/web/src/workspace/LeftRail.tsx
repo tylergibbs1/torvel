@@ -153,6 +153,7 @@ function LiveTreeMeta({ id }: { id: string }) {
 function ProjectTree() {
   const doc = useDoc();
   const project = useModel((s) => s.project);
+  const viewing = useModel((s) => s.access.kind === "view");
   const selection = useUi((s) => s.selection);
   const scenario = useUi((s) => s.scenario);
   const modelStore = useModelStore();
@@ -196,7 +197,9 @@ function ProjectTree() {
                 icon: <Icon name="table" />,
                 hint: t("table.rowCount", { count: table.rows.length }),
               })),
-              { id: "data:new", label: t("cmd.data.newTable"), icon: <Icon name="plus" /> },
+              ...(viewing
+                ? []
+                : [{ id: "data:new", label: t("cmd.data.newTable"), icon: <Icon name="plus" /> }]),
             ],
           },
           {
@@ -237,7 +240,7 @@ function ProjectTree() {
         children: EXPERIMENTS.map((e) => ({ id: e.id, label: e.label(), icon: e.icon })),
       },
     ];
-  }, [doc, project, scenario]);
+  }, [doc, project, scenario, viewing]);
 
   // The active scenario is current, not selected: it carries the word "active", never the tint.
   const selectedIds = useMemo(() => new Set(selection), [selection]);

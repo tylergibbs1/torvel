@@ -10,7 +10,13 @@ import {
   tableReaders,
 } from "../../data/tables.ts";
 import { t } from "../../locales/t.ts";
-import { useCanRedo, useCanUndo, useDoc, useModelStore } from "../../state/model-store.ts";
+import {
+  useCanRedo,
+  useCanUndo,
+  useDoc,
+  useModel,
+  useModelStore,
+} from "../../state/model-store.ts";
 import { useUi } from "../../state/ui-store.ts";
 import { FittedDialog } from "../FittedDialog.tsx";
 import { TableGrid } from "./TableGrid.tsx";
@@ -44,6 +50,8 @@ function EditorBody({ table, importing }: { table: Table; importing: boolean }) 
   const [step, setStep] = useState<"grid" | "import">(importing ? "import" : "grid");
   const [refused, setRefused] = useState<string | null>(null);
   const store = useModelStore();
+  // A project open read-only shows its tables without any control that would change them.
+  const viewing = useModel((s) => s.access.kind === "view");
   const commit = (edit: TableEdit, label: string) => {
     if (!edit.ok) {
       setRefused(edit.reason);
@@ -64,6 +72,15 @@ function EditorBody({ table, importing }: { table: Table; importing: boolean }) 
         }}
       />
     );
+  if (viewing)
+    return (
+      <div className="flex flex-col gap-3 p-4" data-handle={`table:${table.id}`}>
+        <p className="text-12 text-muted-foreground" data-handle="table:readOnly">
+          {t("viewer.editReason")}
+        </p>
+        <TableGrid table={table} commit={commit} readOnly />
+      </div>
+    );
   return (
     <div className="flex flex-col gap-3 p-4" data-handle={`table:${table.id}`}>
       <Toolbar table={table} commit={commit} onImport={() => setStep("import")} />
@@ -75,7 +92,7 @@ function EditorBody({ table, importing }: { table: Table; importing: boolean }) 
       >
         {refused ?? ""}
       </p>
-      <TableGrid table={table} commit={commit} />
+      <TableGrid table={table} commit={commit} readOnly={false} />
     </div>
   );
 }

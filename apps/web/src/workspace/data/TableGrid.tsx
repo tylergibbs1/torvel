@@ -32,9 +32,12 @@ const PAGE_ROWS = 100;
 export function TableGrid({
   table,
   commit,
+  readOnly,
 }: {
   table: ModelTable;
   commit: (edit: TableEdit, label: string) => boolean;
+  /** Cells can be read and copied, nothing changed: no column menu, no row removal. */
+  readOnly: boolean;
 }) {
   const [page, setPage] = useState(0);
   const pages = Math.max(1, Math.ceil(table.rows.length / PAGE_ROWS));
@@ -57,22 +60,28 @@ export function TableGrid({
                   scope="col"
                   className={numeric(column) ? "h-auto py-1 text-right" : "h-auto py-1"}
                 >
-                  <ColumnEditor table={table} col={col} commit={commit} />
+                  {readOnly ? (
+                    <span className="block truncate text-foreground">{column.name}</span>
+                  ) : (
+                    <ColumnEditor table={table} col={col} commit={commit} />
+                  )}
                   <span className="block truncate font-normal text-faint">
                     {columnDetail(column)}
                   </span>
                 </TableHead>
               ))}
-              <TableHead className="w-8">
-                <span className="sr-only">{t("table.rowActions")}</span>
-              </TableHead>
+              {!readOnly && (
+                <TableHead className="w-8">
+                  <span className="sr-only">{t("table.rowActions")}</span>
+                </TableHead>
+              )}
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.length === 0 && (
               <TableRow className="hover:bg-transparent">
                 <TableCell
-                  colSpan={table.columns.length + 2}
+                  colSpan={table.columns.length + (readOnly ? 1 : 2)}
                   className="h-24 text-center text-muted-foreground"
                   data-handle="table:empty"
                 >
@@ -92,6 +101,7 @@ export function TableGrid({
                         value={row[col]}
                         label={t("table.cellAt", { row: r + 1, column: column.name })}
                         handle={`table:cell:${r}:${col}`}
+                        readOnly={readOnly}
                         onCommit={(text) =>
                           commit(setCell(table, r, col, text), t("table.undoCell"))
                         }
@@ -101,22 +111,24 @@ export function TableGrid({
                       />
                     </TableCell>
                   ))}
-                  <TableCell className="p-0.5">
-                    <Tooltip content={t("table.removeRow", { row: r + 1 })}>
-                      <IconButton
-                        size="sm"
-                        data-reveal
-                        label={t("table.removeRow", { row: r + 1 })}
-                        icon={<Icon name="trash" />}
-                        onClick={() =>
-                          commit(
-                            { ok: true, table: removeRows(table, new Set([r])) },
-                            t("table.undoRemoveRow"),
-                          )
-                        }
-                      />
-                    </Tooltip>
-                  </TableCell>
+                  {!readOnly && (
+                    <TableCell className="p-0.5">
+                      <Tooltip content={t("table.removeRow", { row: r + 1 })}>
+                        <IconButton
+                          size="sm"
+                          data-reveal
+                          label={t("table.removeRow", { row: r + 1 })}
+                          icon={<Icon name="trash" />}
+                          onClick={() =>
+                            commit(
+                              { ok: true, table: removeRows(table, new Set([r])) },
+                              t("table.undoRemoveRow"),
+                            )
+                          }
+                        />
+                      </Tooltip>
+                    </TableCell>
+                  )}
                 </TableRow>
               );
             })}
@@ -170,6 +182,7 @@ function GridCell({
   value,
   label,
   handle,
+  readOnly,
   onCommit,
   onPaste,
 }: {
@@ -177,6 +190,7 @@ function GridCell({
   value: Cell | undefined;
   label: string;
   handle: string;
+  readOnly: boolean;
   onCommit: (text: string) => boolean;
   onPaste: (text: string) => boolean;
 }) {
@@ -197,6 +211,7 @@ function GridCell({
       frameClassName={numeric ? "h-7 w-28" : "h-7 w-44"}
       className={numeric ? "px-1.5 text-right tnum" : "px-1.5"}
       value={text}
+      readOnly={readOnly}
       onChange={(e) => setDraft(e.target.value)}
       // Typing replaces the cell, as in a spreadsheet; the arrow keys still place the caret.
       onFocus={(e) => e.currentTarget.select()}
