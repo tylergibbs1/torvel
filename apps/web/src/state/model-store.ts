@@ -1,6 +1,7 @@
 import type { Movement, SpaceMarkup, Table } from "@torvel/contracts";
 import { createContext, createElement, type ReactNode, useContext } from "react";
 import { createStore, type StoreApi, useStore } from "zustand";
+import { fitFloor } from "../data/floor-extent.ts";
 import { EDIT_ACCESS, type ProjectAccess } from "../data/source.ts";
 import type {
   BlockKind,
@@ -19,15 +20,22 @@ import {
   cancelGesture,
   canRedo,
   canUndo,
-  commit,
+  commit as commitHistory,
   createHistory,
   endGesture,
   type History,
   redo,
-  transient,
+  transient as transientHistory,
   undo,
 } from "./history.ts";
 import { nextSave, type SaveState } from "./save-state.ts";
+
+// Every edit, live gesture steps included, goes through these: the floor grows under whatever
+// is drawn or moved past its edge, whichever editor made the change.
+const commit = (h: History<ModelDocument>, next: ModelDocument, label: string) =>
+  commitHistory(h, fitFloor(next), label);
+const transient = (h: History<ModelDocument>, next: ModelDocument) =>
+  transientHistory(h, fitFloor(next));
 
 export interface ModelState {
   project: ProjectSummary;
@@ -113,7 +121,7 @@ export function createModelStore(init: {
     return {
       project: init.project,
       access: init.access ?? EDIT_ACCESS,
-      history: createHistory(init.document),
+      history: createHistory(fitFloor(init.document)),
       save: { kind: "idle", saved: init.unsaved ? null : init.document },
 
       addBlock(kind, at) {
@@ -244,7 +252,7 @@ export function createModelStore(init: {
         });
       },
       adopt(project, document) {
-        set({ project, history: createHistory(document) });
+        set({ project, history: createHistory(fitFloor(document)) });
       },
     };
   });

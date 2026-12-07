@@ -9,6 +9,7 @@ import { BASE_SCENARIO_NAME } from "@torvel/model";
 import { layeredDiagram } from "../../../workspace/process/auto-layout.ts";
 import { byKind, type KindTable } from "../../block-kinds.ts";
 import { formatDistribution } from "../../distribution.ts";
+import { floorExtent } from "../../floor-extent.ts";
 import {
   type Assumption,
   type Block,
@@ -501,20 +502,6 @@ export function footprintOf(p: C.Placement): Footprint {
 }
 
 /** `seed` grown to take in every rail yard's nodes, so the floor runs under its tracks. */
-function railExtent(
-  objects: readonly C.ModelObject[],
-  seed: { w: number; d: number },
-): { w: number; d: number } {
-  let { w, d } = seed;
-  for (const o of objects)
-    if (o.kind === "railYard")
-      for (const n of o.nodes) {
-        w = Math.max(w, n.x + 4);
-        d = Math.max(d, n.y + 4);
-      }
-  return { w, d };
-}
-
 function floorOf(
   files: ServerFiles,
   objects: readonly C.ModelObject[],
@@ -528,13 +515,12 @@ function floorOf(
     const p = files.layout.objects[o.id];
     if (p && !belts.has(o.id)) footprints[o.id] = footprintOf(p);
   }
-  const extent = Object.values(footprints).reduce(
-    (acc, f) => ({
-      w: Math.max(acc.w, f.x + Math.max(f.w, f.d) / 2 + 2),
-      d: Math.max(acc.d, f.y + Math.max(f.w, f.d) / 2 + 2),
-    }),
-    railExtent(objects, movementExtent(files.layout.movement, files.layout)),
-  );
+  const extent = floorExtent({
+    footprints,
+    space: files.layout,
+    movement: files.layout.movement,
+    yards: objects.filter((o) => o.kind === "railYard"),
+  });
   const paths: FloorPath[] = editor
     ? editor.routes.map((r) => ({
         id: r.id,
@@ -622,29 +608,6 @@ function show(value: unknown): string {
 }
 
 /** The floor reaches past everything drawn for people and vehicles, 2 m clear. */
-function movementExtent(
-  movement: C.Movement | undefined,
-  space: C.SpaceMarkup,
-): { w: number; d: number } {
-  const points = [
-    ...space.networks.flatMap((n) => [
-      ...n.nodes.map((p) => [p.x, p.y] as const),
-      ...n.segments.flatMap((s) =>
-        s.kind === "path" ? s.via.map((p) => [p.x, p.y] as const) : [],
-      ),
-    ]),
-    ...space.walls.flatMap((w) => w.points.map((p) => [p.x, p.y] as const)),
-    ...space.areas.flatMap((a) => a.polygon.map((p) => [p.x, p.y] as const)),
-    ...(movement?.pedestrians?.walls.flat() ?? []),
-    ...(movement?.pedestrians?.areas.flatMap((a) => a.polygon) ?? []),
-    ...(movement?.traffic?.roads.flatMap((r) => r.points) ?? []),
-  ];
-  return points.reduce(
-    (acc, [x, y]) => ({ w: Math.max(acc.w, x + 2), d: Math.max(acc.d, y + 2) }),
-    { w: 10, d: 10 },
-  );
-}
-
 function mergeOf(m: C.MergeRule): Merge {
   return m.kind === "firstCome" ? m : { kind: "priority", order: m.order.map(objectId) };
 }
