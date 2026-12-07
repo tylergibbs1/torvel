@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { sampleDocument, sampleProject } from "../src/data/mock/sample-line.ts";
 import { undo } from "../src/state/history.ts";
 import { createModelStore } from "../src/state/model-store.ts";
+import { floorResizeShift, floorToWorld, worldToFloor } from "../src/workspace/three/framing.ts";
 
 const store = () => createModelStore({ project: sampleProject, document: sampleDocument() });
 
@@ -52,5 +53,29 @@ describe("floor growth", () => {
     s.getState().setSpace(space, "Draw belt");
     const undone = undo(s.getState().history).present.layout;
     expect(undone.width).toBe(before.width);
+  });
+
+  it("grows the floor under rail track, so a yard needs no sizing of its own", () => {
+    const s = store();
+    const id = s.getState().addBlock("railYard", { x: 2, y: 2 });
+    s.getState().update(id, "railYard", "Draw track", (y) => ({
+      ...y,
+      nodes: [...y.nodes, { id: "far", x: 300, y: 90 }],
+      tracks: [...y.tracks, { id: "spur", from: "n3", to: "far" }],
+    }));
+    const after = s.getState().history.present.layout;
+    expect(after.width).toBeGreaterThanOrEqual(304);
+    expect(after.depth).toBeGreaterThanOrEqual(94);
+  });
+});
+
+describe("a growing floor stays still on screen", () => {
+  it("moves the 3D camera with the world origin, keeping the floor point under the view centre", () => {
+    const prev = { width: 50, depth: 25 };
+    const next = { width: 82, depth: 40 };
+    const centre = { x: 31.5, y: 12 };
+    const [x, , z] = floorToWorld(prev, centre);
+    const d = floorResizeShift(prev, next);
+    expect(worldToFloor(next, x + d.x, z + d.z)).toEqual(centre);
   });
 });

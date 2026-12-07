@@ -6,7 +6,7 @@ import {
 } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import type { Movement } from "@torvel/contracts";
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import type { FloorLayout } from "../../data/types.ts";
 import { cameraCommands, lastSyncedView, navSync } from "../canvas/camera-bus.ts";
@@ -16,6 +16,7 @@ import {
   type Bounds,
   distanceForViewWidth,
   floorBounds,
+  floorResizeShift,
   floorToWorld,
   footprintBounds,
   orbitQuarter,
@@ -241,6 +242,21 @@ export function CameraRig({
       publishPose();
     });
   }, [viewWidthOf, publishPose]);
+
+  // The floor growing under a drawing moves the world origin (it centres the floor); the camera
+  // moves with it, so the floor point under the view centre, and all on screen, stays put.
+  const floorSize = useRef({ width: layout.width, depth: layout.depth });
+  useLayoutEffect(() => {
+    const prev = floorSize.current;
+    const next = { width: layout.width, depth: layout.depth };
+    floorSize.current = next;
+    const c = controls.current;
+    if (!c || (prev.width === next.width && prev.depth === next.depth)) return;
+    const d = floorResizeShift(prev, next);
+    const at = c.getPosition(new THREE.Vector3());
+    const to = c.getTarget(new THREE.Vector3());
+    void c.setLookAt(at.x + d.x, at.y, at.z + d.z, to.x + d.x, to.y, to.z + d.z, false);
+  }, [layout.width, layout.depth]);
 
   // A resize (window, side panel, split view) keeps a fitted scene fitted.
   useEffect(() => {

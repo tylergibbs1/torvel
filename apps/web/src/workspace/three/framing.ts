@@ -21,6 +21,17 @@ export function worldToFloor(
   return { x: x + layout.width / 2, y: z + layout.depth / 2 };
 }
 
+/**
+ * The world move that keeps every floor point where it was on screen when the floor is resized:
+ * world coordinates centre the floor, so growing it slides the floor's contents the other way.
+ */
+export function floorResizeShift(
+  prev: Pick<FloorLayout, "width" | "depth">,
+  next: Pick<FloorLayout, "width" | "depth">,
+): { x: number; z: number } {
+  return { x: (prev.width - next.width) / 2, z: (prev.depth - next.depth) / 2 };
+}
+
 export interface Bounds {
   readonly minX: number;
   readonly minY: number;
