@@ -1,4 +1,5 @@
 import type { MotionDevices, MotionLog, MotionWalks } from "./motion.ts";
+import { RailStore } from "./motion-rail.ts";
 
 /**
  * Every stay a reader has merged from motion windows, dense by stay id. A stay
@@ -24,6 +25,8 @@ export class MotionStore {
   readonly walks = new WalkStore();
   /** Device moves merged so far (crane bridges, lift cabins). */
   readonly devices = new DeviceStore();
+  /** Train poses and block states merged so far (see `MotionRail`). */
+  readonly rail = new RailStore();
 
   merge(log: MotionLog): void {
     if (this.objects.length === 0) this.objects = log.objects;
@@ -31,6 +34,7 @@ export class MotionStore {
     this.nowMs = Math.max(this.nowMs, log.nowMs);
     if (log.walks) this.walks.merge(log.walks);
     if (log.devices) this.devices.merge(log.devices, log.objects);
+    if (log.rail) this.rail.merge(log.rail);
     for (let i = 0; i < log.id.length; i++) {
       const s = log.id[i] as number;
       if (s >= this.entity.length) this.grow(s + 1);

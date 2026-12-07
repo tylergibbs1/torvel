@@ -37,6 +37,8 @@ export const IssueCode = z.enum([
   "invalid_storage",
   /** A fluid network that cannot run: a loop, a missing input or output, mixed units, a bad recipe. */
   "invalid_fluid",
+  /** A rail yard, train or Rail Transport that cannot run: broken track, bad start, unknown track. */
+  "invalid_rail",
 ]);
 export type IssueCode = z.infer<typeof IssueCode>;
 

@@ -68,6 +68,7 @@ import {
   toggleCommand,
 } from "./form-spec.tsx";
 import { live } from "./live-controls.tsx";
+import { RAIL_TRANSPORT_FORM, RAIL_YARD_FORM, TRAIN_FORM } from "./rail-forms.tsx";
 import { STORAGE_FORMS } from "./storage-forms.tsx";
 
 export type {
@@ -1513,6 +1514,9 @@ export const FORMS: FormRegistry = {
   fleet: FLEET_FORM,
   fleetTransport: FLEET_TRANSPORT_FORM,
   ...FLUID_FORMS,
+  railYard: RAIL_YARD_FORM,
+  train: TRAIN_FORM,
+  railTransport: RAIL_TRANSPORT_FORM,
 };
 
 /** Whether a section renders open: essential, or a "more" section holding a non-default value. */

@@ -78,6 +78,14 @@ export {
   Split,
 } from "./objects/process.ts";
 export {
+  CarGroup,
+  type Locomotive,
+  type RailNode,
+  type RailSwitch,
+  type Track,
+  TrainStep,
+} from "./objects/rail.ts";
+export {
   PreemptionPolicy,
   type ReleaseRule,
   ResourcePool,

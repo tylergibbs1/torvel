@@ -15,6 +15,8 @@ export interface SpaceStep {
   readonly edit?: SpaceEdit;
   /** The corners of a belt drawn: a new conveyor, made by the caller (it edits the model too). */
   readonly belt?: readonly Pt[];
+  /** The corners of track drawn: laid in a rail yard by the caller (it edits the model too). */
+  readonly track?: readonly Pt[];
   readonly measured?: { readonly from: Pt; readonly to: Pt };
 }
 
@@ -80,6 +82,7 @@ export function finish(tool: SpaceTool, draft: Draft, d: Drawing): SpaceStep {
   const points = [...draft.points];
   if (tool === "wall") return { draft: NONE, edit: addWall(d.space, d.level, points) };
   if (tool === "belt") return { draft: NONE, belt: points };
+  if (tool === "track") return { draft: NONE, track: points };
   if (tool === "aisle" || tool === "oneWay")
     return { draft: NONE, edit: addAisle(d.space, d.level, points, tool === "oneWay") };
   return { draft: NONE };

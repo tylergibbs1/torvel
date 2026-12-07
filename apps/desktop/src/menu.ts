@@ -181,6 +181,7 @@ const GROUPS = {
     "space.draw.zone",
     "|",
     "space.draw.belt",
+    "space.draw.track",
     "|",
     "space.level.add",
     "space.importPlan",

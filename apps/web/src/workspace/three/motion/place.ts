@@ -130,6 +130,10 @@ const HOLDER: KindTable<Block, Holder, [fp: Footprint, infeed: boolean]> = {
   fleet: noHolder,
   // Parts waiting for a vehicle, or riding one, show on the transport's own spot.
   fleetTransport: floorGrid,
+  railYard: noHolder,
+  // Entities aboard are drawn in their cars by the rail layer; waiting ones on the transport.
+  train: noHolder,
+  railTransport: floorGrid,
   router: noHolder,
   rack: (b, fp) => ({ kind: "slots", fp, structure: b.structure, frame: rackFrame(b.structure) }),
   pickTour: floorGrid,

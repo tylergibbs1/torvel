@@ -1,11 +1,14 @@
 import { useToast } from "@torvel/ui";
 import { useEffect } from "react";
 import type { StoreApi } from "zustand";
+import { railYards } from "../../../data/rail.ts";
 import type { XY } from "../../../data/types.ts";
 import { t } from "../../../locales/t.ts";
 import type { ModelState } from "../../../state/model-store.ts";
 import { useUi } from "../../../state/ui-store.ts";
 import { snap } from "../../movement/draw.ts";
+import { drawTrack } from "../../rail/draw-track.ts";
+import { hitRail, railRefId } from "../../rail/geometry.ts";
 import { drawBelt, snapToBeltEnd } from "./belt-draw.ts";
 import { type Drawing, finish, move, press, release, type SpaceStep, undoCorner } from "./draw.ts";
 import { spaceRefId } from "./edit.ts";
@@ -50,6 +53,17 @@ export function useSpaceDrawing(store: StoreApi<ModelState>, pxPerMetre: number)
       useUi.getState().select([drawn.id]);
       return;
     }
+    if (step.track) {
+      const doc = store.getState().history.present;
+      const drawn = drawTrack(doc, step.track, BELT_SNAP_PX / pxPerMetre);
+      if (!drawn.ok) {
+        toast({ title: t(`space.problem.${drawn.problem}`) });
+        return;
+      }
+      store.getState().replaceDocument(drawn.doc, t("cmd.space.draw.track"));
+      useUi.getState().select([drawn.select]);
+      return;
+    }
     const edit = step.edit;
     if (!edit) return;
     if (!edit.ok) {
@@ -76,9 +90,17 @@ export function useSpaceDrawing(store: StoreApi<ModelState>, pxPerMetre: number)
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  // A belt corner snaps to a belt end in reach (spurs and merges), else to the grid.
+  // A belt corner snaps to a belt end in reach (spurs and merges), a track corner to a rail
+  // node (joining the yard there), else to the grid.
   const pt = (at: XY, free: boolean): [number, number] => {
-    if (useSpace.getState().tool === "belt") {
+    const tool = useSpace.getState().tool;
+    if (tool === "track") {
+      const reach = BELT_SNAP_PX / pxPerMetre;
+      for (const yard of railYards(store.getState().history.present))
+        for (const n of yard.nodes)
+          if (Math.hypot(n.x - at.x, n.y - at.y) <= reach) return [n.x, n.y];
+    }
+    if (tool === "belt") {
       const d = drawing();
       const end = snapToBeltEnd(d.space, d.level, [at.x, at.y], BELT_SNAP_PX / pxPerMetre);
       if (end) return [end.at[0], end.at[1]];
@@ -115,11 +137,18 @@ export function useSpaceDrawing(store: StoreApi<ModelState>, pxPerMetre: number)
       apply(finish(ui.tool, ui.draft, drawing()));
       return true;
     },
-    /** Selects the belt (its conveyor) or markup drawn under `at`; false when there is none. */
+    /**
+     * Selects the rail switch or track, the belt (its conveyor) or the markup drawn under `at`;
+     * false when there is none.
+     */
     select(at: XY, additive: boolean): boolean {
       const d = drawing();
       const ref = hitSpace(d.space, d.level, [at.x, at.y], slop);
-      const id = hitBelt(d.space, d.level, [at.x, at.y], slop) ?? (ref && spaceRefId(ref));
+      const rail = hitRail(railYards(store.getState().history.present), [at.x, at.y], slop);
+      const id =
+        (rail && railRefId(rail)) ??
+        hitBelt(d.space, d.level, [at.x, at.y], slop) ??
+        (ref && spaceRefId(ref));
       if (!id) return false;
       const ui = useUi.getState();
       ui.select(additive ? [...new Set([...ui.selection, id])] : [id]);

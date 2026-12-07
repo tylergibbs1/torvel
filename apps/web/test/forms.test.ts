@@ -4,6 +4,7 @@ import {
   AngularSpeed,
   Batch,
   Battery,
+  CarGroup,
   ConveyorGap,
   Fleet,
   FloorLanes,
@@ -258,6 +259,13 @@ describe("number fields and the contract", () => {
     "pipe.priority": Priority,
     "valve.priority": Priority,
     "valve.control.opening": ValveOpening,
+    "train.locomotive.speed": Speed.shape.value,
+    "train.locomotive.acceleration": Acceleration.shape.value,
+    "train.locomotive.deceleration": Acceleration.shape.value,
+    "train.locomotive.length": Length.shape.value,
+    "train.cars.count": CarGroup.shape.count,
+    "train.cars.length": Length.shape.value,
+    "train.cars.capacity": CarGroup.shape.capacity,
   } as const;
 
   it("every number field is listed here or is a converted value", () => {

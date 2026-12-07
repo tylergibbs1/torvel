@@ -50,6 +50,9 @@ const FLOOR_USE: KindTable<ModelObject, FloorUse> = {
   bulkDrain: solid,
   filler: solid,
   discharger: solid,
+  railYard: solid,
+  train: solid,
+  railTransport: solid,
 };
 
 export const floorUse = (o: ModelObject): FloorUse => byKind(FLOOR_USE, o);

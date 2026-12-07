@@ -1,4 +1,11 @@
-import type { EntityActivity, ObjectId, ObjectState, TraceKind } from "@torvel/contracts";
+import type {
+  EntityActivity,
+  ObjectId,
+  ObjectState,
+  RailBlockState,
+  RailPose,
+  TraceKind,
+} from "@torvel/contracts";
 import type { DecisionQueue } from "./decisions.ts";
 import type { Entity } from "./entity.ts";
 import type { HeapEvent } from "./heap.ts";
@@ -118,6 +125,9 @@ export interface SimContext {
   ): number | null;
   /** Walk `id` ends `ticks` from now, `toShare` of the way along, instead of as recorded. */
   cutWalk(id: number, ticks: number, toShare: number): void;
+  /** A train or standing cut takes a new pose, or a block a new state, now (motion recording). */
+  railMoved(pose: Omit<RailPose, "atMs">): void;
+  railBlock(block: Omit<RailBlockState, "atMs">): void;
   /**
    * `object`'s state or occupancy may have changed outside an event it owns
    * (events mark their owner already). Lets history recording look only at

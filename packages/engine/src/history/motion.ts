@@ -1,6 +1,7 @@
 import {
   type MotionDevices,
   type MotionLog,
+  type MotionRail,
   type MotionWalks,
   type ObjectId,
   TorvelError,
@@ -89,6 +90,12 @@ export class MotionRecorder {
     fromShare: [],
     toShare: [],
     unit: [],
+  };
+
+  /** Train poses and block states, in time order (few: one per run, stop or block change). */
+  private readonly railLog: { poses: MotionRail["poses"]; blocks: MotionRail["blocks"] } = {
+    poses: [],
+    blocks: [],
   };
 
   constructor(objects: readonly ObjectId[], options: MotionOptions) {
@@ -225,6 +232,22 @@ export class MotionRecorder {
     w.toShare[id] = toShare;
   }
 
+  /** A train pose or block state, kept whole: a reader needs every one up to its window. */
+  rail<K extends keyof MotionRail>(kind: K, item: MotionRail[K][number]): void {
+    (this.railLog[kind] as MotionRail[K][number][]).push(item);
+  }
+
+  /**
+   * Rail items a window needs: the latest of each train and each block at or before `from`
+   * (where it stands as the window starts), then every one after `from` up to `to`.
+   */
+  private railIn(from: number, to: number): MotionRail {
+    return {
+      poses: window(this.railLog.poses, (p) => p.key, from, to),
+      blocks: window(this.railLog.blocks, (b) => `${b.yard}/${b.track}`, from, to),
+    };
+  }
+
   private place(id: string): number {
     const known = this.placeIndex.get(id);
     if (known !== undefined) return known;
@@ -298,6 +321,7 @@ export class MotionRecorder {
       ...(this.places.length === 0 ? {} : { walks: this.walksIn(from, to) }),
       ...(this.spot === null ? {} : { spot: [] }),
       ...(this.devices.startMs.length === 0 ? {} : { devices: this.devicesIn(from, to) }),
+      ...(this.railLog.poses.length === 0 ? {} : { rail: this.railIn(from, to) }),
     };
     const end = this.firstStartingAtOrAfter(to + 1);
     for (let s = 0; s < end; s++) {
@@ -348,4 +372,21 @@ export class MotionRecorder {
       this.spot = spot;
     }
   }
+}
+
+/** Items of a time-ordered log in `(from, to]`, after the latest of each key at or before `from`. */
+function window<T extends { readonly atMs: number }>(
+  log: readonly T[],
+  keyOf: (item: T) => string,
+  from: number,
+  to: number,
+): T[] {
+  const before = new Map<string, T>();
+  const after: T[] = [];
+  for (const item of log) {
+    if (item.atMs > to) break;
+    if (item.atMs <= from) before.set(keyOf(item), item);
+    else after.push(item);
+  }
+  return [...before.values(), ...after];
 }

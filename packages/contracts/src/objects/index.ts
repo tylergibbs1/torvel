@@ -6,6 +6,7 @@ import { DATA_FAMILY } from "./data.ts";
 import { FLEET_FAMILY } from "./fleet.ts";
 import { FLUID_FAMILY, type FluidOnlyKind, isFluidOnly } from "./fluid.ts";
 import { PROCESS_FAMILY } from "./process.ts";
+import { RAIL_FAMILY } from "./rail.ts";
 import { RESOURCES_FAMILY } from "./resources.ts";
 import { SPACE_FAMILY } from "./space.ts";
 import { STORAGE_FAMILY } from "./storage.ts";
@@ -24,6 +25,7 @@ const OBJECT_FAMILIES = {
   fleet: FLEET_FAMILY,
   storage: STORAGE_FAMILY,
   fluid: FLUID_FAMILY,
+  rail: RAIL_FAMILY,
   data: DATA_FAMILY,
 } as const;
 export type ObjectFamilyName = keyof typeof OBJECT_FAMILIES;
@@ -55,12 +57,13 @@ export const isArrival = (o: { readonly kind: ObjectKind }): o is ArrivalObject 
   o.kind === "source" || o.kind === "tableSource";
 
 /**
- * Objects that hold units other objects use (a pool's units, a fleet's vehicles). They take no
- * connections and are not part of the flow graph; ask this instead of naming the kinds.
+ * Objects that hold units other objects use (a pool's units, a fleet's vehicles, a yard's
+ * tracks, a train's cars). They take no connections and are not part of the flow graph; ask
+ * this instead of naming the kinds.
  */
-export type UnitHolder = ObjectOfKind<"resourcePool" | "fleet">;
+export type UnitHolder = ObjectOfKind<"resourcePool" | "fleet" | "railYard" | "train">;
 export const isUnitHolder = (o: { readonly kind: ObjectKind }): o is UnitHolder =>
-  o.kind === "resourcePool" || o.kind === "fleet";
+  o.kind === "resourcePool" || o.kind === "fleet" || o.kind === "railYard" || o.kind === "train";
 
 /** Objects that carry only fluid (tanks, pipes, valves...): never entities, not entity flow. */
 export type FluidOnlyObject = ObjectOfKind<FluidOnlyKind>;

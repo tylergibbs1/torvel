@@ -123,9 +123,9 @@ export const TraceKind = z.enum([
   "timeout",
   /** A fleet sent a vehicle for the entity (object: the Fleet Transport). */
   "dispatch",
-  /** A vehicle took the entity on (object: the Fleet Transport). */
+  /** A vehicle or train took the entity on (object: the Fleet or Rail Transport). */
   "load",
-  /** A vehicle set the entity down at the object it goes to (object: the Fleet Transport). */
+  /** A vehicle or train set the entity down (object: the Fleet or Rail Transport). */
   "unload",
   /** A fleet's vehicle started charging (object: the fleet; no entity). */
   "chargeStart",
@@ -134,6 +134,17 @@ export const TraceKind = z.enum([
   "threshold",
   /** A valve's opening changed (no entity). */
   "valve",
+  /** A train started a run (object: the train; no entity). */
+  "trainDepart",
+  /** A train stopped where its itinerary step sends it (object: the train). */
+  "trainArrive",
+  /** A train stopped at a red signal, its route not yet set (object: the train). */
+  "trainHold",
+  /** A train coupled standing cars, or left some standing (object: the train). */
+  "couple",
+  "decouple",
+  /** A switch of the yard started to change position (object: the rail yard). */
+  "switchThrow",
 ]);
 export type TraceKind = z.infer<typeof TraceKind>;
 

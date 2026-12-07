@@ -69,6 +69,7 @@ import { DrawHint, DrawMenu, PlaybackCard } from "../movement/MovementOverlays.t
 import { MovementScene } from "../movement/MovementScene.tsx";
 import { useMovement, usePlaying } from "../movement/movement-store.ts";
 import { useDrawing } from "../movement/useDrawing.ts";
+import { RailScene } from "../rail/RailScene.tsx";
 import { FrameDriver } from "../three/FrameDriver.tsx";
 import { FrameTimings } from "../three/FrameTimings.tsx";
 import {
@@ -511,6 +512,7 @@ export function LayoutView() {
             shown={level}
             selection={selection}
           />
+          <RailScene doc={doc} theme={theme} flat selection={selection} />
           <MovementScene movement={doc.movement} layout={layout} theme={theme} flat />
           <AgentsLayer layout={layout} theme={theme} flat />
         </Canvas>

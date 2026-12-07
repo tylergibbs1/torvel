@@ -1,21 +1,27 @@
 import {
   type AttributeAssignment,
   type Battery,
+  type CarGroup,
   type DispatchRule,
   type EditorPort,
   type FluidKind,
   type FluidView,
   type Guidance,
+  type Locomotive,
   type Movement,
   OBJECT_KINDS,
   type ObjectKind,
   type ObjectOfKind,
+  type RailNode,
+  type RailSwitch,
   type SpaceMarkup,
   type StatisticResult,
   type StudyRecord,
   type Table,
   type TableArrivals,
   type Timing,
+  type Track,
+  type TrainStep,
   type Vehicle,
 } from "@torvel/contracts";
 import type { BlockState, Bounded } from "@torvel/ui";
@@ -312,7 +318,34 @@ export type Block =
   | (BlockBase & { kind: "crane" } & ContractFields<"crane">)
   | (BlockBase & { kind: "jib" } & ContractFields<"jib">)
   | (BlockBase & { kind: "lift" } & ContractFields<"lift">)
-  | FluidBlock;
+  | FluidBlock
+  | (BlockBase & {
+      kind: "railYard";
+      nodes: readonly RailNode[];
+      tracks: readonly Track[];
+      switches: readonly RailSwitch[];
+    })
+  | (BlockBase & {
+      kind: "train";
+      /** The yard it runs on; null until one is chosen. */
+      yard: ObjectId | null;
+      locomotive: Locomotive;
+      cars: readonly CarGroup[];
+      /** Where it stands at the start; null until a track is chosen. */
+      start: { track: string; facing: string } | null;
+      itinerary: readonly TrainStep[];
+      repeat: boolean;
+    })
+  | (BlockBase & {
+      kind: "railTransport";
+      /** The yard its trains run on, and its load and unload tracks; null until chosen. */
+      yard: ObjectId | null;
+      loadTrack: string | null;
+      unloadTrack: string | null;
+      capacity: Capacity;
+      loadTime: Distribution | null;
+      unloadTime: Distribution | null;
+    });
 
 /** A kind the editor keeps exactly as the contract writes it (the storage family). */
 export type ContractFields<K extends ObjectKind> = Omit<
@@ -332,10 +365,11 @@ export type PreemptionPolicy = "none" | "wait" | "seizeAnyOther" | "terminate";
 
 export type BlockOfKind<K extends BlockKind> = Extract<Block, { kind: K }>;
 
-/** The unit holders a block takes units from: a Service's pools, a Fleet Transport's fleet. */
+/** The unit holders a block uses: a Service's pools, a Fleet Transport's fleet, a train's yard. */
 export function holdersUsedBy(b: Block): readonly ObjectId[] {
   if (b.kind === "processor") return b.resources.map((r) => r.pool);
   if (b.kind === "fleetTransport" && b.fleet !== null) return [b.fleet];
+  if ((b.kind === "train" || b.kind === "railTransport") && b.yard !== null) return [b.yard];
   return [];
 }
 

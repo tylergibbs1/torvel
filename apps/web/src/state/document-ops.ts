@@ -64,6 +64,9 @@ const ID_PREFIX: Record<BlockKind, string> = {
   bulkDrain: "drain",
   filler: "fill",
   discharger: "discharge",
+  railYard: "yard",
+  train: "train",
+  railTransport: "rail",
 };
 
 const FOOTPRINT: Record<BlockKind, { w: number; d: number }> = {
@@ -106,6 +109,9 @@ const FOOTPRINT: Record<BlockKind, { w: number; d: number }> = {
   bulkDrain: { w: 1.5, d: 1.5 },
   filler: { w: 2.5, d: 2.5 },
   discharger: { w: 3, d: 2.5 },
+  railYard: { w: 4, d: 2 },
+  train: { w: 6, d: 2 },
+  railTransport: { w: 2, d: 2 },
 };
 
 export function slug(s: string): string {
@@ -389,6 +395,47 @@ const DEFAULTS: { readonly [K in BlockKind]: (base: NewBlock) => BlockOfKind<K> 
       rate: { value: 5, unit: "L/s" },
       product: "water",
     },
+  }),
+  // A short line of two tracks, ready to extend with the track tool in Layout.
+  railYard: (base) => ({
+    ...base,
+    kind: "railYard",
+    nodes: [
+      { id: "n1", x: 0, y: 0 },
+      { id: "n2", x: 60, y: 0 },
+      { id: "n3", x: 120, y: 0 },
+    ],
+    tracks: [
+      { id: "t1", from: "n1", to: "n2" },
+      { id: "t2", from: "n2", to: "n3" },
+    ],
+    switches: [],
+  }),
+  // Runs on the model's yard once one is chosen; validation names it until then.
+  train: (base) => ({
+    ...base,
+    kind: "train",
+    yard: null,
+    locomotive: {
+      length: { value: 20, unit: "m" },
+      speed: { value: 10, unit: "m/s" },
+      acceleration: { value: 0.5, unit: "m/s2" },
+      deceleration: { value: 1, unit: "m/s2" },
+    },
+    cars: [{ count: 2, length: { value: 15, unit: "m" }, capacity: 1 }],
+    start: null,
+    itinerary: [],
+    repeat: false,
+  }),
+  railTransport: (base) => ({
+    ...base,
+    kind: "railTransport",
+    yard: null,
+    loadTrack: null,
+    unloadTrack: null,
+    capacity: { kind: "unbounded" },
+    loadTime: null,
+    unloadTime: null,
   }),
 };
 

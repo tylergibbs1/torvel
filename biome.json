@@ -31,7 +31,8 @@
         "useExhaustiveDependencies": "error"
       },
       "suspicious": {
-        "noExplicitAny": "error"
+        "noExplicitAny": "error",
+        "noImportCycles": "error"
       },
       "style": {
         "noNonNullAssertion": "error",

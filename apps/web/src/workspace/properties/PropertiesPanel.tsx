@@ -43,6 +43,8 @@ import { markupKind, markupName, SpaceProperties } from "../layout/space/SpacePr
 import { parseRef } from "../movement/edit.ts";
 import { MovementProperties } from "../movement/MovementProperties.tsx";
 import { ReadOnlyScope } from "../ReadOnlyScope.tsx";
+import { parseRailRef } from "../rail/geometry.ts";
+import { RailProperties, railHeading } from "../rail/RailProperties.tsx";
 import { runCopy } from "../run-copy.ts";
 import { AllowInViewer } from "../viewer/AllowInViewer.tsx";
 import { useFollowViewerRules } from "../viewer/rules-store.ts";
@@ -67,6 +69,7 @@ export function PropertiesPanel() {
   const single = blocks.length === 1 ? blocks[0] : undefined;
   const drawn = selection.length === 1 && selection[0] ? parseRef(selection[0]) : null;
   const marked = selection.length === 1 && selection[0] ? parseSpaceRef(selection[0]) : null;
+  const railed = selection.length === 1 && selection[0] ? parseRailRef(selection[0]) : null;
   const viewing = useModel((s) => s.access.kind === "view") && source.viewer !== null;
   useFollowViewerRules();
 
@@ -89,6 +92,8 @@ export function PropertiesPanel() {
             />
           ) : marked ? (
             <Heading name={markupName(doc.space, marked)} kind={markupKind(doc.space, marked)} />
+          ) : railed ? (
+            <Heading {...railHeading(railed)} />
           ) : blocks.length > 1 ? (
             <Heading name={t("props.multi", { count: blocks.length })} />
           ) : (
@@ -130,6 +135,10 @@ export function PropertiesPanel() {
           ) : marked ? (
             <div className="flex flex-col" key={selection[0]}>
               <SpaceProperties space={doc.space} at={marked} />
+            </div>
+          ) : railed ? (
+            <div className="flex flex-col" key={selection[0]}>
+              <RailProperties doc={doc} at={railed} />
             </div>
           ) : blocks.length > 1 ? (
             <MultiSelection blocks={blocks} />

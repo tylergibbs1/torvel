@@ -8,9 +8,8 @@ import {
 
 /**
  * One thing a stuck waiter waits for: `on` moving would free it. Each kind of blocking is a
- * variant, and the wording table below needs an entry for each, so a new kind (rail adds a
- * train waiting for a track block another train holds) does not compile until its message
- * and remedy are written.
+ * variant, and the wording table below needs an entry for each, so a new kind of blocking
+ * does not compile until its message and remedy are written.
  */
 export type Wait =
   /** Room in the object that refused its entity. */
@@ -22,7 +21,9 @@ export type Wait =
   /** Units of a resource pool, which an entity in `on` holds. */
   | { readonly kind: "units"; readonly on: WaitsFor; readonly pool: string }
   /** Fluid that `on` (a filler or discharger on the same network) would move by taking its next entity. */
-  | { readonly kind: "fluid"; readonly on: WaitsFor };
+  | { readonly kind: "fluid"; readonly on: WaitsFor }
+  /** A track block of a rail yard, which `on` (a train, or cars standing there) holds. */
+  | { readonly kind: "track"; readonly on: WaitsFor; readonly track: string };
 
 /**
  * What a waiter waits for when nothing of its own can move it first (no event it scheduled
@@ -33,8 +34,7 @@ export type Waits = readonly [Wait, ...Wait[]] | null;
 
 /**
  * Anything that can stop for good: every flow object (FlowNode declares `waitsFor` abstract,
- * so a node kind without it does not compile) and every vehicle. Rail joins by making trains
- * implement it and calling `SimContext.stalled` when one stops for a block.
+ * so a node kind without it does not compile), every vehicle, and standing rail cars.
  */
 export interface WaitsFor {
   /** How a deadlock message names it: `"q"`, `vehicle 2 of "fleet"`. */
@@ -67,6 +67,11 @@ const WORDING: KindTable<Wait, { readonly says: string; readonly remedy: string 
   zone: (w) => ({
     says: `zone ${w.zone}, held by ${w.on.label}`,
     remedy: "Make a segment one-way, add a passing place, or turn off zoneControl.",
+  }),
+  track: (w) => ({
+    says: `track "${w.track}", held by ${w.on.label}`,
+    remedy:
+      "Add a passing loop or a siding, or change the itineraries so trains do not meet head on.",
   }),
   units: (w) => ({
     says: `units of "${w.pool}", held by ${w.on.label}`,

@@ -1265,3 +1265,106 @@ By hand: the chute binds, so each bag takes 1000 / 10 = 100 s, `timeInObjectMean
   ]
 }
 ```
+
+## A train that shuttles parts along a line
+
+A `Rail Yard` is nodes (floor-plan metres) and the tracks between them; a node where three tracks meet needs a switch (`{node, toe, normal, reverse}`), which trains throw on their way (`throwTime`, default 5 s). Every track is a signalling block one train holds at a time: a train sets its route block by block, waits at a taken one, and brakes so it stops before it. A `Train` runs on a yard: a `locomotive` (`speed`, `acceleration`, `deceleration`, `length`), `cars` groups (`count`, `length`, `capacity`), a `start` track with the end its locomotive faces, and an `itinerary` of steps: `move` to a track, `load` and `unload` at a `Rail Transport`, `wait`, `couple` cars standing on a track, `decouple` some; `repeat` starts it over. A `Rail Transport` sits in the flow: parts wait in it until a train loads them on its `loadTrack`, and leave it to the next object when the train unloads them on its `unloadTrack`. A train stops with its leading end at the far end of the track it runs to, and may reverse to get there.
+
+Here a 600 m line has a 200 m loading track and a 400 m unloading track; one car holds one part, and a part arrives every 10 minutes.
+
+By hand: from rest the train needs 100 m to reach 10 m/s (20 s at 0.5 m/s²) and 50 m to stop (10 s at 1 m/s²), so a run of d ≥ 150 m takes 30 + (d − 150) / 10 s. The train is 35 m long (locomotive 20 m, car 15 m). The first trip starts with its front at 200 m and runs 400 m. Every later trip starts from the end of the line: after unloading it stands from 565 to 600 m, runs back 565 m to stop at 0, loads, and runs 565 m out again: 30 + 41.5 = 71.5 s each way. After the warm-up every part rides 71.5 s, waits for nothing (the train is back 143 s after it left), and is aboard 71.5 of every 600 s: the train's mean occupancy is 0.119.
+
+```json
+{
+  "example": "rail-shuttle",
+  "calls": [
+    { "tool": "project_new", "arguments": { "name": "Rail shuttle" } },
+    {
+      "tool": "model_apply",
+      "arguments": {
+        "expectedRevision": "$revision",
+        "ops": [
+          { "op": "add_entity_type", "entityType": { "id": "part", "name": "Part" } },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "yard",
+              "kind": "Rail Yard",
+              "name": "Yard",
+              "nodes": [
+                { "id": "dock", "x": 0, "y": 0 },
+                { "id": "a", "x": 200, "y": 0 },
+                { "id": "far", "x": 600, "y": 0 }
+              ],
+              "tracks": [
+                { "id": "load", "from": "dock", "to": "a" },
+                { "id": "unload", "from": "a", "to": "far" }
+              ]
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "src",
+              "kind": "Source",
+              "name": "Goods in",
+              "entityType": "part",
+              "interarrival": { "kind": "constant", "value": 10, "unit": "min" }
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "carry",
+              "kind": "Rail Transport",
+              "name": "By rail",
+              "yard": "yard",
+              "loadTrack": "load",
+              "unloadTrack": "unload"
+            }
+          },
+          {
+            "op": "add_object",
+            "object": {
+              "id": "shuttle",
+              "kind": "Train",
+              "name": "Shuttle",
+              "yard": "yard",
+              "locomotive": {
+                "speed": { "value": 10, "unit": "m/s" },
+                "acceleration": { "value": 0.5, "unit": "m/s2" },
+                "deceleration": { "value": 1, "unit": "m/s2" }
+              },
+              "cars": [{ "count": 1, "capacity": 1 }],
+              "start": { "track": "load", "facing": "a" },
+              "itinerary": [
+                { "kind": "load", "transport": "carry", "until": "full" },
+                { "kind": "unload", "transport": "carry" }
+              ],
+              "repeat": true
+            }
+          },
+          { "op": "add_object", "object": { "id": "out", "kind": "Sink", "name": "Goods out" } },
+          { "op": "connect", "from": "src", "to": "carry" },
+          { "op": "connect", "from": "carry", "to": "out" }
+        ]
+      }
+    },
+    {
+      "tool": "simulation_start",
+      "arguments": {
+        "wait": true,
+        "replications": 2,
+        "seed": 1,
+        "horizon": { "value": 8, "unit": "h" },
+        "warmup": { "value": 1, "unit": "h" }
+      }
+    },
+    { "tool": "results_get", "arguments": { "runId": "$runId" } }
+  ],
+  "check": [
+    { "path": "objects.id=carry.metrics.timeInObjectMean.mean", "equals": 71.5 },
+    { "path": "objects.id=shuttle.metrics.occupancyMean.mean", "min": 0.118, "max": 0.12 }
+  ]
+}
+```

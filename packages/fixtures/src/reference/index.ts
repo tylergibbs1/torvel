@@ -71,6 +71,7 @@ import {
   mmcPoolExtraSlots,
   tandemNoBuffer,
 } from "./queueing.ts";
+import { RAIL_FIXTURES } from "./rail.ts";
 import {
   grantOrderFifo,
   grantOrderStrict,
@@ -194,6 +195,7 @@ export const REFERENCE_FIXTURES: readonly ReferenceFixture[] = [
   fleetBattery,
   ...STORAGE_FIXTURES,
   ...FLUID_FIXTURES,
+  ...RAIL_FIXTURES,
   ...lineSweep,
   ...mmckSweep,
 ];

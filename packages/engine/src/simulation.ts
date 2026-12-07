@@ -10,6 +10,8 @@ import {
   type ObjectId,
   type ObjectMetrics,
   type ObservedSeries,
+  type RailBlockState,
+  type RailPose,
   type ReplicationResult,
   type RunHistory,
   type SimSnapshot,
@@ -472,6 +474,14 @@ class SimulationImpl
 
   cutWalk(id: number, ticks: number, toShare: number): void {
     this.motionRecorder?.cut(id, this.now + ticks, toShare);
+  }
+
+  railMoved(pose: Omit<RailPose, "atMs">): void {
+    this.motionRecorder?.rail("poses", { ...pose, atMs: this.now });
+  }
+
+  railBlock(block: Omit<RailBlockState, "atMs">): void {
+    this.motionRecorder?.rail("blocks", { ...block, atMs: this.now });
   }
 
   changed(object: Observed): void {

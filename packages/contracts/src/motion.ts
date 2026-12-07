@@ -40,6 +40,50 @@ export const MotionWalks = z
   );
 export type MotionWalks = z.infer<typeof MotionWalks>;
 
+const Metres = z.number().finite();
+
+/**
+ * Trains and standing cars on rail yards. A pose holds from `atMs` until the next pose with the
+ * same `key` (a train's id, or `<train>:cut<n>` for cars it left standing): its vehicles lie
+ * along `path` (directed tracks of `yard`, `id>` from the track's `from` node, `id<` back),
+ * rear first, the front `front` metres from the path's start, moving by `phases` (constant
+ * acceleration from `atMs + at` ms; the last phase ends at rest). `gone`: coupled away.
+ */
+export const MotionRail = z
+  .object({
+    poses: z.array(
+      z
+        .object({
+          key: z.string().min(1).max(160),
+          yard: ObjectId,
+          atMs: Ms,
+          path: z.array(z.string().regex(/^[a-z][a-z0-9_]*[<>]$/)),
+          vehicles: z.array(
+            z.object({ metres: Metres, loco: z.boolean(), loaded: Index }).strict(),
+          ),
+          front: Metres,
+          phases: z.array(z.object({ at: Metres, x: Metres, v: Metres, a: Metres }).strict()),
+          gone: z.boolean(),
+        })
+        .strict(),
+    ),
+    /** Block states from `atMs`: a signal at a block's entry shows red while it is occupied. */
+    blocks: z.array(
+      z
+        .object({
+          yard: ObjectId,
+          track: z.string(),
+          atMs: Ms,
+          state: z.enum(["free", "reserved", "occupied"]),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+export type MotionRail = z.infer<typeof MotionRail>;
+export type RailPose = MotionRail["poses"][number];
+export type RailBlockState = MotionRail["blocks"][number];
+
 /**
  * Moves of devices (crane bridges with their trolley and hook, lift cabins): move `id[i]` of unit
  * `unit[i]` of object `objects[object[i]]` (the log's objects) went from (`fromX`, `fromY`,
@@ -108,6 +152,8 @@ export const MotionLog = z
     spot: z.array(z.number().int().min(-1)).optional(),
     /** Device moves; absent when no object has devices. */
     devices: MotionDevices.optional(),
+    /** Trains and block states; absent when the model has no rail yard. */
+    rail: MotionRail.optional(),
   })
   .strict()
   .refine(

@@ -284,6 +284,9 @@ export class MockSim {
     bulkDrain: () => {},
     filler: (b, r) => this.pushOut(b.id, r.queue, "out"),
     discharger: (b, r) => this.pushOut(b.id, r.queue, "out"),
+    railYard: () => {},
+    train: () => {},
+    railTransport: (b, r) => this.pushOut(b.id, r.queue, "out"),
   };
 
   private tickSource(b: Extract<Block, { kind: "source" }>, r: Runtime, t: number) {
@@ -477,6 +480,9 @@ export class MockSim {
     crane: (b, _r, load) => load < b.cranes,
     jib: (_b, _r, load) => load < 1,
     lift: (b, _r, load) => load < b.cabin,
+    railYard: () => true,
+    train: () => true,
+    railTransport: (b, _r, load) => belowCapacity(b, load),
     batch: () => true,
     split: () => true,
     bulkSupply: () => false,
@@ -542,6 +548,9 @@ export class MockSim {
     crane: (_b, _r, recent) => (recent ? "busy" : "idle"),
     jib: (_b, _r, recent) => (recent ? "busy" : "idle"),
     lift: (_b, _r, recent) => (recent ? "busy" : "idle"),
+    railYard: () => "idle",
+    train: () => "idle",
+    railTransport: (_b, _r, recent) => (recent ? "busy" : "idle"),
     match: (_b, _r, recent) => (recent ? "busy" : "idle"),
     assemble: (_b, _r, recent) => (recent ? "busy" : "idle"),
     unbatch: (_b, _r, recent) => (recent ? "busy" : "idle"),
@@ -575,7 +584,14 @@ export class MockSim {
 }
 
 type Capped = BlockOfKind<
-  "queue" | "storage" | "delay" | "transportLink" | "seize" | "match" | "fleetTransport"
+  | "queue"
+  | "storage"
+  | "delay"
+  | "transportLink"
+  | "seize"
+  | "match"
+  | "fleetTransport"
+  | "railTransport"
 >;
 
 const belowCapacity = (b: Capped, load: number) =>
@@ -599,6 +615,9 @@ const CAPACITY: KindTable<Block, number | null> = {
   crane: (b) => b.cranes,
   jib: () => 1,
   lift: (b) => b.cabin,
+  railYard: uncapped,
+  train: (b) => b.cars.reduce((n, c) => n + c.count * c.capacity, 0) || null,
+  railTransport: finite,
   queue: finite,
   storage: finite,
   delay: finite,

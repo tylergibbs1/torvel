@@ -192,6 +192,18 @@ const PARTS: KindTable<Block, Part[], [w: number, d: number]> = {
     box("area", [0, 0.01, 0], [w, 0.02, d]),
     box("machineShade", [0, 0.06, 0], [w * 0.6, 0.12, d * 0.6]),
   ],
+  // A yard's tracks and a train's cars are drawn on the floor where they run (rail layer); the
+  // yard's own spot holds the signal cabin that sets its routes.
+  railYard: (_b, w, d) => [
+    box("machine", [0, 1.2, 0], [Math.min(w, 3), 2.4, Math.min(d, 2)]),
+    box("machineShade", [0, 2.5, 0], [Math.min(w, 3) + 0.3, 0.2, Math.min(d, 2) + 0.3]),
+  ],
+  // The train runs on its tracks; its own spot holds a timetable board on a post.
+  train: () => [
+    cyl("machineShade", [0, 0.9, 0], [0.08, 1.8, 0.08]),
+    box("machine", [0, 1.7, 0], [0.9, 0.6, 0.06]),
+  ],
+  railTransport: (_b, w, d) => handover(w, d),
 };
 
 /** Height of a crane's rails and a lift's shaft, metres. */
@@ -402,6 +414,9 @@ const HEIGHT: Readonly<Record<Block["kind"], number>> = {
   bulkDrain: 0.6,
   filler: 2.25,
   discharger: 0.12,
+  railYard: 2.6,
+  train: 2,
+  railTransport: 0.05,
 };
 
 export function machineHeight(block: Block): number {

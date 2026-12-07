@@ -143,6 +143,9 @@ export const ICON_NAMES = [
   "block-bulk-drain",
   "block-filler",
   "block-discharger",
+  "block-rail-yard",
+  "block-train",
+  "block-rail-transport",
   // Movement: what Layout draws for people and vehicles
   "move-wall",
   "move-area",

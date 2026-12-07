@@ -7,6 +7,7 @@ import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const PROBE = "__lint_guard_probe__.test.ts";
+const PEER = "__lint_guard_peer__.ts";
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 const guards = [
   { rule: "lint/style/noRestrictedGlobals", source: "setTimeout(() => {}, 1);\n" },
@@ -50,6 +51,13 @@ const guards = [
     source:
       'export const anyFailed = (a: { status: string }, b: { status: string }): boolean =>\n  a.status === "failed" || b.status === "failed";\n',
   },
+  // Modules never import each other: a value re-exported round a cycle is undefined when the
+  // first module evaluates (forms.tsx and storage-forms.tsx once did this to `fieldsFor`).
+  {
+    rule: "lint/suspicious/noImportCycles",
+    source: `import { b } from "./${PEER}";\nexport const a = (): number => b;\n`,
+    peer: `import { a } from "./${PROBE}";\nexport const b = 1;\nexport const c = a;\n`,
+  },
 ];
 
 const testDirs = ["packages", "apps"].flatMap((group) =>
@@ -59,10 +67,11 @@ const testDirs = ["packages", "apps"].flatMap((group) =>
 );
 
 let failed = false;
-for (const { rule, message, source, quiet = false } of guards) {
+for (const { rule, message, source, peer, quiet = false } of guards) {
   const probes = testDirs.map((dir) => join(dir, PROBE));
   try {
     for (const probe of probes) writeFileSync(probe, source);
+    if (peer !== undefined) for (const dir of testDirs) writeFileSync(join(dir, PEER), peer);
     let output = "";
     try {
       output = execFileSync("npx", ["biome", "lint", "--max-diagnostics=none", ...probes], {
@@ -88,6 +97,7 @@ for (const { rule, message, source, quiet = false } of guards) {
     }
   } finally {
     for (const probe of probes) rmSync(probe, { force: true });
+    for (const dir of testDirs) rmSync(join(dir, PEER), { force: true });
   }
 }
 
